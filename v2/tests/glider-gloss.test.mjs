@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { GLIDER_WGSL, SAIL_GLASS, WEB, POD_FOLD, HELMET } from '../render/glider.js';
 import { GLIDER_LOOK_WGSL, COAT, RIDGE } from '../render/gliderLook.js';
 import { HEAD_LOOK } from '../render/pilotHead.js';
+import { POD } from '../render/gliderMesh.js';
 import { pilotSkinWgsl, SUIT } from '../render/gliderPilot.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
 
@@ -67,15 +68,13 @@ test('pinned finishes: the canopy\'s mirror floor, the webbing\'s satin, the cap
   assert.ok(Math.abs(blot(1) - (1 - HEAD_LOOK.crumple.blotch)) < 1e-9 && blot(0.2) === 1, 'wired: the blotches in the cap\'s dye');
 });
 
-test('the hang glider\'s pod: its cloth\'s folds end ahead of a stiff tail fairing; its slack lumps long enough to break the outline', () => {
+test('the hang glider\'s pod: its cloth\'s folds fade over its rounded end (one bag, no stiff tail); its slack lumps long enough to break the outline', () => {
   const soft = (z) => wgslScope(W, 'fn podFold(').expr('let soft = ', { p: { z } });
-  assert.equal(soft(POD_FOLD.fair[0]), 0, 'none on the fairing'); assert.equal(soft(POD_FOLD.fair[0] - POD_FOLD.fair[1]), 1, 'all of them ahead of it');
+  assert.equal(soft(POD_FOLD.end[1]), 0, 'none over the end'); assert.equal(soft(POD_FOLD.end[0]), 1, 'all of them ahead of it');
   assert.equal(wgslScope(W, 'fn podFold(').expr('  return ', { ring: 1, lump: 0, gather: 0, soft: 0, lc: 0, longK: 1 }), 0, 'wired: the folds scaled by it');
-  const tail = (z) => wgslScope(W, 'let ny = max(fwidth(nw.y)').expr('let tail = ', { lp: { z } });
-  assert.equal(tail(POD_FOLD.fair[0] + 0.03), 1, 'the fairing\'s shell from its seam'); assert.equal(tail(POD_FOLD.fair[0] - 0.01), 0);
   const creases = (z) => wgslScope(W, '// the hang glider\'s harness in Cordura').expr('let near = ', { aa: 0, lp: { z } });
-  assert.equal(creases(POD_FOLD.fair[0]), 0, 'no soft creases on the fairing'); assert.equal(creases(0.5), 1, 'on the leg bag');
-  assert.ok(POD_FOLD.fair[0] < 1.2 && POD_FOLD.fair[0] > 0.98, 'the fairing past the feet, a third of a metre long');
+  assert.equal(creases(POD_FOLD.end[1]), 0, 'no soft creases over the end'); assert.equal(creases(0.5), 1, 'on the leg bag');
+  assert.ok(POD_FOLD.end[1] <= POD.at(-1).z && POD_FOLD.end[0] > POD[10].z, 'the fade over the bag\'s rounded end only');
   // the lumps: a few along the leg bag (a cycle over 1 / lumpK m)
   const zs = []; wgslScope(W, 'fn podFold(').lets(['ang', 'waist', 'ring', 'lump'], { p: { x: 0.1, y: 0, z: 0.5 }, gn: (q) => { zs.push(q); return 0.5; }, vec2f: (a, b) => [a, b], atan2: Math.atan2 });
   assert.ok(Math.abs(zs[2][0] - 0.5 * POD_FOLD.lumpK) < 1e-9 && 1 / POD_FOLD.lumpK > 0.3, `the lumps' rate ${POD_FOLD.lumpK} per m`);

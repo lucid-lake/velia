@@ -356,8 +356,10 @@ in the frame). One flight model, one row of `sim/glider/polars.js` each: the par
 lake, best glide 8.5, minimum sink 1.20 m/s; A/D one brake, S both, W the bar), a 200–300 m launch band (`sim/glider/launch.js`), its
 chase 24 m back (`sim/gliderCam.js` `GCAM_PARA`), a lower rush and the brakes' flutter (`audio/gliderMix.js` `VOICES`), its dial face to
 40 kn with a canopy mark and Vne at the bar's end. The canopy (`render/paraMesh.js`'s figures, the Blender model `v2/assets/gliders/para.glb`
-(`tools/gliders/build_free.py`): 45 cells bulging between their ribs on an arc, the risers, the seated harness as one padded shell with
-its airbag; 198 lines from the risers drawn by code; the kayakers' figure seated with its hands on the toggles) swings 7.5 m over the pilot
+(`tools/gliders/build_free.py`): 45 cells bulging between their ribs on an arc, thinning and pulled taut toward the tips, the risers, the
+seated harness as one padded shell with soft rolled ends and its matte airbag; 198 lines from the risers drawn by code; the kayakers' figure
+seated with its hands on the toggles, in the flying kit Blender builds over it, `tools/gliders/build_kit.py`: a jacket with its collar
+and cuffs, gloves with gauntlets) swings 7.5 m over the pilot
 (`sim/glider/swing.js`, drawn only), bends its trailing edge with each brake, and drops to the ground ahead of the standing pilot after
 a landing. Tests: `v2/tests/para-flight.test.mjs`, `para-mesh.test.mjs`, `glider-player.test.mjs`, `v2/tests/pages/gliderPara.page.mjs`.
 The sailplane: a single-seat glass club sailplane's polar (XCSoar's club two-seater points at its 26 kg/m²: trim 80.7 km/h at the lake,

@@ -101,22 +101,35 @@ def loft_ring(st, n):
         out.append([st['x'] + x, st['y'] + st['b'] * sp(s, e) + g, st['z']])
     return out
 
-def smooth_loft(P, stations, n, per, slot, slot_at=None):
+def round_u(i, n):
+    """A ring point's place round the body (loft_ring's i of n): its angle from the top's centre line as a share of a half turn,
+    signed by its side (0 the top, 0.5 the flank, ±1 the belly's centre)."""
+    d = (2 * math.pi * i / n - math.pi / 2 + math.pi) % (2 * math.pi) - math.pi
+    return -d / math.pi
+
+def smooth_loft(P, stations, n, per, slot, slot_at=None, uv=False):
     """A cloth body through the stations (each { z, y, a, b, e, g }), per rows a gap on a smooth spline, closed at both ends; slot_at(k,
-    i) picks a face's slot by the station k its row starts from."""
+    i) picks a face's slot by the station k its row starts from. uv: each corner's u its place round the body (round_u; a face across
+    the belly's centre line unwrapped past 1, so its seams and panels run along the cloth and never across a face) and c its row's
+    share of the length; else (0, 0)."""
     S0 = [dict(st, x=st.get('x', 0), g=st.get('g', 0), e=st.get('e', 2.5)) for st in stations]
     rows = [catmull(S0, k / per) for k in range((len(S0) - 1) * per + 1)]
-    rings = [loft_ring(r, n) for r in rows]; ids = [[P.pt(p) for p in r] for r in rings]
-    for k in range(len(rings) - 1):
+    rings = [loft_ring(r, n) for r in rows]; ids = [[P.pt(p) for p in r] for r in rings]; K = len(rings) - 1
+    def uc(k, i, j):
+        if not uv: return (0, 0)
+        a, b = round_u(i, n), round_u(j, n)
+        if abs(a - b) > 1: a, b = (a + 2 if a < 0 else a), (b + 2 if b < 0 else b)
+        return (a, k / K)
+    for k in range(K):
         for i in range(n):
             j = (i + 1) % n; s = slot_at(k // per, i) if slot_at else slot
-            P.face([ids[k][i], ids[k][j], ids[k + 1][j], ids[k + 1][i]], s, [(0, 0)] * 4)
-    for at, d in ((0, -1), (len(rings) - 1, 1)):
+            ui, uj = uc(k, i, j), uc(k, j, i)
+            P.face([ids[k][i], ids[k][j], ids[k + 1][j], ids[k + 1][i]], s, [ui, uj, (uj[0], (k + 1) / K if uv else 0), (ui[0], (k + 1) / K if uv else 0)])
+    for at, d in ((0, -1), (K, 1)):
         c = P.pt(mul([sum(p[q] for p in rings[at]) for q in range(3)], 1 / n))
         for i in range(n):
-            j = (i + 1) % n
-            P.face([ids[at][j], ids[at][i], c] if d < 0 else [ids[at][i], ids[at][j], c], slot, [(0, 0)] * 3)
-    return rows
+            j = (i + 1) % n; ui, uj = uc(at, i, j), uc(at, j, i)
+            P.face([ids[at][j], ids[at][i], c] if d < 0 else [ids[at][i], ids[at][j], c], slot, [uj, ui, ui] if d < 0 else [ui, uj, ui])
 
 def pod_envelope(stations):
     """The harness pod's cloth as one bag over the posed figure's stations: at each station the outline of its neighbours' (its top,
@@ -176,7 +189,7 @@ def hang():
     parts[('near', 'cloth')] = Cl
     # ── near: the harness ──
     Pd = Part(); n = C['POD_ROUND']
-    rows = smooth_loft(Pd, pod_envelope(C['POD']), n, C['POD_SUB'], 'pod', lambda k, i: 'chute' if 3 <= k <= 4 and 16 * n <= i * 24 <= 20 * n else 'pod')
+    smooth_loft(Pd, pod_envelope(C['POD']), n, C['POD_SUB'], 'pod', lambda k, i: 'chute' if 2 <= k <= 3 and 16 * n <= i * 24 <= 20 * n else 'pod', uv=True)
     parts[('near', 'pod')] = Pd
     # the hang: the main strap and its slack backup from the hang loop to the carabiner over the pilot's back, the carabiner, the
     # harness's four suspension straps from it to the pod's shoulders and hips
@@ -196,13 +209,13 @@ def hang():
     Fm = Part(); tube(Fm, keel[0], keel[1], 0.026, 4, 'tube')
     for s in (1, -1): streamlined(Fm, top(s), base(s), F['dt'], 4, 'tube')
     streamlined(Fm, base(-1), base(1), F['bt'], 4, 'carbon')
-    smooth_loft(Fm, [st for k, st in enumerate(pod_envelope(C['POD'])) if k % 2 == 0 or k == len(C['POD']) - 1], 8, 1, 'pod')
+    smooth_loft(Fm, [st for k, st in enumerate(pod_envelope(C['POD'])) if k % 2 == 0 or k == len(C['POD']) - 1], 8, 1, 'pod', uv=True)
     limbs(Fm, 4); parts[('mid', 'frame')] = Fm
     # ── far ──
     Ff = Part()
     for s in (1, -1): tube(Ff, top(s), base(s), F['dt'][0], 3, 'tube')
     tube(Ff, base(-1), base(1), F['bt'][0], 3, 'carbon')
-    smooth_loft(Ff, [C['POD'][1], C['POD'][5], C['POD'][9], C['POD'][13]], 4, 1, 'pod')
+    smooth_loft(Ff, [C['POD'][1], C['POD'][5], C['POD'][9], C['POD'][13]], 4, 1, 'pod', uv=True)
     parts[('far', 'frame')] = Ff
     for (lod, name), P in sorted(parts.items()): sharpen_folds(build(f'{lod}.{name}', P, groups[lod]))
     bake_near(groups)
@@ -220,8 +233,9 @@ def para():
     # carabiners): a U of padded cloth swept along the body's side line from the shoulder blades down the back, round under the seat
     # and forward under the thighs, its floor what the pilot rests on, its walls standing up round the body, its rim rolled; each
     # station: its point (y, z) on the line, the floor's half width, the walls' height in from it, the padding's thickness
-    SHELL = [((0.50, 0.15), 0.15, 0.05, 0.045), ((0.32, 0.155), 0.17, 0.10, 0.05), ((0.12, 0.15), 0.19, 0.17, 0.05), ((-0.04, 0.13), 0.20, 0.20, 0.045),
-             ((-0.13, 0.06), 0.205, 0.19, 0.04), ((-0.15, -0.06), 0.205, 0.14, 0.035), ((-0.15, -0.20), 0.20, 0.09, 0.03), ((-0.14, -0.32), 0.18, 0.05, 0.03)]
+    # (its ends: the padding rolled thin over its last few cm, so each closes as a soft sewn edge, never a cut slab)
+    SHELL = [((0.53, 0.146), 0.14, 0.0, 0.008), ((0.32, 0.155), 0.17, 0.10, 0.05), ((0.12, 0.15), 0.19, 0.17, 0.05), ((-0.04, 0.13), 0.20, 0.20, 0.045),
+             ((-0.13, 0.06), 0.205, 0.19, 0.04), ((-0.15, -0.06), 0.205, 0.14, 0.035), ((-0.15, -0.20), 0.20, 0.09, 0.032), ((-0.13, -0.36), 0.175, 0.0, 0.008)]
     def shell(P, seg, near):
         def at(k):   # the stations blended smooth along the line (k: 0 … len − 1)
             n = len(SHELL); i = min(n - 2, int(k)); f = k - i
@@ -287,10 +301,13 @@ def para():
                 ring = [[c[0] + r * math.cos(2 * math.pi * k / 18), c[1] + r * math.sin(2 * math.pi * k / 18), c[2]] for k in range(19)]
                 strap(P, ring, 0.024, 0.004, 'strap', lambda p, i: [p[0] - c[0], p[1] - c[1], 0])
         n = seg
-        # the airbag under the seat: a soft bag, fullest under the hips, its belly flattened, tapering to the knees and up behind the back
-        smooth_loft(P, [{'z': 0.24, 'y': -0.13, 'a': 0.08, 'b': 0.05, 'e': 2.2}, {'z': 0.16, 'y': -0.21, 'a': 0.17, 'b': 0.11, 'e': 2.3}, {'z': 0.0, 'y': -0.27, 'a': 0.19, 'b': 0.12, 'e': 2.6},
-                        {'z': -0.18, 'y': -0.26, 'a': 0.18, 'b': 0.10, 'e': 2.6}, {'z': -0.30, 'y': -0.22, 'a': 0.14, 'b': 0.07, 'e': 2.3},
-                        {'z': -0.36, 'y': -0.19, 'a': 0.07, 'b': 0.04, 'e': 2.2}], n, 2 if near else 1, 'chute')
+        # the airbag under the seat and round behind the hips: a soft cushion of cloth (squarish sections, its belly flat), fullest
+        # under the hips and behind them, tucked in under the thighs (its panels' seams the shader's soft grooves: render/glider.js
+        # PARA_HARNESS)
+        smooth_loft(P, [{'z': -0.25, 'y': -0.175, 'a': 0.09, 'b': 0.035, 'e': 2.2}, {'z': -0.17, 'y': -0.215, 'a': 0.175, 'b': 0.075, 'e': 2.8},
+                        {'z': -0.03, 'y': -0.25, 'a': 0.205, 'b': 0.10, 'e': 3.0}, {'z': 0.11, 'y': -0.245, 'a': 0.212, 'b': 0.125, 'e': 3.0},
+                        {'z': 0.23, 'y': -0.185, 'a': 0.21, 'b': 0.14, 'e': 2.9}, {'z': 0.33, 'y': -0.10, 'a': 0.195, 'b': 0.13, 'e': 2.8},
+                        {'z': 0.385, 'y': -0.04, 'a': 0.15, 'b': 0.095, 'e': 2.5}, {'z': 0.405, 'y': -0.015, 'a': 0.06, 'b': 0.04, 'e': 2.2}], n, 2 if near else 1, 'chute')
         for sg in (1, -1):
             tp = spine(0.47, 0.10); tp[0] = sg * 0.11
             sh = [sg * 0.17, 0.46, 0.0]

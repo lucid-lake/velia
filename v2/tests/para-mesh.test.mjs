@@ -42,6 +42,15 @@ test('each of the 45 cells bulges between its ribs: the top skin stands out mid-
   }
 });
 
+test('the canopy thins and pulls taut toward the tips: a thin tip section, its cells\' bulge flatter than the centre\'s', () => {
+  const depth = (s) => { let d = 0; for (let c = 0.05; c < 0.95; c += 0.01) { const p = canopyTop(s, c), q = canopyUnder(s, c); d = Math.max(d, Math.hypot(p[0] - q[0], p[1] - q[1])); } return d / chordAt(s); };
+  assert.ok(depth(0.95) < 0.10 && depth(0.95) < 0.62 * depth(0), `the tip ${(depth(0.95) * 100).toFixed(1)} % of its chord deep against the root's ${(depth(0) * 100).toFixed(1)} %`);
+  assert.ok(depth(0.5) > 0.8 * depth(0), 'held over the inner span');
+  const w = 2 / PARA.cells, bulge = (k) => { const rib = -1 + k * w, mid = rib + w / 2, o = (s) => { const p = canopyTop(s, 0.4), q = canopyUnder(s, 0.4); return Math.hypot(p[0] - q[0], p[1] - q[1]); };
+    return (o(mid) - (o(rib) + o(rib + w)) / 2) / chordAt(mid) / cellBulge(mid); };
+  assert.ok(bulge(43) < 0.55 * bulge(22), `the tip cell's bulge ${(bulge(43) * 1000).toFixed(1)} against the centre's ${(bulge(22) * 1000).toFixed(1)} per mil`);
+});
+
 test('the lines: 198, the 26 mains first from the risers\' tops; every line hangs from another or a riser; leaves end on the lower skin\'s ribs', () => {
   const n = M.lines.length / LINE, L = (i) => M.lines.subarray(i * LINE, (i + 1) * LINE);
   assert.equal(n, 198); assert.equal(M.mains, 26);
@@ -153,10 +162,13 @@ test('each riser\'s top carries its steel maillon where the lines meet it (it sw
   assert.ok(RISER_LOOK.tackM >= 0.04 && RISER_LOOK.tackM <= 0.12, 'bar-tacks along the webbing');
 });
 
-test('the seated harness reads as kit, not a dark board: its Cordura and airbag off black, piped and panelled, the reserve\'s handle on the seat\'s side', () => {
-  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-  assert.ok(lum(PARA_HARNESS.seat) >= 0.06 && lum(PARA_HARNESS.airbag) >= 0.045 && PARA_HARNESS.airbag[2] > 2 * PARA_HARNESS.airbag[0], 'off black; the airbag a faded navy');
-  assert.ok(lum(PARA_HARNESS.pipe) > 2 * lum(PARA_HARNESS.seat) && lum(PARA_HARNESS.handleC) > 4 * lum(PARA_HARNESS.seat), 'the piping and the handle read against it');
+test('the seated harness reads as cloth kit, never a toy\'s plastic: its Cordura and airbag off black, the airbag a matte faded navy with soft seams, the piping a welt, the reserve\'s handle on the seat\'s side', () => {
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], sat = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
+  assert.ok(lum(PARA_HARNESS.seat) >= 0.06 && lum(PARA_HARNESS.airbag) >= 0.04 && PARA_HARNESS.airbag[2] > 1.3 * PARA_HARNESS.airbag[0], 'off black; the airbag a faded navy');
+  assert.ok(sat(PARA_HARNESS.airbag) < 0.4, `a faded dye, never a saturated blue: ${sat(PARA_HARNESS.airbag).toFixed(2)}`);
+  assert.ok(lum(PARA_HARNESS.pipe) < lum(PARA_HARNESS.seat) && PARA_HARNESS.seam < 1 && lum(PARA_HARNESS.handleC) > 4 * lum(PARA_HARNESS.seat), 'the piping and the seams darker welts, never pale; the handle reads');
+  const sh = wgslScope(GLIDER_WGSL(''), '// the paraglider\'s seated harness (PARA_HARNESS)').args('shadeM(', { bag: true, handle: 0, mix: (a, b, t) => a + (b - a) * t, select: (a, b, c) => (c ? b : a) }, [3, 5, 6]);
+  assert.ok(sh[3] >= 0.9 && sh[5] <= 0.15 && sh[6] === 1, `the airbag matte cloth: rough ${sh[3]}, sheen ${sh[5]}, fabric ${sh[6]}`);
   const h = PARA_HARNESS.handle; assert.ok(h[0] > -0.36 && h[0] < 0.17 && Math.abs(h[1] + 0.15) < 0.05, 'the handle on the seat cushion\'s side');
 });
 

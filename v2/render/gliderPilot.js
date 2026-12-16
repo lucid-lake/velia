@@ -5,7 +5,8 @@
 // shoulder's width apart, the legs together inside the pod. For a landing the body swings upright about the hips by k × 80° (the pod's
 // own turn in render/glider.js) and the legs come down out of the pod, the hands moving one at a time (the left first, the right
 // 1.25 s later, as the T2 manual asks) from the basetube to the uprights at shoulder height. Dressed as a pilot: a
-// faded blue flight jacket over the arms, khaki trousers, dark approach shoes, the harness's chest straps a charcoal vest. The pod, the
+// faded blue flight jacket (up close Blender's shell over the torso and the arms, its collar, hem and cuffs turned in: KIT_FILE) and
+// leather gloves with gauntlets over the cuffs, khaki trousers, dark approach shoes, the harness's chest straps a charcoal vest. The pod, the
 // helmet and its visor are the wing's mesh: the helmet is carried by the figure's head (headRows), so it sits on the real head.
 //   pilotTargets(k) → the figure's targets in the wing frame (k: 0 prone … 1 upright)   pure
 //   waveTargets(targets, k, t) → targets with the right hand raised and waving (the crash's "unhurt")   pure
@@ -19,7 +20,7 @@
 //                                         else pilotTargets(k); sunShare: the paraglider's, the sun the seated pilot sees through the canopy
 //                                         (render/glider.js pilotSunShare), else null: the hang glider's pilot light (render/pilotLight.js)
 //                                         cap: the sailplane's pilot (its own sculpted head over the figure's: render/pilotHead.js), else a helmet's head
-//   R.draw(pass, c)   R.stats
+//   R.draw(pass, c)   the figure, then up close (a helmeted pilot's) the flying kit over it   R.stats
 import { SLOTS, IREC, KIT, SKIN_WGSL } from './kayaks.js';
 import { PILOT_LIGHT_WGSL } from './pilotLight.js';
 import { CLASSES } from './kayak/asset.js';
@@ -28,6 +29,7 @@ import { PILOT, HANG, GRIP } from './gliderMesh.js';
 import { COCKPIT_SUN_WGSL, COCKPIT_SUN } from './sailplaneMesh.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
 import { NECK_CUT } from './pilotHead.js';
+import { craftBytes } from './craftModels.js';
 
 // the look: one fixed seed (the same pilot every flight); no red or green (they mean port and starboard here); the kit a faded blue
 // jacket over khaki trousers, two colours apart, so the pilot reads as a person in clothes from any light, never a grey mannequin
@@ -56,7 +58,7 @@ export function eyeInHead(rows, head, eye) {
   return Math.hypot(eye[0] - w[0], eye[1] - w[1], eye[2] - w[2]) < EYE_IN_HEAD.r;
 }
 // prone in the pod (the upright share under k), the legs below the bind frame's height y (m: the calves and the feet) are not drawn:
-// the pod hides them, and where its fairing narrows past the knees the loose trousers' cloth and the shoes stood out through it
+// the pod hides them, and where it narrows toward its end the loose trousers' cloth and the shoes would stand out through it
 export const IN_POD = Object.freeze({ k: 0.02, y: 0.75 });
 export const hiddenInPod = (bp, w) => w >= 0 && w < IN_POD.k && bp[1] < IN_POD.y;   // w: the instance's spare alpha (the shader's rule)
 // the gloves every pilot wears (bind frame, m: the arms out along x at the shoulders' height, over y): from over inside the sleeve's cuff
@@ -69,6 +71,20 @@ export const hiddenInPod = (bp, w) => w >= 0 && w < IN_POD.k && bp[1] < IN_POD.y
 export const GLOVE = Object.freeze({ y: 1.25, over: 0.08, band: 0.035, palm: Object.freeze([0.045, 0.031, 0.021]), cuff: Object.freeze([0.018, 0.018, 0.02]),
   rough: 0.5, sheen: 0.06, fabric: 0.15, knuckle: Object.freeze([0.09, 0.01, 0.003]), crease: Object.freeze([0.008, 0.0004]), seam: Object.freeze([0.012, 0.0012]) });
 export const underGlove = (bp, cuff) => bp[1] > GLOVE.y && Math.abs(bp[0]) > cuff - GLOVE.over;
+// the flying kit Blender builds over the figure (tools/gliders/build_kit.py; v2/assets/gliders/pilot-kit.bin, loaded with the air
+// pack's models: render/craftModels.js): the jacket's shell over the torso and the arms, its hem at hem (bind frame, m), its neckline
+// (neck: y at the middle, rising rise a metre out past x0) with a stand-up collar, its sleeves to the cuff (PILOT_LOOK.cut.cuff); the
+// gloves' shells over the hands, a gauntlet over the cuff. Each point rides the figure's bones as the body point under it does, so the
+// kit keeps to the pose; drawn on the figure's own pipeline at its detailed level. code: each shell's kit code in the build
+export const KIT_FILE = Object.freeze({ hem: 1.04, neck: Object.freeze({ y: 1.56, x0: 0.04, rise: 1.0 }), code: Object.freeze({ jacket: 0, glove: 1 }) });
+// the kit file's vertices and indices (its 12 B head: 'KIT1', the vertex count, the index count; then the vertices, render/kayak/asset.js's
+// 24 B form, and the uint16 indices)
+export function parseKit(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (String.fromCharCode(...u8.subarray(0, 4)) !== 'KIT1') throw new Error('not a KIT1 pilot kit');
+  const nv = dv.getUint32(4, true), ni = dv.getUint32(8, true);
+  return { vertexBytes: u8.slice(12, 12 + nv * 24), indices: new Uint16Array(u8.slice(12 + nv * 24, 12 + nv * 24 + ni * 2).buffer), vertexCount: nv, indexCount: ni };
+}
 const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
 // the sailplane's pilot (the cap's flag: the instance's cap alpha): the seat's four-point harness over the suit (bind frame, m: each
 // shoulder strap webM wide at strapX out, from the lap belt at lapY up over the shoulders at topY; the lap belt across to lapX; the
@@ -315,7 +331,17 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender,
       depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
   }
   const look = { ...pickLook(PILOT_LOOK.seed, PILOT_LOOK.o), ...PILOT_LOOK.kit };
-  let rig = null, rigClips = null, pal = null, ins = null, insU = null, palBuf = null, insBuf = null, bg = null, bgl = null, detail = false, drawn = false;
+  let rig = null, rigClips = null, pal = null, ins = null, insU = null, palBuf = null, insBuf = null, bg = null, bgl = null, detail = false, drawn = false, capped = false;
+  let kit = null;   // the flying kit's buffers (KIT_FILE), made from the air pack's file the first time the figure is drawn
+  const kitBuffers = () => {
+    if (kit) return kit;
+    const k = parseKit(craftBytes('kit'));
+    const vb = device.createBuffer({ label: 'glider-pilot-kit-vertices', size: k.vertexBytes.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(vb, 0, k.vertexBytes);
+    const ib = device.createBuffer({ label: 'glider-pilot-kit-indices', size: Math.ceil(k.indices.byteLength / 4) * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(ib, 0, k.indices.buffer, 0, Math.ceil(k.indices.byteLength / 4) * 4);
+    return (kit = { vb, ib, count: k.indexCount });
+  };
   const helmet = new Float32Array(12);
   const stats = { drawn: false, detail: false, eyeInHead: false, calls: 0, triangles: 0 };
   const ensure = (share, clips) => {
@@ -348,6 +374,8 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender,
     device.queue.writeBuffer(palBuf, 0, pal); device.queue.writeBuffer(insBuf, 0, ins);
     const d = Math.hypot(eye[0] - rows[3], eye[1] - rows[7], eye[2] - rows[11]);
     detail = 1.8 * focal / Math.max(1, d) > PILOT_DRAW.detailPx;
+    capped = cap;
+    if (detail && !cap) kitBuffers();
     drawn = true; stats.drawn = true; stats.detail = detail;
     return helmet;
   }
@@ -358,8 +386,13 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender,
     pass.setPipeline(reg.get('glider-pilot-skin')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, share.vb); pass.setIndexBuffer(share.ib, 'uint16');
     pass.drawIndexed(n, 1, p.firstIndex, p.firstVertex, 0);
     stats.calls = 1; stats.triangles = n / 3; c.calls++; c.triangles += n / 3;
+    // the flying kit over the figure up close (a helmeted pilot's: the sailplane's capped pilot flies in a shirt, bare-handed)
+    if (detail && !capped) {
+      pass.setVertexBuffer(0, kit.vb); pass.setIndexBuffer(kit.ib, 'uint16'); pass.drawIndexed(kit.count, 1, 0, 0, 0);
+      stats.calls++; stats.triangles += kit.count / 3; c.calls++; c.triangles += kit.count / 3;
+    }
   }
   // its buffers given back (render/glider.js free); the next drawn frame makes them again
-  function free() { palBuf?.destroy(); insBuf?.destroy(); palBuf = null; insBuf = null; bg = null; rig = null; drawn = false; stats.drawn = false; }
+  function free() { palBuf?.destroy(); insBuf?.destroy(); kit?.vb.destroy(); kit?.ib.destroy(); palBuf = null; insBuf = null; kit = null; bg = null; rig = null; drawn = false; stats.drawn = false; }
   return { update, draw, free, stats, look };
 }

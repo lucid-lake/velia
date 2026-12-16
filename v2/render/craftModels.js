@@ -1,21 +1,21 @@
-// The gliders' Blender models (tools/gliders: the sailplane, its cockpit, the hang glider and the paraglider, v2/assets/gliders) and
-// their triangles read as the game's vertices.
-//   CRAFT_GLB.sailplane, .cockpit, .hang, .para      the models' URLs
-//   loadCrafts(fetchFn) → Promise    fetches the three airframes once (the air pack's load waits on it; the cockpit is fetched only in
-//                                    the cockpit view: render/glider.js); craftBytes(id) then has each
+// The gliders' Blender models (tools/gliders: the sailplane, its cockpit, the hang glider, the paraglider and the pilots' flying kit,
+// v2/assets/gliders) and their triangles read as the game's vertices.
+//   CRAFT_FILE.sailplane, .cockpit, .hang, .para, .kit      the models' URLs (kit: render/gliderPilot.js parseKit's file)
+//   loadCrafts(fetchFn) → Promise    fetches the three airframes and the kit once (the air pack's load waits on it; the cockpit is fetched
+//                                    only in the cockpit view: render/glider.js); craftBytes(id) then has each
 //   readModel(glb, label, slots) → { groups, parts }   the GLB's triangles as the game's vertices (render/gliderMesh.js VF floats each),
 //     gathered by the group each node hangs under (its root's name: near, mid, far, …): positions and normals carried into the craft's
 //     frame by the node's transform, the slot by the material's name (slots: render/gliderMesh.js SLOT), u and c from the UV map, the ambient occlusion Blender baked from the second UV
 //     map's u (1 where a part has none); moving parts (a node with an axis in its extras) by name with their hinge
 import { parseGlb, sceneNodes, meshPrimitives, materialOf } from '../engine/gltf.js';
 
-export const CRAFT_GLB = Object.freeze({ sailplane: new URL('../assets/gliders/sailplane.glb', import.meta.url), cockpit: new URL('../assets/gliders/sailplane-cockpit.glb', import.meta.url),
-  hang: new URL('../assets/gliders/hang.glb', import.meta.url), para: new URL('../assets/gliders/para.glb', import.meta.url) });
-const AIRFRAMES = Object.freeze(['sailplane', 'hang', 'para']);
+export const CRAFT_FILE = Object.freeze({ sailplane: new URL('../assets/gliders/sailplane.glb', import.meta.url), cockpit: new URL('../assets/gliders/sailplane-cockpit.glb', import.meta.url),
+  hang: new URL('../assets/gliders/hang.glb', import.meta.url), para: new URL('../assets/gliders/para.glb', import.meta.url), kit: new URL('../assets/gliders/pilot-kit.bin', import.meta.url) });
+const LOADED = Object.freeze(['sailplane', 'hang', 'para', 'kit']);
 const bytes = {};
 let load = null;
 export function loadCrafts(fetchFn = globalThis.fetch) {
-  load ??= Promise.all(AIRFRAMES.map((id) => fetchFn(CRAFT_GLB[id]).then((r) => { if (!r.ok) throw new Error(`${id} model: ${r.status}`); return r.arrayBuffer(); })
+  load ??= Promise.all(LOADED.map((id) => fetchFn(CRAFT_FILE[id]).then((r) => { if (!r.ok) throw new Error(`${id} model: ${r.status}`); return r.arrayBuffer(); })
     .then((b) => { bytes[id] = b; }))).catch((e) => { load = null; throw e; });
   return load;
 }
