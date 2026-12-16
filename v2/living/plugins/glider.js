@@ -21,6 +21,8 @@ import { proWanted } from '../../ui/modeSwitch.js';
 import { cardUp } from '../../ui/cardUp.js';
 import { loadAirPack, groupBuilt, PACK } from '../airPack.js';
 import { createAirLoading } from '../../ui/airLoading.js';
+import { lakeVessels, createWakeTracks } from '../farWakes.js';
+import { AIR_WATER } from '../../render/waterAir.js';
 
 // the first standard-mapping gamepad (the glider polls it while you fly), or null
 const firstPad = () => { for (const g of globalThis.navigator?.getGamepads?.() ?? []) if (g?.connected && g.mapping === 'standard') return g; return null; };
@@ -61,6 +63,12 @@ export const GLIDER = {
     for (let i = 0; i < 600 && !g.play?.air?.flying; i++) { g.play.step(1 / 60); await new Promise((ok) => setTimeout(ok, 16)); }
   } },
   at: {
+    // the lake's boats' long wakes from above (render/farWake.js): their tracks recorded every frame, drawn while the eye is high
+    'fill.boats': (g, c, f) => {
+      g.wakes ??= createWakeTracks({ depthAt: (x, z) => -c.terrain.field.height(x, z) });
+      g.wakes.update(lakeVessels(c.plugins, g.vessels ??= [], c.B?.state), c.clock.t);
+      if (f.eye[1] > AIR_WATER.eye[0]) c.water.farWake.put(g.wakes.nearest(f.eye[0], f.eye[2], c.clock.t)); else c.water.farWake.off();
+    },
     attach: (g, c) => {
       if (!c.B || !c.activities?.maker) return;
       const sun = createSun(), towns = regionNamesOf(CURRENT_WATERS), sites = gliderSitesOf(CURRENT_WATERS);

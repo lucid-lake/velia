@@ -356,7 +356,7 @@ const SU_FFAR0 = ${SURF.foldFar[0].toFixed(3)}; const SU_FFAR1 = ${SURF.foldFar[
 struct Surf { hs: vec4f, share: vec4f, reach: vec4f }   // hs.xyz each displacement tile's Hs at the boat (m), hs.w the parts on (SURF_BITS; 0: the water before); share.xyz the boat's bay shares, share.w the whitecaps' J0; reach.xy the slope gain's reach on the 85 and 12 m tiles (m of footprint)
 fn suOn(bit: u32) -> bool { return (u32(SU.hs.w) & bit) != 0u; }`;
 // the parts, one bit each (render/water.js water.m1bits: the ablations and the per-part A/B; water.m1 = true sets them all)
-export const SURF_BITS = Object.freeze({ boost: 1, mtf: 2, near: 4, mask: 8, glint: 16, glitter: 32, foam: 64, sss: 128, boostMirror: 256, crest: 512, jelly: 1024 });
+export const SURF_BITS = Object.freeze({ boost: 1, mtf: 2, near: 4, mask: 8, glint: 16, glitter: 32, foam: 64, sss: 128, boostMirror: 256, crest: 512, jelly: 1024, air: 2048 });
 export const SURF_ALL = Object.values(SURF_BITS).reduce((a, b) => a | b, 0);
 // the default: every part but boostMirror (the slope gain on the mirror's mean ray too, v1's: the reflection's lookups then
 // swing with the doubled slope and the flicker metric's jumps at the 12 m start pose rose 0.53 % → 1.86 %; on the Fresnel, the

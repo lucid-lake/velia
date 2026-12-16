@@ -107,7 +107,7 @@ test('the water\'s fragment bends its normal by the rim and the lip, darkens its
   // the lace and the band at her side, by distance
   const r = W.lets(['hD', 'hLace'], { hG: { x: 0.05 }, v: { world: { xz: [0, 0] } }, heroLace: (xz, d, t, gt, fp) => laceAt(d, 0.5, 0.9, gt, fp), heroLaceGate: laceGate, fp: 0.004, F: { cam: { w: 0 }, wind: { x: 3 } } });
   near(r.hLace, laceAt(0.05, 0.5, 0.9, laceGate(3), 0.004), 1e-9, 'the lace at 5 cm, at the pixel\'s footprint');
-  near(W.expr('let foam = ', { capF: 0.05, wakeF: 0.1, hLace: 0.4 }), 0.4, 1e-12, 'the lace joins the water\'s foam');
+  near(W.expr('let foam = ', { capF: 0.05, wakeF: 0.1, hLace: 0.4, fwFoam: 0 }), 0.4, 1e-12, 'the lace joins the water\'s foam');
   assert.ok(r.hLace > 0, 'a breeze: drawn');
   const r0 = W.expr('let r0 = ', { mix: (a, b, t) => a + (b - a) * t, fres: 0.5, skyR: 1, deep: 1, body: 1, sss: 0, crestC: 0, crestB: 0, heroBand: bandAt, hD: 0 });
   near(r0, 1 - HULL_BAND.dark, 1e-9, 'darker against her side');
@@ -279,7 +279,7 @@ test('main.js writes her record into the frame block (F.hero) with the frame\'s 
 test('the lace is white water in its own light (never the keep\'s tan), in its own colour, over the caps and the wake', () => {
   const src = WATER_DRAW_WGSL(wgslStruct(), null, false);
   const env = (capF, wakeF, lace) => ({ hG: { x: 0.05 }, v: { world: { xz: [0, 0] } }, heroLace: () => lace, heroLaceGate: () => 1, F: { cam: { w: 0 }, wind: { x: 3 } },
-    capF, wakeF, fp: 0.004, capCol: 5, wakeFoamColour: () => 7, n: 0, s: 0, eSky: 0.9, eSun: 2.1, PI: Math.PI, vec3f: (x) => x });
+    capF, wakeF, fwFoam: 0, fp: 0.004, capCol: 5, wakeFoamColour: () => 7, n: 0, s: 0, eSky: 0.9, eSun: 2.1, PI: Math.PI, vec3f: (x) => x });
   const names = ['hD', 'hLace', 'foam', 'laceCol', 'laceTop', 'foamCol'];
   const lace = wgslScope(src, '@fragment fn fs(').lets(names, env(0.1, 0.05, 0.4));
   near(lace.foamCol, HULL_BAND.albedo * 3 / Math.PI, 1e-9, 'the lace on top: its own colour in the sky\'s and sun\'s light');
