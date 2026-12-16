@@ -32,12 +32,13 @@ Sail it, fly over it, find its monster. A free, open-source game by Lucid Lake L
 
 ## What Velia is
 
-Velia is a Lake Tahoe sim that runs in your browser: the real terrain, lake bed, wind and water. Sailing is the default. You can also swim as Tahoe Tessie, the lake monster.
+Velia is a Lake Tahoe sim that runs in your browser: the real terrain, lake bed, wind and water. Sailing is the default. You can also fly a glider over it, or swim as Tahoe Tessie, the lake monster.
 
 - **A real place.** You sail the whole of Lake Tahoe, from seven starts round the lake: Off Fannette, The narrows, Off Ski Run, Lakeside Marina, Zephyr Cove, Sand Harbor and Off Tahoe City. The terrain, the lake bed, the forest and the light come from real data.
 - **Real wind and water.** Wind is one system, and every effect reads it. The waves are wind-driven. The boat sails by its polars.
 - **Three modes.** **Sail**: the lake is yours, with no score and no timer. **Cruise**: an autopilot sails, the music plays. **Regatta**: race computer boats round the marks.
 - **Or be the monster.** Tahoe's legend, Tessie, lives in the bay. When she surfaces, press T and you are her: swim, dive, rise and knock boats over.
+- **Or fly.** A hang glider, a paraglider or a sailplane over the same terrain. Ride the thermals, or fly a course for a medal.
 - **A living lake.** A glass-bottom tour boat with clear kayaks, other sailboats, fireworks on July 4th, storms, rainbows and the Milky Way.
 - **Its own engine.** Raw WebGPU and WGSL, no three.js. It runs in a recent Chrome, Edge or Safari.
 
@@ -59,9 +60,26 @@ Lake Tahoe has a monster story. In Velia you can play it. Tessie is a creature m
 - **Tessie's Deep.** A Regatta race in her water. She hunts the fleet the whole race. Tack or bear away when she comes for you.
 - **The hunts.** Chart the Bay and Chart the Mouth: eight hidden corners each, found by sailing there. One of them is seeing Tessie.
 
+## Fly a glider
+
+<table>
+<tr>
+<td width="50%"><a href="docs/photobook/13-glider-emerald.jpg"><img src="docs/photobook/thumbs/13-glider-emerald.jpg" alt="A hang glider in navy and cream flies over Emerald Bay in Velia, Fannette Island ahead and the course's amber rings over the water"></a></td>
+<td width="50%"><a href="docs/photobook/14-sailplane-cockpit.jpg"><img src="docs/photobook/thumbs/14-sailplane-cockpit.jpg" alt="The view from a sailplane's cockpit in Velia: the instrument panel and the yaw string on the canopy, the pines below and Emerald Bay with Fannette Island ahead"></a></td>
+</tr>
+</table>
+
+See the lake from above. The glider is an activity on a desktop or a tablet. It launches from the hills near your start.
+
+- **Three crafts.** A hang glider, a paraglider and a sailplane. Pick **Glider** on the start panel, pick a craft and press **Launch**. Or hold **T** while you sail and pick it from the list.
+- **Arcade or Sim.** Arcade is the default: the wing levels when you let go, and **Space** brakes to drop. Turn on **PRO**, or pick **Sim** on the craft menu, and the craft flies its real polar: no brake, and the speed is yours to hold.
+- **Fly.** **A D** bank. **W S** dive and climb; in Sim, faster and slower. Near the ground, **S** flares. **C** changes the view: the chase, the pilot's eye (the sailplane's cockpit), the wingtip and more. **G** is wingtip smoke. **R** tries again after a crash. On a tablet, a finger on the right half flies. A gamepad works too.
+- **Stay up.** Climb in the thermals: circle where the eagle circles. Land into the wind, on a beach or a field.
+- **Courses.** Three over Emerald Bay, each with gold, silver and bronze. The Narrows: a ring run against the clock. Pine skim: low and close along the pines, for points. Tea time: land on Fannette's rock.
+
 ## Photobook
 
-Rendered in Velia, in the browser. Tap a picture for the full size. Tessie's first two are above.
+Rendered in Velia, in the browser. Tap a picture for the full size. Tessie's and the gliders' are above.
 
 <table>
 <tr>
