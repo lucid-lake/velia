@@ -14,8 +14,8 @@
 //                   pocket, chordwise seams, glowing in its own colours with the sun through the top's panel over it (the top's batten
 //                   pockets dark lines through both); dull grey anodised tubes, the carbon basetube with its grip tape, steel fittings and
 //                   the carabiner; the harness's Cordura (near-black sides, a charcoal belly, a faded charcoal back panel, its piping a shade over,
-//                   grey webbing: the shoulder straps over the shoulders to the chest strap and its buckle, the leg bag's welted
-//                   seam, the hang and suspension straps; the zip along each side; a stiff tail fairing; soft creases; the armholes bound
+//                   grey webbing: the shoulder straps over the shoulders to the chest strap and its buckle, the leg bag's
+//                   compression straps, the hang and suspension straps; the zip along each side; soft creases; the armholes bound
 //                   round the sleeves), the reserve's container, the full-face helmet (satin grey over a carbon-look chin bar and
 //                   lower band, a black rubber seal, trim and visor pivots, a charcoal chin curtain round the neck) and its wide smoked
 //                   visor with a bronze mirror on the figure's head. Worn, not new: sun
@@ -64,11 +64,12 @@
 //   SHAPES[craft]  { planform, wingY, points(k), transmit }: the outline the shade and the shadow read, its height, the pilot's points
 import { COMMON } from './kayaks.js';
 import { lodDither, lodDraws, lodFade, lodFadeState, LOD_CUT_WGSL } from './lodCut.js';
+import { CRAFT_FILE, craftBytes } from './craftModels.js';
 import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HANG_PT, CURTAIN, POD, chordAt, leZ } from './gliderMesh.js';
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
 import { GLIDER_LOOK_WGSL, LOOK, HZ_N, DYE, throughTint } from './gliderLook.js';
 import { buildParaMesh, PARA_DYE, LINE, LINE_LOOK, LINE_ROW, RISER_MAILLON, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
-import { buildSailMesh, buildSailCockpit, sailplaneBytes, SAIL_GLB, DOOR, YAW_STRING, PANEL_POD, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, BODY as SAIL_BODY, COCKPIT_SUN_WGSL, COCKPIT_SUN, FRAME_CODE, sailTargets, sailHead, sailPoints, SEAT, SEAT_BACK, SEAT_PART, WHEELS, SPOILER } from './sailplaneMesh.js';
+import { buildSailMesh, buildSailCockpit, DOOR, YAW_STRING, PANEL_POD, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, BODY as SAIL_BODY, COCKPIT_SUN_WGSL, COCKPIT_SUN, FRAME_CODE, sailTargets, sailHead, sailPoints, SEAT, SEAT_BACK, SEAT_PART, WHEELS, SPOILER } from './sailplaneMesh.js';
 import { createGliderPilotRender, proneHead, pilotTargets, waveTargets, runTargets, pilotLook, SEAT_HARNESS, PILOT_LOOK, GLOVE, COCKPIT_BOUNCE } from './gliderPilot.js';
 import { CAP_FORM, HEAD_LOOK, BRIM_SHADE, FACE_AO } from './pilotHead.js';
 import { hexLinear } from './boat/colour.js';
@@ -120,11 +121,13 @@ export const POD_STRAP = Object.freeze({ z: Object.freeze([0.62, 0.98]), webM: 0
 // its colour), the bar-tack thread a grey over it (the pale grey of the old straps read as stickers), its satin sheen (rough: the woven
 // nylon's, against the Cordura's matte) and the strap's shade on the bag either side where it cinches it (shadeM: its reach, m; shade: how dark)
 export const WEB = Object.freeze({ nylon: Object.freeze([0.020, 0.020, 0.023]), ribM: 0.0025, rib: 0.3, thread: Object.freeze([0.16, 0.16, 0.165]), rough: 0.55, shadeM: 0.012, shade: 0.4 });
-// the pod's Cordura (linear): its sides near black, the leg fairing past the waist a charcoal a shade lighter, the belly between (a
-// competition pod's dark kit, so its folds and seams read in the sun, never a pale float); the piping and the zip's tapes a grey a shade
-// over it (a pale piping outlined the pod like a toy's moulding); the waist's seam and the tail's rim sewn welts in the cloth's own shade
-export const POD_SIDE = Object.freeze({ side: Object.freeze([0.045, 0.047, 0.052]), fairing: Object.freeze([0.075, 0.077, 0.082]), belly: Object.freeze([0.06, 0.062, 0.066]),
-  pipe: Object.freeze([0.085, 0.087, 0.092]) });
+// the pod's Cordura (linear): one cloth from the chest to the end, its sides near black, the belly a shade apart (a competition pod's
+// dark kit, so its folds and seams read in the sun, never a pale float); the piping and the zip's tapes a grey a shade over it (a pale
+// piping outlined the pod like a toy's moulding). Its seams run along the bag by its UV map's place round the body (u: 0 the top, ±1
+// the belly's centre; Blender's): the back panel inside back, the zip along each flank at zip (its tapes tape either side), the
+// belly's piped seam at belly; never by the normal (a fold turned a normal's line into rings round the bag)
+export const POD_SIDE = Object.freeze({ side: Object.freeze([0.045, 0.047, 0.052]), belly: Object.freeze([0.06, 0.062, 0.066]),
+  pipe: Object.freeze([0.075, 0.077, 0.082]), tapeC: Object.freeze([0.10, 0.102, 0.106]), back: 0.30, zip: 0.55, tape: 0.016, bellyU: 0.80 });
 // the pod's folds (m): the cloth bunched at the waist where the pod bends and behind the knees (their z, the band's half width), the
 // folds' height and their spacing along the body, large enough to shade at a chase camera's 2 m; cavity: how much darker a trough's
 // cloth is than a crest's; lumpM: the slack lumps' height along the leg bag (they break the pod's outline); uneven: how far each fold's
@@ -132,15 +135,13 @@ export const POD_SIDE = Object.freeze({ side: Object.freeze([0.045, 0.047, 0.052
 // sheen (matte: a high one ringed the pod's outline like a pool float's); crease: the long soft creases' height down the body (m);
 // pull: the straps' tension creases over the back (height, spacing, how far back they run, m); gather: the cloth bunched either side of
 // each leg strap where it cinches the bag (the ridges' height, their distance from the strap's middle, their half width, m); lumpK: the
-// lumps' rate along the body (per m: a few long slack bulges, so the chase camera's outline wanders); fair: the stiffened tail fairing
-// aft of the leg bag (its seam's z, the folds' fade ahead of it, m): the same Cordura stiffened, its own seams converging to the tail
-// (fairSeam: their welt's width, m, and their place round it, rad from the side), the soft folds gone from it; knee: the folds' share
+// lumps' rate along the body (per m: a few long slack bulges, so the chase camera's outline wanders); end: the bag's rounded end
+// (z where its folds start to fade, where they are gone, m: the cloth pulled taut over it); knee: the folds' share
 // behind the knees against the waist's; spiral: how far a fold turns round the body along its length (rad per rad: diagonal folds, never
-// rings); long: the taut cloth's long creases (their height, m; how many per radian round the body; their rate along it, per m; their
-// share on the fairing); cinch: how far each leg strap pulls the cloth in under it (against the gathers' ridges: a light cinch, never a
+// rings); long: the taut cloth's long creases (their height, m; how many per radian round the body; their rate along it, per m); cinch: how far each leg strap pulls the cloth in under it (against the gathers' ridges: a light cinch, never a
 // caterpillar's waist between segments)
 export const POD_FOLD = Object.freeze({ m: 0.026, waveM: 0.14, waistZ: 0.10, kneeZ: 0.62, waistW: 0.18, knee: 0.25, spiral: 2.4, cavity: 0.6, lumpM: 0.03, lumpK: 2.6, uneven: 0.85, sheen: 0.06, crease: 0.007,
-  fair: Object.freeze([1.10, 0.08]), long: Object.freeze([0.009, 1.3, 1.1, 0.75]), cinch: 0.3, fairSeam: Object.freeze([0.004, 0.9]),
+  end: Object.freeze([1.26, 1.38]), long: Object.freeze([0.009, 1.3, 1.1]), cinch: 0.3,
   pull: Object.freeze([0.004, 0.06, 0.45]), gather: Object.freeze([0.007, 0.045, 0.025]) });
 // the chest strap's quick-release buckle, on the strap (m: half sizes across and along it): its body and corner radius, the black
 // tongue in its middle, the webbing's bar slot in the tongue (half sizes, its offset along), the squeeze tabs (from across, their
@@ -420,13 +421,13 @@ fn podFold(p: vec3f) -> f32 {
     gather += (exp(-pow((abs(dz) - ${f(POD_FOLD.gather[1])}) / ${f(POD_FOLD.gather[2])}, 2.0)) * (0.7 + 0.6 * gn(vec2f(ang * 3.0, f32(k) * 7.0))) - ${f(POD_FOLD.cinch)} * exp(-pow(dz / ${f(POD_STRAP.webM * 0.6)}, 2.0)));
   }
   // the long creases of the taut nylon down the body (POD_FOLD.long): sharp valleys between broad crowns, wandering round the body as
-  // they run aft, so the pod reads as cloth pulled along its length, never a stack of rings; softer on the fairing's stiffened cloth
+  // they run aft, so the pod reads as cloth pulled along its length, never a stack of rings
   let lw = gn(vec2f(p.z * ${f(POD_FOLD.long[2])}, ang * 0.9 + 4.1));
   let lc = 2.0 * abs(gn(vec2f(ang * ${f(POD_FOLD.long[1])} + 2.0 * lw, p.z * ${f(POD_FOLD.long[2])})) - 0.5) - 0.3;
-  let longK = smoothstep(-0.30, -0.12, p.z) * (1.0 - smoothstep(1.40, 1.48, p.z));
-  // the stiffened tail fairing aft of POD_FOLD.fair[0]: the cloth's folds end ahead of its seam
-  let soft = 1.0 - smoothstep(${f(POD_FOLD.fair[0] - POD_FOLD.fair[1])}, ${f(POD_FOLD.fair[0])}, p.z);
-  return (${f(POD_FOLD.m)} * ring + ${f(POD_FOLD.lumpM)} * lump + ${f(POD_FOLD.gather[0])} * gather) * soft + ${f(POD_FOLD.long[0])} * lc * longK * mix(${f(POD_FOLD.long[3])}, 1.0, soft);
+  let longK = smoothstep(-0.30, -0.12, p.z);
+  // the bag's rounded end (POD_FOLD.end): the cloth pulled taut over it, every fold fading out
+  let soft = 1.0 - smoothstep(${f(POD_FOLD.end[0])}, ${f(POD_FOLD.end[1])}, p.z);
+  return ((${f(POD_FOLD.m)} * ring + ${f(POD_FOLD.lumpM)} * lump + ${f(POD_FOLD.gather[0])} * gather) + ${f(POD_FOLD.long[0])} * lc * longK) * soft;
 }
 // the folds' slope along the pod (z) and round it (per m of arc), by central differences
 fn podSlope(p: vec3f) -> vec2f {
@@ -728,13 +729,12 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         col = shadeM(v.world, n, alb, 0.85, 0.0, 0.3, mix(0.9, 0.5, handle), 0.0);
         return finish(col, v.pos.xy, v.world);
       }
-      // the hang glider's harness in Cordura (POD_SIDE): near-black sides over a charcoal belly with a piped seam between, the leg
-      // fairing's sides a shade lighter past the welted seam at the waist, a sun-faded charcoal nylon panel over the back from behind the
-      // shoulders to the tail (LOOK.podBack, its edge piped a shade over it), the reserve's container under the chest a shade apart with
+      // the hang glider's harness in Cordura (POD_SIDE): one bag of near-black sides over a charcoal belly with a piped seam between, a
+      // sun-faded charcoal nylon panel over the back from behind the shoulders to the end (LOOK.podBack, its edge piped a shade over
+      // it), every seam along the bag by its UV map's place round it (v.uc.x), the reserve's container under the chest a shade apart with
       // its grey handle. The webbing (45 mm, a lighter grey, raised, stitched along both edges): each shoulder strap from its suspension
       // anchor over the shoulder and down the chest, the chest strap across between them with its aluminium buckle; the armholes bound
-      // in a raised charcoal edge round the sleeves; the zip along each side between its tapes; the stiffened tail fairing (POD_FOLD.fair) in the back's matte
-      // Cordura, a welted rim at its seam and its own seams converging aft.
+      // in a raised charcoal edge round the sleeves; the zip along each side between its tapes.
       // Its folds: long soft creases down the body and tension wrinkles at the waist (a few mm, gone at a distance). Every line here
       // is by the harness's place (lp), not its coarse rings' normals, ahead of the back panel
       // the armholes: the pod opens round each upper arm where it leaves the harness (the arms' bones from render/pilotLight.js BODY)
@@ -780,8 +780,8 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let web = max(max(shoulder, chest), legStrap);
       let legDz = min(abs(lp.z - ${f(POD_STRAP.z[0])}), abs(lp.z - ${f(POD_STRAP.z[1])}));
       let legStitch = gline(legDz - ${f(POD_STRAP.webM / 2 * 0.72)}, 0.0012, aa) * legStrap * step(0.45, fract((lp.x + lp.y) * 140.0));
-      // none on the fairing, none on the chest's rounded front (its rings' angle would streak there)
-      let near = (1.0 - smoothstep(0.004, 0.02, aa)) * smoothstep(-0.40, -0.28, lp.z) * (1.0 - smoothstep(${f(POD_FOLD.fair[0] - 0.02)}, ${f(POD_FOLD.fair[0])}, lp.z));
+      // none over the rounded end, none on the chest's rounded front (its rings' angle would streak there)
+      let near = (1.0 - smoothstep(0.004, 0.02, aa)) * smoothstep(-0.40, -0.28, lp.z) * (1.0 - smoothstep(${f(POD_FOLD.end[0])}, ${f(POD_FOLD.end[1])}, lp.z));
       let noseF = 1.0 - smoothstep(-0.40, -0.30, lp.z);   // the rounded front's own soft folds, by its face (x, y) where the angle round would streak
       // the back's cloth pulled by the shoulder straps and the weight in the harness: creases running back and out from each strap's
       // anchor over the shoulders, fading down the back (POD_FOLD.pull: their height, their spacing across, how far back they run)
@@ -799,30 +799,26 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let sl2 = podSlope(lp) * (1.0 - web) * (1.0 - smoothstep(0.004, 0.03, aa));
       let az = normalize(vec3f(GI[0].z, GI[1].z, GI[2].z)); let tw = normalize(cross(az, n) + vec3f(1e-5, 0.0, 0.0));
       n = normalize(n - az * sl2.x + tw * sl2.y);
-      let ny = max(fwidth(nw.y), 1e-3);
-      let along = smoothstep(-0.32, -0.28, lp.z) * (1.0 - smoothstep(1.30, 1.34, lp.z));
-      let backW = smoothstep(0.42, 0.50, nw.y) * along;
-      let pipe = gline(nw.y - 0.46, 0.04, ny) * along;
-      let band = gline(lp.z - 0.30, 0.02, aa);
-      let zipD = nw.y + 0.05;
-      let zip = gline(zipD, 0.022, ny) * step(-0.3, lp.z) * step(lp.z, 1.2);
-      let tape = gline(abs(zipD) - 0.05, 0.02, ny) * step(-0.3, lp.z) * step(lp.z, 1.2);
-      let tail = smoothstep(${f(POD_FOLD.fair[0])}, ${f(POD_FOLD.fair[0] + 0.02)}, lp.z); let rim = gline(lp.z - ${f(POD_FOLD.fair[0] + 0.01)}, 0.008, aa);
-      let belly = 1.0 - smoothstep(-0.62, -0.52, nw.y);
-      let fairing = smoothstep(0.29, 0.33, lp.z);
-      let side = mix(${v3(POD_SIDE.side)}, ${v3(POD_SIDE.fairing)}, fairing);
-      var alb = mix(side, ${v3(POD_SIDE.belly)}, belly) * (0.92 + 0.16 * gn(vec2f(lp.z * 3.0, ang * 2.0)));
-      alb = mix(alb, ${v3(POD_SIDE.pipe)}, gline(nw.y + 0.57, 0.04, ny) * step(-0.3, lp.z) * step(lp.z, 1.3) * 0.85);   // the belly panel's piped seam
+      // the seams' place round the bag (Blender's UV map: 0 the top, 1 the belly's centre) and a pixel of it
+      let ru = abs(v.uc.x); let nu = max(fwidth(v.uc.x), 1e-4);
+      let along = smoothstep(-0.32, -0.28, lp.z) * (1.0 - smoothstep(${f(POD_FOLD.end[0])}, ${f(POD_FOLD.end[1])}, lp.z));
+      let backW = (1.0 - smoothstep(${f(POD_SIDE.back - 0.02)}, ${f(POD_SIDE.back)}, ru)) * along;
+      let pipe = gline(ru - ${f(POD_SIDE.back)}, 0.01, nu) * along;
+      let zipD = ru - ${f(POD_SIDE.zip)};
+      let zip = gline(zipD, 0.006, nu) * along;
+      let tape = gline(abs(zipD) - ${f(POD_SIDE.tape)}, 0.006, nu) * along;
+      let belly = smoothstep(${f(POD_SIDE.bellyU - 0.03)}, ${f(POD_SIDE.bellyU)}, ru);
+      var alb = mix(${v3(POD_SIDE.side)}, ${v3(POD_SIDE.belly)}, belly) * (0.92 + 0.16 * gn(vec2f(lp.z * 3.0, ang * 2.0)));
+      alb = mix(alb, ${v3(POD_SIDE.pipe)}, gline(ru - ${f(POD_SIDE.bellyU)}, 0.008, nu) * along * 0.85);   // the belly panel's piped seam
       alb = mix(alb, ${v3(LOOK.podBack)}, backW);
       // the back's centre panel sewn in along the body (POD_CLOTH: its seams' place across, each a darker welt with its stitching), and
       // the nylon's weave up close: cloth, never a moulded float
       let cseam = gline(abs(lp.x) - ${f(POD_CLOTH.seamX)}, 0.004, aa) * backW;
       let weaveP = (gn(vec2f(lp.x, lp.z) * 1400.0) - 0.5) * (1.0 - smoothstep(0.0006, 0.0018, aa));
       alb *= (1.0 - 0.45 * cseam) * (1.0 + ${f(POD_CLOTH.weave)} * weaveP);
-      if (v.slot == ${SLOT.chute}u) { alb = vec3f(0.07, 0.072, 0.078); alb = mix(alb, vec3f(0.30), gline(lp.x, 0.015, aa)); }
+      if (v.slot == ${SLOT.chute}u) { alb = vec3f(0.07, 0.072, 0.078); alb = mix(alb, ${v3(POD_SIDE.tapeC)}, gline(lp.x, 0.012, aa)); }
       alb = mix(alb, ${v3(POD_SIDE.pipe)}, pipe * 0.9);
-      alb = mix(alb, vec3f(0.16, 0.165, 0.17), tape * 0.9);   // the zip's tapes a grey the chase camera sees along each side
-      alb *= 1.0 - 0.45 * band;   // the waist's seam a sewn welt in the cloth's own shade, never a pale ring
+      alb = mix(alb, ${v3(POD_SIDE.tapeC)}, tape * 0.9);   // the zip's tapes a grey the chase camera sees along each side
       // the webbing: black nylon a shade over the Cordura, its tight weave's ribs along it and its edges rolled darker (WEB), so it reads
       // as strapping, never a pale band
       let wAlong = select(select(lp.x, lp.z, shoulder > 0.0), lp.x, legStrap > max(shoulder, chest));
@@ -831,11 +827,6 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       alb = mix(alb, ${v3(WEB.thread)}, max(stitch, legStitch) * 0.7);
       alb = mix(alb, vec3f(0.03, 0.031, 0.034), bind);
       alb = mix(alb, vec3f(0.012), zip * 0.9);
-      alb = mix(alb, ${v3(LOOK.podBack)}, tail);
-      // the fairing's own seams (POD_FOLD.fairSeam): along its top and down each side, converging to the tail, sewn welts in its cloth
-      let fr = max(length(vec2f(lp.x, lp.y + 0.12)), 0.02);
-      let fseam = max(gline((abs(ang - 1.5708)) * fr, ${f(POD_FOLD.fairSeam[0])}, aa), gline((abs(abs(ang) - ${f(POD_FOLD.fairSeam[1])})) * fr, ${f(POD_FOLD.fairSeam[0])}, aa)) * tail;
-      alb *= (1.0 - 0.45 * rim) * (1.0 - 0.5 * fseam);
       alb *= 1.0 + clamp(fold / ${f(POD_FOLD.m)}, -1.0, 1.0) * ${f(POD_FOLD.cavity)};   // the folds' troughs in their own shade
       let legEdge = legDz - ${f(POD_STRAP.webM / 2)};
       alb *= 1.0 - ${f(WEB.shade)} * (1.0 - smoothstep(0.0, ${f(WEB.shadeM)}, legEdge)) * step(0.0, legEdge) * smoothstep(-0.35, -0.15, nw.y);   // the strap's shade on the bag
@@ -843,8 +834,8 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       alb = mix(alb, metalA, bk);
       alb = mix(alb, vec3f(0.035, 0.036, 0.04), ladder);   // the ladder locks' black anodised aluminium
       // the sides' matte Cordura against the back panel's smoother nylon (a soft sheen along the back's folds)
-      col = shadeM(v.world, n, alb, mix(mix(mix(mix(0.9, 0.75, backW), 0.8, tail), ${f(WEB.rough)}, web), mix(0.42, 0.4, tongue), bk), bk * mix(0.8, 0.6, tongue) * (1.0 - bkSlot), ${f(POD_FOLD.sheen)},
-        mix(mix(mix(0.95, 0.9, backW), 0.9, tail), 0.0, bk), 0.0);
+      col = shadeM(v.world, n, alb, mix(mix(mix(0.9, 0.75, backW), ${f(WEB.rough)}, web), mix(0.42, 0.4, tongue), bk), bk * mix(0.8, 0.6, tongue) * (1.0 - bkSlot), ${f(POD_FOLD.sheen)},
+        mix(mix(0.95, 0.9, backW), 0.0, bk), 0.0);
     }
     case ${SLOT.helmet}u: {
       if (v.uc.y > 0.5) {   // the chin curtain (render/gliderMesh.js curtainAt): charcoal padded nylon, quilted in rings round the neck, a seam at the rim
@@ -1782,10 +1773,10 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
     { binding: 5, visibility: VX, buffer: { type: 'read-only-storage' } }] });
   // each craft's mesh, its wires or lines and its bind group (the wires' buffer is its own), made on its first frame
   const KINDS = {
-    hang: () => { const m = buildHangMesh(); return { mesh: m, lines: m.wires, nWires: m.wires.length / WIRE, mains: m.wires.length / WIRE, spanM: HANG.spanM, shape: SHAPES.hang, targets: (k) => pilotTargets(k), head: proneHead, flag: 0 }; },
+    hang: () => { const m = buildHangMesh(craftBytes('hang')); return { mesh: m, lines: m.wires, nWires: m.wires.length / WIRE, mains: m.wires.length / WIRE, spanM: HANG.spanM, shape: SHAPES.hang, targets: (k) => pilotTargets(k), head: proneHead, flag: 0 }; },
     para: () => { const m = buildParaMesh(); return { mesh: m, lines: m.lines, nWires: m.lines.length / LINE, mains: m.mains, spanM: 2 * PARA_PLANFORM[1][0], shape: SHAPES.para, targets: seatedTargets, head: seatedHead, flag: 1 }; },
     // the sailplane: no wires (one empty record keeps its buffer bindable); its pilot in a cap under the glass
-    sailplane: () => { const m = buildSailMesh(sailplaneBytes()); return { mesh: m, lines: new Float32Array(WIRE), nWires: 0, mains: 0, spanM: SAIL_WING.spanM, shape: SHAPES.sailplane, targets: sailTargets, head: sailHead, flag: 0, cap: true }; },
+    sailplane: () => { const m = buildSailMesh(craftBytes('sailplane')); return { mesh: m, lines: new Float32Array(WIRE), nWires: 0, mains: 0, spanM: SAIL_WING.spanM, shape: SHAPES.sailplane, targets: sailTargets, head: sailHead, flag: 0, cap: true }; },
   };
   let kinds = {};
   function kindOf(craft) {
@@ -1808,7 +1799,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
   function cockpitReady() {
     if (ck.vb) return true;
     const c = ck;
-    c.loading ??= fetch(SAIL_GLB.cockpit).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.arrayBuffer(); }).then((b) => {
+    c.loading ??= fetch(CRAFT_FILE.cockpit).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.arrayBuffer(); }).then((b) => {
       if (c !== ck) return;
       const m = buildSailCockpit(b);
       c.vb = device.createBuffer({ label: 'glider-cockpit', size: m.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });

@@ -184,6 +184,13 @@ test('the seated pilot\'s trousers: the knee\'s creases bunched unevenly (never 
   const weave = (fp) => wgslScope(SKIN, 'let fp = length(fwidth(v.bp))').lets(['weave'], { fp, vnoise3: () => 1, v: { bp: 0 } }).weave;
   assert.equal(weave(0.0015), 0, 'gone at a close thigh\'s 1.5 mm pixel'); assert.ok(weave(0.0002) > 0.4, 'there at a macro\'s');
   assert.ok(SUIT.knee[0] < 150, 'longer than a paddler\'s even ripples');
+  // shallow broad folds round the bent knee, never deep swirls that shine like latex: the creases' height at their deepest (m) and
+  // the share of the jacket's valley shade the trousers take
+  const kneeH = (kn, gy) => wgslScope(SKIN, 'let kneeK = ').lets(['kneeK', 'crease'], { vnoise3: () => 1, v: { bp: 0 }, vec3f: () => 0, sin: () => 1, y: 0, wob: 0, drape: 0, ax: 0, knee: kn, elb: 0 }).crease * SUIT.crease * gy;
+  assert.ok(kneeH(1, 1) > 0 && kneeH(1, 1) <= 0.0025, `the knee's creases ${(kneeH(1, 1) * 1000).toFixed(2)} mm deep`);
+  assert.ok(2 * Math.PI / SUIT.knee[0] >= 0.08, 'folds 8 cm or more apart');
+  const shade = (gy) => wgslScope(SKIN, 'let nearA = ').expr('        alb *= ', { alb: 1, cloth: 1, ridge: -1, cutLine: 1, gy, mix: (a, b, t) => a + (b - a) * t });
+  assert.ok(1 - shade(1) <= 0.25 && Math.abs(1 - shade(0) - SUIT.shade) < 1e-9, `the trousers' valleys ${(1 - shade(1)).toFixed(2)} darker, the jacket's ${(1 - shade(0)).toFixed(2)}`);
 });
 
 test('the seated pilot mirrors the sky only where the reflection looks up out of the cockpit; the other pilots everywhere', () => {

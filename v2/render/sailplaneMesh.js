@@ -1,5 +1,5 @@
 // The sailplane: its figures, and its meshes from the Blender models (tools/gliders/build_sailplane.py builds them from these figures:
-// v2/assets/gliders/sailplane.glb, the airframe; sailplane-cockpit.glb, the cockpit seen from the seat). The figures are a single-seat
+// v2/assets/gliders/sailplane.glb, the airframe; sailplane-cockpit.glb, the cockpit seen from the seat; render/craftModels.js loads them). The figures are a single-seat
 // glass club sailplane's published ones (Wikipedia "Schleicher ASK 23": span 15 m, wing area 12.9 m², aspect ratio 17.4, length 7.1 m,
 // height 1.4 m, glass-fibre and honeycomb, a T-tail, a nose wheel, a retracting main wheel and a tail skid; ATTRIBUTION.md "The
 // sailplane (facts)"). No maker's shape is traced, no mark or registration.
@@ -16,8 +16,6 @@
 // the leading edge … 1 the trailing edge; negative on the lower skin): the wing bends up with the load in the vertex shader and its
 // hinge lines are the shader's. The tail's u, c are its span and chord (the same sign rule); the canopy's u runs across it (0 and 1
 // its sills), c along it (0 its front edge, 1 its back edge).
-//   SAIL_GLB.airframe, SAIL_GLB.cockpit      the models' URLs
-//   loadSailplane(fetchFn) → Promise          fetches the airframe once (the air pack's load waits on it); sailplaneBytes() then has it
 //   buildSailMesh(glb) → { data, count, tris, runs: { near, inside, proxy, mid, far, glass, glassMid, head }, parts, planform, wingY }
 //     glb: the airframe's bytes; inside: the cockpit seen through the glass (the cockpit model takes its place in the cockpit view);
 //     glass, glassMid: the canopy (drawn after the solids, see-through: render/glider.js 'glider-glass'), not in near or mid;
@@ -30,7 +28,7 @@
 //   bulgeAt(z) → the canopy's bubble over the fuselage's top   glassTop(z, x) → the glass's (or the skin's) top at z, x across
 //   podAt(i, j) → a point of the instrument pod's shroud (i round its outline, j from its visor forward)
 import { meshBuilder, SLOT, VF } from './gliderMesh.js';
-import { parseGlb, sceneNodes, meshPrimitives, materialOf } from '../engine/gltf.js';
+import { readModel } from './craftModels.js';
 import { buildPilotHead } from './pilotHead.js';
 
 const DEG = Math.PI / 180;
@@ -257,44 +255,6 @@ export const sailPoints = () => [[0, -0.1, BODY.noseZ + 0.2], [0, -0.05, -1.0], 
 
 
 // ── the models ──
-export const SAIL_GLB = Object.freeze({ airframe: new URL('../assets/gliders/sailplane.glb', import.meta.url), cockpit: new URL('../assets/gliders/sailplane-cockpit.glb', import.meta.url) });
-let airframeBytes = null, airframeLoad = null;
-export function loadSailplane(fetchFn = globalThis.fetch) {
-  airframeLoad ??= fetchFn(SAIL_GLB.airframe).then((r) => { if (!r.ok) throw new Error(`sailplane model: ${r.status}`); return r.arrayBuffer(); })
-    .then((b) => { airframeBytes = b; return b; }, (e) => { airframeLoad = null; throw e; });
-  return airframeLoad;
-}
-export function sailplaneBytes() {
-  if (!airframeBytes) throw new Error('the sailplane model is not loaded');
-  return airframeBytes;
-}
-// the GLB's triangles as the game's vertices, gathered by the group each node hangs under (its root's name): positions and normals
-// carried into the airframe's frame by the node's transform, the slot by the material's name, u and c from the UV map, the ambient
-// occlusion Blender baked from the second UV map's u (1 where a part has none); moving parts
-// (a node with an axis in its extras) by name with their hinge
-function readModel(glb) {
-  const g = parseGlb(glb), groups = {}, parts = {};
-  const nodes = sceneNodes(g), byIndex = new Map(nodes.map((n) => [n.index, n]));
-  const rootOf = (n) => { while (n.parent != null) n = byIndex.get(n.parent); return n.name; };
-  for (const n of nodes) {
-    const ex = g.json.nodes[n.index].extras;
-    if (ex?.axis) parts[n.name] = { pivot: [n.world[12], n.world[13], n.world[14]], axis: ex.axis };
-    if (n.mesh == null) continue;
-    const out = (groups[rootOf(n)] ??= []), W = n.world;
-    for (const pr of meshPrimitives(g, n.mesh)) {
-      const slot = SLOT[materialOf(g, pr.material).name];
-      if (slot == null) throw new Error(`sailplane model: no slot ${materialOf(g, pr.material).name}`);
-      const P = pr.attributes.POSITION.array, N = pr.attributes.NORMAL.array, T = pr.attributes.TEXCOORD_0.array, O = pr.attributes.TEXCOORD_1?.array;
-      const idx = pr.indices ? pr.indices.array : Array.from({ length: P.length / 3 }, (_, i) => i);
-      for (const i of idx) {
-        const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], a = N[i * 3], b = N[i * 3 + 1], c = N[i * 3 + 2];
-        out.push(W[0] * x + W[4] * y + W[8] * z + W[12], W[1] * x + W[5] * y + W[9] * z + W[13], W[2] * x + W[6] * y + W[10] * z + W[14],
-          W[0] * a + W[4] * b + W[8] * c, W[1] * a + W[5] * b + W[9] * c, W[2] * a + W[6] * b + W[10] * c, slot, T[i * 2], T[i * 2 + 1], O ? O[i * 2] : 1);
-      }
-    }
-  }
-  return { groups, parts };
-}
 // the pilot's stand-in (the figure still streaming, and the mid level): the torso reclined in the seat and the head; and the pilot's
 // sculpted head (render/pilotHead.js) in the head's own frame
 function pilotParts() {
@@ -310,7 +270,7 @@ function pilotParts() {
 }
 const ORDER = ['near', 'inside', 'proxy', 'mid', 'far', 'glass', 'glassMid', 'head'];
 export function buildSailMesh(glb) {
-  const { groups, parts } = readModel(glb), pilot = pilotParts(), all = { ...groups, ...pilot }, runs = {}, data = [];
+  const { groups, parts } = readModel(glb, 'sailplane', SLOT), pilot = pilotParts(), all = { ...groups, ...pilot }, runs = {}, data = [];
   for (const k of ORDER) {
     const a = all[k];
     if (!a) throw new Error(`sailplane model: no ${k}`);
@@ -321,7 +281,7 @@ export function buildSailMesh(glb) {
   return { data: d, count: d.length / VF, tris: (runs.near.count + runs.inside.count + runs.proxy.count) / 3, runs, parts, planform: SAIL_PLANFORM, wingY: WING.y };
 }
 export function buildSailCockpit(glb) {
-  const { groups } = readModel(glb), a = groups.cockpit;
+  const { groups } = readModel(glb, 'sailplane', SLOT), a = groups.cockpit;
   if (!a) throw new Error('sailplane cockpit model: no cockpit');
   const data = new Float32Array(a);
   return { data, count: data.length / VF, tris: data.length / VF / 3, runs: { cockpit: { first: 0, count: data.length / VF } } };
