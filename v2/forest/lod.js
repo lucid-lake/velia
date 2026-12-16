@@ -108,6 +108,23 @@ export function keepAt(d, u, L, shrub = false, air = null) {
   if (d > L.fade) keep *= 1 - (d - L.fade) / (L.far - L.fade);
   return u < keep ? widen : 0;
 }
+// From the air the forest is the terrain's canopy surface (render/terrain.js: crowns and gaps lit by the land's slope, as the far
+// hills'), and the cards draw only near the eye: as the eye rises from h[0] to h[1] m over the ground the reach falls from the
+// ground's (L) to fade / far m (by the same share a metre). On the boat and in a low glide along a shore, the ground's reach.
+export const AIR_CARDS = Object.freeze({ h: Object.freeze([25, 80]), fade: 140, far: 240 });
+// the air reach's weight at an eye agl m over the ground (0 to 1, smooth)
+export function airCardsK(agl) {
+  const t = Math.min(1, Math.max(0, (agl - AIR_CARDS.h[0]) / (AIR_CARDS.h[1] - AIR_CARDS.h[0])));
+  return t * t * (3 - 2 * t);
+}
+// the reach drawn at weight k (into out): thin, fade, far and shrubFar; wmax and cap the ground's; air: k (the terrain's canopy
+// surface takes the ground under the cards by it)
+export function airReach(L, k, out = {}) {
+  const g = (a, b) => a * (b / a) ** k;
+  out.fade = g(L.fade, AIR_CARDS.fade); out.far = g(L.far, AIR_CARDS.far); out.thin = Math.min(g(L.thin, AIR_CARDS.fade), out.fade);
+  out.shrubFar = Math.min(L.shrubFar, out.far); out.wmax = L.wmax; out.cap = L.cap; out.air = k;
+  return out;
+}
 // the share of the ground the drawn cards still cover at d (relative to near): the terrain's floor ↔ canopy weight
 export function coverNear(d, L) {
   if (d >= L.far) return 0;

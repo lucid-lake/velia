@@ -21,8 +21,9 @@ export const RULES = Object.freeze({
 // rules with young heights and keep × keep: more, smaller trees and the understory's shrubs between the stand's. A region whose cells
 // are already fine (split under 2: Sand Harbor's 6.4 m) has none. The window moves when the eye leaves its middle tile by `move` m;
 // its trees show only within `reach` of the eye (each axis, thinned by their own hash over its outer `fade` share), a square that
-// stays inside the window wherever the eye is between moves, so a move never adds or drops a tree on the screen.
-export const AIR_FILL = Object.freeze({ tiles: 8, slots: 3136, keep: 0.45, h: Object.freeze([2.5, 9, 1.6]), move: 64, fade: 0.4 });
+// stays inside the window wherever the eye is between moves, so a move never adds or drops a tree on the screen. From high up the cards
+// end near the eye (forest/lod.js AIR_CARDS), so the window reaches just past them.
+export const AIR_FILL = Object.freeze({ tiles: 4, slots: 3136, keep: 0.45, h: Object.freeze([2.5, 9, 1.6]), move: 64, fade: 0.4 });
 // m round the eye (each axis) the fill shows: the window's half less the eye's farthest from its middle (move + half a tile)
 export const airFillReach = (R) => AIR_FILL.tiles * 0.5 * R.tile - AIR_FILL.move - 0.5 * R.tile;
 // the window (its first tile's i, j) the eye wants: `was` while the eye stays within move m (+ half a tile's rounding) of its middle

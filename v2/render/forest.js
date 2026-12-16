@@ -23,7 +23,7 @@ import { wgslStruct } from '../engine/uniforms.js';
 import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY, LAND_LOOK } from './sky.js';
 import { TERRAIN_BIND, TERRAIN_HEIGHT, COVER_BIND, GROUND_WGSL } from './terrain.js';
 import { frustumPlanes, boxInFrustum, TREE } from '../terrain/quadtree.js';
-import { FOREST, REGION, regionSlots, MAX_TILES, createTilePicker, AIR_THIN, SOURCE } from '../forest/lod.js';
+import { FOREST, REGION, regionSlots, MAX_TILES, createTilePicker, AIR_THIN, SOURCE, airReach, airCardsK } from '../forest/lod.js';
 import { scatterWgsl, AIR_FILL, airFillRegion, airFillReach, airFillWindow } from '../forest/scatter.js';
 import { N_LAYERS, packBits } from '../forest/format.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';   // M5c: the terrain's shadow on the cards
@@ -58,13 +58,13 @@ export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // slope) with its seams to the next in shade (seam); on its face the needles' tufts (tuft: how many across the crown's radius, each a
 // bump: needle its slope, tuftDark the light left between them);
 // lit: the crown's value on the sun's far side and on its sun side (a gradient across the domes);
-// spread: a crown's extra width once its card lies flat; nearUp: the near meshes' band's growth on the screen looking straight
-// down; grow: the far crowns' extra width over growAt m, which closes a stand
+// spread: a crown's width once its card lies flat, over its own (under 1: from high up the cards are crowns among the canopy surface's,
+// not wide balls over it); nearUp: the near meshes' band's growth on the screen looking straight down
 export const ABOVE = Object.freeze({
   flat: [65, 75], down: [30, 50], look: [60, 80], lit: Object.freeze([0.7, 1.3]), side: 0.65, lift: 2.6, liftSun: Object.freeze([0.1, 0.35]),
-  spread: 0.15, nearUp: 6, grow: 1.8, growAt: Object.freeze([150, 600]), bias: 0.0,
+  spread: 0.85, nearUp: 6, bias: 0.0,
   clumps: Object.freeze([7, 11]), clumpR: Object.freeze([0.26, 0.42]), clumpTone: 0.18, lop: 0.25, fringe: 0.2, dome: 0.55, seam: 0.5, needle: 1.6, tuft: 15, tuftDark: 0.4,
-  tone: 0.15, value: 3.4, oliveMin: 0.6, olive: Object.freeze([1.0, 1.0, 0.72]),
+  tone: 0.15, value: 2.2, oliveMin: 0.6, olive: Object.freeze([1.0, 1.0, 0.72]),
 });
 // the view's weight for ABOVE.down from the sine of its pitch below the horizon: 0 under look[0]°, 1 past look[1]°
 export function lookDown(sinDown) {
@@ -639,9 +639,6 @@ fn decide(rec0: vec4f, guard: bool, fill: bool, out: ptr<function, vec4f>) -> bo
     let kAir = min(1.0, (2.0 * CROWN * r * U.lod2.y / max(d, 1.0) / U.air.y) * (2.0 * CROWN * r * U.lod2.y / max(d, 1.0) / U.air.y));
     k = select(k, max(k, kAir), U.air.x > 0.0);
     widen = min(wmax, 1.0 / sqrt(k));
-    // air mode: the far crowns are drawn wider (ABOVE.grow, the card's vertex), so fewer cover the ground: the count falls with the width (half of what holds the cover; the closed carpet stays)
-    let kGrow = 1.0 / pow(1.0 + U.air.x * ${f(ABOVE.grow)} * smoothstep(${f(ABOVE.growAt[0])}, ${f(ABOVE.growAt[1])}, d), 1.0);
-    k *= kGrow;
     if (d > fade) { k *= 1.0 - (d - fade) / (far - fade); }
     keep = u < k;
   }
@@ -862,8 +859,7 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   let yaw = hash01(seed) * 6.2831853; let cy = cos(yaw); let sy = sin(yaw);
   // the lidar crown's radius (a shrub: as wide as tall). T1: up to 2.2 × the height (was 1.6: the clamp held most crowns,
   // so every tree of a species had one width); the snag and the shrub keep 1.6 (a stem is not widened)
-  let dEye = length(F.cam.xyz - vec3f(rec.x, rec.z, rec.y));   // (air mode: the far crowns widen with it, to close a stand)
-  let sxz = clamp(CROWN * r / S.rho, 0.45 * h, select(${f(SXZ_MAX)}, 1.6, dl == 5u || dl == 6u) * h) * widen * crownJit(seed) * (1.0 + U.air.x * ${f(ABOVE.grow)} * smoothstep(${f(ABOVE.growAt[0])}, ${f(ABOVE.growAt[1])}, dEye));   // (a crown ± its own width: forest/variety.js)
+  let sxz = clamp(CROWN * r / S.rho, 0.45 * h, select(${f(SXZ_MAX)}, 1.6, dl == 5u || dl == 6u) * h) * widen * crownJit(seed);   // (a crown ± its own width: forest/variety.js)
   // sunk 0.25 m + 1.5 % so a trunk's foot never floats on a slope; a shrub (layer 6) only 0.08 m: its skirt lies on the ground
   let sink = select(0.25 + 0.015 * h, 0.08, layer == 6u);
   let base = vec3f(rec.x, rec.z - sink, rec.y);
@@ -883,8 +879,7 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   // the strip's rows, foot to top (the uvs stay affine in q: the rows change no pixel of a still card)
   let cu = select(-S.R, S.R, (vi & 1u) == 1u); let cv = mix(win.x, win.y, f32(vi >> 1u) / ${f(SWAY.rows - 1)});
   let q = vec3f(0.0, 0.5, 0.0) + right * cu + up * (cv - 0.5 * cos(e));
-  // from above a stand's crowns reach their neighbours (ABOVE.spread: the lidar's segmentation draws them apart)
-  let spr = sxz * (1.0 + ${f(ABOVE.spread)} * fl);
+  let spr = sxz * mix(1.0, ${f(ABOVE.spread)}, fl);
   let ofs = rotY(vec3f(q.x * spr, q.y * h, q.z * spr), cy, sy);
   // the sway (forest/sway.js): the local wind at the root, the tree's own phase, bent from the foot (q.y: the height's share)
   var sw = vec2f(0.0);
@@ -1434,7 +1429,11 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { if (i < 0 || j < 0 || i >= NB || j >= NB) continue; const k = 2 * (j * NB + i); if (cellsB[k] < lo) lo = cellsB[k]; if (cellsB[k + 1] > hi) hi = cellsB[k + 1]; }
     out[0] = lo; out[1] = hi; return out;
   }
-  const picker = createTilePicker({ L, ground, boxInFrustum, offsets: OFF, region });
+  // the reach drawn this frame (forest/lod.js airReach): the ground's (L) on the boat and in a low glide; from higher in the air the
+  // cards end near the eye and the terrain's canopy surface is the forest past them. The picker, the cull and the terrain read it
+  const Lv = airReach(L, 0);
+  let airCards = 0;   // its weight (forest/lod.js airCardsK: the eye's height over the ground)
+  const picker = createTilePicker({ L: Lv, ground, boxInFrustum, offsets: OFF, region });
   const planes = new Float64Array(20);
 
   // --- the data stream: a worker decodes; the frame uploads ≤ 1 MB slices ---
@@ -1615,7 +1614,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     // measurement only (main.js ?layers=, has(name): the layer kept): the canopy map (its rebuilds and the terrain's read), the air
     // floor, the density under the eye
     setAirParts(has) { parts.map = has('canopymap'); parts.density = has('airdensity'); terrain?.setAirFloor?.(has('airfloor')); },
-    setReach(o = {}) { for (const k of ['thin', 'fade', 'far', 'shrubFar']) if (Number.isFinite(o[k])) L[k] = o[k]; terrain?.setForest?.(L, true); },
+    setReach(o = {}) { for (const k of ['thin', 'fade', 'far', 'shrubFar']) if (Number.isFinite(o[k])) L[k] = o[k]; terrain?.setForest?.(airReach(L, airCards, Lv), true); },
     get queued() { return queue.length; },
     load, pump,
     // the data's download so far, for the loading caption: { done, total } bytes over the files whose size is known (null before
@@ -1703,13 +1702,17 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       const dOff = densityOff || !parts.density;
       if (fillR && airK > 0 && !dOff) fillWant = airFillWindow(eye, region, fillWant); else if (picker.src.fill) { picker.src.fill = null; fillAt = null; }
       if (terrain.stats.swaps !== lastSwaps) { lastSwaps = terrain.stats.swaps; placeDirty = !!picker.src.trees; scatterDirty = true; yardDirty = yardN > 0; }
+      // from the air the cards' reach falls with the eye's height (forest/lod.js airReach); the terrain is told when it moves
+      const gH = terrain.field?.height(eye[0], eye[2]) ?? 0, agl = eye[1] - gH;
+      const k = airK > 0 ? Math.round(airCardsK(eye[1] - Math.max(0, gH)) * 64) / 64 : 0;   // (in 64 steps: the terrain is told only when it moves)
+      if (k !== airCards) { airCards = k; terrain?.setForest?.(airReach(L, k, Lv), true); }
       frustumPlanes(viewProj, planes);
       tileCount = stats.mipsDone ? picker.pick(eye, planes) : 0;
       if (tileCount) device.queue.writeBuffer(tilesBuf, 0, picker.out.buffer, 0, tileCount * 16);
       stats.tiles = tileCount; stats.tested = picker.tested;
       for (let i = 0; i < 20; i++) fuData[i] = planes[i];
-      fuData[20] = L.thin; fuData[21] = L.fade; fuData[22] = L.far; fuData[23] = L.wmax;
-      fuData[24] = L.shrubFar; fuData[25] = focalPx; fuData[26] = L.cap; fuData[27] = stats.mipsDone ? 1 : 0;
+      fuData[20] = Lv.thin; fuData[21] = Lv.fade; fuData[22] = Lv.far; fuData[23] = Lv.wmax;
+      fuData[24] = Lv.shrubFar; fuData[25] = focalPx; fuData[26] = L.cap; fuData[27] = stats.mipsDone ? 1 : 0;
       fuData[28] = eye[0]; fuData[29] = eye[1]; fuData[30] = eye[2]; fuData[31] = tileCount;
       fuData[35] = nearOn && !nearLevelOff && tuftsBaked ? 1 : 0;   // the near trees: only once their tuft masks are in (the cards hold till then)
       fuData[36] = dt / NEAR_FADE_S; fuData[37] = snap || !(dt > 0) ? 1 : 0; fuData[38] = frameNo = (frameNo + 1) % (1 << 24);
@@ -1718,7 +1721,6 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       if (canopyMap) {
         const on = airK > 0 && parts.map;
         if (sun) { sunA[0] = sun.x; sunA[1] = sun.y; sunA[2] = sun.z; }
-        const agl = eye[1] - (terrain.field?.height(eye[0], eye[2]) ?? 0);
         const changed = on && sun && fwd && stats.mipsDone ? canopyMap.update({ eye, fwd, sun: sunA, agl, ranges: rangesIn, version: treesVersion, all: snap })
           : on ? false : canopyMap.off();
         if (changed) terrain?.setCanopyMap?.(canopyMap.U);

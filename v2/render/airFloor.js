@@ -31,9 +31,21 @@ export const AIR_FLOOR = Object.freeze({
   under: Object.freeze({ c: Object.freeze([0.014, 0.022, 0.011]), w: Object.freeze([0.6, 1.0]), fp: Object.freeze([0.1, 0.6]) }),
   // the open ground's grade from the air: the share graded, the dark and the pale patches' value, their warm tint, the noise's cut
   open: Object.freeze({ dark: 1.0, low: 0.45, high: 0.78, tint: Object.freeze([0.9, 0.8, 0.68]), patch: Object.freeze([0.42, 0.58]) }),
-  crownM: 8,            // m: the far canopy's crown spacing from the air
-  farFade: Object.freeze([4, 10]),   // m of a pixel's footprint over which the far crowns fade to their mean
-  farMean: 0.75,        // the crowns' and gaps' mean tone (divided out, so the blanket's mean holds as they fade)
+  // the canopy surface from the air (render/terrain.js, the canopy blanket: past the cards, and under them from high up): crowns on a
+  // jittered grid of crownM m, each 0.6 to 1.5 of a cell across (3 to 8 m), its outline ragged, its tone its own (± tone), its top
+  // lit and its rim and the gaps between in shade (gap: the gap's value), needle tufts on its face while a pixel is under tuftFp m;
+  // fading to the mean (mean: the crowns' and gaps' mean value, divided out) over farFade m of a pixel's footprint; gain: the
+  // canopy's value from the air (the blanket's albedo is a far slope's, under the air's haze)
+  crownM: 5,
+  tone: 0.28,
+  gap: 0.22,
+  tuftFp: Object.freeze([0.15, 0.6]),
+  farFade: Object.freeze([3, 9]),
+  mean: 0.55,
+  gain: 2.9,
+  gainAt: Object.freeze([300, 1200]),   // m from the eye over which the gain falls to none (the far hills keep their look)
+  lowSun: 0.8,          // and under a low sun (its sine 0.1 to 0.35) up to 1 + this: the crowns' lit tops, not a slope's mean (render/forest.js airLift)
+  bed: 0.75,           // under the cards: the surface's value (the stand's lower crowns, in their shade)
 });
 const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(3)).join(', ')})`;
 // fp: the pixel's footprint (m); a feature of size s keeps its edge while fp is under s and fades to its area's mean past it
@@ -129,24 +141,35 @@ fn airCrackPine(xz: vec2f, fp: f32, k: vec2f) -> vec2f {
   // (from a low eye a painted crown reads flat: they show from about 100 m up, where a real one is a few pixels)
   return vec2f(crown, sh) * smoothstep(0.08, 0.2, fp) * (1.0 - smoothstep(2.0, 6.0, fp));
 }
-// the far forest from the air (past the cards: the canopy blanket, render/terrain.js): round crowns at about crownM m (a jittered
-// grid's nearest centre, each its own size), the crown a dome whose normal the sun lights (its far side in its own shade), the gaps
-// between them dark; the clumps at about 30 m in the cover. xz, the blanket's cover there; → (the dome's tilt x, z, its share of the
-// pixel 0..1 (1: a crown, 0: a gap), the clump's cover factor)
-fn airCrowns(xz: vec2f, cover: f32) -> vec4f {
+// the canopy surface from the air (render/terrain.js: the canopy blanket): round crowns about crownM m apart (a jittered grid's highest
+// dome, each its own size and tone), the crown a dome whose normal the sun lights (its far side in its own
+// shade), its rim and the gaps between crowns dark, needle tufts on its face; the clumps at about 30 m in the cover. xz, the blanket's
+// cover there, fp the pixel's footprint (m); → (the dome's tilt x, z, its share of the pixel 0..1 (1: a crown, 0: a gap), its value)
+fn airCrowns(xz: vec2f, cover: f32, fp: f32) -> vec4f {
   let q = xz / ${AIR_FLOOR.crownM.toFixed(1)}; let cell = floor(q);
-  var best = 9.0; var off = vec2f(0.0); var rad = 0.5;
-  // the cell and its three neighbours toward the point's own quarter (a crown is at most 0.64 of a cell across its centre)
-  let nb = select(vec2f(-1.0), vec2f(1.0), fract(q) > vec2f(0.5));
-  for (var k = 0; k < 4; k++) { let i = select(0.0, nb.x, (k & 1) == 1); let j = select(0.0, nb.y, (k & 2) == 2); {
-    let c = cell + vec2f(i, j);
-    let ctr = c + 0.15 + 0.7 * vec2f(hash(c + vec2f(1.3, 7.1)), hash(c + vec2f(5.9, 2.4)));
-    let r = 0.42 + 0.22 * hash(c + vec2f(3.7, 3.7));
-    let d = length(q - ctr) / r;
-    if (d < best) { best = d; off = (q - ctr) / r; rad = r; }
+  // the outline's raggedness (a crown is clumps of boughs, not a disc), gone once a pixel spans it
+  let rag = (vnoise(xz / 1.1 + vec2f(3.7, 1.3)) - 0.5) * 0.45 * (1.0 - smoothstep(0.3, 1.2, fp));
+  // each held crown a dome (1 - d², d its distance over its radius); the highest wins, so two crowns meet in a crease (a dark seam
+  // between round outlines), never a straight cell edge
+  let grp = vnoise(xz / 15.0 + vec2f(7.3, 2.9));
+  let share = mix(0.35, 1.05, cover) * mix(0.55, 1.2, grp);   // a cell holds a crown by the cover and the crowns' groups (about 15 m)
+  var top = -1.0; var off = vec2f(2.0); var id = cell;   // (no crown held round here: a gap)
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+    let c = cell + vec2f(f32(i), f32(j));
+    if (hash(c * 0.37 + vec2f(2.2, 9.1)) > share) { continue; }
+    let ctr = c + 0.5 + 0.7 * (vec2f(hash(c + vec2f(1.3, 7.1)), hash(c + vec2f(5.9, 2.4))) - 0.5);
+    let r = 0.3 + 0.45 * hash(c + vec2f(3.7, 3.7));
+    let o = (q - ctr) / r; let hgt = (1.0 - dot(o, o)) * r;
+    if (hgt > top) { top = hgt; off = o; id = c; }
   } }
+  let best = sqrt(min(dot(off, off), 4.0)) + rag;
   let clump = smoothstep(0.25, 0.75, vnoise(xz / 30.0 + vec2f(4.1, 8.3)));
-  let inside = (1.0 - smoothstep(0.75, 1.0, best)) * step(hash(cell * 0.37 + vec2f(2.2, 9.1)), mix(0.55, 1.0, cover));
-  return vec4f(off * 0.9, inside, mix(0.75, 1.1, clump));
+  let inside = 1.0 - smoothstep(0.8, 1.0, best);
+  // the crown's own value, its rim in shade (the boughs' edge drops away from the sun's top light), the tufts' bumps on its face
+  var val = (1.0 + ${AIR_FLOOR.tone.toFixed(2)} * (2.0 * hash(id + vec2f(8.1, 0.6)) - 1.0)) * mix(1.0, 0.6, smoothstep(0.45, 0.95, best)) * mix(0.8, 1.1, clump);
+  var tilt = off * 0.6;
+  let tw = 1.0 - smoothstep(${AIR_FLOOR.tuftFp[0].toFixed(2)}, ${AIR_FLOOR.tuftFp[1].toFixed(2)}, fp);
+  if (tw > 0.0) { let t = afNoiseG(xz / 0.7 + id * 3.1); tilt += t.yz * 0.35 * tw; val *= 1.0 + (t.x - 0.5) * 0.5 * tw; }
+  return vec4f(tilt, inside, val);
 }`;
 export const AIR_FLOOR_PINE = v3(AIR_FLOOR.crackPine);

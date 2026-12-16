@@ -5,6 +5,9 @@
 //     and each crown has a sun side and a shade side: the crowns' brightness spreads over SPREAD_MIN levels (a standard deviation);
 //     and the floor between them is duff in shade, not a pale tan: the pale share of that frame is under PALE_NEAR;
 //   30 m straight down at noon: no near meshes (seen from above a mesh's crown is its boughs' star; the cards' crowns are rounded);
+//   300 m straight down at noon: the forest is the terrain's canopy surface, not cards (from that high the cards draw only near the eye,
+//     forest/lod.js AIR_CARDS): under CARDS_300 cards drawn (main drew about 3,500 rounded crowns there, a field of broccoli), while 100 m
+//     straight down the cards stand round the eye (over CARDS_100);
 //   300 m straight down at noon: the stand reads closed, as the orthomosaic of Emerald Point does (0.94 of it canopy, its mean luma 82):
 //     the canopy (green over red: the crowns and the understory between them) is over CLOSED_MIN of the frame, and its mean
 //     brightness within LIT_RANGE (the crowns were 40 % darker than the real ones);
@@ -23,7 +26,7 @@ const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : nul
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const W = 1280, H = 720, CLOSED_MIN = 0.85, LIT_RANGE = [60, 90], BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 36, LIME_MAX = 0.03, SPREAD_MIN = 24, PALE_NEAR = 0.06;
+const W = 1280, H = 720, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_RANGE = [60, 90], BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 36, LIME_MAX = 0.03, SPREAD_MIN = 24, PALE_NEAR = 0.06;
 const S = AIR_SCENES.forest;
 const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
 // the crowns' detail: the mean step of the brightness between horizontal neighbours, over the pixels of the crowns (dark and green)
@@ -62,7 +65,7 @@ function canopy(p) {
 }
 const greens = (p) => { let s = 0, n = 0; for (let i = 0; i < p.data.length; i += 4) if (p.data[i + 1] > p.data[i] && p.data[i + 1] >= p.data[i + 2]) { s += luma(p.data, i); n++; } return s / Math.max(n, 1); };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
-const meshes = {};   // the near meshes drawn in each view, by its name
+const meshes = {}, cards = {};   // the near meshes and the cards drawn in each view, by its name
 // the scene in air mode at the hour, then the camera pinned: agl m over the scene, pitch deg down (90: straight down), a frame each
 async function views(hour, list) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
@@ -95,6 +98,7 @@ async function views(hour, list) {
       for (let i = 0; i < 30; i++) await V.renderOnce();
     }, [agl, pitch]);
     meshes[name] = await page.evaluate(() => window.__velia.stats?.()?.forest?.near?.trees ?? -1);
+    cards[name] = await page.evaluate(() => window.__velia.stats?.()?.forest?.visible ?? -1);
     const shot = await page.screenshot({ type: 'png' });
     if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}-${name}.png`, shot);
     out.push(PNG.sync.read(shot));
@@ -106,6 +110,8 @@ async function views(hour, list) {
 try {
   const [d100, d300, d800] = await views(12, [[30, 90, 'd30'], [100, 90, 'd100'], [300, 90, 'd300'], [800, 90, 'd800']]).then((v) => v.slice(1));
   check(meshes.d30 === 0, `30 m straight down: the crowns are the rounded cards, no near mesh's star of boughs (${meshes.d30} near meshes)`);
+  check(cards.d300 >= 0 && cards.d300 < CARDS_300, `300 m straight down: the canopy surface is the forest, ${cards.d300} cards drawn (under ${CARDS_300})`);
+  check(cards.d100 > CARDS_100, `100 m straight down: the cards stand round the eye, ${cards.d100} drawn (over ${CARDS_100})`);
   const c3 = canopy(d300);
   check(c3.share > CLOSED_MIN, `300 m straight down: the canopy is ${(100 * c3.share).toFixed(1)} % of the frame (over ${100 * CLOSED_MIN} %)`);
   check(c3.mean > LIT_RANGE[0] && c3.mean < LIT_RANGE[1], `300 m straight down: the canopy's mean brightness ${c3.mean.toFixed(1)} (${LIT_RANGE[0]} to ${LIT_RANGE[1]})`);
