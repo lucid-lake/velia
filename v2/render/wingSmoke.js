@@ -47,7 +47,8 @@ const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 
 // slots: points a tip in the ring; spacingM: a point each spacingM flown through the air, perFrame at most in one frame; sub: the pieces
 // each segment is drawn in (the curls evaluated along it); breakM: a jump this far (a relaunch, a retry) starts a new trail; lifeS: its
 // fade's end, varying along the trail over lifeM; w: the width (m) from w[0] to w[1] with time constant wS, its alpha falling as (w[0] / w)
-// to the power spread as it widens; alpha: the core's opacity (opaque: the puffs thin it, the grain and the rag its feather); tail: the oldest share of the ring that fades out; curl: the layered smooth noise the trail wobbles with (each layer's
+// to the power spread as it widens; alpha: the core's opacity (opaque: the puffs thin it, the grain and the rag its feather);
+// tail: the oldest share of the ring that fades out; curl: the layered smooth noise the trail wobbles with (each layer's
 // cells lambda m apart along the trail, its reach m, grown over s seconds; the layers from sharedM up are the same for both tips, the
 // finer ones each tip's own, their strength varying along the trail over patchM); screen: a jagged wobble sized on the screen, so it survives
 // distance: cells lambda m long (straight sides and corners), each at most px pixels (at 720 lines) of reach and at most slope of its cell's length, kept only while its cell is between showPx[0] and

@@ -54,7 +54,8 @@ test('a soft line at any depth: its core at most 2.5 px a side at 1x and 5 px at
     const k = resY / 720;
     for (const depth of [1, 3, 5, 10]) {
       const d = smokePx(smokeWidth(0), depth, fy, resY);
-      assert.ok(d.half <= 2.5 * k && d.wide <= d.half + 1.7 * k && d.wide >= d.half + 1.2 * k && d.alpha === 1, `${resY} lines, ${depth} m off: ${d.half.toFixed(2)} px a side, ${d.wide.toFixed(2)} with the feather`);
+      assert.ok(d.half <= 2.5 * k && d.wide <= d.half + 1.7 * k && d.wide >= d.half + 1.2 * k && d.alpha === 1,
+        `${resY} lines, ${depth} m off: ${d.half.toFixed(2)} px a side, ${d.wide.toFixed(2)} with the feather`);
     }
     // 300 m off, 15 s old: thinner than its floor, it keeps at least a third of its alpha; 800 m off, fresh, under a half
     const mid = smokePx(smokeWidth(15), 300, fy, resY), far = smokePx(smokeWidth(0), 800, fy, resY);
@@ -86,7 +87,8 @@ test('it puffs and thins along the trail: wider where denser, its core a touch l
 
 // the trail's line seen side on (along it, across it) every h m from fromM over lenM, at an age
 const line = (k, age, fromM, lenM, axis, h) => Array.from({ length: Math.round(lenM / h) + 1 }, (_, i) => smokeKink(fromM + i * h, age, k)[axis]);
-test('straight from the tip, then curling as it ages into fine, dense, uneven, jagged crinkles of mixed small sizes: no large meander, 450 or more bends per 400 m, the trail keeping its direction', () => {
+test('straight from the tip, then curling as it ages into fine, dense, uneven, jagged crinkles of mixed small sizes: no large meander, '
+  + '450 or more bends per 400 m, the trail keeping its direction', () => {
   for (const k of [0, 1]) for (const axis of [0, 1]) {
     // the bends: where the line's direction changes by more than 0.25 rad between two points 0.1 m either side (a sharp turn, not a loop)
     const h = 0.05, Y = line(k, 15, 40, 400, axis, h), turns = [];
@@ -163,7 +165,8 @@ test('a ragged edge in cells of about 3 pixels at any range, 1x or 2x: the core\
     const v = seenAt(d, lines), r = [];
     for (let i = 0; i < 6000; i++) r.push(smokeRag(40 + (i * v.mpp * v.k720) / 10, 0, v.mpp, v.k720));   // a tenth of a 720-line pixel a step
     const e = r.map((x) => x.edge), al = r.map((x) => x.a);
-    assert.ok(Math.max(...e) <= 1 && Math.min(...e) <= 0.75 && Math.min(...al) >= 1 - SMOKE.rag.a - 1e-9, `${d} m, ${lines} lines: core × ${Math.min(...e).toFixed(2)} to ${Math.max(...e).toFixed(2)}`);
+    assert.ok(Math.max(...e) <= 1 && Math.min(...e) <= 0.75 && Math.min(...al) >= 1 - SMOKE.rag.a - 1e-9,
+      `${d} m, ${lines} lines: core × ${Math.min(...e).toFixed(2)} to ${Math.max(...e).toFixed(2)}`);
     // cells about 3 px: along 600 px of the line the edge turns (a local extreme) between 36 and 240 times
     let turns = 0;
     for (let i = 1; i < e.length - 1; i++) if ((e[i] - e[i - 1]) * (e[i + 1] - e[i]) < 0) turns++;
@@ -187,7 +190,8 @@ test('a fuzzy, broken-up thread: its density and its edge vary along it in fine 
   for (const k of [0, 1]) {
     const a = [], e = [];
     for (let s = 0; s < 800; s += 0.02) { const g = smokeGrain(s, k); a.push(g.a); e.push(g.edge); }
-    assert.ok(Math.min(...a) <= 0.85 && Math.min(...a) >= 0.75 && Math.max(...a) >= 0.95 && Math.min(...e) <= 0.8 && Math.max(...e) >= 0.95, `tip ${k}: alpha × ${Math.min(...a).toFixed(2)} to ${Math.max(...a).toFixed(2)}, core × ${Math.min(...e).toFixed(2)} to ${Math.max(...e).toFixed(2)}`);
+    assert.ok(Math.min(...a) <= 0.85 && Math.min(...a) >= 0.75 && Math.max(...a) >= 0.95 && Math.min(...e) <= 0.8 && Math.max(...e) >= 0.95,
+      `tip ${k}: alpha × ${Math.min(...a).toFixed(2)} to ${Math.max(...a).toFixed(2)}, core × ${Math.min(...e).toFixed(2)} to ${Math.max(...e).toFixed(2)}`);
     // fine: neighbouring 2 cm steps differ (cells 0.13 m), so it is not just a slow swell
     let moves = 0; for (let i = 1; i < a.length; i++) if (Math.abs(a[i] - a[i - 1]) > 0.0008) moves++;
     assert.ok(moves > 0.9 * a.length, 'fine-grained');

@@ -91,7 +91,8 @@ try {
   const D = await step(null), E = await step(noSmoke);
   await t.eval(() => window.__velia.setLayers(null), null, 'all layers');
   const dark = darkOverLand(D, E);
-  check(dark.cols >= 150 && dark.median <= 0.6, `dark: in the chase view over the island and the shore the trail's darkest pixel reads ${dark.median.toFixed(2)} of the ground in ${dark.cols} columns`);
+  check(dark.cols >= 150 && dark.median <= 0.6,
+    `dark: in the chase view over the island and the shore the trail's darkest pixel reads ${dark.median.toFixed(2)} of the ground in ${dark.cols} columns`);
   // G: off, kept; again: on
   await t.page.keyboard.press('KeyG'); await t.sailFor(0.5);
   const off = await smoke(); await t.sailFor(1); const off2 = await smoke();
