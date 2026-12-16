@@ -19,6 +19,8 @@
 //     until the lines come taut and hangs, upright, a few metres down.
 //   water: a shallow fast arrival skips once, then digs in; a steep one goes nose-in; the wing (air in the sail) or the canopy (spread
 //     on the surface ahead) floats; the pilot comes up head first.
+//   sailplane into trees: the low tip catches and is torn off at a panel joint, staying in the crown; the fuselage, slowed by the
+//     boughs, slides down through them nose first a few metres and stops hung in the lower branches.
 //   ground: the nose or a tip digs in, the craft tumbles along its track, slides a few metres and stops; the pilot sits up.
 // The hit lasts about 1.2 s; from TUMBLE.settle[0] the swing and the slide are damped out (never the fall), and the parts are at rest
 // once all are under restMs for stillS (at maxS whatever comes).
@@ -28,14 +30,15 @@ import { mulberry32 } from '../../../src/sim/core/rng.js';
 const DEG = Math.PI / 180;
 export const TUMBLE = Object.freeze({ hz: 120, iters: 6, g: 9.81, recHz: 60, maxS: 4, settle: Object.freeze([1.2, 2.2]), damp: 9, restMs: 0.15, stillS: 0.2,
   ground: Object.freeze({ mu: 2, e: 0.1, dig: 8 }), water: Object.freeze({ drag: 1.6, lin: 2, skip: Object.freeze({ deg: 14, ms: 9, keep: 0.3, up: 0.6, upMs: 2.5, rearmS: 0.15 }) }),
-  crownM: 0.3, bentM: 0.05, downFold: 0.9, snagMs: 2, foldMs: 7, right: Object.freeze({ from: 1.0, k: 90 }), crumple: 0.6, crumpleMs: 4, marks: Object.freeze({ n: 14, gapM: 0.8, ms: 2.5 }) });
+  crownM: 0.3, shedS: 0.25, shedM: 4, shedKeep: 0.3, bentM: 0.05, downFold: 0.9, snagMs: 2, foldMs: 7, right: Object.freeze({ from: 1.0, k: 90 }), crumple: 0.6, crumpleMs: 4, marks: Object.freeze({ n: 14, gapM: 0.8, ms: 2.5 }) });
 // by kind: air drag (1/m), the crowns' drag (1/m), how far under its entry the branches let it sink (m), buoyancy at full immersion
-// (m/s²), the share of such parts a branch catches
+// (m/s²), the share of such parts a branch catches; slide: the boughs' brake on a part sinking through them (1/s: it slides down at
+// about g / slide m/s, the fuselage's way down through a crown)
 const KIND = Object.freeze({
   wing: { air: 0.06, crown: 1.5, hold: 1.2, buoy: 16, snag: 0.15 }, tip: { air: 0.06, crown: 1.5, hold: 1.2, buoy: 16, snag: 0.85 },
   canopy: { air: 0.3, crown: 1.8, hold: 0.3, buoy: 13, snag: 0.7 }, frame: { air: 0.01, crown: 1.2, hold: 1.6, buoy: 5, snag: 0.1 },
   body: { air: 0.01, crown: 1.2, hold: 3, buoy: 9.6, snag: 0.2 }, head: { air: 0.01, crown: 1.2, hold: 3, buoy: 15, snag: 0.2 },
-  hull: { air: 0.01, crown: 0.5, hold: 2.5, buoy: 14, snag: 0.4 },
+  hull: { air: 0.01, crown: 1.5, hold: 5, buoy: 14, snag: 0, slide: 3 }, panel: { air: 0.04, crown: 0.8, hold: 5, buoy: 16, snag: 0 },
 });
 const RIGID = [1, 1], ROPE = [0, 1];
 
@@ -101,13 +104,23 @@ function paraCraft(swing) {
   L.push(['kneeL', 'kneeR', 0.6, 2.5], ['footL', 'footR', 0.6, 3]);
   return { P, L, frame: { o: 'seat', u: ['carL', 'carR'], w: ['chest', 'seat'] } };
 }
-// the sailplane: the fuselage, the fin and the two tips, one rigid body (the pilot in the closed cockpit)
+// the sailplane: the fuselage, the fin and the inner wing one rigid body (the pilot in the closed cockpit); each outer wing panel (its
+// joint SAIL_SHED.joint and its tip SAIL_SHED.tip, starboard's; render/glider.js turns the drawn wing outboard of the joint as the
+// two move) rigid to it until it strikes hard in a crown or on the ground: then the panel is shed (its links to the airframe let go)
+// and the fuselage slides on down through the boughs without it
+export const SAIL_SHED = Object.freeze({ joint: Object.freeze([5.2, 0.5, 0]), tip: Object.freeze([7.5, 0.6, 0.05]) });
 function sailCraft() {
+  const [A, Ay, Az] = SAIL_SHED.joint, [T, Ty, Tz] = SAIL_SHED.tip;
   const P = [['body', [0, 0.25, 0], 200, 0.45, 'hull'], ['nose', [0, 0, -3], 40, 0.35, 'hull'], ['tail', [0, 0.2, 4], 40, 0.25, 'hull'], ['fin', [0, 1.4, 4.2], 10, 0.15, 'hull'],
-    ['tipL', [-7.5, 0.6, 0.2], 20, 0.15, 'tip'], ['tipR', [7.5, 0.6, 0.2], 20, 0.15, 'tip']];
-  const L = [];
-  for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) L.push([P[i][0], P[j][0], ...RIGID]);
-  return { P, L, frame: { o: 'body', u: ['tipL', 'tipR'], w: ['tail', 'nose'] } };
+    ['rootL', [-2.5, 0.45, 0], 25, 0.15, 'hull'], ['rootR', [2.5, 0.45, 0], 25, 0.15, 'hull'],
+    ['jointL', [-A, Ay, Az], 20, 0.12, 'panel'], ['jointR', [A, Ay, Az], 20, 0.12, 'panel'], ['tipL', [-T, Ty, Tz], 15, 0.15, 'panel'], ['tipR', [T, Ty, Tz], 15, 0.15, 'panel']];
+  const core = ['body', 'nose', 'tail', 'fin', 'rootL', 'rootR'], L = [];
+  for (let i = 0; i < core.length; i++) for (let j = i + 1; j < core.length; j++) L.push([core[i], core[j], ...RIGID]);
+  for (const s of ['L', 'R']) {
+    L.push([`joint${s}`, `tip${s}`, ...RIGID]);
+    for (const c of [`root${s}`, 'nose', 'tail', 'fin']) L.push([`joint${s}`, c, 1, 1, { shed: s }], [`tip${s}`, c, 1, 1, { shed: s }]);
+  }
+  return { P, L, frame: { o: 'body', u: ['rootL', 'rootR'], w: ['tail', 'nose'] } };
 }
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -146,7 +159,7 @@ export function createTumble({ craft, pose, vel, surfaceAt, height, into = null,
   let caught = -1;
   if (into === 'trees' || surfaceAt(pose.x, pose.z) > Math.max(height(pose.x, pose.z), 0) + T.crownM) {
     if (craft === 'para') caught = idx.seat;
-    else for (let i = 0; i < n; i++) if (kinds[i] !== KIND.body && kinds[i] !== KIND.head && (caught < 0 || X[3 * i + 1] - Rr[i] - surfaceAt(X[3 * i], X[3 * i + 2]) < X[3 * caught + 1] - Rr[caught] - surfaceAt(X[3 * caught], X[3 * caught + 2]))) caught = i;
+    else for (let i = 0; i < n; i++) if (kinds[i] !== KIND.body && kinds[i] !== KIND.head && (craft !== 'sailplane' || kinds[i] === KIND.panel) && (caught < 0 || X[3 * i + 1] - Rr[i] - surfaceAt(X[3 * i], X[3 * i + 2]) < X[3 * caught + 1] - Rr[caught] - surfaceAt(X[3 * caught], X[3 * caught + 2]))) caught = i;
   }
   if (caught >= 0) { const a = 3 * caught; for (let r = 0; r < 3; r++) snagA[a + r] = X[a + r]; }
   // on the ground or the lake the contact is the first blow itself (the feet, the bar or the harness met it): it takes crumple of the
@@ -156,17 +169,17 @@ export function createTumble({ craft, pose, vel, surfaceAt, height, into = null,
   const skip0 = hard && wetAt && sp0 >= T.water.skip.ms && Math.atan2(-vel[1], Math.hypot(vel[0], vel[2])) <= T.water.skip.deg * DEG;
   const blow = hard && !skip0, k0 = blow ? Math.min(1 - T.crumple, T.crumpleMs / sp0) : 1, S0 = T.water.skip;
   for (let i = 0; i < n; i++) for (let r = 0; r < 3; r++) O[3 * i + r] = X[3 * i + r] - (skip0 ? (r === 1 ? S0.up * Math.abs(vel[1]) + S0.upMs : vel[r] * S0.keep) : vel[r] * k0) * h;
-  // the links: a, b, rest, lo, hi (m), and how each breaks (brk: to new shares; grip: let go)
+  // the links: a, b, rest, lo, hi (m), and how each breaks (brk: to new shares; grip: let go; shed: the side whose panel lets go)
   const links = def.L.map(([a, b, lo, hi, o]) => {
     const i = idx[a], j = idx[b], d = Math.hypot(X[3 * i] - X[3 * j], X[3 * i + 1] - X[3 * j + 1], X[3 * i + 2] - X[3 * j + 2]);
-    return { i, j, d, lo: lo * d, hi: hi * d, brk: o?.brk ?? null, grip: !!o?.grip, bent: false };
+    return { i, j, d, lo: lo * d, hi: hi * d, brk: o?.brk ?? null, grip: !!o?.grip, shed: o?.shed ?? null, bent: false };
   });
   const rng = mulberry32(seed >>> 0 || 1), snaggy = kinds.map((k) => rng() < k.snag), letGo = 0.08 + 0.12 * rng();
   const frame = { o: idx[def.frame.o], u: def.frame.u.map((k) => idx[k]), w: def.frame.w.map((k) => idx[k]) };
   const F0 = frameOf(sub(loc[frame.u[1]], loc[frame.u[0]]), sub(loc[frame.w[0]], loc[frame.w[1]]));
   // the record: every part's place at recHz, from the contact
   const every = Math.round(T.hz / T.recHz), nRec = Math.ceil(T.maxS * T.recHz) + 1, rec = new Float32Array(nRec * 3 * n), marks = [];
-  let steps = 0, nr = 0, t = 0, vmax = 0, still = 0, crumpled = hard, crumpleNow = false, skipped = hard && wetAt, rearm = skip0 ? T.water.skip.rearmS : 0, broke = [false, false], rest = false, work = 0;
+  let steps = 0, nr = 0, t = 0, vmax = 0, still = 0, crumpled = hard, crumpleNow = false, skipped = hard && wetAt, rearm = skip0 ? T.water.skip.rearmS : 0, broke = [false, false], shed = null, shedAt = Infinity, rest = false, work = 0;
   const record = () => { if (nr < nRec) { for (let k = 0; k < 3 * n; k++) rec[nr * 3 * n + k] = X[k]; nr++; } };
   record();
   const lowest = () => { let lo = 0; for (let i = 1; i < n; i++) if (X[3 * i + 1] - Rr[i] < X[3 * lo + 1] - Rr[lo]) lo = i; return lo; };
@@ -218,6 +231,13 @@ export function createTumble({ craft, pose, vel, surfaceAt, height, into = null,
       const side = i === idx.tipL ? 0 : 1;
       if (!broke[side]) { broke[side] = true; for (const L of links) if (L.brk && (L.i === i || L.j === i)) { L.lo = L.brk[0] * L.d; L.hi = L.brk[1] * L.d; L.bent = L.brk[1] <= 1; } }
     }
+    // the sailplane's tip struck hard on a branch or the ground with the fuselage within shedM over the crowns or the ground under
+    // it: the airframe yaws round it, and shedS on its outer panel is torn off at the joint (the first side only); a tip clipping a
+    // crown with the fuselage high over open ground holds, the craft hanging from it
+    if (speed >= T.foldMs && where !== 'water' && craft === 'sailplane' && kinds[i] === KIND.panel && !shed) {
+      const b = 3 * idx.body, top = surfaceAt(X[b], X[b + 2]), g = Math.max(height(X[b], X[b + 2]), 0);
+      if (X[b + 1] - Math.max(top, g) < T.shedM && (top > g + T.crownM || where === 'ground')) { shed = i === idx.tipL || i === idx.jointL ? 'L' : 'R'; shedAt = t + T.shedS; }
+    }
   }
   // the contact's own blow: the part that met the ground or the branches (a tip breaks)
   if (blow) strike(lowest(), sp0, wetAt ? 'water' : 'ground'); else if (caught >= 0) strike(caught, sp0, 'trees');
@@ -227,6 +247,12 @@ export function createTumble({ craft, pose, vel, surfaceAt, height, into = null,
     const settle = smooth01((t - T.settle[0]) / (T.settle[1] - T.settle[0])), keep = Math.exp(-T.damp * settle * h);
     // the hands let go of the bar
     if (t >= letGo) for (const L of links) if (L.grip) { L.lo = 0; L.hi = Infinity; L.grip = false; }
+    // the panel torn off: its links let go, and the tearing takes all but shedKeep of the airframe's way over the ground
+    if (t >= shedAt) {
+      shedAt = Infinity;
+      for (const L of links) if (L.shed === shed) { L.lo = 0; L.hi = Infinity; }
+      for (let i = 0; i < n; i++) if (kinds[i] === KIND.hull) { const a = 3 * i; O[a] = X[a] - (X[a] - O[a]) * T.shedKeep; O[a + 2] = X[a + 2] - (X[a + 2] - O[a + 2]) * T.shedKeep; }
+    }
     if (rearm > 0 && t >= rearm) { rearm = 0; crumpled = false; struck.fill(0); }
     // the first touch of the lake: a shallow fast arrival skips once
     if (!skipped) {
@@ -250,11 +276,12 @@ export function createTumble({ craft, pose, vel, surfaceAt, height, into = null,
       const a = 3 * i, K = kinds[i];
       let vx = (X[a] - O[a]) / h, vy = (X[a + 1] - O[a + 1]) / h, vz = (X[a + 2] - O[a + 2]) / h;
       const g = height(X[a], X[a + 2]), s = surfaceAt(X[a], X[a + 2]), y = X[a + 1];
-      let drag = K.air, ay = -T.g;
+      let drag = K.air, ay = -T.g, afloat = false;
       // in a crown: the branches drag at it; a part they catch is pinned near where it went in
-      const crown = s > Math.max(g, 0) + T.crownM && y < s && y > g;
+      const crown = s > Math.max(g, 0) + T.crownM && (y < s || (K.slide && y - Rr[i] < s)) && y > g;   // (the fuselage's belly on the boughs)
       if (crown) {
         drag += K.crown;
+        if (K.slide && vy < 0) vy *= Math.exp(-K.slide * h);
         if (floorY[i] === -Infinity) {
           floorY[i] = y - K.hold;
           const sp = Math.hypot(vx, vy, vz);
@@ -264,6 +291,7 @@ export function createTumble({ craft, pose, vel, surfaceAt, height, into = null,
       } else if (y >= s) floorY[i] = -Infinity;
       // in the lake: buoyancy by the share under, the water's drag
       if (g < 0 && y < Rr[i]) {
+        afloat = true;
         const wet = Math.min(1, (Rr[i] - y) / (2 * Rr[i]));
         ay += K.buoy * wet; drag += T.water.drag * wet;
         const k = Math.exp(-T.water.lin * wet * h); vx *= k; vy *= k; vz *= k;
@@ -276,7 +304,7 @@ export function createTumble({ craft, pose, vel, surfaceAt, height, into = null,
         ay += (X[b + 1] + up - X[a + 1]) * k;
       }
       const sp = Math.hypot(vx, vy, vz), q = 1 / (1 + drag * sp * h);
-      vx *= q * keep; vy = vy * q * (vy > 0 ? keep : 1) + ay * h; vz *= q * keep;
+      vx *= q * keep; vy = vy * q * (vy > 0 || afloat ? keep : 1) + ay * h; vz *= q * keep;   // (a part afloat bobs: its swing down is damped too)
       vmax = Math.max(vmax, Math.hypot(vx, vy, vz));
       O[a] = X[a]; O[a + 1] = X[a + 1]; O[a + 2] = X[a + 2];
       X[a] += vx * h; X[a + 1] += vy * h; X[a + 2] += vz * h;
@@ -365,7 +393,11 @@ export function createTumble({ craft, pose, vel, surfaceAt, height, into = null,
         out.brake = [Math.max(out.fold, 0), Math.max(out.fold, 0)];
         out.upright = 0;
         out.limbs = { hands: [local(at3(idx.handL)), local(at3(idx.handR))], feet: [local(at3(idx.footL)), local(at3(idx.footR))] };
-      } else { out.fold = 0; out.limbs = null; }
+      } else {
+        out.fold = 0; out.limbs = null;
+        // the shed panel: its joint and its tip in the airframe's frame (render/glider.js draws the outer wing there), or null
+        out.shed = shed ? { side: shed === 'L' ? -1 : 1, joint: local(at3(idx[`joint${shed}`])), tip: local(at3(idx[`tip${shed}`])) } : null;
+      }
       return out;
     },
     parts(u) {
@@ -377,7 +409,7 @@ export function createTumble({ craft, pose, vel, surfaceAt, height, into = null,
       const f = fill(u), i0 = Math.max(0, Math.floor(f) - 1), i1 = i0 + 1;
       return def.P.map((p, i) => Math.hypot(...[0, 1, 2].map((r) => rec[i1 * 3 * n + 3 * i + r] - rec[i0 * 3 * n + 3 * i + r])) * T.recHz);
     },
-    stats() { return { caught: caught >= 0 ? def.P[caught][0] : null, t: +t.toFixed(3), steps, work, rest, broke: [...broke], marks: marks.length, snags: snagA.filter((v, k) => k % 3 === 0 && !Number.isNaN(v)).length, parts: n }; },
+    stats() { return { caught: caught >= 0 ? def.P[caught][0] : null, t: +t.toFixed(3), steps, work, rest, broke: [...broke], shed, marks: marks.length, snags: snagA.filter((v, k) => k % 3 === 0 && !Number.isNaN(v)).length, parts: n }; },
   };
   return self;
 }
