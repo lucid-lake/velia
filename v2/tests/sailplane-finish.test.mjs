@@ -38,17 +38,17 @@ test('the gelcoat\'s mirror rides the laminate\'s long waves only; the orange pe
 });
 
 test('the canopy\'s frit: solid at the band, its dots\' share falling to none across it; black under the pane\'s own mirror; the seal at the sill', () => {
-  const at = (x, fwx = 1e-4) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame', 'cov'], { v: { uc: { x, y: 0.5 } }, fwidth: () => fwx });
+  const at = (x, fwx = 1e-4) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'fW', 'frame', 'cov'], { v: { uc: { x, y: 0.5 } }, fwidth: () => fwx, inside: false });
   assert.equal(at(SAIL_GLASS.frameW).cov, 1); assert.equal(at(SAIL_GLASS.frameW + SAIL_GLASS.frit + 0.001).cov, 0);
   const mid = at(SAIL_GLASS.frameW + SAIL_GLASS.frit / 2).cov; assert.ok(mid > 0.3 && mid < 0.7, `half way ${mid}`);
   // far off (a pixel over many dots) the frit is its share, never a moire of dots
-  const far = wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame', 'cov', 'cell', 'cpx', 'dotD', 'dotR', 'frit'], {
-    v: { uc: { x: SAIL_GLASS.frameW + SAIL_GLASS.frit / 2, y: 0.5 } }, fwidth: () => 5, length: () => 5 });
+  const far = wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'fW', 'frame', 'cov', 'cell', 'cpx', 'dotD', 'dotR', 'frit'], {
+    v: { uc: { x: SAIL_GLASS.frameW + SAIL_GLASS.frit / 2, y: 0.5 } }, fwidth: () => 5, length: () => 5, inside: false });
   assert.ok(Math.abs(far.frit - far.cov) < 1e-9, `far: ${far.frit} vs ${far.cov}`);
   // up close each dot's radius grows with the share (a dot 0.35 of a cell from its centre: inside at a half share, outside at a tenth);
   // a cell of a few pixels (cpx over fritFade[1] cells a pixel) draws the share alone, never a screen door
-  const dotAt = (x, cpx, d) => { const ls = [cpx, d]; return wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame', 'cov', 'cell', 'cpx', 'dotD', 'dotR', 'frit'], {
-    v: { uc: { x, y: 0.5 } }, fwidth: () => 1e-4, length: () => ls.shift(), vec2f: first }); };
+  const dotAt = (x, cpx, d) => { const ls = [cpx, d]; return wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'fW', 'frame', 'cov', 'cell', 'cpx', 'dotD', 'dotR', 'frit'], {
+    v: { uc: { x, y: 0.5 } }, fwidth: () => 1e-4, length: () => ls.shift(), vec2f: first, inside: false }); };
   const covAt = (c) => SAIL_GLASS.frameW + SAIL_GLASS.frit * (1 - c);   // near where the share is c
   const half = dotAt(covAt(0.5), 1e-3, 0.35), tenth = dotAt(covAt(0.1), 1e-3, 0.35);
   assert.ok(half.frit > 0.99 && tenth.frit < 0.01, `the dot's radius by its share: ${half.cov.toFixed(2)} → ${half.frit}, ${tenth.cov.toFixed(2)} → ${tenth.frit}`);
@@ -60,8 +60,8 @@ test('the canopy\'s frit: solid at the band, its dots\' share falling to none ac
   assert.equal(wgslScope(W, 'let black = ').expr('let black = ', { frame: 0, frit: 1, inside: true, select: (f, t, c) => (c ? t : f) }), 0, 'no dots from the seat');
   const rgb = wgslScope(W, 'if (black > 0.0) {').expr('rgb = ', { rgb: 5, refl: 0.3, black: 1, vec3f: first, ambientAt: () => 0, n: 0, PI: Math.PI });
   assert.ok(Math.abs(rgb - 0.3) < 1e-9, `the pane's mirror over the black: ${rgb}`);
-  const seal = (x) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'frame', 'cov', 'cell', 'cpx', 'dotD', 'dotR', 'frit', 'seal'], {
-    v: { uc: { x, y: 0.5 } }, fwidth: () => 1e-4, length: () => 0.5, vec2f: (a) => a }).seal;
+  const seal = (x) => wgslScope(W, 'let fw = max(fwidth(v.uc.x)').lets(['fw', 'edge', 'fW', 'frame', 'cov', 'cell', 'cpx', 'dotD', 'dotR', 'frit', 'seal'], {
+    v: { uc: { x, y: 0.5 } }, fwidth: () => 1e-4, length: () => 0.5, vec2f: (a) => a, inside: false }).seal;
   assert.equal(seal(SAIL_GLASS.sealW / 2), 1); assert.equal(seal(SAIL_GLASS.frameW), 0);
   // the seal drawn where it is: opaque matte rubber over the pane
   assert.equal(wgslScope(W, 'let black = ').cond('seal > 0.0', { seal: 1 }), true, 'the seal applied');

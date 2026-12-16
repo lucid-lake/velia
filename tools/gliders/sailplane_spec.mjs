@@ -9,8 +9,8 @@
 //     (render/glider.js reads them: the wing's span and chord, the codes); a quad (i, j) faces cross(dv, du) (flip: the other way);
 //     mirror: also drawn mirrored to port (x and u negated); weld: its coincident points joined (a closed ring's seam); part: the moving
 //     part's name, its pivot and axis (the GLB node's origin and extras)
-import { WING, BODY, CANOPY, TAIL, WHEELS, SEAT, SEAT_BACK, COMPASS, KNOBS, KNOB_SHAPE, KNOB_CODE, PEDALS, SPOILER, WINGLET, DOOR, PANEL_POD, YAW_STRING,
-  wingAt, bodyAt, bulgeAt, glassTop, podAt, seatPt } from '../../v2/render/sailplaneMesh.js';
+import { WING, BODY, CANOPY, TAIL, WHEELS, SEAT, SEAT_BACK, COMPASS, KNOBS, KNOB_SHAPE, KNOB_CODE, PEDALS, SPOILER, WINGLET, DOOR, PANEL_POD, YAW_STRING, FRAME_CODE,
+  wingAt, bodyAt, bulgeAt, podAt, seatPt } from '../../v2/render/sailplaneMesh.js';
 import { SLOT } from '../../v2/render/gliderMesh.js';
 import { SAIL_AIL, SAIL_GEAR } from '../../v2/render/glider.js';
 
@@ -137,17 +137,15 @@ function inside(lod, nu, nv, seat = true) {
 
 export function sailplaneSpec() {
   const R = SEAT_BACK.rest, S = SEAT_BACK.shell, pb = (R.behind[1] + S.behind[0]) / 2;
-  const W = YAW_STRING, yaw = Array.from({ length: W.n + 1 }, (_, k) => { const z = CANOPY.z0 + W.at + W.len * k / W.n; return [0, r5(glassTop(z) + 0.003), r5(z)]; });
   return {
-    consts: { BODY, CANOPY, WHEELS, SEAT, SEAT_BACK, COMPASS, KNOBS, KNOB_SHAPE, KNOB_CODE, PEDALS, WINGLET, DOOR, PANEL_POD, YAW_STRING, SAIL_GEAR,
+    consts: { BODY, CANOPY, WHEELS, SEAT, SEAT_BACK, COMPASS, KNOBS, KNOB_SHAPE, KNOB_CODE, PEDALS, WINGLET, DOOR, PANEL_POD, YAW_STRING, FRAME_CODE, SAIL_GEAR,
       // the wing's last section before the winglet (its chord's leading edge, chord and the section's top and bottom by chord share),
-      // the yaw string's line on the glass, the seat's post
+      // the seat's post
       tip: { le: wingAt(WINGLET.from, 0, true).map(r5), te: wingAt(WINGLET.from, 1, true).map(r5),
         rings: Object.fromEntries([30, 12].map((nv) => [nv, Array.from({ length: nv + 1 }, (_, j) => { const q = j / nv, t = q < 0.5 ? 1 - 2 * q : 2 * q - 1, c = (1 - Math.cos(Math.PI * t)) / 2;
           return [r5(c), ...wingAt(WINGLET.from, c, q < 0.5).map(r5)]; })])) },
       // the wing's skin by the root (the fairing's): over and under, at each chord share (cosine-spaced), its point at each span share
       root: { half: WING.spanM / 2, s: ROOT_S, c: ROOT_C, up: ROOT_C.map((c) => ROOT_S.map((s) => wingAt(s, c, true).map(r5))), low: ROOT_C.map((c) => ROOT_S.map((s) => wingAt(s, c, false).map(r5))) },
-      yaw,
       post: [seatPt(S.along[1] - 0.06, pb).map(r5), seatPt(R.along[0] + 0.04, pb).map(r5)],
       // the pod's face: its outline where the shroud crosses the face's plane (from the right foot over the top to the left), its foot
       panel: (() => { const b = bodyAt(CANOPY.panelZ), jf = podJ(CANOPY.panelZ);
