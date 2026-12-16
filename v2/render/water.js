@@ -735,7 +735,9 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   }
   let st = stormSlope(v.uv0, fp);   // M5e: the rain's rings (near), its hiss and the outflow's band (roughness)
   sl += st.xy;
-  sl += wk.slope; slC += wk.slope;   // wake: the Kelvin crests bend the normal, the mirror's ray with it (v1's)
+  // wake: the Kelvin crests bend the normal, the mirror's ray with it (v1's); from above the far wakes (render/farWake.js) draw the V
+  // instead (the map's crests read as ruled dark lines there)
+  let wkK = 1.0 - awK; sl += wk.slope * wkK; slC += wk.slope * wkK;
   // the player's hull (render/boat/hullRim.js): her plan's distance and gradient, read only near her (else far: no rim, band or lace)
   var hG = vec3f(9.0, 0.0, 0.0); if (heroNear(v.world.xz)) { hG = heroPlanG(v.world.xz); }
   let hRS = heroRimSlope(hG); sl += hRS; slC += hRS;   // the rim and the narrow lip bend the normal and the mirror's ray
@@ -808,6 +810,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // #56 M1: Ultra's GGX lobe and Smith term over the same slope variance (render/water-surface.js); m1 off: v1's Beckmann lobe
   let fwv = fwidth(v.uv0); let fwUV = max(fwv.x, fwv.y); let fgx = dpdx(v.uv0); let fgy = dpdy(v.uv0);   // outside the branches below
   var glintL = 0.0;
+  ${lite ? '' : 'var glG = 1.0;   // the sparks from above (render/waterAir.js awGlitter)'}
   if (suOn(${SURF_BITS.glint}u)) {
     let ga2 = glintSigma2(sigma2, F.wind.x) * clamp(awM, 0.5, 2.0); let gg = glintGGX(n, V, s, ga2); glintL = gg.x;
     // the sun's facets (render/water-surface.js sunSpark): the lobe's light gathered into the facets the pixel holds, so the
@@ -817,12 +820,15 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     if (glintL > 0.002 && suOn(${SURF_BITS.glitter}u)) {
       let wv = sparkWave(gg.z, normalize(s + V).y, max(ga2, SU_GFLOOR * SU_GFLOOR), sigma2, F.wind.x);
       let vh2 = V.xz / max(length(V.xz), 1e-4);
-      // from above (render/waterAir.js) the facets are far under a pixel: the lobe's own light, all of it once the eye is high
-      // (awK 1: a uniform branch, the facets not gathered at all)
-      if (awK < 1.0) { glintL *= mix(wv * sunSpark(v.uv0, fwUV, suFacetsPer(gg.y, gg.z, gg.w) * wv, F.cam.w, vh2, 1.0 - smoothstep(0.05, 0.5, V.y)), 1.0, awK); }
+      // from above (render/waterAir.js) the facets are far under a pixel: the sparks of the wave faces a cell holds (glG, laid on after
+      // the roll-off so the path's mean light holds) over the sun's footprint (the lobe's core: its D over its peak), all of them once
+      // the eye is high (awK 1: a uniform branch, no facets gathered)
+      var gk = 1.0;
+      if (awK < 1.0) { gk = wv * sunSpark(v.uv0, fwUV, suFacetsPer(gg.y, gg.z, gg.w) * wv, F.cam.w, vh2, 1.0 - smoothstep(0.05, 0.5, V.y)); }
+      ${lite ? 'glintL *= gk;' : 'glintL *= mix(gk, 1.0, awK); glG = mix(1.0, wv * awGlitter(v.uv0, fp, F.cam.w), awK * smoothstep(0.02, 0.15, gg.y * PI * max(ga2, SU_GFLOOR * SU_GFLOOR)));'}
     }
   } else { glintL = glintOf(n, V, s, glintSigma2(sigma2, F.wind.x)); }
-  var glint = rollOff(sunPerp * glintL, AA_CAP_MUL * dot(skyRadiance(s), LUMA)) * stormGlint(s) * (1.0 - gustW * ${GUST_FX.glint});   // #18: sealed by the deck; W1: a patch's rough facets scatter the glitter
+  var glint = rollOff(sunPerp * glintL, AA_CAP_MUL * dot(skyRadiance(s), LUMA))${lite ? '' : ' * glG'} * stormGlint(s) * (1.0 - gustW * ${GUST_FX.glint});   // #18: sealed by the deck; W1: a patch's rough facets scatter the glitter
   // the moon's glitter path (look/v2-night-look): the sun's lobe off the moon, each facet cell on its own clock (the glint's
   // glitter, weighted MOON_GLINT.glitter: a broken path of sparkles, not a stripe); only with the moon up at night (a uniform
   // branch: no cost by day); its light the moon's share × MOON_GLINT.k, sealed by the deck and the storm as the sun's
@@ -837,7 +843,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // passes 1 − F of what is below; foam covers both; the air's transmittance and in-scatter (the aerial perspective)
   // apply to what the surface adds and, through the alpha, to the bed's share it lets through
   // wake: the strip as the eye sees it and the bow wave's roll (v1's: at most 0.95 and 0.85), over the whitecaps' foam
-  let wakeF = max(min(wakeFoamVisible(v.uv0, wk.foam, F.cam.w, smoothstep(0.01, 0.12, length(sl)), fp), 0.95), min(wk.roll, 0.85));
+  let wakeF = max(min(wakeFoamVisible(v.uv0, wk.foam, F.cam.w, smoothstep(0.01, 0.12, length(sl)), fp), 0.95), min(wk.roll, 0.85)) * wkK;   // from above: the far wakes' white
   var capF = (1.0 - smoothstep(${FOAM.full}, ${FOAM.onset}, jac)) *   /* Safari: edges ordered (low < high), the phone pass */ smoothstep(${FOAM.windLo}.0, ${FOAM.windHi}.0, F.wind.x) * ${FOAM.cover};
   var capCol = vec3f(0.55) * (eSky + eSun) / PI;
   // #56 M1: Ultra's whitecap foam (render/water-surface.js capCover) on v1's coverage: the fold's depth under J0 (the turbulence's

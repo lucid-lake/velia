@@ -6,7 +6,7 @@
 //      (SPUME.binDeg apart) and the local wind cross-fades the nearest two, as the near lanes do (render/spume.js), so a wind shift
 //      fades one set into the next where it lies; the whole field drifts downwind with the near lanes' drift (F.spume.zw: the
 //      frame's integral of 3 % of the wind). The lanes fade past the footprint at which they resolve and toward a grazing view (where
-//      foreshortening packs them into stripes); the patches keep half their swing there. The roughness does the drawing: the Fresnel,
+//      foreshortening packs them into stripes), and so do the patches, a little higher (packed there they read as soft dark blobs). The roughness does the drawing: the Fresnel,
 //      the mirror's blur and the glint lobe follow it, the mirror leans a little toward the sky's mean over rough water, and the
 //      water's tone follows it as a sailor reads it from above (rough water darker, a slick silvery; the boats' wakes too). A gust
 //      patch's edge (render/windWater.js) eases over gustEdgeM m, not one pixel.
@@ -14,8 +14,10 @@
 //      sees most of) and a deeper cobalt over the basin. The bed's own column (render/bed.js: the shelf's teal turning to v2's navy by
 //      19 m) is lifted to the cobalt wherever it is darker (render/water.js colLift, over the light's path down and up as the bed's),
 //      so the shelf turns into the cobalt with no dark band at the drop-off; the body is laid over the bed there (cover).
-//   3. The sun's glitter from above: its facets are millimetres to centimetres and a pixel is half a metre, so the sun's light is the
-//      lobe's own (the facet gathering is for an eye near the water), faded with the eye's share (render/water.js).
+//   3. The sun's glitter from above: its facets are millimetres to centimetres and a pixel is half a metre, so the facet gathering
+//      (made for an eye near the water) reads a smooth disc there. A pixel's share of the lobe is drawn instead from the few wave
+//      faces its cell holds: a cell a little over the pixel (glitCell), lit by a heavy-tailed hash (its mean a little over 1, so the path's
+//      mean light on screen holds) that twinkles (glitRate), so the sun's footprint reads as a field of small sparks over the blue body.
 // Every noise runs on the pixel (a value noise on a short integer hash): the water's far vertex cells are hundreds of metres, too
 // coarse to carry a kilometre noise without facets.
 //   AIR_WATER          the numbers
@@ -23,7 +25,6 @@
 //   airNoise(x, y)     the value noise (about ±0.85), the WGSL's awNoise
 //   airField(x, z, travelRad, drift, fp, vy) → field (−1 slick .. 1 lane)   at a rest point; fp the pixel's footprint (m), vy the
 //                      view's height (1 straight down, 0 at the horizon)
-//   airPaws(x, z, drift)   the slicks and cat's paws alone
 //   airRough(field)    the roughness (slope variance) multiplier the field gives
 //   airToneOf(m)       the water's tone from above at a roughness multiplier m
 //   airSheen(sky, eSky, m, k)   the mirror over rough or glassy water (m the roughness multiplier, k the eye's share)
@@ -40,7 +41,7 @@ export const AIR_WATER = Object.freeze({
   patchM: 1100, warpM: 2600, warpAmp: 600,        // the slicks and cat's paws (m), warped by a slower noise (± m)
   alongM: 650, acrossM: 170, meander: 220,        // a lane's scale along and across the wind (m), its meander across (± m)
   lane: 0.3, patch: 0.7,                          // their shares of the field
-  graze: Object.freeze([0.08, 0.4]),              // the view's height over which the lanes fade in (the patches from half)
+  graze: Object.freeze([0.08, 0.4]), pawGraze: Object.freeze([0.15, 0.5]),   // the view's height over which the lanes fade in, and the patches (packed toward the horizon they read as dark blobs)
   gain: 1.0,                                      // the roughness's doubling per unit of field (log2)
   slick: Object.freeze([0.4, 0.85]), slickM: 0.5, // a slick: where the field falls under −0.4 .. −0.85, the roughness × this as well
   fpLane: Object.freeze([30, 80]),                // m of footprint: the lanes fade to their mean (the patches at 4 ×)
@@ -50,6 +51,8 @@ export const AIR_WATER = Object.freeze({
   tone: 0.2,                                      // the water's brightness from above at full roughness swing (±; rough water darker)
   sheen: 0.3,                                     // rough water's mirror toward the sky's mean, glassy water's away from it (at full swing)
   gustEdgeM: 60,                                  // m: a gust patch's edge from above eases over this (a pixel's contour at a boat's eye)
+  glitCell: Object.freeze([1.0, 0.3]), glitK: 3, glitFloor: 0.5, glitRate: 2.5,   // the glitter: its cell (× the footprint, at least m), its tail and floor (gain f + (1 − f)(k + 1) u^k), its twinkles a second
+  glitLift: 1.2,                                  // the sparks' mean over the lobe's: the frame's tone curve clips the brightest, so the path's mean on screen holds
 });
 const A = AIR_WATER, BIN = SPUME.binDeg * Math.PI / 180;
 const NOISE_K = 0.85;   // the value noise's spread (as wide a field as a Perlin's)
@@ -73,15 +76,10 @@ function bin(qx, qz, a, mw) {
 }
 const paws = (qx, qz, mw) => airNoise((qx + mw * A.warpAmp) / A.patchM + 11.3, (qz - mw * A.warpAmp) / A.patchM + 5.9) * 1.5;
 const warp = (qx, qz) => airNoise(qx / A.warpM, qz / A.warpM + 4.1);
-// the slicks and cat's paws alone (about ±1.3) at a rest point
-export function airPaws(x, z, drift = [0, 0]) {
-  const qx = x - SPUME.anchor[0] - drift[0], qz = z - SPUME.anchor[1] - drift[1];
-  return paws(qx, qz, warp(qx, qz));
-}
 export function airField(x, z, travelRad, drift = [0, 0], fp = 0, vy = 1) {
   const qx = x - SPUME.anchor[0] - drift[0], qz = z - SPUME.anchor[1] - drift[1];
   const g = smooth(A.graze[0], A.graze[1], vy);
-  const lk = (1 - smooth(A.fpLane[0], A.fpLane[1], fp)) * g, pk = (1 - smooth(4 * A.fpLane[0], 4 * A.fpLane[1], fp)) * (0.5 + 0.5 * g);
+  const lk = (1 - smooth(A.fpLane[0], A.fpLane[1], fp)) * g, pk = (1 - smooth(4 * A.fpLane[0], 4 * A.fpLane[1], fp)) * smooth(A.pawGraze[0], A.pawGraze[1], vy);
   const mw = warp(qx, qz), patch = paws(qx, qz, mw);
   let lanes = 0;
   if (lk > 0) {
@@ -96,6 +94,14 @@ export const airSheen = (sky, eSky, m, k) => { const t = (m - 1) / (m + 1) * k *
 export const airTint = (d) => mix3(A.dropTint, A.deepTint, smooth(A.deep[0], A.deep[1], d));
 // the gust contour's widening from above (× the pixel's) at a footprint fp m (the WGSL's awGustSoft)
 export const airGustSoft = (fp) => Math.max(A.gustEdgeM / Math.max(fp, 0.05), 1);
+// the glint's gain from above at a rest point for a footprint fp m at time t s: a cell's hash u, f + (1 − f)(k + 1) u^k (mean 1) × glitLift, redrawn at
+// glitRate a second at each cell's own phase
+export function airGlitter(x, z, fp, t) {
+  const c = Math.max(A.glitCell[0] * fp, A.glitCell[1]), X = Math.floor(x / c), Y = Math.floor(z / c);
+  const it = Math.floor(t * A.glitRate + 32 * (hash(X, Y) + 1));
+  const u = 0.5 + 0.5 * hash(X ^ Math.imul(it, 0x3c6ef372), Y + it);
+  return A.glitLift * (A.glitFloor + (1 - A.glitFloor) * (A.glitK + 1) * u ** A.glitK);
+}
 export const airToneOf = (m) => 1 - A.tone * Math.min(1, Math.max(-1, Math.log2(m) / A.gain));
 // the bed's own column tint at a depth (render/bed.js: the shelf's teal × the column, turning to the body by its deepM), keep the frame's
 export const airBedTint = (d, keep = 1) => mix3(TINT_SHELF.map((c) => c / keep), [1, 1, 1], smooth(PHOTO_LOOK.shelfM, PHOTO_LOOK.deepM, d));
@@ -127,7 +133,7 @@ fn awBin(q: vec2f, a: f32, mw: f32) -> f32 {
 fn awField(xz: vec2f, travel: f32, drift: vec2f, fp: f32, vy: f32) -> f32 {
   let q = xz - vec2f(${f(SPUME.anchor[0])}, ${f(SPUME.anchor[1])}) - drift;
   let g = smoothstep(${f(A.graze[0])}, ${f(A.graze[1])}, vy);
-  let lk = (1.0 - smoothstep(${f(A.fpLane[0])}, ${f(A.fpLane[1])}, fp)) * g; let pk = (1.0 - smoothstep(${f(4 * A.fpLane[0])}, ${f(4 * A.fpLane[1])}, fp)) * (0.5 + 0.5 * g);
+  let lk = (1.0 - smoothstep(${f(A.fpLane[0])}, ${f(A.fpLane[1])}, fp)) * g; let pk = (1.0 - smoothstep(${f(4 * A.fpLane[0])}, ${f(4 * A.fpLane[1])}, fp)) * smoothstep(${f(A.pawGraze[0])}, ${f(A.pawGraze[1])}, vy);
   let mw = awNoise(q / ${f(A.warpM)} + vec2f(0.0, 4.1));
   let paws = awNoise((q + vec2f(mw, -mw) * ${f(A.warpAmp)}) / ${f(A.patchM)} + vec2f(11.3, 5.9)) * 1.5;
   var lanes = 0.0;
@@ -149,6 +155,13 @@ fn awToneOf(m: f32) -> f32 { return 1.0 - ${f(A.tone)} * clamp(log2(m) / ${f(A.g
 fn awSheen(sky: vec3f, eSky: vec3f, m: f32, k: f32) -> vec3f { let f = (m - 1.0) / (m + 1.0) * k * ${f(A.sheen)}; return max(sky + (eSky / 3.14159265 - sky) * f, sky * 0.5); }
 // the gust contour's widening from above (× the pixel's) at a footprint fp m: the edge eases over gustEdgeM m (airGustSoft)
 fn awGustSoft(fp: f32) -> f32 { return max(${f(A.gustEdgeM)} / max(fp, 0.05), 1.0); }
+// the glint's gain from above (airGlitter): a cell's spark, mean glitLift
+fn awGlitter(xz: vec2f, fp: f32, t: f32) -> f32 {
+  let c = max(${f(A.glitCell[0])} * fp, ${f(A.glitCell[1])}); let cl = floor(xz / c); let X = i32(cl.x); let Y = i32(cl.y);
+  let it = i32(floor(t * ${f(A.glitRate)} + 32.0 * (awHash(X, Y) + 1.0)));
+  let u = 0.5 + 0.5 * awHash(X ^ (it * 0x3c6ef372), Y + it);
+  return ${f(A.glitLift * A.glitFloor)} + ${f(+(A.glitLift * (1 - A.glitFloor) * (A.glitK + 1)).toFixed(6))} * pow(u, ${f(A.glitK)});
+}
 // the bed's own column tint at a depth (airBedTint), in the water's units (the bed's column takes the frame's keep past the shelf,
 // the water's colour takes it at the end)
 fn awBedTint(d: f32, keep: f32) -> vec3f { return mix(${v3(TINT_SHELF.map((c) => +c.toFixed(4)))} / keep, vec3f(1.0), smoothstep(${f(PHOTO_LOOK.shelfM)}, ${f(PHOTO_LOOK.deepM)}, d)); }

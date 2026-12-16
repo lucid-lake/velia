@@ -1,5 +1,5 @@
 // The boats' wakes from above (v2/render/farWake.js, v2/living/farWakes.js): every boat under way draws a V on the 19.5° cusp lines
-// that widens and fades (it tapers), white at the bow for a few seconds; a drifting boat leaves nothing; the slick holds behind a boat on
+// that widens and fades (it tapers), white foam at the bow that breaks up as it fades; a drifting boat leaves nothing; the slick holds behind a boat on
 // its track and breaks up along it (never a ruled line); a powered boat's wash is white close astern; every share lies inside its
 // track's box (the shader's early out); the tracks are recorded every 25 m, laid back only a few steps for a boat first seen under way
 // (never across the shore), dropped once the boat is gone or the eye comes down, the nearest ones first; the lake's boats are gathered
@@ -65,10 +65,13 @@ test('the slick holds behind a boat on its track, as strong as the boat is fast,
   assert.ok(lo < 0.6 * hi, `along the track: ${lo.toFixed(2)} to ${hi.toFixed(2)}`);
 });
 
-test('a powered boat\'s wash is white close astern; 300 m back only a faint line', () => {
+test('a powered boat\'s wash is white close astern, breaking up as it fades; 300 m back none', () => {
   assert.ok(along([run(9)], 2, -25, -6).max > 0.25, 'the wash close astern');
   assert.ok(along([run(9)], 2, -30, -15, 3).max < 0.1, 'about its beam wide (3 m out, inside the V)');
-  assert.ok(at([run(9)], -300, 0)[2] <= FAR_WAKE.pale, 'only the pale line 300 m back');
+  assert.equal(at([run(9)], -300, 0)[2], 0, 'none 300 m back');
+  // a minute's run astern the white is foam in patches: some of the track clear, none of it a solid strip
+  const w = []; for (let x = -120; x <= -40; x += 1) w.push(at([run(9)], x, 0)[2]);
+  assert.ok(w.filter((v) => v < 0.02).length > 10 && Math.max(...w) > 0.05, `${w.filter((v) => v < 0.02).length} of ${w.length} clear`);
 });
 
 test('every share lies inside its track\'s box (the shader skips a box)', () => {

@@ -4,7 +4,7 @@
 // cobalt from above, lightest over the drop-off. The look on the GPU: v2/tests/pages/waterAir.page.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AIR_WATER, AIR_WATER_WGSL, airEyeK, airField, airPaws, airRough, airSheen, airTint, airBedTint, airColumn, airToneOf, airGustSoft } from '../render/waterAir.js';
+import { AIR_WATER, AIR_WATER_WGSL, airEyeK, airField, airRough, airSheen, airTint, airBedTint, airColumn, airToneOf, airGustSoft, airGlitter } from '../render/waterAir.js';
 import { gustWeight, gustAirWeight } from '../render/windWater.js';
 import { lintWgsl } from '../engine/wgsl-lint.js';
 
@@ -56,14 +56,23 @@ test('the roughness swings between glassy slicks and rough water, calmly (the 10
   assert.ok(airRough(-1) < 0.3 && airRough(1) > 1.8, 'a slick is glassy, a lane rough');
 });
 
-test('toward a grazing view the lanes fade and the patches keep half their swing (no stripes packed at the horizon)', () => {
-  let steep = 0, graze = 0, lanesG = 0;
+test('toward a grazing view the lanes and the patches fade (no stripes or blobs packed at the horizon)', () => {
+  let steep = 0, graze = 0;
   for (let i = 0; i < 400; i++) {
-    const x = -3000 + i * 13.7, z = -7000 + i * 7.1, fS = airField(x, z, 0.3, [0, 0], 5, 1), fG = airField(x, z, 0.3, [0, 0], 5, 0.03), p = airPaws(x, z);
-    steep += fS ** 2; graze += fG ** 2; lanesG += (fG - 0.5 * AIR_WATER.patch * p) ** 2;
+    const x = -3000 + i * 13.7, z = -7000 + i * 7.1;
+    steep += airField(x, z, 0.3, [0, 0], 5, 1) ** 2; graze += airField(x, z, 0.3, [0, 0], 5, 0.07) ** 2;
   }
-  assert.ok(graze < 0.5 * steep, `the field's power ${graze.toFixed(1)} grazing, ${steep.toFixed(1)} steep`);
-  assert.ok(lanesG < 1e-9, 'grazing: only the patches, at half');
+  assert.ok(steep > 0 && graze === 0, `the field's power ${graze.toFixed(2)} grazing, ${steep.toFixed(1)} steep`);
+});
+
+test('the sun\'s glitter from above: sparks over the footprint, a few cells in ten bright, the mean light held, twinkling', () => {
+  const g = []; for (let i = 0; i < 4000; i++) g.push(airGlitter(-1200 + (i % 80) * 0.7, -8700 + Math.floor(i / 80) * 0.7, 0.43, 3));
+  const mean = g.reduce((a, b) => a + b, 0) / g.length, bright = g.filter((v) => v > 2 * mean).length / g.length;
+  assert.ok(Math.abs(mean - AIR_WATER.glitLift) < 0.08, `mean ${mean.toFixed(3)}`);
+  assert.ok(bright > 0.08 && bright < 0.3, `${(100 * bright).toFixed(1)} % of cells over twice the mean`);
+  assert.ok(Math.min(...g) >= AIR_WATER.glitLift * AIR_WATER.glitFloor - 1e-9, 'no cell black: the body between the sparks');
+  let changed = 0; for (let i = 0; i < 200; i++) changed += airGlitter(i * 0.7, 0, 0.43, 3) !== airGlitter(i * 0.7, 0, 0.43, 4) ? 1 : 0;
+  assert.ok(changed > 100, `${changed} of 200 cells redrawn in a second`);
 });
 
 test('past the footprint the lanes resolve, the field is their mean: a far pixel sees no lane', () => {

@@ -27,14 +27,20 @@ rounding). The phone's lite water has none of it.
   a metre from 300 m, so the patches' edges in the sun's glitter read as hard cut-out shapes. From above the contour eases over 60 m
   (`AIR_WATER.gustEdgeM`) and the weight is one read of the ratio (no downwind read for the fresh front, no 9 m rag: near-eye details),
   which costs less than the near one it replaces.
-- **The sun's glitter from above** (water.js, the glint): the facet gathering (render/water-surface.js `sunSpark`) is for an eye near
-  the water; from 300 m a pixel is 0.4 m and the facets millimetres, so the glint fades to the lobe's own light with the eye's share
-  and skips the gathering once the eye is high (a uniform branch): a smooth path, not the grey-white blotches that read as a plastic
-  speckle.
+- **The sun's glitter from above** (water.js, the glint; `airGlitter`): the facet gathering (render/water-surface.js `sunSpark`) is for
+  an eye near the water; from 300 m a pixel is 0.4 m and the facets millimetres, so it reads the lobe's mean: main's coarse speckle,
+  and the first cut's smooth lobe a grey-white disc that read as plastic sheen. Real noon water from above is a field of small sparks
+  over the blue the size of the sun's footprint. From above the glint keeps the wave faces' sharpening (`sparkWave`) and lays a cell
+  hash on it (a cell the pixel's footprint, at least 0.3 m; gain 0.5 + 0.5 × 4 u³, so a few cells in ten bright and none black;
+  redrawn 2.5 times a second at each cell's own phase) after the roll-off, so the bright sparks are not flattened; only over the
+  lobe's core (its D over its peak, 0.02 to 0.15), so the open water away from the sun keeps no speckle. The tone curve clips the
+  brightest sparks, so the gain's mean is 1.2 (`glitLift`): 300 m straight down at noon the path's linear mean reads 0.268 → 0.28
+  against the smooth lobe's 0.28.
 - **Slicks and lanes** (`airField`, `airRough`, `airSheen`): low in contrast so the lake stays calm. Irregular slicks and cat's paws (a
   1.1 km noise warped ± 600 m by a 2.6 km one) carry 70 % of the field; faint lanes along the local wind (one octave, 170 m across, 650
   m along, cross-faded between fixed directions 10° apart as `render/spume.js` does) the rest, faded toward a grazing view (where
-  foreshortening packs them into stripes: the 1500 m horizon). The field scales the short tiles' slope variance (0.25 × in a glassy
+  foreshortening packs them into stripes: the 1500 m horizon); the patches fade there too, a little higher (view height 0.15 to 0.5):
+  packed toward the 1500 m horizon they read as soft dark blobs. The field scales the short tiles' slope variance (0.25 × in a glassy
   slick to 2 × in a lane), so the Fresnel, the mirror's blur and the glint follow it; it drifts with the near lanes' drift
   (`F.spume.zw`). Every noise is on the pixel: the vertex stage's far cells are hundreds of metres, and a kilometre noise interpolated
   over them drew hard-edged pale patches in Emerald Bay.
@@ -42,11 +48,15 @@ rounding). The phone's lite water has none of it.
   paddle-wheeler, the power traffic, the player's own) recorded from its bow every 25 m or 20 s, 16 points, the nearest 8 drawn,
   only while an eye is high (dropped as it comes down; a boat first seen under way laid back 3 steps; a boat that jumps more than 50 m
   starts a new track, else one long ageless segment drew a bar). Each draws a Kelvin V on the 19.5° cusp lines for any speed over
-  0.8 m/s, widening and fading over 35 s, broken into short crests by a 7 m noise, white at the bow for 3 s outside the hull; a
-  powered boat's wash from its stern, its beam wide and spreading (the arms 2.5 m wide at the hull, widening 0.12 m a second: the
-  first cut's 1 m arms read as two ruled lines); a slick as strong as the boat is fast; a faint pale line. A 40 m
-  noise fixed to the water breaks the slick and the arms as they age (whole at the hull, broken from a minute) and the white from the
-  start. One 2.2 KB uniform (binding 19), zero while no eye is high; the recorder allocates nothing once a boat's track exists.
+  0.8 m/s, widening and fading over 35 s, broken into short crests; a slick as strong as the boat is fast; a powered boat's wash from
+  its stern, its beam wide and spreading 0.3 m a second. The white (the bow's on the arms, 6 s, and the wash, 6 s) is foam, not a
+  tint: a crest noise of two octaves (6 and 1.8 m) fixed to the water sets where it holds, and as the white's strength fades it shrinks
+  to the crests and goes (a threshold), so the arms and the wash break into patches along their length and fade with age. The first
+  cut drew the white as a tint (airbrushed stripes) with a pale line down the slick for 90 s, and the boat-centred wake maps' Kelvin
+  crests and foam drew on top: from above their crests read as dark ruled lines inside the V and their foam as a hard pale strip down
+  the middle. From above (the eye's share) the maps' crests and foam now give way to these. A 40 m noise fixed to the water breaks the
+  slick and the arms as they age (whole at the hull, broken from a minute). One 2.2 KB uniform (binding 19), zero while no eye is
+  high; the recorder allocates nothing once a boat's track exists.
 
 **The tiling check:** 300 m straight down over the west shelf (0.43 m a pixel), the high-passed luminance's autocorrelation at the
 tiles' periods: 12 m 0.038, 24 m 0.024, 85 m 0.021 (main 0.022, 0.014, 0.010; a repeat would read 0.3 and up).
