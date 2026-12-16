@@ -21,6 +21,10 @@ import { proWanted } from '../../ui/modeSwitch.js';
 import { cardUp } from '../../ui/cardUp.js';
 import { loadAirPack, groupBuilt, PACK } from '../airPack.js';
 import { createAirLoading } from '../../ui/airLoading.js';
+import { COURSES, medalOf } from '../../sim/flightCourses.js';
+import { COURSE_KINDS } from '../../ui/chart/panelPlates.js';
+import { bestKey } from '../../ui/gliderGame.js';
+import { flightOf } from '../../ui/crafts.js';
 
 // the first standard-mapping gamepad (the glider polls it while you fly), or null
 const firstPad = () => { for (const g of globalThis.navigator?.getGamepads?.() ?? []) if (g?.connected && g.mapping === 'standard') return g; return null; };
@@ -39,6 +43,14 @@ function makeRender(c, side) {
   c.reg.release('glider').then(() => { side.ready = true; }, (e) => c.errors.push(`glider pipelines: ${e?.message ?? e}`));
 }
 // where the air pack's load stands (the loading screen's phase): the chunk, the wing's compiles, the trees and the launch; null once it flies
+// the loading screen's courses: each one's medal in the craft it is flown in (the craft picked, else its first) and the flight picked
+function courseList(c) {
+  const st = pageSettings(), pick = st.get('glider'), bests = st.get('gliderBests') ?? {}, flight = flightOf(c.feature('pro').on && proWanted(c.flags, st));
+  return COURSES.map((k) => {
+    const craft = k.crafts.includes(pick) ? pick : k.crafts[0];
+    return { name: k.name, kind: COURSE_KINDS[k.type], medal: medalOf(k, craft, bests[bestKey(k.id, craft, flight)] ?? null), on: st.get('gliderCourse') === k.id };
+  });
+}
 function airPhase(g, c) {
   if (!g.mod) return { stage: 'fetch', retry: PACK.retrying };
   if (!g.ready || !g.play) return { stage: 'build', ...groupBuilt(c.reg, 'glider') };
@@ -64,7 +76,7 @@ export const GLIDER = {
     attach: (g, c) => {
       if (!c.B || !c.activities?.maker) return;
       const sun = createSun(), towns = regionNamesOf(CURRENT_WATERS), sites = gliderSitesOf(CURRENT_WATERS);
-      if (!c.P.headless) { g.screen = createAirLoading({ host: () => c.sea?.hooks?.layer ?? null, phase: () => airPhase(g, c) }); c.activities.covered('glider', () => g.screen.start()); }
+      if (!c.P.headless) { g.screen = createAirLoading({ host: () => c.sea?.hooks?.layer ?? null, phase: () => airPhase(g, c), courses: () => courseList(c) }); c.activities.covered('glider', () => g.screen.start()); }
       c.activities.maker('glider', (mod) => {
         g.mod ??= mod;
         if (!g.render) makeRender(c, g);
