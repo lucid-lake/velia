@@ -20,13 +20,13 @@ Sail it, fly over it, find its monster. A free, open-source game by Lucid Lake L
 [![WebGPU](https://img.shields.io/badge/WebGPU-raw_WGSL-1C2340.svg)](v2/README.md)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support_Velia-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/lucidlake)
 
-<a href="https://velia.lucidlakelabs.com"><img src="brand/stills/cockpit-sandharbor-1920.webp" alt="Velia: Lake Tahoe Sim. The sloop Halcyon sails off Sand Harbor in late-afternoon sun, her helmsman and crew in the cockpit, the forested slope and the beach behind. In the foreground is the player's cockpit with the wheel, winches and switch panel; the chart dial sits top left and the wind dial top right" width="100%"></a>
+<a href="https://velia.lucidlakelabs.com"><img src="brand/stills/readme-play-1920.webp" alt="Play Velia free in your browser: click to open the game at velia.lucidlakelabs.com. The sloop Halcyon sails off Sand Harbor in late-afternoon sun, her helmsman and crew in the cockpit, the forested slope and the beach behind. In the foreground is the player's cockpit with the wheel, winches and switch panel; the chart dial sits top left and the wind dial top right" width="100%"></a>
 
 </div>
 
 ## Watch
 
-[![Velia: Lake Tahoe Sailing Sim (YouTube, 2026-12-10)](https://img.youtube.com/vi/yGWWeA01w8I/maxresdefault.jpg)](https://www.youtube.com/watch?v=yGWWeA01w8I)
+[![Watch the Velia: Lake Tahoe Sailing Sim video on YouTube (2026-12-10): click to play it on YouTube. The sloop Halcyon heels under sail off Sand Harbor, her crew in the cockpit](brand/stills/readme-watch-1280.jpg)](https://www.youtube.com/watch?v=yGWWeA01w8I)
 
 **▶ [Velia: Lake Tahoe Sailing Sim](https://www.youtube.com/watch?v=yGWWeA01w8I)** (2026-12-10). More videos: [Week 3 update](https://www.youtube.com/watch?v=hbosudzwbSk) (2026-11-18) · [July 4th fireworks and kayaks](https://www.youtube.com/watch?v=uqyhSGskhOs) (2026-11-11) · [Week 2 progress](https://www.youtube.com/watch?v=gvN_RuO8S2A) (2026-11-06) · [We built a sailing sim of Lake Tahoe](https://www.youtube.com/watch?v=MDWkyLbLV9g) (2026-11-01).
 
