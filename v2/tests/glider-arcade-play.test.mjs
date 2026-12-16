@@ -14,7 +14,7 @@ import { airReading, craftRow, DIAL } from '../ui/aircraftDial.js';
 import { SPOILER } from '../render/sailplaneMesh.js';
 import { VF, SLOT } from '../render/gliderMesh.js';
 import { arcadeSpeeds } from '../sim/glider/arcade.js';
-import { modeLine } from '../living/gliderPlayer.js';
+import { modeLine, PLAY } from '../living/gliderPlayer.js';
 import { sailMesh } from './helpers/sailplane.mjs';
 
 const DT = 1 / 60, sun = createSun();
@@ -208,4 +208,29 @@ test('the comfort rules hold in the arcade\'s tightest turn: the chase\'s yaw wi
     assert.ok(maxYaw <= GCAM.chase.yawMax * Math.PI / 180 + 1e-6, `${craft}: the chase's yaw ${(maxYaw * 57.3).toFixed(1)}°/s, the cap ${GCAM.chase.yawMax}°/s`);
     assert.ok(maxRoll <= GCAM.chase.rollMaxDeg * Math.PI / 180 + 1e-3, `${craft}: its roll ${(maxRoll * 57.3).toFixed(2)}°`);
   }
+});
+
+test('the lift column\'s motes: drawn round a craft in the column, faint, and none past 150 m of the eye (no pale specks on the far sky)', () => {
+  const far = { n: 0, lit: 0, max: 0, eye: null };
+  const sw = { pro: false }, B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
+  const G = createGliderPlayer({ B, height: () => 300, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, services: () => null, reduced: () => false, veil: null, headless: true, aspect: () => 16 / 9,
+    card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => 'para', pro: () => sw.pro, birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass() { return null; }, glider() {} }),
+    render: () => ({ update(p, motes, n, eye) {
+      if (!eye || G.stats().state !== 'aloft') return;
+      for (let i = 0; i < n; i++) { const o = i * 4, a = motes[o + 3]; if (a >= 2) continue;   // (kind 0: a thermal's mote)
+        const d = Math.hypot(motes[o] - eye[0], motes[o + 1] - eye[1], motes[o + 2] - eye[2]); far.lit++; far.max = Math.max(far.max, a); if (d > PLAY.columns.fadeM[1] + 1e-6) far.n++; }
+    } }) });
+  assert.ok(G.swap().ok); run(G, 30);
+  // in the launch's own column, then 400 m off it
+  const col = G.column(G.stats().craft.y);
+  assert.ok(col, 'the launch\'s lift column');
+  G.place({ x: col.x + 20, y: 300 + 250, z: col.z, heading: 0 }); G.hold(['KeyA']); run(G, 240);
+  assert.ok(far.lit > 0, 'in the column its motes are drawn');
+  assert.equal(far.n, 0, 'no mote past the fade');
+  assert.ok(far.max <= PLAY.columns.k + 1e-6 && PLAY.columns.k <= 0.6, `a mote at most ${PLAY.columns.k} of a Sim mote's strength (${far.max})`);
+  const lit = far.lit; G.hold([]);
+  G.place({ x: col.x + 400, y: 300 + 250, z: col.z, heading: Math.PI / 2 }); run(G, 20);
+  assert.equal(far.n, 0, '400 m off the column: none on the far sky');
+  assert.ok(far.lit - lit < lit, 'and few or none at all');
 });

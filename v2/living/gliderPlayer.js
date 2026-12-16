@@ -116,8 +116,10 @@ export const PLAY = Object.freeze({ downS: 2.0, downDeg: 100,   // the paraglide
   boatFarM: 2000, settleVeilS: 0.8, eagleOverM: 8, pendingS: 8, treesWaitS: 1.5, runOutMs2: 3,
   eagle: Object.freeze({ side: 1, bankDeg: 30, orbitM: 30, leadDeg: 30 }),   // the eagle's circle: clockwise; her 30° circle's time; 30° ahead of her (in her chase view, about 40 m from its camera: the birds' floor)
   motes: Object.freeze({ perThermal: 40, nearM: 450, upM: 40, rise: 0.9, rM: Object.freeze([8, 30]) }),
-  // the arcade's lift columns drawn: the motes through 240 m of the column round the eye, out to 60 m from its core, rising at its lift
-  columns: Object.freeze({ perThermal: 40, nearM: 600, upM: 240, rise: 4, rM: Object.freeze([6, 60]) }) });
+  // the arcade's lift columns drawn: the motes through 240 m of the column round the eye, out to 60 m from its core, rising at its lift,
+  // seen only from in or beside the column: a mote k of its strength within fadeM[0] m of the eye, fading to none at fadeM[1] (a far
+  // column's motes would be pale specks on the open sky)
+  columns: Object.freeze({ perThermal: 40, upM: 240, rise: 4, rM: Object.freeze([6, 60]), fadeM: Object.freeze([50, 150]), k: 0.6 }) });
 // the first flight's lines on the skipper's line (once ever each, ui/leanSkipper.js): how to bank 0.8 s after the launch, how to flare the
 // first time below 40 m over land; a finger's words where the flying finger is on
 export const TIPS = Object.freeze({
@@ -874,19 +876,22 @@ export function createGliderPlayer(ctx) {
   }
   // the motes: pollen and dust lifting in a slow spiral at the working thermals' bases within 450 m of the eye; in the arcade the
   // lift columns: the same motes spread through the column round the eye's height (PLAY.columns), rising fast, so the column shows
+  // round a craft that is in it or beside it
   function stepMotes(eye) {
     moteN = 0;
     if (!S.craft || !eye) return;
     const M = S.pro ? PLAY.motes : PLAY.columns, n = air.cues({ x: eye[0], z: eye[2] }, cues, 4);
     for (let i = 0; i < n && moteN < 160; i++) {
       const q = cues[i], y0 = S.pro ? q.y0 : Math.max(q.y0, eye[1] - M.upM / 2);
-      if (Math.hypot(q.x - eye[0], S.pro ? q.y0 - eye[1] : 0, q.z - eye[2]) > M.nearM + M.upM) continue;
+      if (S.pro ? Math.hypot(q.x - eye[0], q.y0 - eye[1], q.z - eye[2]) > M.nearM + M.upM : Math.hypot(q.x + q.leanX * (eye[1] - q.y0) - eye[0], q.z + q.leanZ * (eye[1] - q.y0) - eye[2]) > M.fadeM[1] + M.rM[1]) continue;
       const rise = M.rise * 0.6 * q.strength * 3.0;
       for (let k = 0; k < M.perThermal && moteN < 160; k++) {
         const h = ((tReal * rise + k * 13.7 + q.phase * 40) % M.upM + M.upM) % M.upM, ang = k * 2.39996 + tReal * 0.25 * (1 + (k % 3) * 0.2), rr = M.rM[0] + (M.rM[1] - M.rM[0]) * ((k * 0.618034) % 1);
-        const o = moteN * 4, lean = y0 - q.y0 + h;
-        motes[o] = q.x + Math.cos(ang) * rr + q.leanX * lean; motes[o + 1] = y0 + 1 + h; motes[o + 2] = q.z + Math.sin(ang) * rr + q.leanZ * lean;
-        motes[o + 3] = Math.sin(Math.PI * h / M.upM) * Math.min(1, q.strength);
+        const o = moteN * 4, lean = y0 - q.y0 + h, x = q.x + Math.cos(ang) * rr + q.leanX * lean, y = y0 + 1 + h, z = q.z + Math.sin(ang) * rr + q.leanZ * lean;
+        const near = S.pro ? 1 : M.k * smooth(M.fadeM[1], M.fadeM[0], Math.hypot(x - eye[0], y - eye[1], z - eye[2]));
+        if (near <= 0) continue;
+        motes[o] = x; motes[o + 1] = y; motes[o + 2] = z;
+        motes[o + 3] = Math.sin(Math.PI * h / M.upM) * Math.min(1, q.strength) * near;
         moteN++;
       }
     }
