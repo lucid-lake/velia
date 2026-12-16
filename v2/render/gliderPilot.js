@@ -92,9 +92,10 @@ const v3 = (a) => `vec3f(${a.map((x) => x.toFixed(4)).join(', ')})`;
 // cockpit's warm bounce from below on the pilot (its share k of the sun, its colour)
 export const SEAT_HARNESS = Object.freeze({ webM: 0.042, strapX: 0.095, topY: 1.565, lapY: 0.98, lapX: 0.19, buckleR: 0.034,
   web: Object.freeze([0.105, 0.11, 0.12]), metal: Object.freeze([0.42, 0.42, 0.43]), edge: 0.004 });
-// every glider pilot's boots (bind frame, m: the boot's top over the sole, the sole's height; linear colours)
-const BOOT = Object.freeze({ top: 0.14, sole: 0.025, leather: Object.freeze([0.026, 0.022, 0.019]), rubber: Object.freeze([0.025, 0.025, 0.027]),
-  midsole: Object.freeze([0.3, 0.29, 0.27]) });
+// every glider pilot's boots (bind frame, m: the boot's top over the sole, the sole's height; linear colours): the midsole's line a shade
+// over the rubber (a pale 0.3 grey ring read as a toy's trim), its soft half height (m) over the sole
+export const BOOT = Object.freeze({ top: 0.14, sole: 0.025, leather: Object.freeze([0.026, 0.022, 0.019]), rubber: Object.freeze([0.025, 0.025, 0.027]),
+  midsole: Object.freeze([0.055, 0.052, 0.048]), midM: 0.005 });
 export const underBoot = (bp) => bp[1] < BOOT.top;   // the shader's rule
 // the sailplane pilot's shirt: a collared flight shirt over the torso and the shoulders to the neck's base (bind frame: under y at the
 // neck, the line rising rise metres a metre out past x0 over the shoulders; the arms' sleeves are the kit's), its collar a band collarM
@@ -154,11 +155,11 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
         alb = mix(${v3(GLOVE.palm)}, ${v3(GLOVE.cuff)}, cuffBand) * (0.92 + 0.16 * vnoise3(v.bp * 160.0) * (1.0 - smoothstep(0.0015, 0.005, length(fwidth(v.bp)))));
         rough = ${GLOVE.rough.toFixed(3)}; fabric = ${GLOVE.fabric.toFixed(3)}; skinK = 0.0; sheen = ${GLOVE.sheen.toFixed(3)};
       }
-      // every pilot's boots: dark leather over the foot to the ankle, a rubber sole under a pale midsole line (BOOT)
+      // every pilot's boots: dark leather over the foot to the ankle, a rubber sole under a soft midsole line a shade over it (BOOT)
       if (v.bp.y < ${BOOT.top.toFixed(3)}) {
         let bw = max(length(fwidth(v.bp)), 1e-4);
         let sole = 1.0 - smoothstep(${BOOT.sole.toFixed(3)} - bw, ${BOOT.sole.toFixed(3)} + bw, v.bp.y);
-        let mid = (1.0 - smoothstep(0.006 - bw, 0.006 + bw, abs(v.bp.y - ${(BOOT.sole + 0.006).toFixed(3)})));
+        let mid = 1.0 - smoothstep(0.0, ${BOOT.midM.toFixed(3)} + bw, v.bp.y - ${BOOT.sole.toFixed(3)});
         alb = mix(mix(${v3(BOOT.leather)}, ${v3(BOOT.rubber)}, sole), ${v3(BOOT.midsole)}, mid * (1.0 - sole));
         rough = mix(0.55, 0.8, sole); fabric = 0.3; skinK = 0.0; sheen = 0.3;
       }

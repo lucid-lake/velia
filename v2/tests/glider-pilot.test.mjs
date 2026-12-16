@@ -8,7 +8,7 @@ import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
 import { pilotTargets, headRows, PILOT_LOOK, HANDS, pilotSkinWgsl, underBalaclava, underGlove, hiddenInPod, eyeInHead, onSeatHarness, SEAT_HARNESS, COCKPIT_BOUNCE,
-  SHIRT, shirtLine, inShirt, LOOK, pilotLook, underBoot } from '../render/gliderPilot.js';
+  SHIRT, shirtLine, inShirt, LOOK, pilotLook, underBoot, BOOT } from '../render/gliderPilot.js';
 import { sailTargets } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL, createGliderCam } from '../sim/gliderCam.js';
 import { poseRows } from '../sim/kayak-clip.js';
@@ -326,6 +326,16 @@ test('every pilot wears boots: each foot in leather to the ankle, never the calf
   assert.ok(n.foot > 50, `${n.foot} foot vertices`);
   assert.equal(n.bare, 0, `${n.bare} of ${n.foot} foot vertices bare`);
   assert.equal(n.wrong, 0, `${n.wrong} vertices above the boot`);
+});
+
+test('the boots\' midsole is a soft line a shade over the rubber, never a pale ring round the foot', () => {
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const mid = (y) => wgslScope(pilotSkinWgsl(''), 'every pilot\'s boots').lets(['bw', 'sole', 'mid'], { v: { bp: { y } }, fwidth: () => 0, length: () => 0.0005 }).mid;
+  const r = lum(BOOT.midsole) / Math.max(lum(BOOT.rubber), lum(BOOT.leather));
+  assert.ok(r > 1.3 && r < 2.6, `the midsole lum ${lum(BOOT.midsole).toFixed(3)}, ${r.toFixed(2)}x the rubber's`);
+  const s = BOOT.sole;
+  const m2 = mid(s + 0.002);
+  assert.ok(mid(s + 0.0005) > 0.9 && m2 > 0.2 && m2 < 0.9 && mid(s + 0.008) < 0.02, `its line full at the sole, fading over it (${m2.toFixed(2)} at 2 mm), gone by 8 mm`);
 });
 
 test('the sailplane pilot wears a collared shirt: the chest, the back and the shoulders covered to the neck\'s base, the line standing up the nape; the face and the throat\'s front bare', () => {

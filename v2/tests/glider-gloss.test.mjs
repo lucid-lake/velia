@@ -85,6 +85,11 @@ test('the hang glider\'s helmet reads from a chase camera: a mid grey shell over
   const alb = wgslScope(W, 'n = bumpN(n, v.rp, ${f(HELMET.vents.lipM)}'.replace('${f(HELMET.vents.lipM)}', HELMET.vents.lipM.toFixed(4))).expr('var alb = ', { vec3f: first, scuff: 0, gn: () => 0.5, vec2f: () => 0, lp: { x: 0, z: 0 } });
   assert.ok(Math.abs(alb - HELMET.shell[0]) < 1e-9, 'wired: the shell\'s paint');
   assert.ok(HELMET.vents.half[0] >= 0.06 && HELMET.vents.half[1] >= 0.09, 'slots a chase camera sees');
+  // its paint (each colour mixed into the shell's albedo, up to its sheen): none paler than a shade over the shell, so no pin line
+  // reads as a toy's white trim
+  const from = W.indexOf('// a two-tone full-face shell'), body = W.slice(from, W.indexOf('// the coat\'s sheen by height', from));
+  const pale = [...body.matchAll(/mix\(alb, vec3f\(([\d.]+), ([\d.]+), ([\d.]+)\)/g)].map((m) => lum(m.slice(1, 4).map(Number)));
+  assert.ok(pale.length >= 4 && Math.max(...pale) <= 1.5 * lum(HELMET.shell), `the helmet's palest paint lum ${Math.max(...pale).toFixed(3)} against the shell's ${lum(HELMET.shell).toFixed(3)}`);
 });
 
 test('the sleeves\' drape and the wind\'s ripples stay to a chase camera\'s footprint, the fine creases gone before them', () => {
