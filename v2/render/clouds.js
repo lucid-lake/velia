@@ -113,6 +113,7 @@ fn cloudHazeSky(d: vec3f, dT: vec3f) -> vec3f { return twilightSky(d, textureSam
 const MOON_DECK = vec3f(${NIGHT.landColour.map((x) => x.toFixed(3)).join(', ')}) * ${(NIGHT.landLift * NIGHT.moonSky * NIGHT.cloudMoon).toFixed(5)};
 const NL = ${KEY.lightSteps};
 const SHAPE_M = ${KEY.shapeM}.0; const DETAIL_M = ${KEY.detailM}.0; const WEATHER_M = ${KEY.weatherM}.0;
+const LOBE_M = ${THERMAL_CLOUDS.lobe.spanM}.0; const LOBE = vec2f(${THERMAL_CLOUDS.lobe.lo}, ${THERMAL_CLOUDS.lobe.hi});
 const THERM_M = ${THERMAL_CLOUDS.map.spanM}.0; const THERM_FADE = vec2f(${THERMAL_CLOUDS.fadeM[0]}.0, ${THERMAL_CLOUDS.fadeM[1]}.0); const THERM_RAMP = ${(30 / THERMAL_CLOUDS.thickM).toFixed(4)};
 // air mode with the near march on (CL.h.z the hand-over distance, 0 off): the one density is shared by two marches over the ray, the near one's
 // share 1 - handW(t) and the key's handW(t); the two sum to 1 at every distance, so the optical depth of the whole ray is the one function's
@@ -149,7 +150,9 @@ fn baseDensity(p: vec3f) -> Base {
     // air mode: a cumulus over each strong thermal (the map's coverage and crown), its base flat on the slab's (the ceiling: a 30 m
     // ramp, not the deck's soft one); round the eye only these, the weather map's own clouds fading in toward the far sky
     let tc = textureSampleLevel(tTherm, sLin, (p.xz - CL.i.yz) / THERM_M + 0.5, 0.0).rg;
-    therm = tc.r * CL.i.w;
+    // the coverage swells and pinches with the shape noise at a cloud's own scale: towers and bays in the outline (Gardner 1985's
+    // lumpy ellipsoid, here a noise), one fetch only inside a thermal cloud's footprint
+    if (tc.r > 0.0) { therm = clamp(tc.r * CL.i.w * mix(LOBE.x, LOBE.y, textureSampleLevel(tNoise, sRep, q / LOBE_M, 0.0).r), 0.0, 1.0); }
     let far = smoothstep(THERM_FADE.x, THERM_FADE.y, length(p.xz - CL.i.yz));
     let k = max(clamp(therm * 4.0, 0.0, 1.0), 1.0 - far);   // the thermal cloud's dome and flat base wherever the deck's own are faded out
     hTop = mix(hTop, tc.g, k); ramp = mix(ramp, THERM_RAMP, k);
