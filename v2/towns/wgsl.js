@@ -2,7 +2,7 @@
 // terrain's paint (v1's src/towns.js ground hook: the ski runs' summer meadow and their last snow, Hwy 89's asphalt, the
 // cut's decomposed granite) and the forest's keep-out (v1's keepOut and the runs' thinning). The buffer before the data
 // lands is 16 zero bytes: no rasters, no paint, nothing kept out.
-import { KEEP, RASTER, SKI_FOREST, SKI_RUN } from './format.js';
+import { KEEP, RASTER, SKI_FOREST, SKI_RUN, TOWN_EDGE, TOWN_LOOK, RUNWAY } from './format.js';
 import { CLEARINGS_WGSL } from './clearings.js';
 
 const lin = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255].map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -37,19 +37,28 @@ fn twInside(r: u32, x: f32, z: f32) -> bool {
   let x0 = twF(o); let z0 = twF(o + 1u);
   return x >= x0 - c && z >= z0 - c && x <= x0 + f32(TWN[o + 3u] + 1u) * c && z <= z0 + f32(TWN[o + 4u] + 1u) * c;
 }
-// the ground's marks at (x, z): x road (asphalt), y cut, z ski; fp the pixel's footprint (m): the level's mean by it,
-// two levels blended (0: the finest level)
-fn twMarks(x: f32, z: f32, fp: f32) -> vec3f {
-  var m = vec3f(0.0);
+// the ground's marks at (x, z): x road (asphalt), y cut, z ski, w paving (a town's car parks, apron and footprints); fp the pixel's
+// footprint (m): the level's mean by it, two levels blended (0: the finest level). A town raster reads by fpT, the pixel's short
+// footprint (a street seen along its length from a wing keeps its width, not the long axis's blur), and its coverage (4 m texels) is
+// sharpened near the eye (its edge where half the texel is road: a street keeps its kerb line), the plain mean once a texel is under a pixel
+var<private> twAged: f32 = 0.0;   // the last twMarks' town road share (its asphalt is the towns' aged grey, not Hwy 89's)
+fn twMarks(x: f32, z: f32, fp: f32, fpT: f32) -> vec4f {
+  var m = vec4f(0.0); twAged = 0.0;
   let n = min(TWN[1], 4u);
   for (var r = 0u; r < n; r++) {
     if (!twInside(r, x, z)) { continue; }
-    let o = 4u + 16u * r; let levels = TWN[o + 6u];
-    let lf = clamp(log2(max(fp / twF(o + 2u), 1.0)), 0.0, f32(levels - 1u));
+    let o = 4u + 16u * r; let levels = TWN[o + 6u]; let kind = TWN[o + 7u];
+    let f = select(fp, fpT, kind == ${RASTER.TOWN}u);
+    let lf = clamp(log2(max(f / twF(o + 2u), 1.0)), 0.0, f32(levels - 1u));
     let l0 = u32(floor(lf)); let l1 = min(l0 + 1u, levels - 1u);
     var s = twSample(r, l0, x, z);
     if (l1 != l0 && lf > f32(l0)) { s = mix(s, twSample(r, l1, x, z), lf - f32(l0)); }
-    if (TWN[o + 7u] == ${RASTER.FINE}u) { m.x = max(m.x, s.x); m.y = max(m.y, s.y); } else { m.z = max(m.z, s.x); }
+    if (kind == ${RASTER.FINE}u) { m.x = max(m.x, s.x); m.y = max(m.y, s.y); }
+    else if (kind == ${RASTER.TOWN}u) {
+      let sharp = smoothstep(vec2f(${TOWN_EDGE[0]}), vec2f(${TOWN_EDGE[1]}), s);
+      let t = mix(sharp, s, clamp(f / twF(o + 2u), 0.0, 1.0));
+      m.x = max(m.x, t.x); m.w = max(m.w, t.y); twAged = max(twAged, t.x);
+    } else { m.z = max(m.z, s.x); }
   }
   return m;
 }
@@ -58,8 +67,8 @@ ${CLEARINGS_WGSL}
 // (towns/clearings.js: the glider's launch slots)
 fn twKeepOut(x: f32, z: f32) -> bool {
   if (twClearing(x, z)) { return true; }
-  let m = twMarks(x, z, 0.0);
-  return m.z > ${KEEP.ski} || m.x > ${KEEP.road} || m.y > ${KEEP.cut};
+  let m = twMarks(x, z, 0.0, 0.0);
+  return m.z > ${KEEP.ski} || m.x > ${KEEP.road} || m.y > ${KEEP.cut} || m.w > ${KEEP.pave};
 }
 // v2's cards draw a crown 1.35 × the lidar's radius (render/forest.js): a crown whose edge reaches the road or the cut
 // would close the corridor v1 clears, so the road and the cut are also tested at four points KEEP.reach × r out (format.js)
@@ -68,18 +77,41 @@ fn twKeepOutR(x: f32, z: f32, r: f32) -> bool {
   let d = r * ${KEEP.reach};
   for (var k = 0; k < 4; k++) {
     let a = f32(k) * 1.5707963;
-    let m = twMarks(x + cos(a) * d, z + sin(a) * d, 0.0);
+    let m = twMarks(x + cos(a) * d, z + sin(a) * d, 0.0, 0.0);
     if (m.x > ${KEEP.road} || m.y > ${KEEP.cut}) { return true; }
   }
   return false;
 }
-fn twSkiKeep(x: f32, z: f32) -> f32 { return 1.0 - ${KEEP.thinShare} * smoothstep(${KEEP.thinA}, ${KEEP.thinB}, twMarks(x, z, 0.0).z); }`;
+fn twSkiKeep(x: f32, z: f32) -> f32 { return 1.0 - ${KEEP.thinShare} * smoothstep(${KEEP.thinA}, ${KEEP.thinB}, twMarks(x, z, 0.0, 0.0).z); }`;
 
 // the terrain's paint (v1's src/towns.js groundFn, cut to the runs and the bay's road): over the photo's colour, before the
 // detail's grain (which then rides on it, as v1's `grain`) and the forest floor (the paint takes the forest's share).
 // p the world point, n the ground's normal, fp the footprint; vnoise (0–1) is the terrain's (NOISE_WGSL)
 export const TOWNS_PAINT_WGSL = `
 fn twN(q: vec2f) -> f32 { return vnoise(q) * 2.0 - 1.0; }
+// the runway's paint (format.js RUNWAY) at p: its share of the pixel (0 off the runway), each mark box-filtered over the footprint fp
+const RW_L = ${Math.hypot(RUNWAY.b[0] - RUNWAY.a[0], RUNWAY.b[1] - RUNWAY.a[1]).toFixed(2)};
+fn rwBand(d: f32, hw: f32, fp: f32) -> f32 { let f = max(fp, 0.05); return clamp((min(d + hw, 0.5 * f) - max(d - hw, -0.5 * f)) / f, 0.0, 1.0); }
+fn runwayPaint(xz: vec2f, fp: f32) -> f32 {
+  let a = vec2f(${RUNWAY.a[0].toFixed(1)}, ${RUNWAY.a[1].toFixed(1)}); let ax = (vec2f(${RUNWAY.b[0].toFixed(1)}, ${RUNWAY.b[1].toFixed(1)}) - a) / RW_L;
+  let q = xz - a; let u = dot(q, ax); let v = dot(q, vec2f(-ax.y, ax.x));
+  if (u < -5.0 || u > RW_L + 5.0 || abs(v) > ${(RUNWAY.w / 2 + 2).toFixed(1)}) { return 0.0; }
+  let e = min(u, RW_L - u);   // from the nearer threshold
+  let hw = ${(RUNWAY.w / 2).toFixed(2)};
+  var c = max(rwBand(v - (hw - ${(RUNWAY.side / 2 + 0.6).toFixed(2)}), ${(RUNWAY.side / 2).toFixed(2)}, fp), rwBand(v + (hw - ${(RUNWAY.side / 2 + 0.6).toFixed(2)}), ${(RUNWAY.side / 2).toFixed(2)}, fp));
+  // the piano keys: 12 stripes across, 6 each side of the centre line
+  let kAlong = rwBand(e - ${(RUNWAY.keys.in + RUNWAY.keys.len / 2).toFixed(2)}, ${(RUNWAY.keys.len / 2).toFixed(2)}, fp);
+  let pitch = ${((RUNWAY.w - 6) / RUNWAY.keys.n).toFixed(3)}; let kv = abs(v) - 1.5;
+  let kAcross = select(rwBand(kv - (floor(kv / pitch) + 0.5) * pitch, ${(RUNWAY.keys.w / 2).toFixed(3)}, fp), 0.0, kv < 0.0 || kv > pitch * ${RUNWAY.keys.n / 2}.0);
+  c = max(c, kAlong * kAcross);
+  // the aiming point's two bars
+  c = max(c, rwBand(e - ${(RUNWAY.aim.in + RUNWAY.aim.len / 2).toFixed(2)}, ${(RUNWAY.aim.len / 2).toFixed(2)}, fp) * rwBand(abs(v) - ${(RUNWAY.aim.off + RUNWAY.aim.w / 2).toFixed(2)}, ${(RUNWAY.aim.w / 2).toFixed(2)}, fp));
+  // the centre line's dashes, past the keys and short of the far ones
+  let per = ${(RUNWAY.dash.len + RUNWAY.dash.gap).toFixed(2)}; let du = u - ${(RUNWAY.keys.in + RUNWAY.keys.len + 30).toFixed(2)};
+  let dash = rwBand(du - (floor(du / per) + 0.5) * per, ${(RUNWAY.dash.len / 2).toFixed(2)}, fp) * select(1.0, 0.0, e < ${(RUNWAY.keys.in + RUNWAY.keys.len + 20).toFixed(2)});
+  c = max(c, dash * rwBand(v, ${(RUNWAY.dash.w / 2).toFixed(2)}, fp));
+  return c;
+}
 // the ski areas' stand (format.js SKI_FOREST): x the stand's weight (skiForestW: 1 inside a box, smooth over its warped rim),
 // y its tone and share weight (skiToneW: faded in from past the rim, capped at the box's toneK)
 fn skiForest(xz: vec2f) -> vec2f {
@@ -92,12 +124,16 @@ ${SKI_FOREST.boxes.map(([x0, z0, x1, z1, out, k]) => `  { let d = min(min(xz.x -
 // the run's share of the pixel townsPaint last painted, in the ski areas' stand (the terrain reads it: a run there is meadow and
 // soil, not the bare rock its missing forest share would make it)
 var<private> twRun: f32 = 0.0;
+// the paved share of the pixel townsPaint last painted (a road, a car park, a roof's footprint): the terrain's later layers (the
+// cover's forest floor, air mode's floor) keep off it
+var<private> twPaved: f32 = 0.0;
 // stand: the ski areas' stand tone weight here (skiForest(p.xz).y, the caller's): how far the runs take the stand's shade
-fn townsPaint(p: vec3f, n: vec3f, fp: f32, stand: f32, A: ptr<function, vec3f>, fshare: ptr<function, f32>) {
-  twRun = 0.0;
+// fpT the pixel's short footprint (twMarks' town read)
+fn townsPaint(p: vec3f, n: vec3f, fp: f32, fpT: f32, stand: f32, A: ptr<function, vec3f>, fshare: ptr<function, f32>) {
+  twRun = 0.0; twPaved = 0.0;
   if (TWN[1] == 0u) { return; }
-  let m = twMarks(p.x, p.z, fp);
-  if (max(m.x, max(m.y, m.z)) < 0.004) { return; }
+  let m = twMarks(p.x, p.z, fp, fpT);
+  if (max(max(m.x, m.w), max(m.y, m.z)) < 0.004) { return; }
   let n1 = twN(p.xz * 0.012); let n2 = twN(p.xz * 0.07); let n3 = twN(p.xz * 0.028 + vec2f(5.3, 2.1));
   // the runs in summer (South Lake's look, 2026-11-25): clearings in the forest, not painted lines. Low on the mountain a dry
   // mountain meadow (the grass gone to straw by July, greener in the swales); from ≈ 650 m above the lake thin soil over
@@ -131,7 +167,15 @@ fn townsPaint(p: vec3f, n: vec3f, fp: f32, stand: f32, A: ptr<function, vec3f>, 
   let sk = smoothstep(mix(${SKI_RUN.lakeEdge[0].toFixed(2)}, ${SKI_RUN.edge[0].toFixed(2)}, stand), mix(${SKI_RUN.lakeEdge[1].toFixed(2)}, ${SKI_RUN.edge[1].toFixed(2)}, stand), m.z * rag);
   var o = mix(mix(${v3(0x4c463c)}, run * 0.8, stand), run, sk); var w = sk;
   twRun = sk * (1.0 - m.x) * stand;
-  o = mix(o, asphalt, m.x); w = max(w, m.x);
+  // the town's paving under the roofs and in the car parks: pale worn concrete and grey lot asphalt, patched; its streets the sun's
+  // aged grey asphalt, a darker worn line down the lanes (town-south.vtm: the air pack's land-use map)
+  let n4 = twN(p.xz * 0.11 + vec2f(7.7, 3.3));
+  let pave = mix(${v3(TOWN_LOOK.lot[0])}, ${v3(TOWN_LOOK.lot[1])}, smoothstep(-0.4, 0.6, n3 * 0.6 + n4 * 0.4)) * (0.93 + 0.07 * n2);
+  o = mix(o, pave, m.w); w = max(w, m.w);
+  let aged = mix(${v3(TOWN_LOOK.road[0])}, ${v3(TOWN_LOOK.road[1])}, smoothstep(-0.5, 0.5, n4)) * (0.95 + 0.05 * n2);
+  o = mix(o, mix(asphalt, aged, twAged), m.x); w = max(w, m.x);
+  o = mix(o, ${v3(RUNWAY.paint)} * (0.9 + 0.1 * n2), runwayPaint(p.xz, fpT) * twAged);
+  twPaved = clamp(max(m.x, m.w), 0.0, 1.0);
   *A = mix(*A, o, clamp(w, 0.0, 1.0));
   // the Hwy 89 cut: not a paint; the ground's own colour shifted toward weathered decomposed granite's warm buff and a
   // touch lighter; the scar reads by the missing forest (the keep-out) and this shift

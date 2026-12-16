@@ -19,8 +19,8 @@ const W = stillWorld({ height: heightAt, cover: createCover(JSON.parse(readFileS
 const fly = (course, craft) => flyCourse(course, craft, { height: heightAt, surfaceAt: W.surfaceAt, nearAt: W.nearAt, landing: W.landing() });
 const PARS = JSON.parse(readFileSync(new URL('../sim/flightCoursePars.json', import.meta.url), 'utf8'));
 
-test('three courses at Emerald Bay: a ring run, a proximity run and a spot landing, each finished by the pilot with every craft it allows; the pars are its results', () => {
-  assert.deepEqual(COURSES.map((c) => [c.id, c.type]), [['narrows', 'ring'], ['pine-skim', 'prox'], ['tea-time', 'spot']]);
+test('three courses at Emerald Bay (a ring run, a proximity run and a spot landing) and a spot landing on South Lake Tahoe\'s runway, each finished by the pilot with every craft it allows; the pars are its results', () => {
+  assert.deepEqual(COURSES.map((c) => [c.id, c.type]), [['narrows', 'ring'], ['pine-skim', 'prox'], ['tea-time', 'spot'], ['runway-18', 'spot']]);
   const ids = CRAFTS.map(([id]) => id);
   for (const c of COURSES) {
     assert.ok(c.crafts.length && c.crafts.every((k) => ids.includes(k)), `${c.id}: crafts ${c.crafts}`);
@@ -35,7 +35,7 @@ test('three courses at Emerald Bay: a ring run, a proximity run and a spot landi
   }
   // The Narrows takes a minute to a minute and a half
   for (const craft of courseOf('narrows').crafts) assert.ok(PARS.narrows[craft] >= 60 && PARS.narrows[craft] <= 90, `narrows ${craft}: ${PARS.narrows[craft]} s`);
-  assert.equal(nextCourse('tea-time').id, 'narrows');
+  assert.equal(nextCourse('tea-time').id, 'runway-18'); assert.equal(nextCourse('runway-18').id, 'narrows');
   // Tea time's par is a flared touchdown near the centre with every craft (the pilot holds S in the last metres, as a player does): a
   // hard touchdown's par would hand out gold for a landing the page's flare makes easy
   for (const craft of courseOf('tea-time').crafts) assert.ok(PARS['tea-time'][craft] >= 0.9 * GAME.spotPts, `tea-time ${craft}: par ${PARS['tea-time'][craft]}`);
