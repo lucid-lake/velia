@@ -60,6 +60,8 @@ v2/index.html ─ main.js (boot: flags → device → manifests → targets → 
   render/canopyMap.js  air mode: the trees' shade and shadows round the eye (a render pass of soft shapes, packed for the terrain)
   render/airFloor.js   air mode: the forest floor's WGSL (duff, manzanita, boulders, logs; meadow and paths; pines in the granite;
                        the far crowns)
+  render/meadow.js     the meadows' ground layer's WGSL (kinds by wetness, gaps, panicles, sheen, the gusts' waves; off on a phone)
+                       and its JS twins
   forest/format.js     M5b: the packed lidar files (encode for the tool, decode for the worker; pure)
   forest/lod.js        M5b: the ranges, the keep rule, the per-frame tile pick (pure)
   forest/scatter.js    M5b: the rules' trees round the box: the WGSL and its JS twin (pure)
