@@ -24,7 +24,7 @@
 // closer lens, its needles, dust or spray and its sound with it, however fast it struck.
 // The world answers: needles from the struck crown, the splash at the contact, and dust or spray where each part strikes along the slide
 // (the tumble's marks: crashFx at a share of its count).
-// A cut crash out of a course (the sailplane; a crown at over 80 km/h): no hit is shown: the replay at once, ending REPLAY.cutPreS
+// A cut crash out of a course (a hang glider or a paraglider into a crown at over 80 km/h): no hit is shown: the replay at once, ending REPLAY.cutPreS
 // before the contact, then the card over the place with no wing drawn (Reduce Motion: the tripod, still, the word, then the card).
 import { REPLAY, sideCamera, aimAt, replayFov, clearSight } from '../sim/glider/replay.js';
 import { crashFx } from '../sim/glider/crashFx.js';
@@ -120,7 +120,7 @@ export function createCrashShow({ surfaceAt, height, word = null, sound = null, 
     pose(out) {
       if (S.phase === 'off') return null;
       if (S.phase === 'replay') {
-        if (S.rt <= S.tContact) { ring.at(S.rt, out); out.wave = 0; out.fold = 0; out.limbs = null; return out; }
+        if (S.rt <= S.tContact) { ring.at(S.rt, out); out.wave = 0; out.fold = 0; out.limbs = null; out.shed = null; return out; }
         return self.stopPose(S.rt - S.tContact, out);
       }
       if (S.cut) return null;

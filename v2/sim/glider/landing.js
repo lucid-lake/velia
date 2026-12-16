@@ -15,7 +15,7 @@
 // slope, rock (past 31°) at more than a touch, the water fast; never within a boat's reach of the water. Under those lines water ends
 // with the wing's speed fading (τ 0.4 s) and rock with a calm "Down on the rocks". A crash's end names its cause: 'stall' (a break in
 // the last stallS), else 'lee' (the craft's last lee.s seconds in a ridge's sink), else its surface ('trees', 'water', 'ground'), with the numbers the
-// card's line reads, and cut (the craft's row, or a crown hit over cutMs: the card at the contact, no rest shown).
+// card's line reads, and cut (a crown hit over the craft's cutMs: the card at the contact, no rest shown).
 import { smooth } from '../../../src/sim/core/math.js';
 
 export const LANDING = Object.freeze({
@@ -78,7 +78,7 @@ export function createLanding({ height, kindAt, canopy = null, nearBoat = null }
           if (full) { for (let q = 0; q < w; q++) { const j = (first + q) % N; mean += lee.sink[j]; mr += lee.ridge[j]; } mean /= w; mr /= w; }
           if (c.brkT < X.stallS) cause = 'stall';
           else if (full && mean > X.lee.sinkMs && mr < X.lee.ridgeMs) cause = 'lee';
-          const cut = X.cut || (surface === 'trees' && V > X.cutMs);
+          const cut = surface === 'trees' && V > X.cutMs;
           return finish('crash', surface, 'crash', { cause, cut, speedMs: V, groundMs: Math.hypot(gx, gz), vDown: Math.max(0, sink), at: { x: c.p.x, y: c.p.y, z: c.p.z },
             stallH: brk.h, leeH: full ? lee.h[first] : hAgl, leeSink: mean, ...more });
         };

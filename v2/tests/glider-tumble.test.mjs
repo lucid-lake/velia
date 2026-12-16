@@ -89,8 +89,27 @@ test('the cost: a crash frame\'s steps under 0.3 ms', () => {
   assert.ok(st.steps <= frames * 2 + 2 && st.work / frames < 1200, `${st.steps} steps, ${(st.work / frames).toFixed(0)} link solves a frame`);
 });
 
-test('the drawing: the paraglider\'s collapsed canopy drawn in and slumped (PARA_COLLAPSE); the splash\'s foam a soft patch flat on the lake (FOAM_MOTE)', async () => {
-  const { GLIDER_WGSL, PARA_COLLAPSE, FOAM_MOTE } = await import('../render/glider.js');
+test('the sailplane into a crown: a tip catches, its outer panel is torn off and stays in the crown, the fuselage slides on down through the boughs; a tip clipping a crown high over open ground holds', () => {
+  const tb = hit('sailplane', 'trees', 25), st = tb.stats(), y0 = tb.at(0, {}).y;
+  assert.match(st.caught, /^(tip|joint)L$/, 'the low panel caught');
+  assert.equal(tb.stats().shed, 'L', 'its panel shed');
+  const y = [0.5, 1, 1.5, 2, 3].map((u) => tb.at(u, {}).y);
+  assert.ok(y.every((v, k) => k === 0 || v <= y[k - 1] + 0.01) && y0 - y[4] > 3, `slides down: ${y.map((v) => v.toFixed(1))} m from ${y0.toFixed(1)}`);
+  assert.ok(y[1] - y[2] < 2.5, 'a slide, braked by the boughs, not a fall');
+  const parts = tb.parts(TUMBLE.maxS), by = (n) => parts.find((p) => p.name === n), o = tb.at(TUMBLE.maxS, {});
+  assert.ok(by('tipL').y - by('body').y > 2, `the panel left up in the crown: ${(by('tipL').y - by('body').y).toFixed(1)} m over the fuselage`);
+  assert.ok(by('tipR').y - by('body').y < 1.5, 'the other wing still on');
+  assert.equal(o.shed.side, -1);
+  assert.ok(Math.hypot(o.shed.tip[0] + 7.5, o.shed.tip[1] - 0.6, o.shed.tip[2] - 0.05) > 1, 'the drawn panel away from its place on the wing');
+  // a tip clipping a crown with the fuselage 15 m over open ground: the craft hangs from it, whole
+  const high = createTumble({ craft: 'sailplane', pose: { x: 0, y: 47, z: 0, heading: 0, pitch: -0.1, bank: 0.3, upright: 0, swing: { roll: 0, pitch: 0 } }, vel: [0, -4, -22],
+    surfaceAt: (x, z) => (x < -6 && x > -12 && Math.abs(z) < 4 ? 46 : 10), height: () => 10, into: 'trees', seed: 7 });
+  high.at(1, {});
+  assert.equal(high.stats().shed, null, 'held whole');
+});
+
+test('the drawing: the paraglider\'s collapsed canopy drawn in and slumped (PARA_COLLAPSE); the splash\'s foam one thin sheet whose edge rings it, the lake through it all (FOAM_SHEET); the spray soft-edged', async () => {
+  const { GLIDER_WGSL, PARA_COLLAPSE, FOAM_SHEET } = await import('../render/glider.js');
   const { wgslScope } = await import('./helpers/wgslEval.mjs');
   const src = GLIDER_WGSL('');
   const collapse = (k, q) => { const W = wgslScope(src, 'fn paraCollapse('), { k: kk } = W.lets(['k'], { GI: Array(64).fill({ w: k }) }); return kk > 0 ? W.args('return vec3f(', { q, k: kk }, [0, 1, 2]) : [q.x, q.y, q.z]; };
@@ -98,7 +117,13 @@ test('the drawing: the paraglider\'s collapsed canopy drawn in and slumped (PARA
   assert.deepEqual(collapse(0, q), [4, 6, 1], 'flying: the canopy as it is');
   const c = collapse(1, q);
   assert.ok(Math.abs(c[0] - 4 * (1 - PARA_COLLAPSE.span)) < 1e-4 && Math.abs(c[1] - (6 - PARA_COLLAPSE.sagM)) < 1e-4 && Math.abs(c[2] - 1 * (1 - PARA_COLLAPSE.chord)) < 1e-4, `collapsed: the span and the chord drawn in, slumped: ${c}`);
-  const foam = (kind, y) => wgslScope(src, '@vertex fn vsMote(').lets(['foam'], { kind, m: { y } }).foam;
-  assert.ok(foam(3, 0.05) && !foam(3, 1.0) && !foam(2, 0.05), 'only the spray lying on the lake is foam');
-  assert.ok(FOAM_MOTE.m >= 0.5 && FOAM_MOTE.alpha < 0.5, 'a soft wide patch, never a hard dot');
+  // the foam sheet at its fullest alpha (lace whole): the ring at its edge over the thin film inside, never over FOAM_SHEET.max
+  const sheet = (rr, n = 0.5) => wgslScope(src, 'if (v.kind == 8u) {').lets(['rr', 'dir', 'wob', 'lp', 'ring', 'film', 'lace', 'a'], { r2: rr * rr, v: { a: 0.9, q: 0, world: { xz: 0 } }, gn: () => n }).a;
+  const across = Array.from({ length: 50 }, (_, k) => sheet(k / 50)), edge = Math.max(...across.slice(35)), mid = sheet(0.2);
+  assert.ok(edge > 1.3 * mid && mid > 0.05, `a ring over a film: centre ${mid.toFixed(2)}, edge ${edge.toFixed(2)}`);
+  assert.ok(Math.max(...across, ...Array.from({ length: 50 }, (_, k) => sheet(k / 50, 1))) <= FOAM_SHEET.max && FOAM_SHEET.max < 0.5, 'the lake through it everywhere');
+  assert.ok(Math.max(...Array.from({ length: 15 }, (_, k) => sheet(0.7 + k / 50, 0))) < 0.5 * edge, 'its edge broken where the noise is low, never a drawn circle');
+  // the spray's drops fade to their edge more than the needles' (a soft drop, never a hard white dot)
+  const soft = (kind) => wgslScope(src, '@fragment fn fsMote(').lets(['edge'], { r2: 0.5, v: { kind } }).edge;
+  assert.ok(soft(3) < 0.6 * soft(1) && soft(2) === soft(3), `spray and dust ${soft(3)} vs needles ${soft(1)} at half their radius`);
 });

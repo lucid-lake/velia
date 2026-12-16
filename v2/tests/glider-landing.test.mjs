@@ -98,7 +98,7 @@ test('the crowns are a surface: 40 m over 30 m crowns flies on, 25 m ends in the
   assert.equal(machine({ canopy: STAND, kindAt: () => 'trees' }).step(fake({ y: 30.5 + P.footM, vx: 14 }), DT, 0), null, 'level, clear');
 });
 
-test('the crash lines, each side: the ground, a slope, rock, the water, a boat near; the crown cut over 80 km/h and on the sailplane', () => {
+test('the crash lines, each side: the ground, a slope, rock, the water, a boat near; the crown cut over 80 km/h for an open pilot', () => {
   const ground = (vDown, o = {}) => machine(o).step(fake({ y: P.footM, vDown, ground: true, ...o.c }), DT, 0) && machine(o);
   const first = (o) => { const lm = machine(o); lm.step(fake({ y: P.footM, ground: true, ...o.c }), DT, 0); return lm; };
   assert.notEqual(first({ c: { vDown: 4.9, vx: 6 } }).state, 'crash', '4.9 m/s down: a hard landing');
@@ -117,9 +117,9 @@ test('the crash lines, each side: the ground, a slope, rock, the water, a boat n
   // the water: 3 m/s down, 10 m/s over it; never by a boat
   const water = (vDown, vx, boat = false) => first({ kindAt: () => 'water', nearBoat: () => boat, c: { vDown, vx } }).state;
   assert.equal(water(2.9, 9.9), 'water'); assert.equal(water(3.1, 5), 'crash'); assert.equal(water(1, 10.1), 'crash'); assert.equal(water(4, 14, true), 'water');
-  // the crown cut: a hang glider at 79 km/h shows its rest, at 81 km/h cuts; the sailplane always cuts
+  // the crown cut: a hang glider at 79 km/h shows its rest, at 81 km/h cuts; the sailplane (its pilot in a closed cockpit) never cuts
   const crown = (polar, kmh) => { const lm = machine({ canopy: STAND, kindAt: () => 'trees' }); lm.step(fake({ polar, y: 29 + polar.footM, vx: kmh / 3.6 }), DT, 0); return lm.end; };
-  assert.equal(crown(P, 79).cut, false); assert.equal(crown(P, 81).cut, true); assert.equal(crown(POLARS.sailplane, 90).cut, true); assert.equal(crown(POLARS.para, 40).cut, false);
+  assert.equal(crown(P, 79).cut, false); assert.equal(crown(P, 81).cut, true); assert.equal(crown(POLARS.sailplane, 140).cut, false); assert.equal(crown(POLARS.para, 40).cut, false);
   assert.equal(crown(POLARS.para, 30).cause, 'trees', 'a paraglider settling into a crown at 30 km/h crashes too');
 });
 
