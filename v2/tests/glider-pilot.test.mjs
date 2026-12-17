@@ -48,14 +48,14 @@ test('the wrists reach their grips through the whole upright turn', () => {
   }
 });
 
-test('prone, the torso and the legs are inside the harness\'s pod (only the arms and the head come out)', () => {
+test('prone, the torso from the chest back and the legs are inside the harness\'s pod (the shoulders, the arms and the head come out)', () => {
   const { out } = posed(0);
   // the pod's ring at z: the stations' centre and half sizes interpolated (a superellipse of exponent e)
   const ring = (z) => { let k = 0; while (k < POD.length - 2 && POD[k + 1].z < z) k++; const a = POD[k], b = POD[k + 1], t = Math.max(0, Math.min(1, (z - a.z) / (b.z - a.z)));
     const m = (f) => a[f] + (b[f] - a[f]) * t; return { y: m('y'), a: m('a'), b: m('b'), e: m('e') }; };
   let worst = -Infinity, n = 0;
   for (const { p, slot } of out) {
-    if (ARM_HEAD.has(slot)) continue;
+    if (ARM_HEAD.has(slot) || p[2] < POD[2].z) continue;
     n++;
     assert.ok(p[2] > POD[0].z && p[2] < POD.at(-1).z, `a body point at z ${p[2].toFixed(3)} past the pod's ends`);
     const r = ring(p[2]), f = Math.abs(p[0] / r.a) ** r.e + Math.abs((p[1] - r.y) / r.b) ** r.e;
@@ -120,13 +120,14 @@ test('the light\'s capsules stand on the posed figure: the shoulder, the elbow a
   }
 });
 
-test('the harness: one bag closed in a blunt rounded end a hand\'s width past the feet, never a pointed tail; the carabiner over the back on its straps', () => {
+test('the harness: a pod shell narrow at the shoulders, fullest at the hips, tapering past the feet to a tail fairing; the carabiner over the back on its straps', () => {
   const { out } = posed(0);
   let feet = -Infinity; for (const { p } of out) feet = Math.max(feet, p[2]);
   const end = POD.at(-1).z, full = Math.max(...POD.map((r) => r.a));
-  assert.ok(end - feet > 0.15 && end - feet < 0.25, `the end ${(end - feet).toFixed(2)} m past the toes`);
-  const r = podRing(end - 0.1);
-  assert.ok(r.a > 0.45 * full && r.b > 0.45 * Math.max(...POD.map((q) => q.b)), `a tenth of a metre from its end the bag still ${(r.a / full).toFixed(2)} of its fullest: blunt, never a point`);
+  assert.ok(end - feet > 0.3 && end - feet < 0.5, `the tail's end ${(end - feet).toFixed(2)} m past the toes`);
+  const r = podRing(end - 0.1), hips = podRing(0.2), shoulders = podRing(-0.45);
+  assert.ok(r.a < 0.35 * full && r.b < 0.35 * Math.max(...POD.map((q) => q.b)), `a tenth of a metre from its end the fairing ${(r.a / full).toFixed(2)} of the fullest width: tapered, never a blunt bag`);
+  assert.ok(shoulders.a < hips.a && hips.a >= 0.97 * full, `narrow over the shoulders (${shoulders.a.toFixed(3)}), fullest at the hips (${hips.a.toFixed(3)})`);
   const m = hangMesh(), K = HANG_PT.carabiner, ring = [];
   for (let i = 0; i < m.runs.near.count; i++) if (m.data[i * VF + 6] === SLOT.carabiner) ring.push([m.data[i * VF], m.data[i * VF + 1], m.data[i * VF + 2]]);
   assert.ok(ring.length > 50, `${ring.length} carabiner vertices`);

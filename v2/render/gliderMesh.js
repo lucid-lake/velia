@@ -61,16 +61,17 @@ export const PILOT = Object.freeze({ hips: Object.freeze([0, -0.12, 0.15]), shou
   helmet: Object.freeze({ c: Object.freeze([0, 0.09, 0.022]), r: Object.freeze([0.104, 0.128, 0.136]), box: 0.9,
     chin: Object.freeze({ fwd: 0.085, drop: 0.022, pinch: 0.34, gap: 0.06 }), openRad: 2.62,
     port: Object.freeze({ x: 0.78, y: 0.36, at: 0.11, e: 4 }), taper: 0.16 }) });
-// the harness's pod: rings along z (centre y, half width a, half height b, superellipse e) in the wing frame: one full bag of cloth
-// over the prone figure from the chest to past the feet (about 4 cm clear of the torso and the legs, never stepping in at the waist
-// or the knees), a modern pod's short leg bag closed in a blunt rounded end a hand's width past the toes, a cleft (g) under it between
-// the legs (measured from the posed figure, render/gliderPilot.js; v2/tests/glider-pilot.test.mjs)
+// the harness's pod: rings along z (centre y, half width a, half height b, superellipse e) in the wing frame: a modern pod harness's
+// shell over the prone figure from the chest to past the feet (a few cm clear of the torso and the legs, never stepping in at the waist
+// or the knees; its front low under the chest, so the shoulders, the arms and the head stand out of it): narrow at the shoulders, fullest at the hips, its back a near straight line, the belly rising behind the feet into
+// a tail fairing that tapers to a near point about 0.4 m past the toes; a cleft (g) under it between the legs (measured from the
+// posed figure, render/gliderPilot.js; v2/tests/glider-pilot.test.mjs)
 export const POD = Object.freeze([
-  { z: -0.53, y: -0.03, a: 0.11, b: 0.075, e: 2.2 }, { z: -0.47, y: -0.04, a: 0.235, b: 0.165, e: 2.6 }, { z: -0.37, y: -0.05, a: 0.268, b: 0.205, e: 2.8 },
-  { z: -0.23, y: -0.065, a: 0.262, b: 0.208, e: 2.8 }, { z: -0.09, y: -0.09, a: 0.248, b: 0.198, e: 2.7 }, { z: 0.08, y: -0.115, a: 0.238, b: 0.188, e: 2.7 },
-  { z: 0.27, y: -0.135, a: 0.232, b: 0.172, e: 2.8 }, { z: 0.47, y: -0.145, a: 0.222, b: 0.158, e: 2.8, g: 0.012 }, { z: 0.67, y: -0.142, a: 0.212, b: 0.148, e: 2.8, g: 0.016 },
-  { z: 0.87, y: -0.14, a: 0.198, b: 0.142, e: 2.7, g: 0.016 }, { z: 1.05, y: -0.14, a: 0.184, b: 0.134, e: 2.6, g: 0.012 }, { z: 1.2, y: -0.14, a: 0.166, b: 0.124, e: 2.5 },
-  { z: 1.31, y: -0.136, a: 0.135, b: 0.104, e: 2.4 }, { z: 1.385, y: -0.132, a: 0.085, b: 0.068, e: 2.2 }, { z: 1.415, y: -0.13, a: 0.03, b: 0.025, e: 2 },
+  { z: -0.47, y: -0.05, a: 0.14, b: 0.08, e: 2.4 }, { z: -0.40, y: -0.07, a: 0.225, b: 0.155, e: 2.6 }, { z: -0.30, y: -0.065, a: 0.255, b: 0.2, e: 3 },
+  { z: -0.23, y: -0.07, a: 0.25, b: 0.205, e: 3 }, { z: -0.09, y: -0.095, a: 0.235, b: 0.195, e: 2.7 }, { z: 0.08, y: -0.12, a: 0.26, b: 0.185, e: 2.7 },
+  { z: 0.27, y: -0.1375, a: 0.262, b: 0.1725, e: 2.8 }, { z: 0.47, y: -0.145, a: 0.25, b: 0.16, e: 2.8, g: 0.012 }, { z: 0.67, y: -0.1425, a: 0.225, b: 0.1475, e: 2.8, g: 0.016 },
+  { z: 0.87, y: -0.1375, a: 0.19, b: 0.1375, e: 2.7, g: 0.016 }, { z: 1.05, y: -0.1325, a: 0.165, b: 0.1275, e: 2.6, g: 0.012 }, { z: 1.2, y: -0.126, a: 0.14, b: 0.114, e: 2.5 },
+  { z: 1.34, y: -0.105, a: 0.1, b: 0.085, e: 2.4 }, { z: 1.5, y: -0.075, a: 0.055, b: 0.045, e: 2.2 }, { z: 1.62, y: -0.055, a: 0.012, b: 0.01, e: 2 },
 ].map(Object.freeze));
 // the pod's rows drawn per station gap at the near level (the folds its vertex shader puts in the cloth need rows a few cm apart; the
 // model blends the stations along a smooth spline), and its faces round the body there (POD_ROUND: under it a close camera saw the
@@ -85,7 +86,7 @@ export const NOSE = Object.freeze([[-0.07, 0.0, 0.022, 0.02], [-0.035, 0.002, 0.
 export const KEEL_POCKET = Object.freeze([[0.62, 0.004, 0.022, 0.045], [0.68, -0.006, 0.042, 0.05], [1.10, -0.016, 0.032, 0.038], [1.16, -0.02, 0.012, 0.016]].map(Object.freeze));
 // the hang (wing frame, m): the carabiner over the pilot's back, and where the harness's suspension straps meet the pod (the shoulders
 // and the hips, the right side's; the left mirrors them)
-export const HANG_PT = Object.freeze({ carabiner: Object.freeze([0, 0.40, 0.03]), suspension: Object.freeze([Object.freeze([0.12, 0.14, -0.27]), Object.freeze([0.15, 0.03, 0.22])]) });
+export const HANG_PT = Object.freeze({ carabiner: Object.freeze([0, 0.40, 0.03]), suspension: Object.freeze([Object.freeze([0.12, 0.127, -0.27]), Object.freeze([0.15, 0.028, 0.22])]) });
 // the right wrist over the basetube, the hand closed over the bar a shoulder's width out (the left mirrors it): the prone pilot's hold
 export const GRIP = Object.freeze([0.34, HANG.frame.base[1] + 0.05, HANG.frame.base[2] + 0.04]);
 const DEG = Math.PI / 180;

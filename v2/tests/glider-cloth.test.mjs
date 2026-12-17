@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GLIDER_WGSL, FILM } from '../render/glider.js';
 import { SLOT } from '../render/gliderMesh.js';
-import { CRAFT_RIM } from '../render/gliderLook.js';
+import { CRAFT_RIM, LOOK } from '../render/gliderLook.js';
 import { DUSK_RIM_WGSL, DUSK_RIM } from '../render/duskRim.js';
 import { pilotSkinWgsl } from '../render/gliderPilot.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
@@ -35,7 +35,8 @@ test('the crafts and the pilot take a small share of the low sun\'s glow; the sk
   assert.equal(wgslScope(DUSK_RIM_WGSL).expr('var<private> rimGlow: f32 = ', {}), 1, 'the boats and the crews keep the whole glow');
 });
 
-test('the frame\'s tubes a dull satin grey: their mirror spread wide, never a painted beige in a low sun', () => {
-  const [, , , rough] = wgslScope(W, `case ${SLOT.tube}u: {`).args('metalShade(', { v: { world: 0 }, n: 0 }, [3]);
-  assert.ok(rough >= 0.75, `the tubes' roughness ${rough}`);
+test('the frame\'s tubes a dark grey satin oxide: no metal\'s mirror tinted by the low sun, never a painted beige', () => {
+  const [, , , rough, metal, , matte] = wgslScope(W, `case ${SLOT.tube}u: {`).args('shadeM(', { v: { world: 0 }, n: 0 }, [3, 4, 6]);
+  assert.ok(rough >= 0.5 && metal === 0 && matte >= 0.6, `the tubes' roughness ${rough}, metal ${metal}, their mirror's cut ${matte}`);
+  assert.ok(Math.max(...LOOK.anodised) < 0.15, `a dark grey: ${LOOK.anodised}`);
 });

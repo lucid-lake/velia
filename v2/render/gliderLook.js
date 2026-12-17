@@ -11,12 +11,12 @@
 // The gliders' palette and finishes (linear): the lake's deep colour and the land's (forest over granite) as a gloss surface mirrors
 // them from above, the wind waves' slope that keeps the lake's mirror dark (slope: their faces' tilt toward the eye, the sine); the sailplane's gelcoat,
 // polished white held under 0.70 (never toy white, as the boats' cap: render/boatLook.js), the laminate's long waves and the orange
-// peel (m: their heights); the hang glider's dull anodised tubes and its steel fittings (never chrome), the
-// harness's back panel (a sun-faded charcoal
-// nylon: the chase camera sees it most, and a saturated blue there read as a pool float)
+// peel (m: their heights); the hang glider's tubes a near-black grey anodising (a low sun's direct light lifts a mid grey to
+// tan) and its steel fittings (never chrome), the harness's back panel a navy-black nylon (a sunset's direct light reads a
+// paler cloth as bronze; a saturated blue there read as a pool float)
 export const LOOK = Object.freeze({ lake: Object.freeze([0.010, 0.026, 0.060]), slope: 0.18, land: Object.freeze([0.020, 0.030, 0.016]),
   gelcoat: Object.freeze([0.64, 0.64, 0.62]), waveM: 0.0018, peelM: 0.0003,
-  anodised: Object.freeze([0.34, 0.345, 0.36]), steel: Object.freeze([0.46, 0.46, 0.47]), podBack: Object.freeze([0.036, 0.038, 0.046]) });
+  anodised: Object.freeze([0.02, 0.0205, 0.0215]), steel: Object.freeze([0.46, 0.46, 0.47]), podBack: Object.freeze([0.016, 0.018, 0.027]) });
 // the share of the low sun's glow (render/duskRim.js rimGlow; render/glider.js and render/gliderPilot.js set it) the crafts and their pilots take: the glow lights a face from the
 // bright band round the sun's bearing only, a small part of its sky, so at the full share the dark Cordura, the navy Dacron and the
 // grey tubes all lit to one warm beige (a painted toy's single tone); at this share each keeps its own colour into a low sun

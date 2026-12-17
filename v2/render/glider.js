@@ -137,14 +137,14 @@ export const POD_STRAP = Object.freeze({ z: Object.freeze([0.62, 0.98]), webM: 0
 // the harness's webbing (linear): black nylon under the pod's Cordura, its weave's ribs (their pitch along the strap, m; their share of
 // its colour), the bar-tack thread a grey over it (the pale grey of the old straps read as stickers), its satin sheen (rough: the woven
 // nylon's, against the Cordura's matte) and the strap's shade on the bag either side where it cinches it (shadeM: its reach, m; shade: how dark)
-export const WEB = Object.freeze({ nylon: Object.freeze([0.020, 0.020, 0.023]), ribM: 0.0025, rib: 0.3, thread: Object.freeze([0.16, 0.16, 0.165]), rough: 0.55, shadeM: 0.012, shade: 0.4 });
-// the pod's Cordura (linear): one cloth from the chest to the end, its sides near black, the belly a shade apart (a competition pod's
+export const WEB = Object.freeze({ nylon: Object.freeze([0.008, 0.008, 0.010]), ribM: 0.0025, rib: 0.3, thread: Object.freeze([0.16, 0.16, 0.165]), rough: 0.55, shadeM: 0.012, shade: 0.4 });
+// the pod's Cordura (linear): one cloth from the chest to the end, its sides a navy near black, the belly a shade apart (a competition pod's
 // dark kit, so its folds and seams read in the sun, never a pale float); the piping and the zip's tapes a grey a shade over it (a pale
 // piping outlined the pod like a toy's moulding). Its seams run along the bag by its UV map's place round the body (u: 0 the top, ±1
 // the belly's centre; Blender's): the back panel inside back, the zip along each flank at zip (its tapes tape either side), the
 // belly's piped seam at belly; never by the normal (a fold turned a normal's line into rings round the bag)
-export const POD_SIDE = Object.freeze({ side: Object.freeze([0.045, 0.047, 0.052]), belly: Object.freeze([0.06, 0.062, 0.066]),
-  pipe: Object.freeze([0.075, 0.077, 0.082]), tapeC: Object.freeze([0.10, 0.102, 0.106]), back: 0.30, zip: 0.55, tape: 0.016, bellyU: 0.80 });
+export const POD_SIDE = Object.freeze({ side: Object.freeze([0.013, 0.015, 0.024]), belly: Object.freeze([0.017, 0.019, 0.028]),
+  pipe: Object.freeze([0.032, 0.034, 0.042]), tapeC: Object.freeze([0.045, 0.047, 0.054]), back: 0.30, zip: 0.55, tape: 0.016, bellyU: 0.80 });
 // the pod's folds (m): the cloth bunched at the waist where the pod bends and behind the knees (their z, the band's half width), the
 // folds' height and their spacing along the body, large enough to shade at a chase camera's 2 m; cavity: how much darker a trough's
 // cloth is than a crest's; lumpM: the slack lumps' height along the leg bag (they break the pod's outline); uneven: how far each fold's
@@ -157,9 +157,9 @@ export const POD_SIDE = Object.freeze({ side: Object.freeze([0.045, 0.047, 0.052
 // behind the knees against the waist's; spiral: how far a fold turns round the body along its length (rad per rad: diagonal folds, never
 // rings); long: the taut cloth's long creases (their height, m; how many per radian round the body; their rate along it, per m); cinch: how far each leg strap pulls the cloth in under it (against the gathers' ridges: a light cinch, never a
 // caterpillar's waist between segments)
-export const POD_FOLD = Object.freeze({ m: 0.026, waveM: 0.14, waistZ: 0.10, kneeZ: 0.62, waistW: 0.18, knee: 0.25, spiral: 2.4, cavity: 0.25, lumpM: 0.03, lumpK: 2.6, uneven: 0.85, sheen: 0.06, crease: 0.007,
-  end: Object.freeze([1.26, 1.38]), long: Object.freeze([0.009, 1.3, 1.1]), cinch: 0.3,
-  pull: Object.freeze([0.004, 0.06, 0.45]), gather: Object.freeze([0.007, 0.045, 0.025]) });
+export const POD_FOLD = Object.freeze({ m: 0.009, waveM: 0.14, waistZ: 0.10, kneeZ: 0.62, waistW: 0.18, knee: 0.25, spiral: 2.4, cavity: 0.25, lumpM: 0.008, lumpK: 2.6, uneven: 0.85, sheen: 0.06, crease: 0.007,
+  end: Object.freeze([1.22, 1.5]), long: Object.freeze([0.006, 1.3, 1.1]), cinch: 0.1,
+  pull: Object.freeze([0.004, 0.06, 0.45]), gather: Object.freeze([0.003, 0.045, 0.025]) });
 // the chest strap's quick-release buckle, on the strap (m: half sizes across and along it): its body and corner radius, the black
 // tongue in its middle, the webbing's bar slot in the tongue (half sizes, its offset along), the squeeze tabs (from across, their
 // width, half length) and their ribs' pitch, how far the body stands off the webbing and its bevel's width
@@ -199,9 +199,12 @@ export const SAIL_THROUGH = Object.freeze({ sky: 1.0, frame: 0.6, batten: 0.8, b
 // the film laminate's gloss: a crinkled, scrim-backed sheet, not a pane. Its mirror a share (sheen) of the Fresnel's, blurred over
 // blur rad of the world (the sky and the shore soft in it, never a sharp streak), the sun's highlight a broad lobe (rough)
 export const FILM = Object.freeze({ sheen: 0.3, blur: 0.25, rough: 0.5 });
-// the anodised tubes' roughness: a satin that spreads the sky's mirror to a dull grey sheen (at 0.6 a low sun's sky tinted the
-// downtubes beige, a painted part's colour)
+// the anodised tubes: a dark grey oxide over the metal, shaded as a dielectric satin (its sheen the sun's colour on a dark grey, never a
+// metal's mirror tinted by the low sun: that read beige, a painted part's colour) at this roughness
 export const TUBE_ROUGH = 0.8;
+// how much of the sky's mirror and the sun's highlight the oxide's satin drops (shadeM's fabric term): a low sun's glowing sky in a
+// dielectric's full mirror tinted the dark tubes tan
+export const TUBE_MATTE = 0.8;
 // the camber's slope added once more to the top surface's shading normal (1: twice the true slope's tilt)
 const FILM_CAMBER = 1.0;
 // the hang glider's broken wing after a hard crash (the pose's fold: its side, the amount 0 … 1, living/gliderCrash.js): outboard of
@@ -798,9 +801,9 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         col = col * (1.0 - fF) + envSkyline(reflect(-V, n), ${f(FILM.blur)}) * fF + ggxSpec(n, V, sun, ${f(FILM.rough)}, vec3f(0.04)) * sunPerp() * ${f(FILM.sheen)};
       }
     }
-    case ${SLOT.tube}u: {   // 7075 aluminium, satin anodised in a dull grey (never chrome); scuffed, a fine grain along the tube
+    case ${SLOT.tube}u: {   // 7075 aluminium, satin anodised in a dark grey (never chrome); scuffed, a fine grain along the tube
       let scr = gn(vec2f(lp.y * 40.0, lp.x * 40.0 + lp.z * 40.0));
-      col = metalShade(v.world, n, ${v3(LOOK.anodised)} * (0.9 + 0.15 * scr), ${f(TUBE_ROUGH)}, 1.0, 1.0);
+      col = shadeM(v.world, n, ${v3(LOOK.anodised)} * (0.9 + 0.15 * scr), ${f(TUBE_ROUGH)}, 0.0, 0.0, ${f(TUBE_MATTE)}, 0.0);
     }
     case ${SLOT.carbon}u: {   // the carbon basetube under a clear coat; lighter matte grip tape at the hands
       let grip = smoothstep(0.30, 0.34, abs(lp.x)) * (1.0 - smoothstep(0.5, 0.54, abs(lp.x)));
@@ -827,7 +830,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         return finish(col, v.pos.xy, v.world);
       }
       // the hang glider's harness in Cordura (POD_SIDE): one bag of near-black sides over a charcoal belly with a piped seam between, a
-      // sun-faded charcoal nylon panel over the back from behind the shoulders to the end (LOOK.podBack, its edge piped a shade over
+      // navy-black nylon panel over the back from behind the shoulders to the end (LOOK.podBack, its edge piped a shade over
       // it), every seam along the bag by its UV map's place round it (v.uc.x), the reserve's container under the chest a shade apart with
       // its grey handle. The webbing (45 mm, a lighter grey, raised, stitched along both edges): each shoulder strap from its suspension
       // anchor over the shoulder and down the chest, the chest strap across between them with its aluminium buckle; the armholes bound
