@@ -898,7 +898,7 @@ at 20:15, down at 20:29 at 301°, 30° north of west; `tests/timeOfDay.test.mjs`
   The water's mirror and far tint and the far land's haze read the same function.
 - **The clouds** (`LOW_SUN`, the match's fourth number, `CloudU.g.w`): the sun's colour drawn 0.42 of the way to its grey (gold,
   then coral, then rose: never the bare crimson), its level × 2 but never over noon's gain, the body's sky light × 0.5 and bluer.
-- **The rays** (`RAYS.airM`, `raysNearWater`; `lowGain` 4 → 0.6): the low sun's rays fade out as the eye climbs off the water
+- **The rays** (`RAYS.airM`, `raysNearWater`; `lowGain` 4 → 1.1): the low sun's rays fade out as the eye climbs off the water
   (30 to 200 m); a sun over 6° keeps its rays at any height; from the boat the low beam no longer veils the sky.
 - **The launch** (`LAUNCH.darkElevDeg` 3 → −4): a launch flies the sunset and the first of the dusk at its own hour.
 

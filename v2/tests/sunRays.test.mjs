@@ -24,7 +24,7 @@ test('raysLow: the low sun reads the deck near the eye under 3° (dawn at 2.5°)
   assert.equal(raysLow(7.4), 0, 'dusk');
   assert.ok(raysLow(4.5) > 0 && raysLow(4.5) < 1, 'between');
   assert.equal(raysStrength({ elevDeg: 2.5 }), RAYS.gain * RAYS.lowGain, 'the dawn beam');
-  assert.ok(RAYS.lowGain > 0 && RAYS.lowGain < 1, 'under the higher sun\'s: the low beam points at the eye, and at its full strength it veiled the whole sunset in cream');
+  assert.ok(RAYS.lowGain >= 1 && RAYS.lowGain < 1.5, 'little over the higher sun\'s: the low beam points at the eye, and at × 4 it veiled the whole sunset in cream');
   assert.equal(raysStrength({ elevDeg: 7.4 }), RAYS.gain, 'the dusk beam as it was');
 });
 

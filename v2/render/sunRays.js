@@ -37,7 +37,7 @@ import { smooth } from '../../src/sim/core/math.js';
 // far shore, so a far ridge does not blend with the sky behind it; under the half float's limit, 65504)
 // airM: the eye's height over the lake (m) across which the low sun's rays fade out (whole under [0], none over [1])
 export const RAYS = Object.freeze({ steps: 32, maxM: 30000, sigma: 4e-5, scaleH: 1500, g: 0.72, gain: 1.25, lowSun: Object.freeze([-1, 2, 18, 32]), cover: Object.freeze([0.12, 0.3, 0.9, 1.0]),
-  low: Object.freeze([3, 6]), lowReachM: 10000, lowGain: 0.6, airM: Object.freeze([30, 200]), stormLandM: Object.freeze([1000, 5000]), farM: 60000 });
+  low: Object.freeze([3, 6]), lowReachM: 10000, lowGain: 1.1, airM: Object.freeze([30, 200]), stormLandM: Object.freeze([1000, 5000]), farM: 60000 });
 
 // the low sun's share of the deck read held near the eye (raysLow, 0 to 1 by the sun's elevation in degrees)
 export const raysLow = (elevDeg, R = RAYS) => 1 - smooth(R.low[0], R.low[1], elevDeg);
