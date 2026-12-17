@@ -52,19 +52,21 @@ export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // so the tall trees at the frame's edges show their crowns, not their sides stretched outward like fallen trees. From above a conifer
 // stand reads dark olive (the sky's blue on the needles' tops made the crowns teal): each crown's value × value, its cast at least
 // oliveMin of the way to olive; from the side in air mode the same grade at the share `side`, so cards and near meshes agree;
-// a conifer's crown from above (TOP_CROWN_WGSL, baked into the top tile) is clumped and uneven, as a real stand's from a drone: a core
-// and clumps round it, near and far (clumps: how many, clumpR: their radius over the crown's, each its own size, reach and tone ± clumpTone), the
-// outline lopsided (lop) and soft with needles (fringe: the needles' reach over the crown's radius), each clump a dome (dome: its
-// slope) with its seams to the next in shade (seam); on its face the needles' tufts (tuft: how many across the crown's radius, each a
-// bump: needle its slope, tuftDark the light left between them);
-// lit: the crown's value on the sun's far side and on its sun side (a gradient across the domes);
+// a conifer's crown from above (TOP_CROWN_WGSL, baked into the top tile) is a cone off its leader, as a real stand's from a drone, never
+// round clumps (from the air those read as broccoli): its slope out from the leader (cone), its bough tiers as spokes round it (spokes:
+// how many, spokeDark the light left between them, spokeRag how far their tips reach past the outline, spokeTone their tone), the
+// outline lopsided (lop) and soft with needles (fringe: the needles' reach over the crown's radius); on its face the needles' grain
+// (tuft: how many across the crown's radius, each a bump: needle its slope, tuftDark the light left between them);
+// lit: the crown's value on the sun's far side and on its sun side (a gradient across the cone);
+// lift: under a low sun the needles' sky light × (1 + sky) and their sun × (1 + sun) (the stand's own shade takes a grazing sun; the
+// sun's share small, so a lit side stays a warm olive, never a lime fan; the stems and snags keep their own light);
 // spread: a crown's width once its card lies flat, over its own (under 1: from high up the cards are crowns among the canopy surface's,
 // not wide balls over it); nearUp: the near meshes' band's growth on the screen looking straight down
 export const ABOVE = Object.freeze({
-  flat: [65, 75], down: [30, 50], look: [60, 80], lit: Object.freeze([0.7, 1.3]), side: 0.65, lift: 4.4, liftSun: Object.freeze([0.1, 0.35]),
+  flat: [65, 75], down: [30, 50], look: [60, 80], lit: Object.freeze([0.45, 1.35]), side: 0.65, lift: Object.freeze({ sky: 2.0, sun: 0.8 }), liftSun: Object.freeze([0.1, 0.35]),
   spread: 0.8, nearUp: 6, bias: 0.0,
-  clumps: Object.freeze([5, 9]), clumpR: Object.freeze([0.18, 0.44]), clumpTone: 0.25, lop: 0.5, fringe: 0.3, dome: 0.55, seam: 0.3, needle: 1.6, tuft: 15, tuftDark: 0.3,
-  tone: 0.15, value: 1.3, oliveMin: 0.6, olive: Object.freeze([1.0, 1.0, 0.72]),
+  lop: 0.5, fringe: 0.3, cone: 1.1, needle: 1.2, tuft: 16, tuftDark: 0.2, spokes: 11, spokeDark: 0.15, spokeRag: 0.35, spokeTone: 0.2,
+  tone: 0.15, value: 1.3, oliveMin: 0.6, olive: Object.freeze([1.0, 1.0, 0.8]),
 });
 // the view's weight for ABOVE.down from the sine of its pitch below the horizon: 0 under look[0]°, 1 past look[1]°
 export function lookDown(sinDown) {
@@ -78,15 +80,15 @@ export function lookDown(sinDown) {
 // blue-green, the cedar no longer yellow-green), the pine's bark the Jeffrey's cinnamon plates, the red fir's redder
 // T1: a frame wide enough for the whole crown (R = the mesh's reach + about 0.01: the bake clips no bough;
 // v2/tests/forest-trees.test.mjs), rho the crown's widest radius as built (so a lidar crown maps onto the tree's own
-// width); quieter bark (the pine's and the cedar's toward grey-brown, the red fir's less red) and a quieter snag (0.25,
-// from a bleached 0.50); then the six variants (layers 7–12: forest/trees.js SPECIES), each with its species' colours
+// width); quieter bark (the pine's and the cedar's toward grey-brown, the red fir's less red) and a weathered grey-brown snag (never
+// a pale pole among the dark crowns from the air); then the six variants (layers 7–12: forest/trees.js SPECIES), each with its species' colours
 const BASE_SHAPES = [
   { id: 'pine', cb: 0.40, rho: 0.19, R: 0.22, kind: 0, tiers: 10, droop: 0.12, trunk: 0.018, needle: [0.030, 0.043, 0.036], bark: [0.20, 0.125, 0.085] },
   { id: 'lodgepole', cb: 0.45, rho: 0.11, R: 0.15, kind: 0, tiers: 12, droop: 0.05, trunk: 0.017, needle: [0.032, 0.047, 0.034], bark: [0.22, 0.18, 0.14] },
   { id: 'whitefir', cb: 0.05, rho: 0.215, R: 0.268, kind: 1, tiers: 16, droop: 0.22, trunk: 0.020, needle: [0.024, 0.038, 0.027], bark: [0.24, 0.23, 0.21] },
   { id: 'redfir', cb: 0.07, rho: 0.195, R: 0.246, kind: 1, tiers: 18, droop: 0.18, trunk: 0.020, needle: [0.021, 0.034, 0.026], bark: [0.19, 0.12, 0.09] },
   { id: 'cedar', cb: 0.04, rho: 0.215, R: 0.27, kind: 2, tiers: 14, droop: 0.0, trunk: 0.026, needle: [0.033, 0.047, 0.030], bark: [0.22, 0.12, 0.08] },
-  { id: 'snag', cb: 0.55, rho: 0.09, R: 0.12, kind: 3, tiers: 7, droop: 0.1, trunk: 0.024, needle: [0.25, 0.24, 0.22], bark: [0.25, 0.24, 0.22] },
+  { id: 'snag', cb: 0.55, rho: 0.09, R: 0.12, kind: 3, tiers: 7, droop: 0.1, trunk: 0.024, needle: [0.16, 0.13, 0.105], bark: [0.16, 0.13, 0.105] },
   { id: 'shrub', cb: 0.0, rho: 1.0, R: 1.12, kind: 4, tiers: 4, droop: 0.0, trunk: 0.06, needle: [0.027, 0.036, 0.017], bark: [0.17, 0.12, 0.09] },   // manzanita and huckleberry oak in the stand's half-light: v1's leaf hue (species.js 0.105, 0.138, 0.066), darker than the pines' lit needles so the brush never reads lime on bare ground
 ];
 const variant = (id, of, o) => ({ ...BASE_SHAPES.find((s) => s.id === of), id, ...o });
@@ -137,8 +139,9 @@ export const CARD_CUT = 0.6;
 // needles' night light where NIGHT.farTree aims (a very dark green against the water and the sky: 2,13,19 on terrainShadow's
 // night box, still a silhouette at 0.53 of the sky's luma); stems and snags keep a quarter; dusk and day unchanged (× the night squared)
 // redLo, redHi: the sun's red-to-green ratio over which the needles' red reflectance falls by redCut (the bark by half of it);
-// spacing: a closed stand's gap between crowns (m), the grazing sun's shadow line; standK: its share of the crowns' sun at the most
-export const TREE_LIGHT = Object.freeze({ trans: [1.15, 1.3, 0.62], sunSide: 1.15, tips: 0.18, skyFloor: 0.16, farNight: 1.8, redLo: 1.25, redHi: 2.4, redCut: 0.6, spacing: 12, standK: 0.6 });
+// spacing: a closed stand's gap between crowns (m), the grazing sun's shadow line; standK: its share of the crowns' sun at the most;
+// stemSun: the sun's sines over which that shadow line leaves a bare stem (the needles' from 0.1 to 0.2)
+export const TREE_LIGHT = Object.freeze({ trans: [1.15, 1.3, 0.62], sunSide: 1.15, tips: 0.18, skyFloor: 0.16, farNight: 1.8, redLo: 1.25, redHi: 2.4, redCut: 0.6, spacing: 12, standK: 0.6, stemSun: Object.freeze([0.3, 0.6]) });
 
 const SHAPES_WGSL = `
 struct Shape { cb: f32, rho: f32, R: f32, kind: f32, tiers: f32, droop: f32, trunk: f32, pad: f32 }
@@ -402,11 +405,11 @@ struct LP { layer: u32, p1: u32, p2: u32, p3: u32 }
 }`;
 
 // a conifer's crown from straight above (ABOVE), written over its top tile once the bake is in (the mesh's own top view read as a
-// star of boughs; a real stand from a drone is dark, uneven, clumped crowns): a core off the leader and clumps round it, each its own
-// size, reach and tone, the union's outline ragged with needles; each clump a dome on the crown's cone, the seams between clumps in
-// shade, the needles' grain on its face. Texel (x, y) is the unit frame's (x, z) = q × rho (the top view's right is +x, its rows run
-// to +z). The alpha keeps the bake's outline: CARD_CUT on the edge, rising inside and falling outside 0.25 a texel, so the mips hold
-// it. Snags, shrubs and broadleaves keep the mesh's (kind past 2.5)
+// star of thin boughs): a cone off the leader, lit on the sun's side and in shade on the far side, its bough tiers as spokes out from
+// the leader with deep shade between them, the outline lopsided and ragged where the spokes' tips reach past it, the needles' fine
+// grain on its face (never round clumps: from the air those read as broccoli). Texel (x, y) is the unit frame's (x, z) = q × rho (the
+// top view's right is +x, its rows run to +z). The alpha keeps the bake's outline: CARD_CUT on the edge, rising inside and falling
+// outside 0.25 a texel, so the mips hold it. Snags, shrubs and broadleaves keep the mesh's (kind past 2.5)
 export const TOP_CROWN_WGSL = (fw, fh) => `${HASH_WGSL}
 ${SHAPES_WGSL}
 const FW = ${fw}u; const FH = ${fh}u;
@@ -422,55 +425,39 @@ fn tcNoise(p: vec2f, sd: u32) -> f32 {
   let r = mat2x2f(0.7986, 0.6018, -0.6018, 0.7986);
   return 0.5 * (tcCell(p, sd) + tcCell(r * p * 1.13 + 17.3, sd ^ 0x2du));
 }
-// the crown at q (over its radius): (the signed depth inside its outline, the clump's own point over its radius x, y, the seam's
-// depth: how far inside the nearest clump past the next), and the clump's tone in tn
-fn crownAt(q: vec2f, sd: u32, tn: ptr<function, f32>) -> vec4f {
-  let ph = vec3f(hash01(sd ^ 0x71u), hash01(sd ^ 0x72u), hash01(sd ^ 0x73u)) * 6.2831853;
-  let nC = ${ABOVE.clumps[0]}u + min(u32(${f(ABOVE.clumps[1] - ABOVE.clumps[0] + 1)} * hash01(sd ^ 0x11u)), ${ABOVE.clumps[1] - ABOVE.clumps[0]}u);
-  let c0 = 0.1 * vec2f(cos(ph.x), sin(ph.x)); let r0 = ${f(ABOVE.clumpR[1])};
-  var din = r0 - length(q - c0); var din2 = -9.0; var tc = (q - c0) / r0; *tn = 0.5;
-  for (var k = 0u; k < nC; k++) {
-    let hk = hash01((sd * 31u) ^ (k * 2654435761u)); let hr = hash01((sd * 17u) ^ (k * 40503u));
-    let a = (f32(k) + 0.6 * (hk - 0.5)) / f32(nC) * 6.2831853 + ph.y;
-    let c = vec2f(cos(a), sin(a)) * (0.28 + 0.4 * hr) * (1.0 + ${f(ABOVE.lop)} * sin(a + ph.z));
-    let rk = mix(${f(ABOVE.clumpR[0])}, ${f(ABOVE.clumpR[1])}, fract(hk * 7.13));
-    let d = rk - length(q - c);
-    if (d > din) { din2 = din; din = d; tc = (q - c) / rk; *tn = hr; } else { din2 = max(din2, d); }
-  }
-  // the needles' tufts (ABOVE.tuft: how many across the crown's radius) rag the outline, their sprays finer
-  let fr = ((tcNoise(q * ${f(ABOVE.tuft)} + ph.xy, sd) - 0.5) + 0.5 * (tcNoise(q * ${f(ABOVE.tuft * 2.7)} + ph.yz, sd ^ 0x5u) - 0.5)) * ${f(ABOVE.fringe)};
-  return vec4f(din + fr, tc, din - din2 + 0.5 * fr);
-}
 @compute @workgroup_size(8, 8) fn topCrown(@builtin(global_invocation_id) g: vec3u) {
   if (g.x >= FW || g.y >= FH) { return; }
   let S = SH[g.z];
   if (S.kind > 2.5) { return; }
   let k = 2.0 * S.R / S.rho;   // the tile's width over the crown's radius
-  // (the clumps reach about 1.2 of the radius: a tile narrower than that holds a crown drawn smaller, never one cut straight at its side)
-  let kq = k / min(1.0, 0.95 * 0.5 * k / 1.2);
+  // (the spokes' tips reach about 1.15 of the radius: a tile narrower than that holds a crown drawn smaller, never one cut at its side)
+  let kq = k / min(1.0, 0.95 * 0.5 * k / 1.15);
   let q = ((vec2f(g.xy) + 0.5) / vec2f(f32(FW), f32(FH)) - 0.5) * kq; let tx = kq / f32(FW);
   let sd = hashU(g.z * 0x9e3779b9u + 0x51u);
-  var tn = 0.5;
-  let c = crownAt(q, sd, &tn);
-  let al = clamp(${f(CARD_CUT)} + 0.25 * c.x / tx, 0.0, 1.0);
-  // the dome: the clump's own slope on the crown's cone (out from the leader), the needles' grain over it (a texel's noise, its gradient)
-  let r = min(length(q), 1.0);
-  let dome = sqrt(max(1.0 - dot(c.yz, c.yz), 0.0));
-  // the tufts: each a small dome of needles (the noise's bumps: their slope tilts the normal), lit on its top, dark between
+  let ph = vec3f(hash01(sd ^ 0x71u), hash01(sd ^ 0x72u), hash01(sd ^ 0x73u)) * 6.2831853;
+  let r = length(q); let dir = q / max(r, 1e-5);
+  // the bough tiers: a noise read round the leader (spokes cells round the circle), a finer one for the twigs between
+  let spoke = smoothstep(0.3, 0.7, tcNoise(dir * ${f(ABOVE.spokes / 6.2831853)} + ph.xy, sd ^ 0x21u));
+  let twig = tcNoise(dir * ${f(2.3 * ABOVE.spokes / 6.2831853)} + ph.yz, sd ^ 0x22u);
+  // the outline: lopsided toward one side, out at a spoke and in between, ragged with needles
+  let fr = ((tcNoise(q * ${f(ABOVE.tuft)} + ph.xy, sd) - 0.5) + 0.5 * (tcNoise(q * ${f(ABOVE.tuft * 2.7)} + ph.yz, sd ^ 0x5u) - 0.5)) * ${f(ABOVE.fringe)};
+  let rim = 0.8 * (1.0 + 0.5 * ${f(ABOVE.lop)} * dot(dir, vec2f(cos(ph.z), sin(ph.z)))) * (1.0 + ${f(ABOVE.spokeRag)} * (spoke + 0.4 * twig - 0.7));
+  let al = clamp(${f(CARD_CUT)} + 0.25 * (rim - r + fr) / tx, 0.0, 1.0);
+  // the needles' fine grain: the noise's bumps tilt the normal a little and leave a little dark between them
   let tq = q * ${f(ABOVE.tuft)} + vec2f(3.1, 7.7); let te = 0.25;
   let tu = tcNoise(tq, sd ^ 0x9u);
   let gx = tcNoise(tq + vec2f(te, 0.0), sd ^ 0x9u) - tcNoise(tq - vec2f(te, 0.0), sd ^ 0x9u);
   let gy = tcNoise(tq + vec2f(0.0, te), sd ^ 0x9u) - tcNoise(tq - vec2f(0.0, te), sd ^ 0x9u);
-  let gq = q / tx * 0.5;
-  let sl = c.yz * ${f(ABOVE.dome)} + 0.3 * q + vec2f(gx, gy) * ${f(ABOVE.needle)} + (vec2f(tcNoise(gq, sd ^ 0x13u), tcNoise(gq + 5.0, sd ^ 0x13u)) - 0.5) * 0.4;
-  let tuft = mix(${f(ABOVE.tuftDark)}, 1.15, smoothstep(0.25, 0.75, tu));
+  // the cone's slope out from the leader (one side to the sun, the other away), each spoke's own droop round it
+  let sl = ${f(ABOVE.cone)} * q * (0.8 + 0.4 * spoke) + vec2f(gx, gy) * ${f(ABOVE.needle)};
   let N = normalize(vec3f(sl.x, 1.0, sl.y));
-  // the depth toward the eye (the leader at the unit frame's top, the crown's widest at cb), the sky the needles keep (open on a
-  // clump's top, less at the crown's rim and in the seams), the clump's tone, no bark
-  let depth = 0.5 - (1.0 - S.cb) * r + 0.08 * dome;
-  let seam = mix(${f(ABOVE.seam)}, 1.0, smoothstep(0.0, 0.12, c.w));
-  let sky = (0.55 + 0.35 * dome) * mix(1.0, 0.8, r) * seam * tuft;
-  let tone = 0.5 + ${f(ABOVE.clumpTone)} * (2.0 * tn - 1.0);
+  // the depth toward the eye (the leader at the unit frame's top, the crown's widest at cb), the sky the needles keep (the leader's
+  // open, less toward the rim, deep shade between the spokes), the spoke's tone, no bark
+  let rr = min(r, 1.0);
+  let depth = 0.5 - (1.0 - S.cb) * rr;
+  let tuft = mix(${f(ABOVE.tuftDark)}, 1.1, smoothstep(0.25, 0.75, tu));
+  let sky = 0.8 * mix(1.0, 0.75, rr) * tuft * mix(1.0, mix(${f(ABOVE.spokeDark)}, 1.0, spoke), smoothstep(0.1, 0.5, rr));
+  let tone = 0.5 + ${f(ABOVE.spokeTone)} * (spoke - 0.5);
   textureStore(dA, vec2i(g.xy), i32(g.z), vec4f(N * 0.5 + 0.5, al));
   textureStore(dB, vec2i(g.xy), i32(g.z), vec4f(saturate(0.5 + depth / (2.0 * (S.R + 0.5))), saturate(sky), tone, 0.0));
 }`;
@@ -763,9 +750,10 @@ fn topTone(seed: u32) -> vec3f {
   return ${f(ABOVE.value)} * (1.0 + ${f(ABOVE.tone)} * (2.0 * hash01(seed ^ 0x3c6ef372u) - 1.0))
     * mix(vec3f(1.0), vec3f(${ABOVE.olive.map(f).join(', ')}), mix(${f(ABOVE.oliveMin)}, 1.0, hash01(seed ^ 0xa54ff53au)));
 }
-// air mode's exposure under a low sun: the stand's own shading takes most of a grazing sun from the crowns, so seen from above at golden
-// hour the forest would sit near black; its light is lifted by ABOVE.lift as the sun falls (the sine of its elevation, ABOVE.liftSun)
-fn airLift(air: f32, sunY: f32) -> f32 { return 1.0 + air * ${f(ABOVE.lift)} * (1.0 - smoothstep(${f(ABOVE.liftSun[0])}, ${f(ABOVE.liftSun[1])}, sunY)); }
+// air mode under a low sun: the stand's own shading takes most of a grazing sun from the crowns, so seen from above at golden hour
+// the needles would sit near black; their sky light and their sun are lifted by ABOVE.lift as the sun falls (its sine, ABOVE.liftSun):
+// 0 on the boat and under a high sun, to 1 (the needles only: the stems and snags keep their own light, never pale poles)
+fn airLow(air: f32, sunY: f32) -> f32 { return air * (1.0 - smoothstep(${f(ABOVE.liftSun[0])}, ${f(ABOVE.liftSun[1])}, sunY)); }
 fn rotY(v: vec3f, c: f32, s: f32) -> vec3f { return vec3f(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
 fn sunAt(h: f32, s: vec3f) -> vec3f {
   let r = Rg + F.sky.z + h * 0.001 - F.cam.y * 0.001;
@@ -813,7 +801,9 @@ fn treeColor(n0: vec3f, B: vec4f, rel: vec3f, wt: vec3f, world: vec3f, V: vec3f,
   alb *= vec3f(1.0 - redK * mix(${f(TREE_LIGHT.redCut)}, ${f(TREE_LIGHT.redCut * 0.5)}, B.w), 1.0 - redK * ${f(TREE_LIGHT.redCut * 0.2)}, 1.0);
   let gap = ${f(TREE_LIGHT.spacing)} * (0.6 + 0.8 * fract(tint * 97.31 + hh0 * 3.7));   // this tree's gap to the next crown sunward (m)
   let litH = h - gap * s.y / max(sqrt(1.0 - s.y * s.y), 1e-3);   // the stand's shadow line over the stem's foot (m)
-  let stand = mix(1.0, smoothstep(litH - 1.5, litH + 1.0, rel.y), ${f(TREE_LIGHT.standK)} * (1.0 - smoothstep(0.1, 0.2, s.y)) * select(1.0, 0.0, layer == 6u));   // (standK < 1: the stand's gaps and its edges, the lake front among them, keep some sun)
+  // (a stem stands under its neighbours' crowns: their shade takes its sun from a higher sun on, so a stand's bare stems never read as pale poles)
+  let standSun = mix(1.0 - smoothstep(0.1, 0.2, s.y), 1.0 - smoothstep(${f(TREE_LIGHT.stemSun[0])}, ${f(TREE_LIGHT.stemSun[1])}, s.y), B.w);
+  let stand = mix(1.0, smoothstep(litH - 1.5, litH + 1.0, rel.y), ${f(TREE_LIGHT.standK)} * standSun * select(1.0, 0.0, layer == 6u));   // (standK < 1: the stand's gaps and its edges, the lake front among them, keep some sun)
   // Cold Smoke's needle light in M1's units (col = albedo × irradiance / π): the sun wrapped (needles take it at a
   // glance), the sky by the crown's own ao (never on the sun), the rim of a low sun behind. fix(v2) terrain shadow: the sky
   // as v1's (render/sky.js landSky: its whole dome by the normal, the level sky by the tilt, LAND_SKY), so a crown in a
@@ -822,8 +812,9 @@ fn treeColor(n0: vec3f, B: vec4f, rel: vec3f, wt: vec3f, world: vec3f, V: vec3f,
   // open sky × ao high) catch the sun a little more; the crown's deep inside sees less sky (0.28, was 0.35)
   let tip = smoothstep(0.45, 0.85, B.y) * thin * select(1.0, 0.0, layer == 6u);
   let sh = shT * stand;
-  let E = SUN * (mix(1.0, ${f(TREE_LIGHT.sunSide)}, thin) * saturate((ndl + 0.45) / 1.45) * sh + back * back * rim * 2.5 * sh * thin + ${f(TREE_LIGHT.tips)} * tip * sh * saturate(ndl + 0.2))
-        + landSky(n, ${LAND_SKY.forest.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)}) * (${f(TREE_LIGHT.skyFloor)} + ${f(1 - TREE_LIGHT.skyFloor)} * B.y)   // (the old bake's floor: the crown's deepest still sees a share of the sky)
+  let low = airLow(U.air.x * thin, s.y);
+  let E = SUN * (mix(1.0, ${f(TREE_LIGHT.sunSide)}, thin) * saturate((ndl + 0.45) / 1.45) * sh + back * back * rim * 2.5 * sh * thin + ${f(TREE_LIGHT.tips)} * tip * sh * saturate(ndl + 0.2)) * (1.0 + ${f(ABOVE.lift.sun)} * low)
+        + landSky(n, ${LAND_SKY.forest.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)}) * (${f(TREE_LIGHT.skyFloor)} + ${f(1 - TREE_LIGHT.skyFloor)} * B.y) * (1.0 + ${f(ABOVE.lift.sky)} * low)   // (the old bake's floor: the crown's deepest still sees a share of the sky)
         + (nightLand() + farTreeNight(wt) * mix(0.25, ${f(TREE_LIGHT.farNight)}, thin)) * (0.37 + 0.18 * n.y);   // fix/night-trees: the far crowns' night lift, the needles' (bare stems and snags a quarter: no pale streaks); M5e: v1's night lift, half the ground's (the tree line stays a silhouette)
   // the light through the needles: seen against the sun, a spray's fringe is a warm green
   let trans = alb * ${v3(TREE_LIGHT.trans)} * SUN * (thin * sh * saturate(-ndl) * (0.35 + 0.65 * back));
@@ -991,7 +982,6 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let rel = v.ofs.xyz + v.dW.xyz * dz;   // from the stem's foot (world m)
   let wt = v.world + v.dW.xyz * dz;
   var col = treeColor(n0, B, rel, wt, v.world, V, v.ofs.w, v.dW.w, v.hue.w, v.hue.xyz, v.rot.w, layer, -1.0, ${V.bark ? 'barkK(layer)' : 'vec3f(1.0)'});
-  col *= airLift(U.air.x, s.y);
   // from above the crown's domes are lit on the sun's side and shaded on the far side (ABOVE.lit): a gradient with their slope
   col *= mix(1.0, mix(${f(ABOVE.lit[0])}, ${f(ABOVE.lit[1])}, smoothstep(-0.5, 0.5, dot(n0.xz, normalize(s.xz + vec2f(1e-5, 0.0))))), tpk * (v.w.z + v.w.w));
   var out = aerialLand(col, v.pos.xy, v.world);
@@ -1239,7 +1229,6 @@ struct DO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   let selfS = v.sunK * mix(1.0, smoothstep(0.12, 0.55, B.y), ${f(NEAR_LIGHT.aoMix)});
   let V = normalize(F.cam.xyz - v.world);
   var col = treeColor(n0, B, v.rel, v.world, v.world, V, h, v.misc.z, v.hue.w, v.hue.xyz, v.misc.x, layer, selfS, select(select(vec3f(1.0), vec3f(${NEAR_LIGHT.dead.join(', ')}), sd < -1.5), vec3f(${NEAR_LIGHT.bough.join(', ')}), sd >= 0.0)${V.bark ? ' * barkK(layer)' : ''});
-  col *= airLift(U.air.x, normalize(F.sun.xyz).y);
   var out = aerialLand(col, v.pos.xy, v.world);
   let toP = v.world - F.cam.xyz; let dist = length(toP);
   if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let kc = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * kc.a + kc.rgb; }
