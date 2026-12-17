@@ -3,10 +3,13 @@
 //            the course HUD when the take asks for it
 //   camera   ?filmcam=1: a tripod off the ramp's front quarter (tools/film/gliderCam.mjs) is the frame's eye, a pose a frame, and
 //            holds the pilot inside its lens down the whole run and off the lip; a null hands the game's view back
+//   pilot    a flown take's hands (tools/film/pilot.mjs): the real D key, pressed and let go by the pilot a frame at a time, banks the
+//            wing to the angle asked and holds it; let go, the wing levels; the page's ramped command is the one the pilot's thumbs count
 // Run by `npm run test:pages:v2 -- gliderFilm` (LAKESHORE_BASE set), or node v2/tests/pages/gliderFilm.page.mjs --base http://127.0.0.1:<port>
 import { harness, SEEN } from './lib/harness.mjs';
 import { GliderRig, ahead } from '../../../tools/film/gliderCam.mjs';
 import { takeQuery, cleanCss, KEEP } from '../../../tools/film/glider-shot.mjs';
+import { createPilot, PILOT_KEYS } from '../../../tools/film/pilot.mjs';
 
 const h = await harness();
 const { check } = h;
@@ -57,6 +60,27 @@ try {
   check(worst < 7.5, `the tripod's aim held the pilot within ${worst.toFixed(2)}° of the lens axis, the pass at the lip too (a 30° lens: 15° to the frame's top and bottom)`);
   ({ s } = await film(null, 0.1));
   check(Math.hypot(...s.eye.pos.map((v, j) => v - pose.pos[j])) > 5 && s.eye.fov !== 30, 'a null hands the game\'s view back');
+
+  // ---- the pilot: a carve flown with the real keys ----
+  const read = (dt) => t.page.evaluate(`(async (g, d) => { if (d) await window.__velia.advance(d); const c = g.stats().craft, h = g.hands; return { x: c.x, y: c.y, z: c.z, heading: (c.heading + 360) % 360, bank: c.bank, pitch: c.path, V: c.airspeed, climb: c.climb, vario: c.vario, agl: c.agl, state: g.stats().state, view: g.stats().view, roll: h.roll }; })(window.__velia.played.get('glider'), ${dt})`);
+  const P = createPilot([{ do: 'carve', side: 'right', bankDeg: 40, holdS: 1 }, { do: 'wait', s: 0.6 }]), down = new Set(), flown = [];
+  let st = await read(0), drift = 0;
+  for (let i = 0; i < 240; i++) {
+    const k = P.step({ ...st, t: i * DT, dt: DT });
+    if (k.done) break;
+    for (const c of [...down]) if (!k.hold.includes(c)) { await t.page.keyboard.up(c); down.delete(c); }
+    for (const c of k.hold) if (!down.has(c)) { await t.page.keyboard.down(c); down.add(c); }
+    st = await read(DT);
+    drift = Math.max(drift, Math.abs(st.roll - P.hands.roll));
+    flown.push({ bank: st.bank, beat: k.beat, d: down.has(PILOT_KEYS.right) });
+  }
+  for (const c of down) await t.page.keyboard.up(c);
+  const carve = flown.filter((r) => r.beat === '0 carve'), top = Math.max(...carve.map((r) => r.bank)), reach = carve.findIndex((r) => Math.abs(r.bank - 40) < 3);
+  const held = carve.slice(reach + 6, reach + 50);
+  check(flown.some((r) => r.d) && reach > 0 && reach < 60 && top < 46, `the pilot's D key banked the wing to 40° in ${(reach * DT).toFixed(2)} s (the most ${top.toFixed(1)}°)`);
+  check(held.length > 30 && held.every((r) => Math.abs(r.bank - 40) < 4), `and held it within 4° by feathering the key (${Math.min(...held.map((r) => r.bank)).toFixed(1)} to ${Math.max(...held.map((r) => r.bank)).toFixed(1)}°)`);
+  check(Math.abs(flown.at(-1).bank) < 4 && st.state === 'aloft', `rolled out level, still flying (${flown.at(-1).bank.toFixed(1)}°, ${st.state})`);
+  check(drift < 0.002, `the page's ramped command is the one the pilot's thumbs count (${drift.toFixed(4)} apart at most)`);
   check(t.errors.length === 0, `no page errors (${t.errors.slice(0, 2).join(' | ')})`);
   await t.close();
 } catch (e) {
