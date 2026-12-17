@@ -369,27 +369,21 @@ blurred photo. Everything here runs only while the glider flies (`update(..., { 
 what it drew before, byte for byte.
 
 - **The canopy surface and the cards' reach** (forest/lod.js `AIR_CARDS`, `airCardsK`, `airReach`; render/terrain.js, the canopy
-  blanket; render/airFloor.js `airCrowns`). From a wing the cards' rounded crowns, thousands of them to the far ridge, read as
+  blanket). From a wing the cards' rounded crowns, thousands of them to the far ridge, read as
   lumpy broccoli, while the far hills past them (the terrain's own canopy, lit by its slope) read calm and real. So from the air the
   forest is that surface, and the cards draw only near the eye: as the eye rises from 25 to 80 m over the ground (`airCardsK`, smooth)
   their reach falls by the same share a metre from the ground's (thin 2,000, fade 3,500, far 5,000 m) to fade 140 and far 240 m. The
   picker, the cull and the terrain's floor ↔ canopy blend read that reach (`airReach`: the terrain's `TU.forest.w` is 1 + the
   weight); in a low glide along a shore, and on the boat, the reach is the ground's, so a shore seen from the water is unchanged.
-  The surface (`airCrowns`, round 2: round 1's even 5 m grid of pale domes read as a polka-dot carpet, `forestBoughs` measures it):
-  two layers of conifer crowns, big ones 4.6 to 7 m across on 5.5 m cells and small ones 1.9 to 3.8 m on 3.2 m cells, the grids
-  warped 4.5 m by the clumps' own noise (11 and 23 m: groups of 15 to 40 m and openings between), so no row runs straight. A cell holds
-  its crown by the stand's cover straight down and the clumps (`AIR_FLOOR.hold`). Each crown a cone, the widest the tallest (the
-  highest wins: crowns meet in a crease); its outline in lobes and bitten by its boughs (a star of 7 to 11 near the eye), the boughs'
-  clumps (1.1 m) and needles on its face; the lit part of its top leans toward the sun, its far side and skirt × 0.5 (no lit disc at
-  its middle), its tone its own (± 30 %), and it casts a shadow on the floor away from the sun. A gap is the floor where the stand is
-  open (the cover straight down under 0.27 to 0.52, and the clumps' openings: duff and rock between the crowns), half the lower
-  crowns in shade (0.35, uneven at 1.6 m) where it is closed. Lit by the ground's slope and the cone's normal; it fades to its mean
-  over 3 to 9 m of a pixel's footprint across the face (the footprint over the sine of the view's slant on it). Near the eye its
-  value is the canopy's own from above (× 3.0, up to 1.8 × more under a low sun), none of that past 350 to 900 m, and an olive cast
-  (red and blue over green, the orthomosaic's, none past 1.5 to 4 km: the far hills keep their look). Past the cards the floor between
-  the crowns is the cards' (duff and understory, not the photo's green), and the canopy map's shadows of trees not drawn there are
-  off (the painted crowns cast their own). Under the cards it is a dark bed (× 0.75, mottled at 3.5 m, no crowns painted: they read as blurred
-  ghosts) over 0.65 of a closed stand, the cards' duff in the rest and where the stand is open; a card lying flat is 0.8 × its width (`ABOVE.spread`). The
+  The surface draws no crown at any height. Where no aerial photo lies over it (past the drape below, before a tile lands, or on a
+  device that has no drape) it is a calm tone, as the far mountains are: the terrain's own slope under the sun (the canopy grid's
+  8 m slopes are left out of the normal in the air), the forest's dark olive on it, varied by the stand's 230 m tone and the
+  stands' own (`standTone`) only; the 14 m and 45 m grain, the thin-cover darkening on the 8 m grid and the ski stands' 8 m crown
+  noise are off in the air (`airK` in render/terrain.js). Near the eye its value is the canopy's own from above (× 1.2, as dark as the aerial photo's stand; up to
+  1.8 × more under a low sun), none of that past 350 to 900 m, and an olive cast (red and blue over green, the orthomosaic's, none
+  past 1.5 to 4 km: the far hills keep their look). Under the cards it is a dark plain bed (× 0.75) over 0.65 of a closed stand, the
+  cards' duff in the rest and where the stand is open; a card lying flat is 0.8 × its width (`ABOVE.spread`). No small pines are
+  painted on the granite either. `forestBoughs` measures it with the drape off: no structure at a crown's scale. The
   yard trees round the houses keep the ground's reach from the air (`SOURCE.yard`, `yardL`): a cabin stands in its pines, never a
   dark box on the canopy.
   The far ground does not rise by the canopy's height from the air (`CANOPY.lift`: seen from above its 8 m grid made bumps and walls
@@ -446,47 +440,61 @@ what it drew before, byte for byte.
   crowns hold the understory and the lower crowns (`AIR_FLOOR.under`: a dark conifer green over 0.6 of the floor while a pixel is under
   0.1 m, all of it past 0.6 m), so from 300 m up the stand reads closed, not as crowns on a speckled floor; the duff is not worked out
   where the understory covers it.
-- **The far forest**: the canopy surface above, past the air drape (below).
-- **The air drape** (render/ground.js `loadDrape`, `dropDrape`; terrain/photo.js `DRAPE`; render/terrain.js `drapeAt`, `DRAPE_LOOK`;
-  tools/ground/build_drape.py → `v2/photo/air/`). From a wing the procedural ground (the crowns, the floor) read as a game's; a flight
-  sim drapes the real aerial photo, so the forest seen from height is the photograph. Over the glider's ground the drape is NAIP 2022
-  (USDA FSA, public domain; fetched with fetch_naip.py, no key): Emerald Bay and its walls and the west shore's forest north of it at
-  1 m (from 0.6 m), the west shore to Rubicon, the bay's south ridges, Camp Richardson to South Lake Tahoe, Lake Tahoe Airport,
-  Stateline with the hill above it, and Zephyr Cove with its launch slope at 2.5 m (from 1.25 m): eight levels of at most 2816 × 1920
-  texels (14.5 MB; `DRAPE.bytes` holds it to 16 MB), neighbours overlapping 400 m (each level's 200 m soft edge lies inside a whole
-  neighbour; Zephyr's level stands alone, 1 km north of Stateline's).
-  The build area-averages the four bands into the world frame and moves the photo onto the height map: its waterline lay 5.1 m
-  south-east of the DEM's shore (`--offset`: along the lake's shore the waterline is found on each point's normal in the near
-  infrared; one offset and the lake's lower level that summer are fitted to 3,328 points over four levels; `SHIFT` = 3.1 m east,
-  4.0 m south; what is left is under 1 m on each). It takes the cars out on paving (a texel far from its 5 m median where the
-  ground is grey, unvegetated and even over 11 m) and the lake (the game's DEM under 0.15 m, or the photo's own water under 4 m,
+- **The far forest**: the air drape (below) over the whole basin; past it the canopy surface's calm tone (above).
+- **The air drape** (render/ground.js `loadDrape`, `steerDrape`, `dropDrape`; terrain/photo.js `DRAPE`; render/terrain.js `drapeAt`,
+  `DRAPE_LOOK`; tools/ground/build_drape.py → `v2/photo/air/`). From a wing the procedural ground (the crowns, the floor) read as a
+  game's; a flight sim drapes the real aerial photo, so the forest seen from height is the photograph. The drape is NAIP 2022 (USDA
+  FSA, public domain; fetched with `fetch_naip.py --air`, no key) over the whole basin the glider can reach, a pyramid of five tiers
+  (tools/ground/naip_frame.py `AIR_TIERS`): the imagery's own 0.6 m over Emerald Bay and its walls (the Narrows, Fannette, the west
+  wall's pines), Lake Tahoe Airport and the hill launches above Stateline and Zephyr Cove; 1 m (from 0.6 m) along the west shore to
+  Rubicon and the south shore, South Lake Tahoe and Stateline; 2.5 m (from 1.25 m) round the rest of the shore and its slopes (Tallac,
+  Meeks Bay, Homewood, Tahoe City, Kings Beach, Incline, Sand Harbor, Glenbrook, Zephyr Cove); 5 m over the whole basin box; and 20 m,
+  the 5 m tier's 4 × 4 mean, the whole basin in 24 tiles. Every tier is one grid of 512 px tiles from the box's north-west corner
+  and holds a tile wherever its ground or a finer tier's reaches land, so a fine tile always has a coarser one under it.
+  The build works in blocks of 8 × 8 tiles with a 260 m margin: it area-averages the four bands into the world frame and moves
+  the photo onto the height map: its waterline lay 5.1 m south-east of the DEM's shore (`--offset`: along the lake's shore the
+  waterline is found on each point's normal in the near infrared; one offset and the lake's lower level that summer are fitted to
+  the points of the boxes with a shore on every side; `SHIFT` = 3.1 m east, 4.0 m south). It takes the cars out on paving (a texel
+  far from its 5 m median where the ground is grey, unvegetated and even over 11 m) and the lake (on Lake Tahoe itself, `lsh.lake`:
+  the valleys past the rim lie lower than the lake and are land; the game's DEM under 0.15 m, or the photo's own water under 4 m,
   dark in the near infrared or greener than it, grown by 3 m: the shore's colour, the nearest land's smoothed over 12 m and flat
-  past 60 m, so no shore texel is drawn out into a streak), takes out the broad slope's shading at the capture sun as build_naip.py
-  does (the crowns' own shade stays), and matches the flights (2022-06-14, 07-21, 08-13). NAIP is a mosaic of quarter quads, each of
-  one flight, and it is flown state by state: Nevada's flight meets California's along the state line, across the quads
-  (`state_line` finds the line in the mosaic by the step in the blue's share). Each zone (a quad's side of that line) of a flight
-  other than the bay's gets a tone curve per channel from three things every zone holds (`anchors`): the land's dark end and the
-  forest's crowns land on the bay flight's (a straight part: the forest keeps its depth and its green), and past the crowns red and
-  blue turn toward the paving, which keeps the bay flight's grey; a matched texel under twice the reference's dark end eases to it. Feathered over 8 m across a seam between flights, 120 m between two zones of
-  one. It then grades once for all levels: a white balance a little warmer (toward the game's photo), the chroma
-  × 1.08 (the game's air greys it). The tiles keep the photo's own brightness (the dark crowns keep their steps in 8 bits); the shader's gain `DRAPE.albedo`
-  (0.55: under the game's noon sun level ground is as bright on screen as the tiles; the bay's land median on the game's photo is
-  0.205, which read dull, dark and cool from the air) makes them albedo.
-  On air mode's entry (a desktop's full set only: a phone never flies, Sail never fetches it) a second photo array is made with the
-  drape's levels as more layers (the base's two copied in, every mip), bound in the base's place, and the tiles stream nearest the eye
-  first (six fetches in flight, four tiles a frame, their mips baked per tile); a capture primes them all. Air mode left binds the base
-  again, turns the drape's records off and frees the array a second later.
-  In the terrain's fragment, where the drape has landed (its levels finest first, each with its 200 m soft edge, so where the drape ends
-  the ground fades to the look without it), it is the albedo after every paint (the towns', the shore's, the air floor's), the detail
-  layers' grain riding on it near the eye. The read is anisotropic (`drapeLevel`: the pixel's two steps over the ground as the
-  sampler's gradients, 16 taps at most), so a wing's low, flat look keeps the photo's sharpness across the view. Under one texel
-  across a pixel the photo gets its fine structure back (render/drapeFine.js: the texel widened against its local mean, and a
-  four-octave grain below the texel whose swing is a share of the photo's local luminance, less on ground with no green; the colour
-  stays the photo's; nothing is added past one texel a pixel). A face steeper than about 40° is read across its stretch, so the
-  texels the vertical projection draws out down a cliff read as the face's mean colour under the same grain; the air floor's terms and the canopy surface's crowns are not drawn under it; the stand's
-  shade (the canopy grid's, the canopy map's) keeps 0.15 of its darkening under a high sun and 0.8 under a low one, and the sky is
-  not dimmed under the crowns (the photo holds its own shade). The build took 0.6 of the slope's shading at the photo's sun out of
-  the tiles, so a draped face turned from the sun takes the sun's cosine at the power 0.6 of its ratio to level ground's
+  past 60 m, so no shore texel is drawn out into a streak; a tile with no ground is not written), takes out the broad slope's
+  shading at the capture sun as build_naip.py does (the crowns' own shade stays), and matches the flights. NAIP is a mosaic of
+  quarter quads, each of one flight, and it is flown state by state: Nevada's flight meets California's along the state line,
+  across the quads (`state_line` finds the line in the mosaic by the step in the blue's share). Each zone (a quad's side of that
+  line) of a flight other than the bay's gets a tone curve per channel from three things every zone holds (`anchors`, gathered over
+  the 2.5 m tier's boxes; a zone past them takes its flight's pooled curve): the land's dark end and the forest's crowns land on the bay flight's (a straight part: the forest keeps
+  its depth and its green), and past the crowns red and blue turn toward the paving, which keeps the bay flight's grey; a matched
+  texel under twice the reference's dark end eases to it. Feathered over 8 m across a seam between flights, 120 m between two zones
+  of one. It then grades once for all tiers: a white balance a little warmer (toward the game's photo), the chroma × 1.08 (the
+  game's air greys it). The tiles keep the photo's own brightness (the dark crowns keep their steps in 8 bits); the shader's gain
+  `DRAPE.albedo` (0.55: under the game's noon sun level ground is as bright on screen as the tiles; the bay's land median on the
+  game's photo is 0.205, which read dull, dark and cool from the air) makes them albedo. A tier's weight falls to nothing over
+  200 m inside its boxes' outline (1.5 km at the basin box's own edge: the far land past it keeps its look) in the tiles' alpha,
+  the colour premultiplied by it.
+  On air mode's entry (a desktop's full set only: a phone never flies, Sail never fetches it) a second photo array is made, 4096²
+  texels a layer: the base's two layers copied in and a layer a tier (626 MB with its mips, fixed: `drapeGpuBytes`). A tier's layer is
+  a window of 8 × 8 tiles round the eye's aim (2.5 km across at 0.6 m, 4.1 km at 1 m, 10 km at 2.5 m, 20 km at 5 m; the 20 m tier fits
+  whole and never moves); a tile's place is its index modulo 8, so the shader's read wraps and the window moves by whole tiles. The
+  stream (six fetches in flight, two tiles a frame, their mips baked) takes the 20 m tier first (the whole basin has a photo within its
+  few files), then ring by ring from the aim (1,024 texels of each tier's own a ring, the coarser tier first in a ring), so the
+  ground under the eye sharpens through every tier before the far ground starts. Each frame `steerDrape` moves the aim ahead of the
+  eye by 20 s of the flight's mean velocity (over 20 s, so a thermal's circles average out; at most a quarter of a window) and a
+  window follows once the aim is a tile off its middle: the tiles that leave are cleared on the GPU (a blank tile copied
+  over, the mips re-baked) and their places go to the ones that enter. A capture primes the windows round its eye. Air mode left
+  binds the base again, turns the drape's records off and frees the array a second later.
+  In the terrain's fragment (`drapeTier`: the window's box, the wrapped read, the colour over its alpha, the weight falling over
+  128 texels at the window's edge; `drapeAt`: the tiers finest first, each over the coarser), where the drape has landed it is the
+  albedo after every paint (the towns', the shore's, the air floor's), the detail layers' grain riding on it near the eye. The read
+  is anisotropic (the pixel's two steps over the ground as the sampler's gradients, 16 taps at most), so a wing's low, flat look
+  keeps the photo's sharpness across the view. Under one texel across a pixel the photo gets its fine structure back
+  (render/drapeFine.js: the texel widened against its local mean, and a four-octave grain below the texel whose swing is a share
+  of the photo's local luminance, less on ground with no green; the colour stays the photo's; nothing is added past one texel a
+  pixel). A face steeper than about 40° is read across its stretch, so the texels the vertical projection draws out down a cliff
+  read as the face's mean colour under the same grain; the air floor's terms and the canopy surface are not drawn under it; the
+  stand's shade (the canopy grid's, the canopy map's) keeps 0.15 of its darkening under a high sun and 0.8 under a low one, and the
+  sky is not dimmed under the crowns (the photo holds its own shade). The build took 0.6 of the slope's shading at the photo's sun
+  out of the tiles, so a draped face turned from the sun takes the sun's cosine at the power 0.6 of its ratio to level ground's
   (`DRAPE_RELIGHT.slope`: under the photo's own sun a slope is as bright as it was flown; the whole cosine again darkened a stand on
   a 37° slope by a further fifth), and a face turned to the sun keeps its whole cosine. On a steep face the detail's side
   projections repeat tile after tile, which read from above as a weave over the photo: that grain leaves the drape as a pixel grows

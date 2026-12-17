@@ -12,7 +12,8 @@
 //                   the wingtip smoke's trails
 //   towns.loadLand  the towns' land-use map, fetched with the first glider made and at each entry (the air pack's; a phone has none);
 //                   towns.dropLand as air mode is left (its GPU buffer back)
-//   ground.loadDrape the air drape (render/ground.js: the real aerial photo from the air, a desktop's) at each entry, ground.dropDrape as
+//   ground.loadDrape the air drape (render/ground.js: the real aerial photo from the air, a desktop's) at each entry, ground.steerDrape
+//                   each frame (its windows follow the flight), ground.dropDrape as
 //                   air mode is left (its array back)
 //   farMove         a course over another start's detail level (its row's birth: Runway 18 over South Lake from Emerald Bay) reloads
 //                   the page into that start, the glider carried and the course flown there (main.js farMove)
@@ -92,6 +93,8 @@ export const GLIDER = {
     const gr = c.hook?.ground; await gr?.loadDrape(c.eye); while (gr?.queued) gr.pump(Infinity);   // and the air drape
     // the scene's step asks for the entry; the trees read back, then the launch's cut: stepped here until the path flies
     for (let i = 0; i < 600 && !g.play?.air?.flying; i++) { g.play.step(1 / 60); await new Promise((ok) => setTimeout(ok, 16)); }
+    const at = g.play?.stats?.().craft;   // the drape's windows round the flight's own place, whole before the first frame
+    if (at) { await gr?.loadDrape([at.x, at.y, at.z]); while (gr?.queued) gr.pump(Infinity); }
   } },
   at: {
     // the lake's boats' wakes from above (render/farWake.js): recorded and drawn only while the eye is high; dropped as it comes down
@@ -147,6 +150,7 @@ export const GLIDER = {
     'scene.solid2': (g, c, pass, cc, s) => {
       const air = !!(g.play?.active || g.play?.entering);
       if (air !== !!g.inAir) { g.inAir = air; if (air) { c.towns?.loadLand(); c.hook?.ground?.loadDrape(c.eye); } else { c.towns?.dropLand(); c.hook?.ground?.dropDrape(); } }   // the land-use map and the air drape while in air mode only
+      if (air) c.hook?.ground?.steerDrape(c.eye, c.clock.t);   // the drape's windows after the flight
       if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawSolid(pass, cc);
       else if (g.render?.live && !g.play?.active && !g.play?.entering) { g.render.free(); g.smoke?.free(); g.gates?.free(); }   // air mode left: the wing's, smoke's, gates' buffers back
     },

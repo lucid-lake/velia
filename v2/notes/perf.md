@@ -11,6 +11,11 @@ Air mode (the glider) is allowed its own load, behind a loading screen, in excha
   tries again after 0.5, 1.5 and 4 s when the line drops (a chunk error); any other error is final. `tools/air-pack.mjs` reads a build's
   chunk graph and sums the pack's files: the target 12 MB, the ceiling 25 MB (the gate's `air-pack` lane fails over it). On the first
   build: 5 files, 0.40 MB raw, 0.12 MB brotli.
+- **The air drape** (the aerial photo, `terrain.md`) is not in the pack: it streams after the glider is ready and never holds a
+  frame. Its whole set is about 80 MB on disk (the ceiling `DRAPE.bytes`), but a flight fetches only the tiles its windows hold:
+  the basin's 20 m tier first (24 tiles), then the windows round the eye ring by ring, the rest as the flight goes. On the GPU the
+  drape is one array of fixed size (`drapeGpuBytes`: 626 MB, the base photo's two layers and the five tiers' windows with their
+  mips), freed when air mode is left; a tile that leaves a window is cleared and its place reused.
 - **The loading screen** sits inside the page's veil, which a glider pick lowers over the boat (engine/activitySwitch.js `covered`): the
   voyage line of the boot on the menu's navy, its caption (the chunk, the wing's compiles counted, the treetops, the launch; "The line
   dropped" while it retries), the bar of the boot (ui/loadBar.js, compositor-driven, never still). A pick whose pack is already in is

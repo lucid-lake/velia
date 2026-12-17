@@ -14,18 +14,62 @@ export const PHOTO_SETS = Object.freeze({
 });
 export const LAYER = Object.freeze({ bay: 0, region: 1 });
 // the air drape (air mode on a desktop: render/ground.js loadDrape; tools/ground/build_drape.py → v2/photo/air/): the glider's ground as the
-// real aerial photo (NAIP 2022, colour-graded, the cars and the lake taken out), each level a layer after the two above (2 + its index),
-// at most a layer's size (2816 × 1920 texels); the levels, their tiles' bytes and the flights in the manifest. levels: the shader's
-// record count (render/terrain.js M5cU.drape); bytes: the ceiling on the wire (inside the air pack's 25 MB with the pack's own files);
-// albedo: the shader's gain from the tiles' photo brightness to the ground's albedo (the build's GRADE.gain)
-export const DRAPE = Object.freeze({ dir: 'photo/air/', manifest: 'photo/air/manifest.json', levels: 8, layer0: 2, bytes: 16e6, albedo: 0.55 });
-export const drapeTileUrl = (L, t) => `${DRAPE.dir}${L.name}/${t.tx}-${t.ty}.webp`;
-// the drape's stream order from the eye: every level's tiles by their distance, the finer level first at a tie; deterministic
-export function drapeOrder(levels, x, z, tile = TILE) {
-  const out = [];
-  levels.forEach((L, i) => { for (const [k, t] of tilesOf(L, tile).entries()) out.push({ ...t, level: L.name, layer: DRAPE.layer0 + i, texel: L.texel, i: k, d2: tileDist2(t, x, z) }); });
-  return out.sort((a, b) => a.d2 - b.d2 || a.texel - b.texel || a.layer - b.layer || a.i - b.i);
+// real aerial photo (NAIP 2022, colour-graded, the cars and the lake taken out), a pyramid of tiers, finest first (0.6 m, the imagery's
+// own, to 20 m: the manifest's). Every tier is one grid of tile² px tiles from the basin box's north-west corner and holds a tile only
+// where it has ground to show. On the GPU a tier is a layer after the two above (layer0 + its index), a window of span × span tiles
+// round the eye; a tile's place in it is its index modulo span, so the window moves by whole tiles and a tile that leaves gives its
+// place to the one that enters (the GPU's bytes are fixed, whatever the drape weighs on the wire). The coarsest tier fits a window
+// whole: it is fetched first and never moves, so every pixel of the basin has a photo under it within a few files.
+//   tiers: the shader's record count (render/terrain.js M5cU.drape); bytes: the ceiling on the wire, all tiers; albedo: the shader's
+//   gain from the tiles' photo brightness to the ground's albedo (the build's GRADE.gain); fade: texels over which a window's weight
+//   falls to nothing at its edge (the tier under it shows there); hold: tiles the eye's aim may move from a window's middle before the
+//   window follows; leadS, leadMax: the aim sits this many seconds of the flight's mean velocity ahead of the eye, at most this share of
+//   a window's span; tauS: the mean's time (a thermal's circles average out), cutM: a frame's move past which it starts again (a cut);
+//   ring: the stream's rings, in texels (below); lanes: the fetches in flight
+export const DRAPE = Object.freeze({ dir: 'photo/air/', manifest: 'photo/air/manifest.json', tile: 512, span: 8, tiers: 5, layer0: 2, bytes: 84e6, albedo: 0.55,
+  fade: 128, hold: 1, leadS: 20, leadMax: 0.25, tauS: 20, cutM: 400, ring: 1024, lanes: 6 });
+export const drapeTileUrl = (T, t) => `${DRAPE.dir}${T.name}/${t.tx}-${t.ty}.webp`;
+const mod = (a, n) => ((a % n) + n) % n;
+// a tier's window for an aim at (x, z): { tx0, ty0, nx, ny } in tiles. A tier that fits a window whole stays put; another keeps prev
+// (its last window) while the aim is within hold tiles of its middle on an axis, and centres on the aim's nearest tile edge past it
+export function drapeWindow(man, T, x, z, prev = null) {
+  const n = DRAPE.span;
+  if (T.cols <= n && T.rows <= n) return { tx0: 0, ty0: 0, nx: T.cols, ny: T.rows };
+  const S = man.tile * T.texel, cx = (x - man.x0) / S, cz = (z - man.z0) / S;
+  const axis = (c, p) => (p != null && Math.abs(c - (p + n / 2)) <= DRAPE.hold ? p : Math.round(c - n / 2));
+  return { tx0: axis(cx, prev?.tx0), ty0: axis(cz, prev?.ty0), nx: n, ny: n };
 }
+// the tiles a tier holds in a window: its index, its place in the layer (px), its world box
+export function drapeTiles(man, T, win) {
+  const out = [], S = man.tile * T.texel, n = DRAPE.span;
+  for (let ty = win.ty0; ty < win.ty0 + win.ny; ty++) for (let tx = win.tx0; tx < win.tx0 + win.nx; tx++) {
+    if (T.files[`${tx}-${ty}`] == null) continue;
+    out.push({ tx, ty, key: `${tx}-${ty}`, slot: mod(ty, n) * n + mod(tx, n), px: mod(tx, n) * man.tile, py: mod(ty, n) * man.tile, x0: man.x0 + tx * S, z0: man.z0 + ty * S, x1: man.x0 + (tx + 1) * S, z1: man.z0 + (ty + 1) * S });
+  }
+  return out;
+}
+// the stream order of the windows' tiles from the aim: the tier that never moves whole (the basin's coarse photo), then ring by ring
+// outward, a ring being DRAPE.ring texels of each tier's own (so the ground near the eye sharpens through every tier before the far
+// ground starts), the coarser tier first inside a ring, the nearer tile first inside a tier; deterministic
+export function drapeOrder(man, wins, x, z) {
+  const out = [];
+  man.tiers.forEach((T, i) => {
+    const fixed = T.cols <= DRAPE.span && T.rows <= DRAPE.span;
+    for (const t of drapeTiles(man, T, wins[i])) { const d2 = tileDist2(t, x, z); out.push({ ...t, tier: i, texel: T.texel, d2, ring: fixed ? -1 : Math.floor(Math.sqrt(d2) / (DRAPE.ring * T.texel)) }); }
+  });
+  return out.sort((a, b) => a.ring - b.ring || b.texel - a.texel || a.d2 - b.d2 || a.slot - b.slot);
+}
+// a tier's shader record (render/terrain.js DrapeL): the layer's texel origin (a whole number of windows from the grid's corner, at or
+// before the window), 1 / texel, the layer; the window's world box, grown by the fade where the tier never moves (its own edge is in
+// its tiles' alpha). on false: an empty box, the tier unread
+export function drapeRecord(man, T, i, win, on = true) {
+  const S = man.tile * T.texel, n = DRAPE.span, W = n * S, pad = win.nx === T.cols && win.ny === T.rows && T.cols <= n && T.rows <= n ? DRAPE.fade * T.texel : 0;
+  const ox = man.x0 + Math.floor(win.tx0 / n) * W, oz = man.z0 + Math.floor(win.ty0 / n) * W;
+  const x0 = man.x0 + win.tx0 * S - pad, z0 = man.z0 + win.ty0 * S - pad;
+  return on ? [ox, oz, 1 / T.texel, DRAPE.layer0 + i, x0, z0, man.x0 + (win.tx0 + win.nx) * S + pad, man.z0 + (win.ty0 + win.ny) * S + pad] : [ox, oz, 1 / T.texel, DRAPE.layer0 + i, 0, 0, 0, 0];
+}
+// the drape's array on the GPU: the base's two layers and a window a tier, rgba8 with every mip (bytes)
+export const drapeGpuBytes = (tiers = DRAPE.tiers) => Math.round((DRAPE.layer0 + tiers) * (DRAPE.tile * DRAPE.span) ** 2 * 4 * 4 / 3);
 export const BUDGET_BYTES = 4 * 1048576;   // the full set's tiles, in all (the deliverable: about 3–4 MB)
 
 // a level's tiles: pixel origin and size (the last column and row may be partial), tile index, world box
