@@ -917,6 +917,12 @@ the clouds' lit sides and bodies and the belt at 20:30; five of its checks fail 
 (the twin: the band, the roll-off, the aureole, the belt and the shadow's edge), `camera-exposure.test.mjs` (the hold, the
 metering), `clouds.test.mjs` (the softened sun), `sunRays.test.mjs` (from the air), `glider-launch.test.mjs` (the sunset is flown).
 
+**The cones on the water (fix, 2026-12-16: render/night.js, storm.js).** At 20:12 from the air, cones of light stood on the lake under
+the far shore's lit blocks. They were not rays: the rays' light is added scaled by the frame's alpha (1 but under the wingtip smoke),
+and the night's glows and streaks (and the storm's bolt) added 1 to that alpha for each quad, so the rays' light came out two and
+three times over every glow quad (a block on the shore) and every streak quad (a cone on the water). They now add their light and
+leave the alpha. `sunRays.page.mjs` air: the added light's columns under the lights 1.69 → 0.08 levels RMS; the sun's path unchanged.
+
 ### The sunset's arc: the high deck, the purple light, the alpenglow's line (round 2, 2026-12-16: sim/clouds.js HIGH_DECK, render/cloud-read.js highDeck, render/sky.js DUSK and crestLit, sim/crestShade.js)
 
 Round 1 left a clean sunset that was not yet a July one: a tan band under a plain blue, one line of cumulus at the horizon, the

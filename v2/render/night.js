@@ -23,6 +23,10 @@ import { TERRAIN_BIND, TERRAIN_HEIGHT } from './terrain.js';   // the streaks' s
 const TEX = globalThis.GPUTextureUsage ?? { TEXTURE_BINDING: 4, COPY_DST: 2, RENDER_ATTACHMENT: 16 };
 const BUF = globalThis.GPUBufferUsage ?? { COPY_DST: 8, INDEX: 16, UNIFORM: 64, STORAGE: 128 };
 const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+// the stars', glows' and streaks' blend: their light added, the frame's alpha left as the scene wrote it (the sun's rays add their
+// light scaled by it, render/sunRays.js; each overlapping quad adding 1 there lit the quads' whole footprints: blocks over the far
+// shore's lights and cones over their streaks on the water)
+const LIGHT_ADD = Object.freeze({ color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } });
 
 // feat/v2-sky-v1-grade: v1's desktop map (4K, 2.4 MB, its desktop size: src/core/index.js), one channel (r8unorm: the same 8 MB of GPU memory
 // as the 2K map in rgba8 was); a phone never fetches it
@@ -476,19 +480,17 @@ export function createNight({ device, reg, frameBGL, frameBG, U, frameStruct, hd
     },
     // the two draw pipelines, on the registry at load (after createSky: the stars bind the sky's read group for the air)
     attach(sky) {
-      const add = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
       const mS = reg.shader('night-stars', STARS_WGSL(frameStruct));
-      reg.add('night-stars', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mS, entryPoint: 'vs' }, fragment: { module: mS, entryPoint: 'fs', targets: [{ ...hdrTarget, blend: add }] },
+      reg.add('night-stars', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mS, entryPoint: 'vs' }, fragment: { module: mS, entryPoint: 'fs', targets: [{ ...hdrTarget, blend: LIGHT_ADD }] },
         primitive: { topology: 'triangle-list' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater-equal' }, multisample: { count: msaa } });
       const mG = reg.shader('night-glows', GLOWS_WGSL(frameStruct));
-      reg.add('night-glows', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, glowBGL] }), vertex: { module: mG, entryPoint: 'vs' }, fragment: { module: mG, entryPoint: 'fs', targets: [{ ...hdrTarget, blend: add }] },
+      reg.add('night-glows', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, glowBGL] }), vertex: { module: mG, entryPoint: 'vs' }, fragment: { module: mG, entryPoint: 'fs', targets: [{ ...hdrTarget, blend: LIGHT_ADD }] },
         primitive: { topology: 'triangle-list' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
     },
     // the glitter streaks' pipeline, once the terrain's heights group exists (render/terrain.js hbgl: the shore test)
     attachTerrain(heightsBGL) {
-      const add = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
       const mR = reg.shader('night-streaks', STREAKS_WGSL(frameStruct));
-      reg.add('night-streaks', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, glowBGL, heightsBGL] }), vertex: { module: mR, entryPoint: 'vs' }, fragment: { module: mR, entryPoint: 'fs', targets: [{ ...hdrTarget, blend: add }] },
+      reg.add('night-streaks', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, glowBGL, heightsBGL] }), vertex: { module: mR, entryPoint: 'vs' }, fragment: { module: mR, entryPoint: 'fs', targets: [{ ...hdrTarget, blend: LIGHT_ADD }] },
         primitive: { topology: 'triangle-list' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
       state.streaks = true;
     },
