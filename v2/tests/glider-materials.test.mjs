@@ -194,7 +194,7 @@ test('the seated pilot\'s trousers: the knee\'s creases bunched unevenly (never 
 });
 
 test('the seated pilot mirrors the sky only where the reflection looks up out of the cockpit; the other pilots everywhere', () => {
-  const env = (up, set = true) => wgslScope(SKIN, 'fn shadeM(').lets(['env'], { skyMirror: () => 1, fres: 1, rough: 0, fabric: 0, skin: 0, R: 0, V: 0, n: 0, reflect: () => 'R',
+  const env = (up, set = true) => wgslScope(SKIN, 'fn shadeM(').lets(['env'], { skyMirror: () => 1, specRough: (r) => r, fres: 1, rough: 0, fabric: 0, skin: 0, R: 0, V: 0, n: 0, reflect: () => 'R',
     seatUp: 'U', dot: (a, b) => (a === 'U' && b === 'U' ? (set ? 1 : 0) : up) }).env;
   assert.equal(env(-0.4), 0, 'down into the tub: no sky'); assert.equal(env(0.8), 1, 'up out of the cockpit');
   assert.equal(env(-0.4, false), 1, 'no seat: the sky as ever');

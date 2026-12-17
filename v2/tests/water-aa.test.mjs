@@ -157,3 +157,63 @@ test('the far water\'s mirror: point taps flicker over a crowded deck, the filte
   // a near pixel: high in the sky, a spread under a row → level 0 → the same reading as before, to the last bit
   for (const e0 of [0.4, 0.6]) assert.equal(taps(e0, 0.001, true), taps(e0, 0.001, false));
 });
+
+// --- the lake from above: the glitter path is the resolved waves' own (no per-pixel spark hash, no clock but the waves) ---
+import { WATER_DRAW_WGSL } from '../render/water.js';
+import { wgslStruct } from '../engine/uniforms.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
+import * as AIR from '../render/waterAir.js';
+
+test('from above the glint\'s gain is the resolved waves\' sharpening over the lobe\'s core, the same on any frame; no spark cell', () => {
+  const src = WATER_DRAW_WGSL(wgslStruct(), null, false);
+  const gain = (t, wv, gy) => {
+    const W = wgslScope(src, 'var gk = 1.0;');
+    const env = { glintL: 1, gk: 1, wv, awK: 1, ga2: 0.004, gg: { x: 0, y: gy, z: 0, w: 0 }, PI: Math.PI, F: { cam: { w: t } } };
+    return W.expr('glintL *= ', env);
+  };
+  for (const wv of [0.2, 1, 3.5]) {
+    near(gain(3, wv, 40), wv, 1e-12, 'over the core: the waves\' own gain');
+    assert.equal(gain(3, wv, 40), gain(4.7, wv, 40), 'no clock: the path moves only with the waves');
+  }
+  near(gain(3, 3.5, 0.5), 1, 1e-12, 'off the core: the lobe as it is (no speckle on the open water)');
+  // the glint's light: the lobe rolled off and sealed, nothing laid on after it (a spark gain over the roll-off was the hash)
+  const W = wgslScope(src, 'var glintL = 0.0;');
+  const glint = W.expr('var glint = ', { rollOff: (c) => c, sunPerp: 2, glintL: 0.5, AA_CAP_MUL: 4, dot: () => 1, skyRadiance: () => 0, s: 0, LUMA: 0, stormGlint: () => 1, gustW: 0 });
+  assert.equal(glint, 1);
+  assert.equal(AIR.airGlitter, undefined, 'no spark gain in the module');
+  assert.deepEqual(Object.keys(AIR.AIR_WATER).filter((k) => k.startsWith('glit')), []);
+});
+
+// --- the shared specular anti-aliasing (render/specAA.js): one a2 for every glossy solid ---
+import { SPEC_AA, SPEC_AA_WGSL, specA2, specRough } from '../render/specAA.js';
+import { BOAT_HEAD } from '../render/boat.js';
+import { COMMON as KAYAK_COMMON } from '../render/kayaks.js';
+import { RACE_PROPS_WGSL } from '../render/raceProps.js';
+import { BODY_WGSL as TESSIE_WGSL } from '../render/tessie.js';
+
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const wgslSpecA2 = (rough, dx, dy) => {
+  const v = wgslScope(SPEC_AA_WGSL, 'fn specAAVar(');
+  v.lets(['dx', 'dy'], { dpdx: () => dx, dpdy: () => dy, n: 0 });
+  const aa = v.expr('return ', { dot: dot3 });
+  return wgslScope(SPEC_AA_WGSL, 'fn specA2(').expr('return ', { rough, n: 0, specAAVar: () => aa });
+};
+test('the shared a2: the material\'s lobe floored at the sun\'s disc, plus the normal\'s spread over the pixel, capped; the WGSL is its JS twin', () => {
+  assert.equal(SPEC_AA.a2Sun, 2e-5); assert.equal(SPEC_AA.aaCap, 0.002);
+  const flat = [0, 0, 0];
+  near(specA2(0.02, flat, flat), 2e-5, 1e-12, 'a polished flat face: the sun\'s disc');
+  near(specA2(0.5, flat, flat), 0.0625, 1e-12, 'a satin flat face: its own lobe');
+  near(specA2(0.02, [0.03, 0, 0], [0, 0.02, 0]), 2e-5 + 0.5 * (0.0009 + 0.0004), 1e-12, 'a bent face: widened by half the summed squares');
+  near(specA2(0.02, [1, 0, 0], [0, 1, 0]), 2e-5 + 0.002, 1e-12, 'a silhouette\'s jump: capped');
+  for (const [r, dx, dy] of [[0.02, flat, flat], [0.3, [0.01, 0.02, 0], [0, 0, 0.03]], [0.05, [1, 1, 0], [0, 1, 1]]]) near(wgslSpecA2(r, dx, dy), specA2(r, dx, dy), 1e-12, `rough ${r}`);
+  near(specRough(0, flat, flat), 0, 1e-12, 'the mirror of a flat polished face stays whole (no sun floor)');
+  assert.ok(specRough(0.1, [0.04, 0, 0], flat) > 0.1, 'a bent face mirrors as a rougher one');
+});
+
+test('every glossy solid\'s ggxSpec is the shared one: the boats, the kayaks (and the gliders, the tour boat on them), the race props, Tessie', () => {
+  const fs = wgslStruct();
+  for (const [name, src] of [['boat', BOAT_HEAD(fs)], ['kayaks', KAYAK_COMMON(fs)], ['race props', RACE_PROPS_WGSL(fs)], ['tessie', TESSIE_WGSL(fs)]]) {
+    const a2 = wgslScope(src, 'fn ggxSpec(').expr('return ', { n: 'n', v: 0, l: 0, rough: 0.3, f0: 0, specA2: (r, n) => `shared ${r} ${n}`, ggxA2: (n, v, l, a) => a });
+    assert.equal(a2, 'shared 0.3 n', `${name}: its lobe's a2 from specA2`);
+  }
+});
