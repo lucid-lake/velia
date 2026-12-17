@@ -87,9 +87,11 @@ def boat_line(v):
 
 def still_places(L):
     """One caption per loading still, as JSON for data-places: { id: [name, coords] }, from the descriptor's stillRows (each row's own
-    name and camera lat/lon, the geo line's two lines). v2/ui/loadStills.js and the first paint's caption script read it."""
+    name and camera lat/lon, the geo line's two lines; a row with load: false is a Photobook print only and has none). v2/ui/loadStills.js and the first paint's caption script read it."""
     out = {}
     for e in L["stillRows"]:
+        if e.get("load") is False:
+            continue
         out[e["id"]] = [f'{e["name"]} \u00b7 {L["region"]}', f'{dm(e["lat"], "N", "S")} {dm(e["lon"], "E", "W")}']
     return html_escape(json.dumps(out, ensure_ascii=True, separators=(",", ":")), quote=True)
 
@@ -335,7 +337,7 @@ V2_STILL_SIZES = "(max-width:640px),(max-aspect-ratio:4/5) 420px, max(100vw, 177
 # still a load shows. A load that carries a start (velia.pickOnLoad in sessionStorage, or ?birth= in the address) shows that start's
 # signature; the first load of a browser session (velia.stillsSession.v1 absent) a random still of the device's set; a later plain
 # load the saved birthplace's signature. ?still=<id> wins; an automated browser keeps the glass boat (?still=pick runs the rule).
-STILL_ROWS = LAKE["stillRows"]
+STILL_ROWS = [r for r in LAKE["stillRows"] if r.get("load") is not False]   # load: false is a Photobook print only, out of the turn
 STILL_IDS = tuple(r["id"] for r in STILL_ROWS)   # the ids in v2/ui/loadStills.js LOAD_STILLS (a test checks they match)
 STILL_SIG = {r["start"]: r["id"] for r in STILL_ROWS if r.get("signature")}   # start id -> its signature still
 STILL_PHONE = tuple(r["id"] for r in STILL_ROWS if r.get("phone"))
