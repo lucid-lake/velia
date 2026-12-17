@@ -1,7 +1,7 @@
 {
-  "name": "pick-wing",
+  "name": "pick-wing", "shot": 2,
   "about": "The menu card: the Glider page, the three wings picked in turn, Launch; then the air loading screen's course list, held long enough to read.",
-  "duration": 8, "fps": 60, "size": [1920, 1080], "view": [960, 540],
+  "duration": 8, "fps": 60, "size": [1920, 1080], "page": [960, 540],
   "url": { "birth": "fannette", "hour": 6.75, "seed": 1 },
   "ui": true,
   "holdLoading": 2.5,

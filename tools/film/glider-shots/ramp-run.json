@@ -1,13 +1,13 @@
 {
-  "name": "ramp-run",
-  "about": "The hill launch at dawn: the pilot runs down the ramp and the wing takes the weight. A tripod off the front quarter, at the height of the ramp's lip; the pilot crosses left to right.",
-  "duration": 4, "fps": 60, "size": [1920, 1080],
+  "name": "ramp-run", "shot": 3,
+  "about": "The hill launch at dawn: the pilot runs down the ramp and the wing takes the weight. An eye off the front quarter on the sun's side, 5 m beyond the ramp's lip and just under its deck: the pilot comes down the deck toward the lens with the low sun on his face, and as he flies off past it the lens turns with him to the bay and the sky.",
+  "duration": 5.5, "fps": 60, "size": [1920, 1080],
   "url": { "birth": "fannette", "hour": 6.75, "wind": 2, "seed": 1 },
   "settings": { "launchRun": false },
-  "craft": "hang", "flight": "arcade", "start": "stand",
-  "camera": { "kind": "tripod", "off": [14, -2.8, 16], "fov": 18, "tau": 0.5, "aim": [0, -0.6, 0] },
+  "craft": "hang", "flight": "arcade", "start": "stand", "pin": 30,
+  "camera": { "kind": "tripod", "off": [6, -2.4, 16], "fov": 34, "tau": 0.5, "aim": [0, -0.4, 0] },
   "clean": true,
   "preroll": 1,
   "inputs": [ { "t": 0.4, "run": true }, { "t": 0.4, "hold": ["KeyW"] } ],
-  "stills": [0.3, 2.2, 3.6]
+  "stills": [1.4, 3.6, 5]
 }

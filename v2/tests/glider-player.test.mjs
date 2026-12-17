@@ -12,13 +12,13 @@ import { airReading, AIRCRAFT, DIAL } from '../ui/aircraftDial.js';
 
 const DT = 1 / 60, GROUND = 50, sun = createSun();
 // a page's context on flat meadow GROUND m up, a steady wind (vx, vz) m/s, a veil and spies on the eagle and the helicopter
-function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, film = false, render = () => ({ update() {} }) } = {}) {
+function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, film = false, gates = null, render = () => ({ update() {} }) } = {}) {
   const spy = { guide: 0, pass: 0, veil: [] };
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   const G = createGliderPlayer({ B, pro: () => true, height: () => GROUND, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render, services: () => null, reduced: () => false,
     veil: veil ? (op, s) => spy.veil.push([op, s]) : null, dark, headless: !pad, pad: pad ? () => pad : null, roofAt, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
-    craft: () => craft, film, birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
+    craft: () => craft, film, gates, birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
   return { G, spy };
 }
 // one page frame: the camera (placeCamera runs before the step), then the step
@@ -425,4 +425,24 @@ test('a film take\'s camera (?filmcam=1): the pose given is the frame\'s eye unt
   const P = fly(false);
   P.film(pose);
   assert.notDeepEqual(frame(P, {}).pos, pose.pos, 'no flag: the view stays');
+});
+
+test('a film take hides a course\'s world marks and shows them again while the course flies on; a page without the flag keeps them', () => {
+  const fly = (film) => {
+    const set = [], { G } = make({ film, gates: () => ({ setCourse: (c) => set.push(c?.id ?? null), setNext() {}, stats: null }) });
+    G.swap(); for (let i = 0; i < 90; i++) frame(G, {});
+    G.startCourse('narrows'); for (let i = 0; i < 90 && !set.length; i++) frame(G, {});   // under the veil, then its countdown
+    return { G, set };
+  };
+  const { G, set } = fly(true);
+  assert.equal(set.at(-1), 'narrows', 'the course\'s marks drawn');
+  G.marks(false);
+  assert.equal(set.at(-1), null, 'hidden');
+  frame(G, {});
+  assert.deepEqual([G.stats().course?.id, G.stats().course?.state], ['narrows', 'countdown'], 'the course flies on');
+  G.marks(true);
+  assert.equal(set.at(-1), 'narrows', 'shown again');
+  const P = fly(false), n = P.set.length;
+  P.G.marks(false);
+  assert.equal(P.set.length, n, 'no flag: the marks stay');
 });
