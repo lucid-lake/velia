@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import { courseOf, startRingOf } from '../sim/flightCourses.js';
 import assert from 'node:assert/strict';
-import { createGliderPlayer } from '../living/gliderPlayer.js';
+import { createGliderPlayer, TIPS } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
 import { POLARS } from '../sim/glider/polars.js';
 import { GCAM_SAIL } from '../sim/gliderCam.js';
@@ -13,11 +13,11 @@ import { airReading, AIRCRAFT, DIAL } from '../ui/aircraftDial.js';
 
 const DT = 1 / 60, GROUND = 50, sun = createSun();
 // a page's context on flat meadow GROUND m up, a steady wind (vx, vz) m/s, a veil and spies on the eagle and the helicopter
-function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, film = false, gates = null, render = () => ({ update() {} }) } = {}) {
+function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, film = false, gates = null, services = () => null, render = () => ({ update() {} }) } = {}) {
   const spy = { guide: 0, pass: 0, veil: [] };
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   const G = createGliderPlayer({ B, pro: () => true, height: () => GROUND, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
-    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render, services: () => null, reduced: () => false,
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render, services, reduced: () => false,
     veil: veil ? (op, s) => spy.veil.push([op, s]) : null, dark, headless: !pad, pad: pad ? () => pad : null, roofAt, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
     craft: () => craft, film, gates, birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
   return { G, spy };
@@ -451,21 +451,22 @@ test('a film take hides a course\'s world marks and shows them again while the c
 test('free flight flown through a course\'s start ring begins that course where the craft is: no cut, the countdown from the ring\'s gate, the rings gone until it is over; a film take with the marks off begins none', () => {
   const ring = startRingOf(courseOf('narrows')), h = (ring.heading * Math.PI) / 180;
   const fly = (film, marks) => {
-    const calls = [], hours = [], { G, spy } = make({ film, gates: () => ({ setCourse: (c, next) => calls.push(['course', c?.id ?? null, next]), setNext() {}, setStarts: (r) => { if (calls.at(-1)?.[0] !== 'starts' || calls.at(-1)[1] !== r.length) calls.push(['starts', r.length]); }, stats: null }) });
+    const calls = [], dropped = [], hint = { note() {}, away() {}, drop: (k) => dropped.push(k) }, { G, spy } = make({ film, services: () => ({ get: (k) => (k === 'hint' ? hint : null) }), gates: () => ({ setCourse: (c, next) => calls.push(['course', c?.id ?? null, next]), setNext() {}, setStarts: (r) => { if (calls.at(-1)?.[0] !== 'starts' || calls.at(-1)[1] !== r.length) calls.push(['starts', r.length]); }, stats: null }) });
     G.swap(); for (let i = 0; i < 90; i++) frame(G, {});
     if (!marks) G.marks(false);
     G.place({ x: ring.at[0] - Math.sin(h) * 12, y: ring.at[1], z: ring.at[2] + Math.cos(h) * 12, heading: h });
     const veils = spy.veil.length;
     for (let i = 0; i < 90 && !G.stats().course; i++) frame(G, {});
-    return { G, calls, cut: spy.veil.length - veils };
+    return { G, calls, dropped, cut: spy.veil.length - veils };
   };
-  const { G, calls, cut } = fly(false, true), s = G.stats();
-  assert.deepEqual([s.course?.id, s.course?.state, s.course?.next, s.course?.joined], ['narrows', 'countdown', 1, true]);
+  const { G, calls, dropped, cut } = fly(false, true), s = G.stats();
+  assert.deepEqual(dropped.sort(), Object.values(TIPS).map((t) => t.kind).sort(), 'every flight tip up or waiting goes: the HUD has the top centre');
+  assert.deepEqual([s.course?.id, s.course?.state, s.course?.next, s.course?.joined], ['narrows', 'countdown', ring.join, true]);
   assert.equal(cut, 0, 'no veil: flown on from where the craft is');
   assert.ok(Math.hypot(s.craft.x - ring.at[0], s.craft.z - ring.at[2]) < 40, 'the craft where it flew through');
   assert.deepEqual(s.starts, [], 'no start rings during a course');
   assert.ok(calls.some((c) => c[0] === 'starts' && c[1] === 4), 'free flight: the four courses\' rings (no level named: all)');
-  assert.deepEqual(calls.filter((c) => c[0] === 'course').at(-1), ['course', 'narrows', 1], 'the gates from the one it joins at');
+  assert.deepEqual(calls.filter((c) => c[0] === 'course').at(-1), ['course', 'narrows', ring.join], 'the gates from the one it joins at');
   assert.deepEqual(calls.at(-1), ['starts', 0]);
   const off = fly(true, false);
   assert.equal(off.G.stats().course, null, 'the marks off: through the ring\'s place, no course');

@@ -18,8 +18,8 @@
   },
   "$join": {
     "narrows": {
-      "hang": 5.1,
-      "para": 0.52
+      "hang": 9.43,
+      "para": 7.14
     }
   }
 }

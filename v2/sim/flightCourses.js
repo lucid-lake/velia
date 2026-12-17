@@ -19,7 +19,8 @@
 //                    and the way the pilot comes in (deg: up the slope, so the rising ground ends the float)
 //   ring             the start ring a free flight flies through to begin the course where it is (living/gliderPlayer.js): { at: [x, y, z],
 //                    heading, join? }, within a glide of the hill launch; none: the course's own start. join: the gate (its index) a
-//                    ring run is joined at from there, the gates before it counted as flown
+//                    ring run is joined at from there, the gates before it counted as flown: the first one ahead of a craft flown
+//                    through the ring on its heading
 //   pars             tools/v2-glider-course-pars.mjs → sim/flightCoursePars.json: the pilot's result per craft (s, or points)
 //   joins            the same tool: a joined ring run's clock at its go per craft (s): the pilot's par less its time from the start
 //                    ring to the finish, so the pilot's result is its par from either start and a medal means the same
@@ -40,7 +41,7 @@ export const COURSES = freeze([
     birth: 'fannette', crafts: ['hang', 'para'],
     start: { p: [-640, 330, -610], heading: 140 },
     air: { hour: 12, fromDeg: 200, ms: 2 },
-    ring: { at: [-471, 94, -184], heading: 158, join: 1 },
+    ring: { at: [-471, 94, -184], heading: 150, join: 2 },
     gates: [
       { at: [-430, 215, -420], r: 15, heading: 150 },
       { at: [-330, 70, -170], r: 15, heading: 165 },

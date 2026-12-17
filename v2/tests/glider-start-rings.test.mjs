@@ -58,7 +58,9 @@ test('The Narrows\' and Tea time\'s rings are within a glide of the Emerald Bay 
 
 test('a course begun at its start ring is the same course: the pilot\'s result from the ring is its par (a joined ring run\'s clock starts at the course\'s joins)', () => {
   const N = courseOf('narrows'), g = startRingOf(N);
-  assert.equal(g.join, 1, 'joined at its second gate: the first hangs 100 m over the launch');
+  assert.equal(g.join, 2, 'joined at its third gate: the first hangs 100 m over the launch, the second is abeam of it');
+  const to = N.gates[g.join].at, off = Math.atan2(to[0] - g.at[0], -(to[2] - g.at[2])) / DEG - g.heading;
+  assert.ok(Math.abs(off) < 15, `the gate it joins at is ahead through the ring (${off.toFixed(0)}° off its heading)`);
   for (const c of COURSES) for (const craft of c.crafts) {
     if (c.type === 'spot' && c.ring) continue;   // a landing's score has no clock and no line: below
     const r = fly(c, craft, { ring: true });
@@ -76,7 +78,7 @@ test('a course begun at its start ring is the same course: the pilot\'s result f
 });
 
 test('the game joined at a ring: the countdown, the gate it joins at next, the clock from its go; a crash before any gate respawns at the ring, after one at that gate', () => {
-  const N = courseOf('narrows'), ring = startRingOf(N), g = createGame(N, { craft: 'hang' }).start({ next: ring.join, clock: 5, from: ring });
+  const N = courseOf('narrows'), ring = { ...startRingOf(N), join: 1 }, g = createGame(N, { craft: 'hang' }).start({ next: ring.join, clock: 5, from: ring });
   assert.deepEqual([g.view.state, g.view.next, g.view.clock], ['countdown', 1, 5]);
   const p = (at) => ({ x: at[0], y: at[1], z: at[2], near: Infinity, hOver: 50 });
   g.step(GAME.countdownS, p(ring.at));
@@ -130,7 +132,7 @@ test('the rings drawn: each the gate\'s own slim metric ring, a little larger, n
   assert.deepEqual([G.stats.starts, drawn(), live.size], [3, n, 1], 'free flight: the three rings');
   const up = G.stats.uploads; G.setStarts(rings); assert.equal(G.stats.uploads, up, 'the same rings again: nothing written');
   G.setCourse(courseOf('narrows'), 1);
-  assert.deepEqual([G.stats.starts, G.stats.next, G.stats.passed, drawn()], [0, 1, null, 2 * GATES.ringSegs + 2 * GATES.chevrons], 'a course joined at its second gate: that gate and the one after, no start ring, no first gate fading');
+  assert.deepEqual([G.stats.starts, G.stats.next, G.stats.passed, drawn()], [0, 1, null, 2 * GATES.ringSegs + 2 * GATES.chevrons], 'a course joined at a later gate: that gate and the one after, no start ring, no earlier gate fading');
   G.setCourse(null);
   assert.deepEqual([G.stats.starts, drawn()], [3, n], 'the course over: the rings back');
   G.setStarts([]); assert.deepEqual([drawn(), live.size], [0, 0], 'no rings and no course: nothing drawn, the buffer given back');

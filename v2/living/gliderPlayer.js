@@ -531,6 +531,7 @@ export function createGliderPlayer(ctx) {
   function joinCourse(ring) {
     const course = courseOf(ring.id), A = airsOf(course);
     endCard?.hide(); S.endShown = false;
+    for (const t of Object.values(TIPS)) svc()?.get?.('hint')?.drop?.(t.kind);   // a flight tip up or waiting goes: the HUD has the top centre
     ctx.glideHour?.(course.air.hour, PLAY.course.easeS);
     easeTo(S.pro ? A.pro : A.arcade); S.launch = { ...S.launch, airs: A };
     startGame(course, { next: ring.join, clock: course.joins[polar.id] ?? 0, from: ring });

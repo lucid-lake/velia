@@ -3,11 +3,11 @@
 //   the launch   standing on the ramp and in the first 5 s of flight The Narrows' start ring is in the view: its centre on screen, 60 px
 //                or more across, amber on both its sides, its name under it in the game's type at 15 px or more; the course HUD unseen
 //   the join     the scripted pilot flies the craft through the ring: The Narrows' countdown at once, no veil and no move of the craft,
-//                its second gate next, the start rings and their names gone, the HUD shown; at the go the air is the course's own
-//                steady wind and the clock its hour
+//                the gate it joins at next and ahead in the view, the start rings and their names gone, the HUD shown;
+//                at the go the air is the course's own steady wind and the clock its hour
 //   the medal    the pilot finishes: its time within 2 % of its par from the course's own start (the join's clock is the par less the
 //                pilot's time from the ring at its cruise; on the page it comes to the ring off the launch at its own pace and line,
-//                under a second over the 150 m to the join; gold's line is 10 % over the par), the gold medal, the best saved, the
+//                about a second over the 390 m to the join; gold's line is 10 % over the par), the gold medal, the best saved, the
 //                menu card's pick still free flight
 //   Next         the end card's Next: free flight again where the craft is, the rings back, the HUD gone
 //   the crafts   the sailplane launched: Pine skim's ring alone (The Narrows and Tea time do not allow it)
@@ -68,6 +68,8 @@ try {
   const j = await G(t);
   check(j.course.id === 'narrows' && j.course.state === 'countdown' && j.course.next === ring.join && j.course.joined, `through the ring: The Narrows' countdown, gate ${j.course.next + 1} next`);
   check(Math.hypot(j.craft.x - before.x, j.craft.y - before.y, j.craft.z - before.z) < 3 && Math.hypot(j.craft.x - ring.at[0], j.craft.y - ring.at[1], j.craft.z - ring.at[2]) < ring.r + 3 && !(await veil()), `no cut: the craft flies on from the ring (${JSON.stringify(j.craft)})`);
+  const gate = await t.eval((k) => import('/sim/flightCourses.js').then((c) => c.courseOf('narrows').gates[k].at), ring.join, 'the gate joined at'), gp = project(j.eye, gate);
+  check(gp.zf > 0 && gp.x > 160 && gp.x < 1120 && gp.y > 90 && gp.y < 630, `the gate it joins at is ahead in the view, at (${gp.x.toFixed(0)}, ${gp.y.toFixed(0)})`);
   check(j.starts.length === 0 && j.gates.starts === 0 && j.gates.course === 'narrows', `no start rings during a course (${JSON.stringify(j.gates)})`);
   await t.pause(300);
   const dom = await t.eval(() => ({ hud: !document.getElementById('lk-ghud').hidden, names: [...document.querySelectorAll('#lk-gstart .r')].filter((r) => !r.hidden).length }), null, 'the HUD and the names');
