@@ -7,11 +7,12 @@
 //   restore(craft, snap, surfaceAt, liftM) → craft   the craft where snap had it: position, velocity, heading and bank exact; the
 //     controls neutral (a bank past 10° held, as a let-go bar holds it; the arcade's brake, flow and landing off), no stall, never
 //     under the craft's trim speed (the arcade's: its cruise); its feet lifted
-//     to liftM over surfaceAt(x, z) (the crowns, the ground or the lake) when lower, the same velocity
+//     to liftM over surfaceAt(x, z) (the crowns, the ground or the lake) when lower, the same velocity; the flight model's NaN
+//     guard reset to this state
 // The point: RETRY.backS before the crash (earlyBackS for a crash under earlyS into the flight; the oldest kept when the ring is
 // shorter); within againS of a retry the next goes againBackS back and lifts to againLiftM, so a doomed line cannot loop.
 import { steadyGlide } from './polars.js';
-import { rho } from './flight.js';
+import { rho, saveGood } from './flight.js';
 
 export const RETRY = Object.freeze({ hz: 4, keepS: 20, backS: 5, earlyBackS: 4, earlyS: 6, liftM: 30, againS: 10, againBackS: 10, againLiftM: 50 });
 const SCALARS = ['heading', 'bank', 'rollRate', 'cl', 'clEff', 'vPrev', 'drop'];   // drop: the arcade's brake and floor share of v.y (sim/glider/arcade.js)
@@ -61,5 +62,6 @@ export function restore(c, s, surfaceAt, liftM = s.lift) {
   c.held = Math.abs(c.bank) > (10 * Math.PI) / 180 ? c.bank : null;
   c.rollRate = 0; c.flare = 0; c.stall = 0; c.latched = false; c.broke = false; c.brkT = Infinity; c.ground = false;
   c.contact.hFeet = Infinity; c.contact.vDown = 0; c.contact.tip = false;
+  if (c.good) saveGood(c);   // the flight model's NaN guard falls back to this place, never to the crash
   return c;
 }

@@ -4,12 +4,13 @@
 // straight from the tip and curling as it ages into fine, dense, jagged crinkles of mixed small sizes (no large meander), a fuzzy edge and a density that breaks up,
 // never a band by a chase camera yet faint and visible near the eye, its two threads a span apart, puffing and thinning, and dark grey
 // whatever the sun and the haze, a backlit trail at golden hour never orange or bright, the sun's rays never lit over it (the shader's twins); and the glider laying it
-// (living/gliderPlayer.js): only as G's choice or a course has it on, from the tips of the drawn pose, drifting with the wind.
+// (living/gliderPlayer.js): only when G's choice has it on (off by default, in a course too), from the tips of the drawn pose, drifting with the wind.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { wingTips, createWingSmoke, SMOKE, smokeWidth, smokePuff, smokeLit, smokeKink, smokeScreen, smokeRag, smokeInk, smokePx, smokeNear, smokeSeen, smokeGrain, smokeFine } from '../render/wingSmoke.js';
 import { ATMO, SUN, LAND_LOOK } from '../render/sky.js';
 import { SMOKE_WGSL } from '../render/wingSmoke.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 import { createSunRays } from '../render/sunRays.js';
 import { createGliderPlayer } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
@@ -385,4 +386,20 @@ test('the glider lays its smoke only when G\'s choice has it on (off by default,
   assert.ok(Math.hypot(mid[0] - c.x, mid[1] - c.z) < 3 && Math.abs(dist(L.tips) - HANG.spanM) < 0.5, `the tips about the craft (${mid.map((v) => v.toFixed(1))} by ${c.x}, ${c.z})`);
   assert.ok(Math.abs(L.drift[0] - 3) < 0.5 && Math.abs(L.drift[1]) < 0.5, `drifting with the wind (${L.drift})`);
   assert.ok(Math.abs(Math.hypot(...L.dir) - 1) < 1e-9, 'the trail\'s axis a unit vector');
+});
+
+test('the shader is its twins: the width by age, the core and its feather in pixels, the floor\'s alpha and the near fade compute as the WGSL does', () => {
+  const W = SMOKE_WGSL(''), close = (a, b, what) => assert.ok(Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b)), `${what}: the shader's ${a} vs the twin's ${b}`);
+  for (const age of [0, 0.5, 2, 8, 30]) close(wgslScope(W, 'o.w = ').expr('o.w = ', { o: { age } }), smokeWidth(age), `the width at ${age} s`);
+  for (const [w, depth, fy, resY] of [[0.3, 20, 1.6, 720], [0.6, 400, 1.6, 1440], [2, 3000, 1.2, 2160], [0.4, 2, 1.6, 1080]]) {
+    const env = { w, fy, half: { y: resY / 2 }, P0: { w: depth }, F: { res: { y: resY } } }, S = wgslScope(W, 'let px = 0.5 * w');
+    const { core, wide } = S.lets(['px', 'k720', 'floorPx', 'core', 'wide'], env), want = smokePx(w, depth, fy, resY);
+    close(core, want.half, `the core at ${depth} m`); close(wide, want.wide, `the feather at ${depth} m`);
+    const alpha = S.expr('o.alpha = ', { ...env, a: { a: 1 }, b: { a: 1 }, fv: 0, pf: { y: 1 }, ink: 1, near: 1 });
+    close(alpha, want.alpha, `the floor's alpha at ${depth} m`);
+  }
+  for (const dist of [0, 5, 20, 60, 500]) {
+    const near = wgslScope(W, 'let wide = core').lets(['near'], { distance: () => dist, wp: 0, F: { cam: { xyz: 0 } } }).near;
+    close(near, smokeNear(dist), `the near fade at ${dist} m`);
+  }
 });

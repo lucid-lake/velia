@@ -13,11 +13,14 @@
 //   insideTaps(L)              the same for a sample in the veils round an eye inside a cloud: { own, taps } (two coarse taps)
 //   sunOd(dens, taps)          the optical depth toward the sun those taps gather from a density along the sun's ray (the WGSL's twin)
 //   wispEdge(r, he, k)         the fine erosion's edge rule: soft, frayed wisps low in the cloud and at its rim, firm lobes on the crown
+//                              (above the base's scud band: the WGSL's erodeNear frays and firms that band first)
 //   immersion(d)               how far the eye is inside a cloud (0 clear air .. 1 in it), from the coarse density at the eye
 //   nearStep(t) / airStep(t)   the march's step at distance t, in a cloud and in the air before one: short within the inside range of the eye
 //   veilCut(n, inK)            the share of its density a sample keeps round an eye inside the cloud: lanes of clear air and thin veils
 //   insideGlow(tau, c, eyeIn, t)  the many-times-scattered light at a sample: { sun, sky } × the sun's and the sky's light
 //   scudLift(v, k)             the ragged base: how far (m) over itself a sample low in the cloud reads its density (hanging scud: up)
+// The rules from handWeight on are the shaders' JS twins (render/cloudsNear.js, render/clouds.js): v2/tests/clouds-near.test.mjs runs each
+// WGSL line against its twin.
 // Method sources, cited where the code uses them: Schneider and Vos 2015 (Horizon Zero Dawn: the shape and detail tiles, the
 // weather map's coverage and height gradient, the sun-ward light march); Henyey and Greenstein 1941 (the phase lobes); Wrenninge
 // 2015 and Bouthors et al. 2008 (multiple scattering as octaves with a reduced extinction, contribution and eccentricity);

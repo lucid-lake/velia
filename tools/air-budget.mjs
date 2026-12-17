@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The air budget harness: the four air scenes (v2/living/airScene.js, ?airscene=) flown on their scripted paths in a real browser on
+// The air budget harness: the air scenes (v2/living/airScene.js AIR_SCENES, ?airscene=; all nine by default) flown on their scripted paths in a real browser on
 // the production build, each frame's interval recorded, reported as the median, the 95th percentile and the counts over 33 ms and
 // 100 ms. The air layers' frame contract (each from-above layer measured alone, A against B on the same path) reads it.
 //   node tools/air-budget.mjs [--browser chrome|safari] [--scenes forest,lake,emerald,town] [--seconds 30] [--off forest]

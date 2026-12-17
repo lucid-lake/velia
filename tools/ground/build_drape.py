@@ -56,7 +56,7 @@ from rasterio.transform import Affine
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lsh
 from pyproj import Transformer
-from naip_frame import LEVELS, REGION_LEVELS, AIR_NEAR, AIR_SHORE, AIR_TIERS, AIR_TILE, PROJ, REPO, TO_UTM, utm_bbox
+from naip_frame import LEVELS, REGION_LEVELS, AIR_TIERS, AIR_TILE, PROJ, REPO, TO_UTM, utm_bbox
 from build_naip import srgb2lin, lin2srgb, lum, smooth, sun_vec, cast_shadow, STRENGTH, SUN
 
 TILE = AIR_TILE
@@ -663,6 +663,13 @@ def mean_tier(work, out, name):
     json.dump(rec, open(os.path.join(work, f'tier_{name}.0.json'), 'w'))
     return rec
 
+def drape_out(out):
+    '''the tiers' folder, which a whole run empties tier by tier: refused unless it is a drape folder (its path ends in photo/air, or
+    it holds an earlier build's manifest.json), so an empty or mistyped --out never deletes a folder named like a tier elsewhere'''
+    if not out or not out.strip(): return None
+    d = os.path.abspath(out)
+    return d if d.replace(os.sep, '/').endswith('/photo/air') or os.path.isfile(os.path.join(d, 'manifest.json')) else None
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--raw', required=True); ap.add_argument('--work'); ap.add_argument('--out')
@@ -673,6 +680,10 @@ if __name__ == '__main__':
     ap.add_argument('--preview', help='a JPEG of the whole basin from the 20 m tier\'s mean (the review sheet)')
     a = ap.parse_args()
     if a.flights: print(json.dumps(ask_flights(a.raw), indent=1)); sys.exit(0)
+    if not a.work or not a.work.strip(): ap.error('--work: give the cache folder')
+    if not (a.offset or a.measure):
+        if not drape_out(a.out): ap.error(f'--out {a.out!r}: give the drape folder (v2/photo/air, or one holding a manifest.json)')
+        a.out = drape_out(a.out)
     os.makedirs(a.work, exist_ok=True)
     man, lv = lsh.load(os.path.join(REPO, 'terrain'), REGION_LEVELS)
     if a.offset:

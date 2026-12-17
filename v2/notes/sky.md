@@ -135,7 +135,7 @@ The full table (the rims, the sky beside, the horizon, 30° up) and the stacks: 
 `<pose>.png` v1 / v2 before / v2 after at 960 wide, `contact-sheet.png`). The lock: `v2/tests/pages/cloudColour.page.mjs`
 (noon cam E's tops and undersides within 8 levels a channel of v1's; it fails on the code before the fix by 34 and 61).
 **Since the frame look (below)** the sky is matched too and the deck's gains were re-fitted under v1's camera (`LIGHT_MATCH`
-sun 1.85, sky 7.7, chroma 1.05; the ACES-era numbers stay as `LIGHT_MATCH_V2` for `?look=v2`); the lock still passes (tops
+sun 1.85, sky 7.7, chroma 1.05; the ACES-era numbers stay as `LIGHT_MATCH_V2`, read only by `MIRROR_DECK`, the water mirror's gain); the lock still passes (tops
 205, 210, 217, undersides 157, 176, 195).
 
 ### The whole frame's look (fix(v2), 2026-11-14: render/grade.js, shaders.js, sky.js, water.js, bed.js; sim/exposure.js; sim/clouds.js; tools/v2-frame-look.mjs)

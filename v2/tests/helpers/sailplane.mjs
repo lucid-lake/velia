@@ -1,6 +1,6 @@
 // The sailplane's Blender models read from disk (helpers/crafts.mjs) for the node tests: the airframe's mesh (built once), the
-// cockpit's, the vertices of a model's runs, and the canopy's modelled glass's height over a point.
-import { buildSailMesh, buildSailCockpit } from '../../render/sailplaneMesh.js';
+// cockpit's, the vertices of a model's runs, the canopy's modelled glass's height over a point, and the spec's glass top.
+import { buildSailMesh, buildSailCockpit, bodyAt, bulgeAt } from '../../render/sailplaneMesh.js';
 import { VF } from '../../render/gliderMesh.js';
 import { craftFile } from './crafts.mjs';
 
@@ -27,4 +27,10 @@ export function verts(mesh, ...runs) {
     out.push({ p: [d[o], d[o + 1], d[o + 2]], n: [d[o + 3], d[o + 4], d[o + 5]], slot: d[o + 6], u: d[o + 7], c: d[o + 8] });
   }
   return out;
+}
+// the spec's glass top (or the skin's outside it) at z, x across: the section's superellipse lifted by the bubble, the rule
+// tools/gliders/build_sailplane.py builds the glass by
+export function glassTop(z, x = 0) {
+  const b = bodyAt(z), q = Math.min(1, Math.abs(x) / b.a);
+  return b.yc + (b.top + bulgeAt(z)) * Math.max(0, 1 - q ** b.e) ** (1 / b.e);
 }

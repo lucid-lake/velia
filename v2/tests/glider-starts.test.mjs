@@ -16,7 +16,7 @@ const STARTS = Object.freeze([{ id: 'home', x: 0, z: 0 }, { id: 'far-cove', x: 9
 const SITES = Object.freeze({ launches: [{ id: 'west-wall', name: 'the west wall', slope: [-500, 0], facingDeg: 90 }], fields: [], ridges: [] });
 // open water everywhere (50 m deep): the launch over the lake beside the boat (the authored one when near), the skipper's reach clear
 function make({ craft = 'hang', carried = null } = {}) {
-  let driver = null, card = false;
+  let driver = null, card = false, course = '';
   const ps = { x: 0, z: 0, heading: 0, trueWind: { angle: 0 } };
   const B = { get state() { return { x: ps.x, z: ps.z }; }, phys: { state: ps, P: { rudder: { maxDeg: 30 } } },
     get driven() { return !!driver; }, drive(fn) { driver = fn ?? null; }, drivenBy: (fn) => !!fn && driver === fn };
@@ -34,8 +34,8 @@ function make({ craft = 'hang', carried = null } = {}) {
   const G = createGliderPlayer({ B, height: () => -50, windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => services, reduced: () => false,
     veil: (op, s) => veils.push([op, s]), headless: true, aspect: () => 16 / 9, card: () => card, wheelOpen: () => false, played: () => 'boat',
-    craft: () => craft, sites: SITES, startCarried: () => carried, birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass() { return null; }, glider() {} }) });
-  return { G, B, bp, ps, moves, veils, setCard: (on) => { card = on; } };
+    craft: () => craft, setCraft: (id) => { craft = id; }, course: () => course, setCourse: (id) => { course = id; }, sites: SITES, startCarried: () => carried, birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass() { return null; }, glider() {} }) });
+  return { G, B, bp, ps, moves, veils, setCard: (on) => { card = on; }, picked: () => course };
 }
 const run = (G, n) => { for (let i = 0; i < n; i++) { G.camera(DT, {}, null); G.step(DT); } };
 const near = (p, s, m) => Math.hypot(p.x - s.x, p.z - s.z) < m;
@@ -125,4 +125,41 @@ test('a reload that carried the glider to a start: its first entry launches from
   assert.ok(near(G.stats().launch.at, STARTS[3], 1500));
   G.back({ cut: true }); run(G, 10); G.swap(); run(G, 60);
   assert.equal(G.stats().launch.id, 'west-wall', 'the next entry, from the boat: the nearest authored launch');
+});
+
+test('a start picked during a course: the course is left (its HUD, its clock and the menu card\'s pick), a free flight from the new start', () => {
+  const { G, picked } = make();
+  G.swap(); run(G, 60);
+  assert.ok(G.startCourse('narrows')); run(G, 60);
+  assert.equal(G.stats().course?.id, 'narrows', 'flying The Narrows');
+  assert.ok(G.fromStart('cove').ok); run(G, 60);
+  assert.equal(G.stats().course, null, 'no course flown on at the new start');
+  assert.equal(picked(), '', 'the menu card\'s pick is free flight');
+  run(G, 120);
+  assert.equal(G.stats().course, null, 'and none starts again');
+});
+
+test('the top bar\'s craft switch during a course: a craft the course allows flies it again from its start; one it does not leaves it', () => {
+  {
+    const { G } = make();
+    G.swap(); run(G, 60); G.startCourse('narrows'); run(G, 60);
+    assert.ok(G.switchCraft('para')); run(G, 60);
+    assert.deepEqual([G.stats().craftId, G.stats().course?.id, G.stats().course?.craft], ['para', 'narrows', 'para'], 'The Narrows again, in the paraglider: its result the paraglider\'s');
+  }
+  {
+    const { G } = make();
+    G.swap(); run(G, 60); G.startCourse('narrows'); run(G, 60);
+    assert.ok(G.switchCraft('sailplane')); run(G, 60);
+    assert.equal(G.stats().craftId, 'sailplane');
+    assert.equal(G.stats().course, null, 'the sailplane cannot fly The Narrows: a free flight, nothing saved under the hang glider\'s best');
+  }
+});
+
+test('a camera over the view (a film take\'s, an air scene\'s) is the frame\'s eye: the motes, the gusts and the names read round it', () => {
+  const { G } = make();
+  G.swap(); run(G, 60);
+  const eye = { pos: [800, 900, -300], target: [800, 850, -400], up: [0, 1, 0], fov: 40 };
+  G.seeFrom(eye);
+  assert.deepEqual(G.stats().eye.pos, eye.pos);
+  assert.deepEqual(G.stats().eye.target, eye.target);
 });

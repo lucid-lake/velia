@@ -45,7 +45,8 @@ import { mountChartBezel } from './proDials.js';   // PRO's bezel round the Char
 import { showsDials, homeId } from '../engine/modes.js';
 import { listed } from '../engine/activities.js';   // the menu card's activity tabs: the activities this device offers
 import { MARKS as ACT_MARKS } from './activityMarks.js';
-import { FLIGHT_MODES, flightOf } from './crafts.js';   // the glider's flights in the craft menu   // a played thing's own view icons
+import { flightMenu } from './crafts.js';   // the glider's flights in the craft menu   // a played thing's own view icons
+import { proWanted } from './modeSwitch.js';   // the flight the glider flies: ?pro, else Setup's proMode
 import { REFUSALS } from './birthplaceCard.js';   // the birthplace move's refusals, in plain words
 import { createToolDock, ICONS } from '../../src/ui/toolDock.js';
 import { createModality } from '../../src/ui/pointer.js';
@@ -754,7 +755,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // and the flights (Arcade · Sim: Setup's proMode, the PRO recess's own setting; a pick flies from the next launch or retry), then
     // the wingtip smoke's on/off row
     craft: { now: () => ownCrafts()?.craftId ?? null, list: () => (ownCrafts()?.crafts ?? []).map(([id, word, mark]) => [id, word, markPaths(mark)]), go: (id) => ownCrafts()?.switchCraft(id),
-      flights: () => (proOk ? FLIGHT_MODES : []), flight: () => flightOf(!!settings?.get?.('proMode')), fly: (id) => settings?.set?.('proMode', id === 'pro'),
+      ...flightMenu({ proOk, pinned: flags.pro != null, wanted: () => proWanted(flags, settings), set: (on) => settings?.set?.('proMode', on) }),
       smoke: () => ownCrafts()?.smoking ?? null, toggleSmoke: () => ownCrafts()?.toggleSmoke() },   // the wingtip smoke's row, lit while it smokes (G)
     swap: feature('extraModes').on && { home: true, to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() && !services.get('played')?.played },   // Sail ⇄ Cruise in place; dropped in a race and while another thing is played
     wind: () => ownCrafts()?.courseWind ?? bayWind() });   // the bay's wind (the levels' own reference, the debug line's); a glider course's own while one is flown

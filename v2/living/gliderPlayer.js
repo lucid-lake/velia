@@ -425,7 +425,8 @@ export function createGliderPlayer(ctx) {
     S.loop = createSkipperLoop({ B, depthAt: (x, z) => -height(x, z), windFrom: from }); B.drive(S.loop.drive);
   }
   // a start picked in flight, under the veil: the boat placed there at once (the birthplace service's move with no veil of its own), the
-  // skipper's reach from there, then the Launch near her; a start on another level reloads the page instead (no move here)
+  // skipper's reach from there, then the Launch near her, a free flight (a course flown is left, and the menu card's pick with it; a
+  // ring course's hour goes back first); a start on another level reloads the page instead (no move here)
   function startAt(id) {
     const bp = svc()?.get?.('birthplace');
     if (!S.active || !bp) return;
@@ -433,6 +434,8 @@ export function createGliderPlayer(ctx) {
     if (bp.current !== id) return;
     S.start = id;
     endCard?.hide();
+    hourHome(0); dropCourse();
+    if (S.picked) { ctx.setCourse?.(''); S.picked = ''; }
     skipper();
     begin(launch());
   }
@@ -969,14 +972,16 @@ export function createGliderPlayer(ctx) {
     toggleSmoke() { if (S.active) toggleSmoke(); },
     // the top bar's Conditions while a course is flown: its own steady wind { kn, fromDeg } (the air the craft flies in), else null
     get courseWind() { return S.active && S.course ? { kn: S.course.air.ms / 0.514444, fromDeg: S.course.air.fromDeg } : null; },
-    // the craft id, saved as the card's pick: aloft, it is flown on from here (inPlace); on the ground or in the water, a fresh Launch
+    // the craft id, saved as the card's pick: in a course that allows it, the course again from its start in it (as the menu card's
+    // pick); else free flight: aloft, flown on from here (inPlace, in the lake's air); on the ground or in the water, a fresh Launch
     switchCraft(id) {
       if (!S.active || !S.craft || S.veilT || id === polar.id || !POLARS[id]) return false;
       ctx.setCraft?.(id);
-      const up = land.state === 'aloft' || land.state === 'flare';
+      const up = land.state === 'aloft' || land.state === 'flare', course = S.course;
       endCard?.hide();
-      if (up) veiled(() => begin(inPlace(POLARS[id])));
-      else { hourHome(0); veiled(() => begin(launch())); }   // the search under the veil
+      if (course?.crafts.includes(id)) veiled(() => beginCourse(course));
+      else if (up) veiled(() => { if (course) { hourHome(0); dropCourse(); S.launch = { ...S.launch, airs: null }; } begin(inPlace(POLARS[id])); });
+      else { hourHome(0); veiled(() => { dropCourse(); begin(launch()); }); }   // the search under the veil
       return true;
     },
     setView(to) { if (S.active && to !== cam.mode && cam.views.includes(to)) veiled(() => cam.view(to), PLAY.dipOut, PLAY.dipIn); },
@@ -1053,7 +1058,7 @@ export function createGliderPlayer(ctx) {
     },
     // the scripted pilot's hands: in a course, and (ring: a course's id) to that course's start ring in free flight
     autopilot(on, ring = null) { S.auto = !!on; const g = on && ring ? S.starts.find((q) => q.id === ring) : null; S.toRing = g ? createCoursePilot({ type: 'ring', gates: [g] }, { surfaceAt: surface }) : null; },
-    runNow() { if (S.run) S.run.going = true; },   // the run down the ramp started, as a held W starts it (the page tests, the captures)   // the scripted pilot flies the course (the page test, the captures)
+    runNow() { if (S.run) S.run.going = true; },   // the run down the ramp started, as a held W starts it (the page tests, the captures)
     again(other = null) {
       if (!S.active) return false;
       if (other) ctx.setCraft?.(other);
@@ -1232,12 +1237,19 @@ export function createGliderPlayer(ctx) {
         smoke: { on: smokeOn(), ...(ctx.smoke?.()?.stats ?? {}) } };
     },
   };
-  if (ctx.film) {   // the film camera over the view: the view steps on under it, the frame's eye (the motes, the gusts, the wing's detail) is the film's
+  // the frame's eye taken from a camera over the view (a film take's, an air scene's: living/airScene.js): the motes placed and faded
+  // round it, the gusts, the ring names and the wing's detail read from it
+  self.seeFrom = (eye) => {
+    if (!S.active || !S.craft || !eye?.pos) return;
+    stepMotes(eye.pos);
+    Object.assign(lastCam, eye, { pos: [...eye.pos], target: [...eye.target], up: [...(eye.up ?? [0, 1, 0])] });
+  };
+  if (ctx.film) {   // the film camera over the view: the view steps on under it, the frame's eye is the film's
     const view = self.camera;
     self.camera = (dt, c, orbit) => {
       const out = view(dt, c, orbit);
       if (!filmCam || !S.active || !S.craft) return out;
-      Object.assign(lastCam, filmCam, { pos: [...filmCam.pos], target: [...filmCam.target], up: [...filmCam.up] });
+      self.seeFrom(filmCam);
       return filmCam;
     };
   }

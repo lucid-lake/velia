@@ -64,8 +64,9 @@ export function flyScene(thing, scene, { id, groundAt, enter, card = () => false
   const camera = (dt, c, orbit) => {
     const out = thing.camera(dt, c, orbit);
     if (!air.flying || !thing.active) return out;
-    const P = airPose(scene, air.t, groundAt);
-    return { ...out, pos: P.eye, target: P.target, up: [0, 1, 0], fov: scene.fovDeg, near: 0.5 };
+    const P = airPose(scene, air.t, groundAt), eye = { ...out, pos: P.eye, target: P.target, up: [0, 1, 0], fov: scene.fovDeg, near: 0.5 };
+    thing.seeFrom?.(eye);   // the frame's eye is the path's: the motes and the gusts round it, not round the hidden view's
+    return eye;
   };
   return new Proxy(thing, { get: (o, k) => (k === 'step' ? step : k === 'camera' ? camera : k === 'air' ? air : Reflect.get(o, k)) });
 }

@@ -8,13 +8,13 @@
 //     share: the part of each count drawn (1: the contact's own; less for a part striking along the slide)
 //   FX[kind] { n, s (life), kind (the shader's), … }
 // The crown's burst: each needle clump or twig thrown out at out m/s, slowed by the air over outS s, falling at its own terminal speed
-// (a clump of needles slowly, fluttering; a twig faster, end over end); twig: every twig-th particle is a twig (the shader's kind 7).
+// (a clump of needles slowly, fluttering; a twig faster, end over end); twig: every twig-th particle is a twig (the shader's kind 5).
 export const FX = Object.freeze({
-  trees: Object.freeze({ n: 72, s: 2.4, kind: 1, spread: 2.5, out: 4.5, outS: 0.35, up: 1.5, fall: 1.0, twigFall: 3.2, twig: 4, twigKind: 7, delay: 0.25 }),
+  trees: Object.freeze({ n: 72, s: 2.4, kind: 1, spread: 2.5, out: 4.5, outS: 0.35, up: 1.5, fall: 1.0, twigFall: 3.2, twig: 4, twigKind: 5, delay: 0.25 }),
   ground: Object.freeze({ n: 30, s: 1.2, kind: 2, spread: 1.6, up: 1.6, fall: 0.25, delay: 0.1, alpha: 0.09 }),   // a tan dust puff, 30 soft wide motes overlapping, 1.2 s
   water: Object.freeze({ n: 14, s: 1.1, kind: 3, spread: 4.0, up: 3.0, fall: 9.81, delay: 0.05, alpha: 0.55,   // a few drops thrown out in a ring
     column: Object.freeze({ n: 10, s: 1.6, up: 7.5, r: 1.0 }),   // the column: thrown up 7.5 m/s from 1 m round the contact, falling back
-    foam: Object.freeze({ kind: 8, s: 5, spread: 7, from: 0.2, tau: 1.2, alpha: 0.9 }) }),   // the sheet: from 0.2 s, its edge out to 7 m (τ 1.2 s), lying 5 s
+    foam: Object.freeze({ kind: 6, s: 5, spread: 7, from: 0.2, tau: 1.2, alpha: 0.9 }) }),   // the sheet: from 0.2 s, its edge out to 7 m (τ 1.2 s), lying 5 s
 });
 const hash = (i, k) => { let h = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(k + 7, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 13), 0x297a2d39); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 

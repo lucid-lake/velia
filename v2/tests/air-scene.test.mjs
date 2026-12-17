@@ -1,4 +1,4 @@
-// The air scenes (v2/living/airScene.js): four fixed views from the air by URL, each a level scripted path; the played glider flies it
+// The air scenes (v2/living/airScene.js): nine fixed views from the air by URL, each a level scripted path; the played glider flies it
 // once the card is down, its camera the path's eye. Behaviour only: the path is read at times, a stub glider is stepped.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,8 +48,8 @@ test('a path from a start (the cumulus): the eye climbs and flies along the head
 });
 
 test('the played glider: asked in once the card is down, then placed on the path each step with the path\'s eye as its camera', async () => {
-  const placed = [], card = { up: true };
-  const wing = { active: false, entering: false, craft: null, step() {}, camera: (dt, c) => c, place: (p) => placed.push(p) };
+  const placed = [], seen = [], card = { up: true };
+  const wing = { active: false, entering: false, craft: null, step() {}, camera: (dt, c) => c, place: (p) => placed.push(p), seeFrom: (e) => seen.push(e) };
   let asks = 0;
   const enter = async () => { asks++; await null; wing.active = true; wing.craft = {}; return { ok: true }; };
   const T = flyScene(wing, AIR_SCENES.emerald, { id: 'emerald', groundAt: ground, card: () => card.up, enter });
@@ -60,6 +60,7 @@ test('the played glider: asked in once the card is down, then placed on the path
   T.step(0.5); assert.equal(T.air.t, 0.5); assert.deepEqual(placed.at(-1), airPose(AIR_SCENES.emerald, 0.5, ground).craft);
   const cam = T.camera(1 / 60, { pos: [0, 0, 0], fov: 50 });
   assert.deepEqual(cam.pos, airPose(AIR_SCENES.emerald, 0.5, ground).eye); assert.equal(cam.fov, AIR_SCENES.emerald.fovDeg);
+  assert.equal(seen.at(-1), cam, 'the glider\'s frame eye (its motes, its gusts) is the path\'s, not its hidden view\'s');
   assert.equal(T.active, true, 'the rest is the glider\'s own');
 });
 

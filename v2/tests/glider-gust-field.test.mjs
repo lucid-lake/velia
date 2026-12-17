@@ -4,7 +4,8 @@
 // a reset to the seed's first state.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGustField, fcos, VIS_WAVES, VIS_ROWS, PER } from '../sim/glider/gustField.js';
+import { createGustField, fcos } from '../sim/glider/gustField.js';
+import { VIS_WAVES, VIS_ROWS, PER } from '../sim/gustRows.js';
 
 const o = {};
 const rmsOf = (f, n = 2000, y = 50) => { let h = 0, w = 0; for (let i = 0; i < n; i++) { f.at(i * 37 * 0.6, y, i * 37 * 0.8, o); h += 0.5 * (o.x * o.x + o.z * o.z); w += o.y * o.y; } return { h: Math.sqrt(h / n), w: Math.sqrt(w / n) }; };

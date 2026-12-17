@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { chordAt, wingAt, bodyAt, bulgeAt, glassTop, sailTargets, podAt, SAIL_PLANFORM, WING, BODY, CANOPY, TAIL, WHEELS, SEAT, PANEL_POD, KNOBS, KNOB_CODE,
+import { chordAt, wingAt, bodyAt, bulgeAt, sailTargets, podAt, SAIL_PLANFORM, WING, BODY, CANOPY, TAIL, WHEELS, SEAT, PANEL_POD, KNOBS, KNOB_CODE,
   PEDALS, COMPASS, FRAME_CODE } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL } from '../sim/gliderCam.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
@@ -17,7 +17,7 @@ import { parseKayakAsset } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createFigureRig } from '../render/figureRig.js';
 import { PILOT_LOOK } from '../render/gliderPilot.js';
-import { sailMesh, sailCockpit, verts, glassY } from './helpers/sailplane.mjs';
+import { sailMesh, sailCockpit, verts, glassY, glassTop } from './helpers/sailplane.mjs';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
 const M = sailMesh(), P = POLARS.sailplane;

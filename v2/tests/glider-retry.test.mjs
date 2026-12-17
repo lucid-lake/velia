@@ -114,3 +114,16 @@ test('the arcade\'s craft: a retry from a braked drop lets the brake, the flow a
   assert.ok(path < S.cruiseMs, `braked to ${path} m/s`);
   near(A.airspeed(c), S.cruiseMs, 1e-9, 'the path\'s speed, never under cruise');
 });
+
+test('a non-finite tick just after a retry falls back to the restored place, never to the crash', () => {
+  const ring = createRetryRing(), c = craft(400);
+  ring.push(c, 0);
+  const t = fly(c, ring, 30, { pitch: 1, roll: 0 });
+  const crash = { ...c.p }, snap = ring.pick(t);
+  restore(c, snap, () => 0);
+  const back = { ...c.p }, v = { ...c.v };
+  stepFrame(c, { pitch: 0, roll: 0 }, { wx: NaN, wy: 0, wz: 0, dw: 0 }, () => -1e9, DT);
+  assert.equal(c.guards.nan, 1, 'the guard fired');
+  for (const k of ['x', 'y', 'z']) { near(c.p[k], back[k], 1e-9, `p.${k}`); near(c.v[k], v[k], 1e-9, `v.${k}`); }
+  assert.ok(Math.hypot(c.p.x - crash.x, c.p.y - crash.y, c.p.z - crash.z) > 50, 'not at the crash');
+});

@@ -121,6 +121,11 @@ test('the preroll\'s runs: every frame once, an input\'s frame and a film camera
   const long = prerollRuns(4584, 60, [-999], 0);
   assert.ok(frames(long) === 4584 && long.every(([n, single]) => n <= 240 && !single), `a 76 s preroll in ${long.length} calls`);
   assert.deepEqual(prerollRuns(60, 60, [-0.5], 0), [[30, false], [30, false]], 'a run ends where an input falls due');
+  // an input between frames: its run ends on the first frame at or after it, so the runner's due(-(n - k) / fps) fires it there
+  for (const t of [-0.492, -0.508, -0.25 - 1 / 120]) {
+    const runs = prerollRuns(60, 60, [t], 0), k = runs[0][0];
+    assert.ok(runs.length === 2 && -(60 - k) / 60 >= t - 1e-9 && -(60 - k + 1) / 60 < t, `${t} s: a stop at frame ${k}`);
+  }
 });
 
 test('the clean frame: everything over the picture hidden but what the take keeps', () => {

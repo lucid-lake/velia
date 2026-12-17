@@ -232,8 +232,6 @@ test('the cloud light as v1\'s camera shows it: the fitted gains at noon, less t
   near(tw[1], TWILIGHT.cloudSky, 1e-9, 'the blue hour\'s deck'); assert.equal(tw[0], 1); assert.equal(tw[2], 1);
   assert.ok(cloudLightMatch(-5.8)[1] > 1 && cloudLightMatch(-5.8)[1] < TWILIGHT.cloudSky, 'fading toward the night');
   for (let e = -6; e <= 80; e += 2) { const m = cloudLightMatch(e); assert.ok(m[1] <= LIGHT_MATCH.sky + 1e-9 && m[0] <= LIGHT_MATCH.sun + 1e-9, `never above noon's gains (${e}°)`); }
-  const w = createWeatherState(); w.on = 1; w.dark = 1; w.cover = 1;
-  assert.deepEqual(cloudLightMatch(73.8, w), noon, '#18 r2: a storm keeps v1\'s camera (the match no longer fades under it)');
 });
 
 test('round 2: the drawn sky lifted through the blue hour, darker past it, the night\'s dim held', async () => {

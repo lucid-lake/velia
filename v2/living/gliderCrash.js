@@ -41,7 +41,7 @@ const smooth01 = (u) => { const x = Math.max(0, Math.min(1, u)); return x * x * 
 export function createCrashShow({ surfaceAt, height, word = null, sound = null, R = REPLAY }) {
   const S = { quick: false, up: 0, tum: null, phase: 'off', tc: 0, rt: 0, r0: 0, r1: 0, tContact: 0, cut: false, reduced: false, replay: false, surface: 'ground', end: null, polar: null, hz: [1, 0], lineEnd: 0 };
   const p0 = { x: 0, y: 0, z: 0 }, v0 = [0, 0, 0], contact = {}, rp = {};
-  const cam = { pos: [0, 0, 0], v: [0, 0, 0], target: [0, 0, 0] }, rec = {}, tripod = { pos: [0, 0, 0], fov: R.fov }, lens = { pos: null, fov: R.fov }, aim = [0, 0, 0];
+  const cam = { pos: [0, 0, 0], v: [0, 0, 0], target: [0, 0, 0] }, tripod = { pos: [0, 0, 0], fov: R.fov }, lens = { pos: null, fov: R.fov }, aim = [0, 0, 0];
   let ring = null;
   const self = {
     get phase() { return S.phase; },

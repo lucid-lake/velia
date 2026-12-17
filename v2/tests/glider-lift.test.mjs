@@ -9,7 +9,7 @@ import { createAir, gustSigma, LIFT } from '../sim/glider/lift.js';
 import { createThermals, THERMALS } from '../sim/thermals.js';
 import { POLARS, steadyGlide } from '../sim/glider/polars.js';
 import { createCraft, stepFrame } from '../sim/glider/flight.js';
-import { VIS_WAVES, PER } from '../sim/glider/gustField.js';
+import { VIS_WAVES, PER } from '../sim/gustRows.js';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} ± ${tol}`);
 const NOON = { x: 0, y: 0.95, z: 0.31, elevDeg: 72 };

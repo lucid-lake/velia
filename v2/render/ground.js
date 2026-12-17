@@ -164,6 +164,8 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
     enc.copyTextureToTexture({ texture: photoTex }, { texture: tex }, [PW, PH, DRAPE.layer0]);
     device.queue.submit([enc.finish()]);
     drape = { tex, blank, bgs: mipBG(tex, dmipsDrape), mips: dmipsDrape, man, gen: ask, wins: man.tiers.map(() => null), slots: man.tiers.map(() => []), order: [], flying: 0, lead: [0, 0] };
+    // a base tile landed but not yet written is not in the copy: it goes to the drape's base layers too when the pump reaches it
+    for (const j of queue.slice()) if (j.kind === 'tile') queue.push({ ...j, kind: 'copy', drape: ask, tex, bgs: drape.bgs, mips: dmipsDrape });
     for (let l = 0; l < DRAPE.layer0; l++) bakeMips({ x: 0, y: 0, w: PW, h: PH, layer: l, mips: dmipsDrape, bgs: drape.bgs });
     terrain.attach({ photo: view(tex, 0, dmipsDrape) });
     terrain.setLook({ drape: 1 });

@@ -9,6 +9,7 @@ import { VARIETY, TONE, ASPEN_DATA, varietyOf, standTone, openAt, rockAt, wetAt 
 import { pickVariant } from '../forest/trees.js';
 import { SHAPES, ASPEN_LAYER, CARD_DRAW_WGSL } from '../render/forest.js';
 import { wgslStruct } from '../engine/uniforms.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 import { makeSampler, loadTerrain } from '../../src/sim/terrain-data.js';
 import { ground, TAHOE } from './helpers/ground.mjs';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
@@ -68,7 +69,11 @@ test('the aspen: its own atlas layer, picked from its data layer; the stand\'s t
   const PL = SHAPES.findIndex((q) => q.id === 'aspen-place');
   assert.equal(pickVariant(ASPEN_DATA, 0.2, 0.5, -3300, -24000), PL); assert.equal(pickVariant(ASPEN_DATA, 0.2, 0.5, 13100, -6000), PL);
   assert.equal(pickVariant(ASPEN_DATA, 0.2, 0.5, 1000, -1000), ASPEN_LAYER); assert.equal(pickVariant(ASPEN_DATA, 0.2, 0.5), ASPEN_LAYER);
-  assert.match(CARD_DRAW_WGSL(wgslStruct(), 4, 128, 256, varietyOf({ variety: { lean: 0 } })), new RegExp(`return ${PL}u; }   // the aspens at the two places`));
+  // the shader's rule is the same: an aspen in a place's box takes the place's crown, and only there
+  const W = CARD_DRAW_WGSL(wgslStruct(), 4, 128, 256, varietyOf({ variety: { lean: 0 } }));
+  for (const [x, z] of [[-3300, -24000], [13100, -6000], [1000, -1000], [0, 0], [-3300, -6000]]) for (const l of [ASPEN_DATA, ASPEN_DATA + 1]) {
+    assert.equal(wgslScope(W, 'fn treeOf(').cond(`l == ${ASPEN_DATA}u`, { l, x, z }), l === ASPEN_DATA && pickVariant(ASPEN_DATA, 0.2, 0.5, x, z) === PL, `the shader's place at ${x}, ${z} (layer ${l})`);
+  }
   let lo = 9, hi = 0;
   for (let i = 0; i < 2000; i++) { const t = standTone(i * 53.3, i * 29.1); for (const k of t) { lo = Math.min(lo, k); hi = Math.max(hi, k); } }
   const m = (1 + TONE.value) * (1 + TONE.hue);

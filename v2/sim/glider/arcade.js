@@ -100,7 +100,7 @@ export function createCraft(id, at) {
     p: { x: at.p.x, y: at.p.y, z: at.p.z },
     v: { x: V * Math.cos(gam) * Math.sin(h), y: V * Math.sin(gam), z: -V * Math.cos(gam) * Math.cos(h) },
     w: { x: fin(at.w?.x), y: fin(at.w?.y), z: fin(at.w?.z) }, gw: fin(at.gw),
-    heading: h, bank: 0, rollRate: 0, guardTurn: 0, gamma: gam, drop: 0, brake: 0, flow: 0, flare: 0, settle: false, rock: 0, load: 1, clEff: 0, cl: 0,
+    heading: h, bank: 0, rollRate: 0, guardTurn: 0, guardTop: -Infinity, gamma: gam, drop: 0, brake: 0, flow: 0, flare: 0, settle: false, rock: 0, load: 1, clEff: 0, cl: 0,
     stall: 0, brkT: Infinity, held: null, latched: false, broke: false, vPrev: V, ground: false, t: 0,
     contact: { hFeet: Infinity, vDown: 0, groundSpeed: 0, tip: false, hit: 0, touched: false },
     guards: { nan: 0, floor: 0 },
@@ -144,7 +144,7 @@ function tick(c, ctl, air, groundY, dt, crownsY) {
   c.w.z += clamp((fin(air?.wz) - fin(air?.gz)) * (1 - k) - c.w.z, -cap, cap);
   c.gw = fin(air?.gw);
   if (!handsOff || need < ARC.upDeg * DEG * ARC.guard.offK) c.guardTurn = 0;
-  else if ((need > ARC.upDeg * DEG * ARC.guard.turnK || guardTop > Math.max(c.p.y + reachUp(c, V), keepTop(gY, crownsY(c.p.x, c.p.z)))) && c.guardTurn === 0) c.guardTurn = lowerSide(c, crownsY, V);
+  else if ((need > ARC.upDeg * DEG * ARC.guard.turnK || c.guardTop > Math.max(c.p.y + reachUp(c, V), keepTop(gY, crownsY(c.p.x, c.p.z)))) && c.guardTurn === 0) c.guardTurn = lowerSide(c, crownsY, V);
   // the bank: toward the stick's bank at the craft's roll rate; let go and the wing levels (or turns away with the guard, never so
   // steeply that the low tip comes within guard.tipM of the ground under the craft)
   const P = c.polar, tipMax = Math.asin(clamp((hAgl + P.footM + P.wingUpM - ARC.guard.tipM) / (P.spanM / 2), 0, 1));
@@ -210,28 +210,28 @@ const A_FOOT = (c) => c.polar.footM;
 // the height the guard keeps over ground g (the lake: g ≤ 0), and over crowns standing at crowns there
 const clearTop = (g) => g + (g > 0 ? ARC.guard.landM : ARC.guard.waterM);
 const keepTop = (g, crowns) => Math.max(clearTop(g), g > 0 ? crowns + ARC.guard.crownM : -Infinity);
-let guardTop = -Infinity;   // clearPath's highest height to clear ahead (read by the tick that called it)
 // the guard's path: the steepest climb that keeps guard.landM over the ground (guard.waterM over the lake) at each of guard.aheadS
 // seconds of flight ahead, and guard.crownM over the crowns read every guard.crownStepM over that reach (a lone pine stands between
-// the seconds' points); landing (gHere: the ground under the craft), only where the ground there rises steeper than settle.riseK
+// the seconds' points); landing (gHere: the ground under the craft), only where the ground there rises steeper than settle.riseK.
+// → the climb angle needed; the highest height to clear on that reach goes to c.guardTop
 function clearPath(c, groundY, crownsY, V, gHere) {
   const ux = Math.sin(c.heading), uz = -Math.cos(c.heading), Gd = ARC.guard;
-  let need = -Infinity;
-  guardTop = -Infinity;
+  let need = -Infinity, top0 = -Infinity;
   for (const k of Gd.aheadS) {
     const d = Math.max(Gd.minM, V * k), g = groundY(c.p.x + ux * d, c.p.z + uz * d);
     if (Number.isFinite(gHere) && !(g - gHere > ARC.settle.riseK * d)) continue;
     if (!Number.isFinite(g)) continue;
     const top = clearTop(g);
-    guardTop = Math.max(guardTop, top); need = Math.max(need, Math.atan2(top - c.p.y, d));
+    top0 = Math.max(top0, top); need = Math.max(need, Math.atan2(top - c.p.y, d));
   }
+  c.guardTop = top0;
   if (crownsY === groundY) return need;
   const far = Math.max(Gd.minM, V * Gd.aheadS[Gd.aheadS.length - 1]);
   for (let d = Gd.minM; d < far; d += Gd.crownStepM) {
     const x = c.p.x + ux * d, z = c.p.z + uz * d, g = groundY(x, z);
     if (!(g > 0) || (Number.isFinite(gHere) && !(g - gHere > ARC.settle.riseK * d))) continue;
     const top = crownsY(x, z) + Gd.crownM;
-    guardTop = Math.max(guardTop, top); need = Math.max(need, Math.atan2(top - c.p.y, d));
+    c.guardTop = Math.max(c.guardTop, top); need = Math.max(need, Math.atan2(top - c.p.y, d));
   }
   return need;
 }

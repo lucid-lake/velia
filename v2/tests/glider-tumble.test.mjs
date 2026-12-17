@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { createTumble, TUMBLE } from '../sim/glider/tumble.js';
 import { arcadeSpeeds } from '../sim/glider/arcade.js';
 import { budget } from '../../tests/helpers/budget.mjs';
+import { FX } from '../sim/glider/crashFx.js';
 
 // a stand of 32 m crowns over flat ground 10 m up; the lake; open ground
 const WORLDS = {
@@ -118,7 +119,7 @@ test('the drawing: the paraglider\'s collapsed canopy drawn in and slumped (PARA
   const c = collapse(1, q);
   assert.ok(Math.abs(c[0] - 4 * (1 - PARA_COLLAPSE.span)) < 1e-4 && Math.abs(c[1] - (6 - PARA_COLLAPSE.sagM)) < 1e-4 && Math.abs(c[2] - 1 * (1 - PARA_COLLAPSE.chord)) < 1e-4, `collapsed: the span and the chord drawn in, slumped: ${c}`);
   // the foam sheet at its fullest alpha (lace whole): the ring at its edge over the thin film inside, never over FOAM_SHEET.max
-  const sheet = (rr, n = 0.5) => wgslScope(src, 'if (v.kind == 8u) {').lets(['rr', 'dir', 'wob', 'lp', 'ring', 'film', 'lace', 'a'], { r2: rr * rr, v: { a: 0.9, q: 0, world: { xz: 0 } }, gn: () => n }).a;
+  const sheet = (rr, n = 0.5) => wgslScope(src, `if (v.kind == ${FX.water.foam.kind}u) {`).lets(['rr', 'dir', 'wob', 'lp', 'ring', 'film', 'lace', 'a'], { r2: rr * rr, v: { a: 0.9, q: 0, world: { xz: 0 } }, gn: () => n }).a;
   const across = Array.from({ length: 50 }, (_, k) => sheet(k / 50)), edge = Math.max(...across.slice(35)), mid = sheet(0.2);
   assert.ok(edge > 1.3 * mid && mid > 0.05, `a ring over a film: centre ${mid.toFixed(2)}, edge ${edge.toFixed(2)}`);
   assert.ok(Math.max(...across, ...Array.from({ length: 50 }, (_, k) => sheet(k / 50, 1))) <= FOAM_SHEET.max && FOAM_SHEET.max < 0.5, 'the lake through it everywhere');

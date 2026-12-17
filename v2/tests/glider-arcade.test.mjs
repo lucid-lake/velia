@@ -208,3 +208,21 @@ test('hands off over a level forest at the height the guard keeps over its crown
     assert.ok(turn < 5, `${id} at its ${speed}: turned ${turn.toFixed(1)} deg`);
   }
 });
+
+test('hands off at a wall it cannot climb, the guard turns to the side whose crowns stand lower, within the tip\'s room', () => {
+  for (const id of ['hang', 'para', 'sailplane']) for (const side of [1, -1]) {
+    const V = arcadeSpeeds(id).cruiseMs, wallZ = -V * 3;
+    const ground = (x, z) => (z < wallZ ? 900 : 5);   // a cliff ahead, far over any climb
+    const crowns = (x, z) => ground(x, z) + (Math.sign(x) === -side ? 30 : 0);   // the trees stand on the other side
+    const c = craftAt(id, { y: 120 });
+    let turn = 0, bank = 0;
+    for (let i = 0; i < 1.5 / DT; i++) {
+      stepFrame(c, { pitch: 0, roll: 0 }, STILL, ground, DT, crowns);
+      if (c.guardTurn) turn ||= c.guardTurn;
+      bank = Math.max(bank, Math.abs(c.bank));
+    }
+    assert.equal(turn, side, `${id}: turned ${turn > 0 ? 'right' : turn < 0 ? 'left' : 'not at all'}, the lower crowns on the ${side > 0 ? 'right' : 'left'}`);
+    assert.ok(Math.sign(c.bank) === side && Math.sign(c.heading) === side, `${id}: banked ${c.bank.toFixed(3)}, heading ${c.heading.toFixed(3)}`);
+    assert.ok(bank <= ARC.guard.bankK * ARC.bankDeg * DEG + 1e-9, `${id}: never past the guard's bank (${(bank / DEG).toFixed(1)} deg)`);
+  }
+});

@@ -372,6 +372,18 @@ test('the sailplane pilot wears a collared shirt: the chest, the back and the sh
   }
 });
 
+test('the shader\'s cuts are their JS twins: the balaclava\'s line (the head not drawn from inside it, the black hood below), the pod\'s legs', () => {
+  const ins = (w3, w11, w12) => Array.from({ length: 16 }, (_, k) => ({ w: k === 3 ? w3 : k === 11 ? w11 : k === 12 ? w12 : 0 }));
+  const pts = [[0, 1.4, 0], [0, 1.7, 0], [0.12, 1.62, 0], [-0.2, 1.6, 0.02], [0.05, 1.5, -0.1], [0.3, 1.66, 0], [0, 0.2, 0], [0.1, 0.6, 0]];
+  for (const p of pts) {
+    const v = { bp: { x: p[0], y: p[1], z: p[2] } }, S = pilotSkinWgsl('');
+    assert.equal(wgslScope(S, '').cond('INS[I + 3u].w > 0.5', { INS: ins(1, 0, -1), I: 0, v }), underBalaclava(p), `the head cut at ${p}`);
+    assert.equal(wgslScope(S, '').cond('INS[I + 11u].w < 0.5 && v.bp', { INS: ins(0, 0, -1), I: 0, v }), underBalaclava(p), `the hood at ${p}`);
+    assert.equal(wgslScope(S, '').cond('INS[I + 11u].w < 0.5 && v.bp', { INS: ins(0, 1, -1), I: 0, v }), underBalaclava(p, true), `no hood under a cap at ${p}`);
+    for (const w of [-1, 0, 0.01, 0.2]) assert.equal(wgslScope(S, '').cond('INS[I + 12u].w >= 0.0', { INS: ins(0, 0, w), I: 0, v }), hiddenInPod(p, w), `the pod's cut at ${p}, ${w}`);
+  }
+});
+
 test('a pilot\'s head is alive: it holds the horizon as the craft banks, looks into the turn and glances about, never past LOOK.max', () => {
   const rowsAt = (bank) => { const c = Math.cos(bank), sn = Math.sin(bank); return new Float32Array([c, sn, 0, 0, -sn, c, 0, 0, 0, 0, 1, 0]); };   // a roll about z: right wing down for bank > 0
   const right = pilotLook({ headUp: [0, 1, 0] }, rowsAt(0.5), 0), left = pilotLook({ headUp: [0, 1, 0] }, rowsAt(-0.5), 0), level = pilotLook({ headUp: [0, 1, 0] }, rowsAt(0), 0);

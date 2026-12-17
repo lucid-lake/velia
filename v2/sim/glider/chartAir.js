@@ -10,14 +10,17 @@
 //   RIDGE_WORKS_MS   the wind onto the face from which the chart draws a ridge's lift band as working (sim/glider/lift.js: about
 //                    the speed whose slope term holds a craft at its sink on the bay's walls)
 //   beachCells({ height, beachAt, urbanAt, x, z, radiusM, stepM }) → [[x, z], …]   the beach cells (beachAt ≥ 0.5: the ground the
-//     touchdown grades 'sand', sim/glider/cover.js groundKind) on a grid round (x, z); only cells 0 to 2.5 m over the lake are read further
+//     touchdown grades 'sand', sim/glider/cover.js groundKind) on a grid round (x, z); only cells 0 to BEACH_TOP_M (2.5 m) over the lake are read further
+import { G } from './polars.js';
+import { slopeAt, BEACH_TOP_M } from './cover.js';
+
 export const RIDGE_WORKS_MS = 3;
 const BEACH_SCAN = Object.freeze({ radiusM: 3500, stepM: 40 });
 
 export function bestGlide(polar, rhoKgM3) {
   const [c0, c1, c2] = polar.cd, lo = polar.clFast, hi = polar.clMax;
   const cl = Math.min(hi, Math.max(lo, Math.sqrt(c0 / c2))), cd = c0 + c1 * cl + c2 * cl * cl, h = Math.hypot(cl, cd);
-  const speedMs = Math.sqrt((2 * polar.massKg * 9.81 * (cl / h)) / (rhoKgM3 * polar.areaM2 * cl));
+  const speedMs = Math.sqrt((2 * polar.massKg * G * (cl / h)) / (rhoKgM3 * polar.areaM2 * cl));
   return { cl, glide: cl / cd, speedMs, sinkMs: speedMs * (cd / h) };
 }
 
@@ -35,14 +38,13 @@ export function ridgeInto(ridge, wind) {
 }
 
 export function beachCells({ height, beachAt, urbanAt = () => 0, x, z, radiusM = BEACH_SCAN.radiusM, stepM = BEACH_SCAN.stepM }) {
-  const out = [], n = Math.ceil(radiusM / stepM), e = 20;
+  const out = [], n = Math.ceil(radiusM / stepM);
   for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
     const px = x + i * stepM, pz = z + j * stepM;
     if (i * i + j * j > n * n) continue;
     const h = height(px, pz);
-    if (!(h >= 0 && h < 2.5)) continue;
-    const sl = Math.hypot(height(px + e, pz) - height(px - e, pz), height(px, pz + e) - height(px, pz - e)) / (2 * e);
-    if (beachAt(height, px, pz, sl, urbanAt(px, pz)) >= 0.5) out.push([px, pz]);
+    if (!(h >= 0 && h < BEACH_TOP_M)) continue;   // beachAt's own band: the slope's four reads only where a beach can be
+    if (beachAt(height, px, pz, slopeAt(height, px, pz), urbanAt(px, pz)) >= 0.5) out.push([px, pz]);
   }
   return out;
 }

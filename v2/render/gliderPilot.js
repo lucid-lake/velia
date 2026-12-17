@@ -157,7 +157,7 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
     `      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;
       // the free-flight pilot's jacket and trousers: a dull wind-proof nylon (SUIT.finish: its roughness and its grazing sheen), never a satin's pale rim
       if (INS[I + 11u].w < 0.5) { rough = mix(rough, ${SUIT.finish[0].toFixed(3)}, cloth); sheen = mix(sheen, ${SUIT.finish[1].toFixed(3)}, cloth); }
-      if (INS[I + 11u].w < 0.5 && v.bp.y > ${BALACLAVA.y.toFixed(3)} + ${BALACLAVA.rise.toFixed(3)} * max(abs(v.bp.x) - ${BALACLAVA.x0.toFixed(3)}, 0.0)) {
+      if (INS[I + 11u].w < 0.5 && ${HEAD_CUT_WGSL}) {
         alb = vec3f(0.05, 0.051, 0.056); rough = 0.9; fabric = 1.0; skinK = 0.0; sheen = 0.5;
       }
       if (v.bp.y > ${GLOVE.y.toFixed(3)} && abs(v.bp.x) > INS[I + 6u].w - ${GLOVE.over.toFixed(3)}) {
