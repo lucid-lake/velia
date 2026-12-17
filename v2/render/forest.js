@@ -23,7 +23,7 @@ import { wgslStruct } from '../engine/uniforms.js';
 import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY, LAND_LOOK } from './sky.js';
 import { TERRAIN_BIND, TERRAIN_HEIGHT, COVER_BIND, GROUND_WGSL } from './terrain.js';
 import { frustumPlanes, boxInFrustum, TREE } from '../terrain/quadtree.js';
-import { FOREST, REGION, regionSlots, MAX_TILES, createTilePicker, AIR_THIN, SOURCE, airReach, airCardsK } from '../forest/lod.js';
+import { FOREST, REGION, regionSlots, MAX_TILES, createTilePicker, AIR_THIN, SOURCE, airReach, AIR_CARDS, AIR_VIEW } from '../forest/lod.js';
 import { scatterWgsl, AIR_FILL, airFillRegion, airFillReach, airFillWindow } from '../forest/scatter.js';
 import { N_LAYERS, packBits } from '../forest/format.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';   // M5c: the terrain's shadow on the cards
@@ -634,14 +634,20 @@ fn nearJoin(rec: vec4f, slot: u32, idx: u32) -> vec4f {
 // fill: a record of air mode's fill (forest/scatter.js AIR_FILL): shown within its reach of the eye, thinned by its own hash over the
 // reach's outer share (fillE: the distance, each axis, over the reach), so neither the eye's move nor the window's adds a row at once
 // yard: a yard tree's (forest/lod.js SOURCE.yard): it fades over the ground's reach (U.fade.w, U.air.w), the cards' own from the air
+fn airViewK(dy: f32, d: f32) -> f32 { return smoothstep(${f(AIR_VIEW.sin[0])}, ${f(AIR_VIEW.sin[1])}, dy / max(d, 1.0)); }
 fn decide(rec0: vec4f, guard: bool, fill: bool, yard: bool, out: ptr<function, vec4f>) -> bool {
   var rec = rec0;
   var p = bitcast<u32>(rec.w);
   if (((p >> 23u) & 1u) == 0u) { return false; }
-  let thin = U.lod.x; let fade = select(U.lod.y, U.fade.w, yard); let far = select(U.lod.z, U.air.w, yard); let wmax = U.lod.w;
   let h = f32(p & 1023u) * 0.1; let r = f32((p >> 10u) & 255u) * 0.1; let shrub = ((p >> 22u) & 1u) == 1u;
   let c = vec3f(rec.x, rec.z + 0.5 * h, rec.y);
   let d = distance(U.eye.xyz, c);
+  // the reach: the ground's (a yard tree's own, U.fade.w, U.air.w); in air mode a tree's falls by the view's angle to its foot (ka:
+  // forest/lod.js airViewK, airReach; the terrain's airAt the same) to the air's near the eye
+  let ka = select(0.0, airViewK(U.eye.y - rec.z, distance(U.eye.xyz, rec.xzy)), U.air.x > 0.0 && !yard);
+  let fade0 = select(U.lod.y, U.fade.w, yard); let far0 = select(U.lod.z, U.air.w, yard);
+  let fade = fade0 * pow(${f(AIR_CARDS.fade)} / fade0, ka); let far = far0 * pow(${f(AIR_CARDS.far)} / far0, ka);
+  let thin = min(U.lod.x * pow(${f(AIR_CARDS.fade)} / U.lod.x, ka), fade); let wmax = U.lod.w;
   let u = hash01(treeSeed(rec.x, rec.y) ^ 0x5bd1e995u);
   var widen = 1.0; var keep = false;
   if (shrub) {
@@ -1460,7 +1466,6 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   // the reach drawn this frame (forest/lod.js airReach): the ground's (L) on the boat and in a low glide; from higher in the air the
   // cards end near the eye and the terrain's canopy surface is the forest past them. The picker, the cull and the terrain read it
   const Lv = airReach(L, 0);
-  let airCards = 0;   // its weight (forest/lod.js airCardsK: the eye's height over the ground)
   const picker = createTilePicker({ L: Lv, yardL: L, ground, boxInFrustum, offsets: OFF, region });
   const planes = new Float64Array(20);
 
@@ -1642,7 +1647,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     // measurement only (main.js ?layers=, has(name): the layer kept): the canopy map (its rebuilds and the terrain's read), the air
     // floor, the density under the eye
     setAirParts(has) { parts.map = has('canopymap'); parts.density = has('airdensity'); terrain?.setAirFloor?.(has('airfloor')); },
-    setReach(o = {}) { for (const k of ['thin', 'fade', 'far', 'shrubFar']) if (Number.isFinite(o[k])) L[k] = o[k]; terrain?.setForest?.(airReach(L, airCards, Lv, airK > 0), true); },
+    setReach(o = {}) { for (const k of ['thin', 'fade', 'far', 'shrubFar']) if (Number.isFinite(o[k])) L[k] = o[k]; terrain?.setForest?.(airReach(L, 0, Lv, airK > 0), true); },
     get queued() { return queue.length; },
     load, pump,
     // the data's download so far, for the loading caption: { done, total } bytes over the files whose size is known (null before
@@ -1730,10 +1735,10 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       const dOff = densityOff || !parts.density;
       if (fillR && airK > 0 && !dOff) fillWant = airFillWindow(eye, region, fillWant); else if (picker.src.fill) { picker.src.fill = null; fillAt = null; }
       if (terrain.stats.swaps !== lastSwaps) { lastSwaps = terrain.stats.swaps; placeDirty = !!picker.src.trees; scatterDirty = true; yardDirty = yardN > 0; }
-      // from the air the cards' reach falls with the eye's height (forest/lod.js airReach); the terrain is told when it moves
+      // from the air each tree's reach falls by the view's angle to it (forest/lod.js airViewK, in the cull and the terrain alike): the
+      // uniform holds the ground's reach and whether the glider flies; the terrain is told when that changes
       const gH = terrain.field?.height(eye[0], eye[2]) ?? 0, agl = eye[1] - gH;
-      const k = airK > 0 ? Math.round(airCardsK(eye[1] - Math.max(0, gH)) * 64) / 64 : 0;   // (in 64 steps: the terrain is told only when it moves)
-      if (k !== airCards || (airK > 0) !== Lv.flying) { airCards = k; terrain?.setForest?.(airReach(L, k, Lv, airK > 0), true); }
+      if ((airK > 0) !== Lv.flying) terrain?.setForest?.(airReach(L, 0, Lv, airK > 0), true);
       frustumPlanes(viewProj, planes);
       tileCount = stats.mipsDone ? picker.pick(eye, planes) : 0;
       if (tileCount) device.queue.writeBuffer(tilesBuf, 0, picker.out.buffer, 0, tileCount * 16);

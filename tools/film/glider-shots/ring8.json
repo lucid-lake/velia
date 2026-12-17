@@ -1,0 +1,83 @@
+{
+  "name": "ring8",
+  "about": "The Narrows, all eight rings, one take: a player flying the hang glider in the game's own light and its default view, banking between rings, skimming the bay.",
+  "duration": 79,
+  "fps": 60,
+  "size": [
+    1920,
+    1080
+  ],
+  "url": {
+    "birth": "fannette",
+    "seed": 1
+  },
+  "craft": "hang",
+  "flight": "arcade",
+  "course": "narrows",
+  "start": "course",
+  "clean": {
+    "keep": [
+      "hud"
+    ]
+  },
+  "preroll": 1,
+  "pilot": [
+    {
+      "do": "wait",
+      "until": "run"
+    },
+    {
+      "do": "gates",
+      "count": 1,
+      "low": 0.25
+    },
+    {
+      "do": "gates",
+      "count": 1,
+      "low": 0.25
+    },
+    {
+      "do": "gates",
+      "count": 1,
+      "low": 0.25
+    },
+    {
+      "do": "gates",
+      "count": 1,
+      "low": 0.25
+    },
+    {
+      "do": "gates",
+      "count": 1,
+      "low": 0.25
+    },
+    {
+      "do": "gates",
+      "count": 1,
+      "low": 0.25,
+      "leadS": 1
+    },
+    {
+      "do": "gates",
+      "count": 1,
+      "low": 0.25,
+      "leadS": 1.5
+    },
+    {
+      "do": "gates",
+      "count": 1,
+      "low": 0.25
+    },
+    {
+      "do": "glide",
+      "s": 3
+    }
+  ],
+  "stills": [
+    5,
+    22,
+    40,
+    56,
+    70
+  ]
+}
