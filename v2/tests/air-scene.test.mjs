@@ -8,8 +8,8 @@ import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 
 const ground = () => 120;
 
-test('the eight scenes, each a start of the lake, its URL naming the scene, the start, the hour and the pinned weather', () => {
-  assert.deepEqual(Object.keys(AIR_SCENES), ['forest', 'lake', 'emerald', 'cumulus', 'town', 'meadow', 'sunset', 'alpenglow']);
+test('the nine scenes, each a start of the lake, its URL naming the scene, the start, the hour and the pinned weather', () => {
+  assert.deepEqual(Object.keys(AIR_SCENES), ['forest', 'lake', 'emerald', 'cumulus', 'town', 'meadow', 'sunset', 'alpenglow', 'deck']);
   const births = new Set(CURRENT_WATERS.regions.flatMap((r) => (r.birthplaces ?? []).map((b) => b.id)));
   for (const [id, s] of Object.entries(AIR_SCENES)) {
     assert.ok(births.has(s.birth), `${id}: ${s.birth} is a start (its region's detail loads)`);
@@ -63,10 +63,10 @@ test('the played glider: asked in once the card is down, then placed on the path
   assert.equal(T.active, true, 'the rest is the glider\'s own');
 });
 
-test('each scene is an air golden frame on its own URL, but the sunset\'s two (a page test holds their colours: sunsetSky)', async () => {
+test('each scene is an air golden frame on its own URL, but the sunset\'s three (page tests hold their colours: sunsetSky, sunsetFilm)', async () => {
   const { readFileSync } = await import('node:fs');
   const frames = JSON.parse(readFileSync(new URL('../golden/frames.json', import.meta.url), 'utf8'));
-  for (const id of Object.keys(AIR_SCENES).filter((x) => x !== 'sunset' && x !== 'alpenglow')) {
+  for (const id of Object.keys(AIR_SCENES).filter((x) => !['sunset', 'alpenglow', 'deck'].includes(x))) {
     const f = frames.frames.find((x) => x.name === `v2-air-${id}`);
     assert.ok(f, `v2-air-${id} is a golden frame`);
     const want = new URLSearchParams(airQuery(id)), got = new URLSearchParams(`${f.query}&${f.pin ?? frames.pin}`);

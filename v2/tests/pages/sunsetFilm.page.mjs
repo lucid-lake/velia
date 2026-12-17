@@ -7,6 +7,11 @@
 //   20:20 away from it   the east shore's foot in a blue shade (blue over red), not a plum
 //   20:45 into the sun   the west shore a dark silhouette under the afterglow (not a lit tan band)
 //   20:45 from the boat  into the afterglow the crew keep their colour: the low sky's rim and fill on the helmsman's red shirt
+// Round 4 (the deck's cores read as brown smoke, its lit edges salmon, the 20:00 deck heavy, the pilot a dark figure):
+//   20:00 and 20:20      the upper sky's brown share (dark pixels, red over blue) small: the cores a slate, never a brown smoke; its
+//                        lit pixels gold-orange (blue well under red), not a salmon; at 20:00 the blue between the cells a deep blue
+//   20:00 the pilot      into the sun the hang pilot's suit keeps a warm read (its darkest eighth), not a black cut-out
+//   20:15, 25° up        the deck over the glider (airscene=deck): its lit edges gold-orange
 // Run by `npm run test:pages:v2 -- sunsetFilm` (LAKESHORE_BASE set), or node v2/tests/pages/sunsetFilm.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -24,7 +29,23 @@ const LAKE = [[0.04, 0.66, 0.3, 0.95]];              // into the sun: the lake l
 const FOOT = [[0.42, 0.515, 0.6, 0.535]];            // away from the sun: the east shore's foot
 const SHORE = [[0.05, 0.47, 0.95, 0.485]], OVER = [[0.05, 0.40, 0.95, 0.43]];   // into the sun: the west shore and the sky just over it
 const HELM = [[0.495, 0.49, 0.545, 0.56]];          // from the boat, heading 300°: the helmsman's back and shoulders
+const PILOT = [0.492, 0.611, 0.509, 0.664];          // 20:00 into the sun: the hang pilot under the wing
 const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+// the upper sky's pixels (to y1 of the height) by class: brown (dark, red over blue: smoke), warm (lit: red over blue by 40), cool (blue over red)
+function skyClasses(png, y1) {
+  const px = [];
+  for (let y = 0; y < Math.round(y1 * H); y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; px.push([png.data[i], png.data[i + 1], png.data[i + 2]]); }
+  const med = (list) => (list.length ? [0, 1, 2].map((k) => list.map((p) => p[k]).sort((p, q) => p - q)[list.length >> 1]) : [0, 0, 0]);
+  const brown = px.filter((c) => lum(c) < 110 && c[0] > c[2] + 8), warm = px.filter((c) => c[0] > c[2] + 40), cool = px.filter((c) => c[2] > c[0] + 10);
+  return { brown: brown.length / px.length, warm: med(warm), warmShare: warm.length / px.length, cool: med(cool), coolShare: cool.length / px.length };
+}
+// a box's darkest eighth (by luminance)
+function darkEighth(png, [x0, y0, x1, y1]) {
+  const px = [];
+  for (let y = Math.round(y0 * H); y < Math.round(y1 * H); y++) for (let x = Math.round(x0 * W); x < Math.round(x1 * W); x++) { const i = (y * W + x) * 4; px.push([png.data[i], png.data[i + 1], png.data[i + 2]]); }
+  px.sort((p, q) => lum(p) - lum(q));
+  return px[px.length >> 3];
+}
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 async function shot(query, hour, extra = '') {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
@@ -56,7 +77,19 @@ try {
   check(g.count > 0.1 * W * H * 0.24, `20:00 into the sun: the high deck stands in the upper sky (${g.count} px)`);
   if (g.lit) check(g.lit[0] > g.lit[1] + 30 && g.lit[1] > g.lit[2] + 20, `its lit undersides are gold, not a grey cream (red over green over blue: ${g.lit})`);
 
+  const k0 = skyClasses(open.png, 0.24);
+  check(k0.brown < 0.2, `20:00: the deck's cores a slate, not a brown smoke (brown share of the upper sky ${k0.brown.toFixed(3)})`);
+  check(k0.warm[2] < 0.55 * k0.warm[0], `20:00: its lit pixels gold, not a salmon (${k0.warm})`);
+  check(k0.coolShare > 0.3 && k0.cool[2] > k0.cool[0] + 35, `20:00: broken cells over a deep blue (${(k0.coolShare * 100).toFixed(0)} % of the upper sky blue, ${k0.cool})`);
+  const pilot = darkEighth(open.png, PILOT);
+  check(lum(pilot) > 92, `20:00: the hang pilot into the sun keeps a warm read, not a dark figure (darkest eighth ${pilot}: ${lum(pilot).toFixed(0)})`);
+
   const mid = await shot(WEST, 20.33), midBare = await shot(WEST, 20.33, '&clouds=0');
+  const k1 = skyClasses(mid.png, 0.24);
+  check(k1.brown < 0.2, `20:20: the deck's cores a slate, not a brown smoke (brown share ${k1.brown.toFixed(3)})`);
+  check(k1.warm[2] < 0.62 * k1.warm[0], `20:20: its lit pixels orange, not a salmon (${k1.warm})`);
+  const up = skyClasses((await shot(airQuery('deck'), 20.25)).png, 0.6);
+  check(up.warmShare > 0.08 && up.warm[2] < 0.63 * up.warm[0], `20:15, 25 deg up: the deck's lit edges gold-orange (${(up.warmShare * 100).toFixed(0)} % of the frame's top, ${up.warm})`);
   const c = deckQuarters(mid.png, midBare.png, HIGH);
   if (c.lit) {
     check(c.lit[0] - c.lit[2] > 60 && c.lit[1] < c.lit[0] * 0.85, `20:20 into the sun: the deck's lit undersides are coral-orange (${c.lit})`);
