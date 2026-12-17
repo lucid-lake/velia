@@ -68,8 +68,6 @@ v2/index.html ─ main.js (boot: flags → device → manifests → targets → 
   forest/scatter.js    M5b: the rules' trees round the box: the WGSL and its JS twin (pure)
   forest/worker.js     M5b: fetch → inflate → decode a forest file, off the main thread
   forest/trees.js      T5: the seven trees as meshes (Cold Smoke's boughs and sprays, MIT; pure)
-  forest/eztree/       the ez-tree port (MIT): rng.js, math.js (quaternions, Euler XYZ), skeleton.js (the seeded grower),
-                       mesh.js (a skeleton → trees.js's vertex, the cards' and the near detail), presets.js (Tahoe's trees; pure)
   render/clouds.js     M5a: the noise and weather bakes (at load), the key march (a band of rows a frame), the GPU side;
                        the blended layer's mip chain, re-made each frame (the far water's shimmer fix)
   render/duskRim.js    the low sun's rim and fill on the crafts, the pilots and the crews (DUSK_RIM; render/boat.js ambientAt adds it)
