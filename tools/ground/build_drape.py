@@ -33,7 +33,7 @@ tiles with a margin for the filters:
      state: the mosaic switches to Nevada's flight along the state line, across the cells (state_line finds it in the mosaic). Each
      flight is matched to the bay's by the pairs' bands (pair_curves: the same ground as both flew it, quantile against quantile; a
      tone curve of two straight parts per channel, kept in <work>/match.json), feathered over 8 m across a seam; what is left at a
-     seam is levelled over about a kilometre each side (level_field)
+     seam is levelled, in tone and in haze, over about a kilometre each side (level_field)
   4. light: the broad slope's shading at the capture sun taken out at build_naip.py's strength (the DEM seen at 12 m or more), the cast
      terrain shadow lifted (the 0.6 m and 1 m tiers); the crowns, their shade and the gaps between stay as flown
   5. grade: one white balance for every tier and the chroma x GRADE.sat (no oversaturated photo look; the game's air adds the haze);
@@ -428,7 +428,7 @@ def pair_curves(raw, fl, ref):
 
 IDENT = (np.ones(3), np.zeros(3), np.zeros(3), np.zeros(3))   # a zone of the reference flight: as flown
 
-LEVEL = dict(texel=40.0, sigma=400.0, bounds=(0.5, 2.0))   # the seams' levelling: its grid (m), the reach of each side's mean (m), the ratio's bounds
+LEVEL = dict(texel=20.0, keep=40.0, sigma=400.0, gain=(0.5, 2.0))   # the seams' levelling: the grid it is measured on and the one it is kept on (m), the reach of each side's mean (m), the contrast gain's bounds
 
 def flight_of(fl, line, ci, cj, nv):
     """each texel's flight as an index into sorted(set(fl.values())) (-1: none), from its zone (zones)"""
@@ -440,38 +440,47 @@ def flight_of(fl, line, ci, cj, nv):
 
 def level_field(raw, work, lv, fl, seams, line, A):
     """what the flights' curves leave at their seams levelled out: the curves are one per flight, fitted on the pairs' bands, and a flight
-    still differs a little across a seam elsewhere (its haze over another valley, the time of day along its line). Over the whole rim at
-    LEVEL.texel (the photo at 5 m, area-averaged, its curves applied), each flight's land mean near each point (its own texels' mean
-    within LEVEL.sigma) against the mean of all the land there: the ratio, per channel, is 1 deep inside a flight's ground and takes
-    each side at a seam halfway to the other, falling off over about twice LEVEL.sigma, so the seam's step is gone and the far ground keeps
-    its own tone. → dict(x0, z0, texel, ratio: float32 [flights, 3, h, w]) (kept in <work>/level.npz)"""
+    still differs across a seam elsewhere (its haze over another valley, the time of day along its line: above Stateline Nevada's flight
+    is half as bright again as California's beside it and flatter). Over the whole rim at LEVEL.texel (the photo at 5 m, area-averaged,
+    its curves applied) each flight's land near each point (its own texels within LEVEL.sigma: their mean and spread, per channel)
+    against all the land there gives an affine change, the spread's ratio as the gain: it is none deep inside a flight's ground and
+    takes each side at a seam to the land's mean and contrast there, falling off over about twice LEVEL.sigma, so the seam's step and
+    its change of haze are gone and the far ground keeps its own tone. (A ratio of the means alone left the hazy side's flat crowns
+    against the clear side's deep ones: a straight line across the forest.)
+    → dict(x0, z0, texel, gain, offset: float32 [flights, 3, h, w] at LEVEL.keep) (kept in <work>/level.npz)"""
     cache = os.path.join(work, 'level.npz')
-    if os.path.exists(cache): z = np.load(cache); return dict(x0=float(z['x0']), z0=float(z['z0']), texel=float(z['texel']), ratio=z['ratio'])
+    if os.path.exists(cache): z = np.load(cache); return dict(x0=float(z['x0']), z0=float(z['z0']), texel=float(z['texel']), gain=z['gain'], offset=z['offset'])
     t = LEVEL['texel']; w, h = int(round((RIM['x1'] - RIM['x0']) / t)), int(round((RIM['z1'] - RIM['z0']) / t))
     G = dict(tier='level', texel=t, src='5.0m', x0=RIM['x0'], z0=RIM['z0'], x1=RIM['x0'] + w * t, z1=RIM['z0'] + h * t, w=w, h=h)
     d = warp(raw, G); dem = grid_dem(lv, G); lake = lsh.lake(lv, *axes(G))
     ci, cj, nv = zones(G, seams('5.0m'), line); F = flight_of(fl, line, ci, cj, nv)
     nir, red = d[3], d[0]; ndvi = (nir - red) / (nir + red + 1.0); ndwi = (d[1] - nir) / (d[1] + nir + 1.0)
     land = (d[:3].min(0) > 0) & ~lake & (dem > 2.0) & ~(((ndvi < WATER['ndvi']) & (nir < WATER['nir'])) | (ndwi > WATER['ndwi'])) & (F >= 0)
-    dates = sorted(set(fl.values())); rgb = srgb2lin(np.clip(d[:3], 0, 255)).astype(np.float64)
+    dates = sorted(set(fl.values())); rgb = srgb2lin(np.clip(d[:3], 0, 255))
     for i, f in enumerate(dates):
         m = F == i
         if m.any(): rgb[:, m] = curve_apply(A.get(f, IDENT), rgb[:, m])
-    sg = LEVEL['sigma'] / t; blur = lambda a: ndimage.gaussian_filter(a, sg, mode='constant')
-    wl = blur(land.astype(np.float64)); T = np.stack([blur(rgb[c] * land) for c in range(3)]) / np.maximum(wl, 1e-9)
-    R = np.ones((len(dates), 3, h, w), np.float32)
+    sg = LEVEL['sigma'] / t; blur = lambda a: ndimage.gaussian_filter(a.astype(np.float32), sg, mode='constant')
+    def stats(m):   # → the weight, the mean [3], the spread [3] of rgb over m near each texel
+        wm = blur(m); M = np.stack([blur(rgb[c] * m) for c in range(3)]) / np.maximum(wm, 1e-9)
+        S = np.sqrt(np.maximum(np.stack([blur(rgb[c] ** 2 * m) for c in range(3)]) / np.maximum(wm, 1e-9) - M * M, 1e-12))
+        return wm, M, S
+    wl, MT, ST = stats(land)
+    q = int(round(LEVEL['keep'] / t)); hk, wk = h // q, w // q
+    down = lambda a: a[..., :hk * q, :wk * q].reshape(a.shape[:-2] + (hk, q, wk, q)).mean(axis=(-3, -1))
+    gain = np.ones((len(dates), 3, hk, wk), np.float32); off = np.zeros((len(dates), 3, hk, wk), np.float32)
     for i in range(len(dates)):
         m = land & (F == i)
         if not m.any(): continue
-        wm = blur(m.astype(np.float64)); Bm = np.stack([blur(rgb[c] * m) for c in range(3)]) / np.maximum(wm, 1e-9)
-        r = np.clip(T / np.maximum(Bm, 1e-6), *LEVEL['bounds'])
-        k = smooth(0.02, 0.1, wm) * smooth(0.02, 0.1, wl)   # (no ratio where the flight or the land is too thin to have a mean)
-        R[i] = (1.0 + (r - 1.0) * k).astype(np.float32)
-    np.savez(cache, x0=G['x0'], z0=G['z0'], texel=t, ratio=R)
-    return dict(x0=G['x0'], z0=G['z0'], texel=t, ratio=R)
+        wm, M, S = stats(m)
+        g = np.clip(ST / S, *LEVEL['gain']); o = MT - g * M
+        k = smooth(0.02, 0.1, wm) * smooth(0.02, 0.1, wl)   # (none where the flight or the land is too thin to have a mean)
+        gain[i] = down(1.0 + (g - 1.0) * k); off[i] = down(o * k)
+    np.savez(cache, x0=G['x0'], z0=G['z0'], texel=q * t, gain=gain, offset=off)
+    return dict(x0=G['x0'], z0=G['z0'], texel=q * t, gain=gain, offset=off)
 
 def flight_fields(G, fl, seams, line, A, L=None, k=1):
-    """each texel's flight's curve (pair_curves), times its seams' levelling (level_field, L), as fields over a grid ([4, 3, h, w]: gain,
+    """each texel's flight's curve (pair_curves), then its seams' levelling (level_field, L), as fields over a grid ([4, 3, h, w]: gain,
     offset, the gain's change past the knee, the knee), feathered over 8 m across the seams between flights (seams_of: found to the
     texel; a wider feather left a band half corrected along them); made at every k-th texel and spread to them all"""
     texel = G['texel'] * k; ci, cj, nv = zones(G, seams(G['src']), line, k); F = flight_of(fl, line, ci, cj, nv)
@@ -484,10 +493,12 @@ def flight_fields(G, fl, seams, line, A, L=None, k=1):
         if not m.any(): continue
         C = A.get(dates[i], IDENT) if i >= 0 else IDENT
         for j, v in enumerate(C): X[j][:, m] = np.asarray(v, np.float32)[:, None]
-        if L is not None and i >= 0:
+        if L is not None and i >= 0:   # the levelling after the curve: g (curve) + o, so the curve's gain, offset and change past the knee times g, o added
             for ch in range(3):
-                r = ndimage.map_coordinates(L['ratio'][i, ch], [FZ[m], FX[m]], order=1, mode='nearest')
-                for j in range(3): X[j, ch][m] *= r   # (the gain, the offset and the change past the knee: the whole curve times the ratio)
+                g = ndimage.map_coordinates(L['gain'][i, ch], [FZ[m], FX[m]], order=1, mode='nearest')
+                o = ndimage.map_coordinates(L['offset'][i, ch], [FZ[m], FX[m]], order=1, mode='nearest')
+                for j in range(3): X[j, ch][m] *= g
+                X[1, ch][m] += o
     for j in range(4):
         for ch in range(3): X[j, ch] = ndimage.gaussian_filter(X[j, ch], 4.0 / texel)
     return X if k == 1 else np.stack([np.stack([ndimage.zoom(X[j, ch], (G['h'] / X.shape[2], G['w'] / X.shape[3]), order=1) for ch in range(3)]) for j in range(4)])

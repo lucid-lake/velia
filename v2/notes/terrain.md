@@ -468,9 +468,10 @@ what it drew before, byte for byte.
   Each flight gets a tone curve per channel onto the bay's flight from those bands (`pair_curves`: the same ground as both flew it,
   quantile against quantile, two straight parts; a flight with no band beside the bay's is chained through one that has): Nevada's
   flight is 2 to 4 times as bright as California's over the same forest. A matched texel under twice the reference's dark end
-  eases to it. Feathered over 8 m across a seam; what a flight's one curve leaves at a seam is levelled (`level_field`, at 40 m:
-  each side's land mean within 400 m against all the land's there, as a ratio, so each side meets the other halfway and the far
-  ground keeps its own tone). The other lakes (Fallen Leaf, Cascade, Marlette: the photo's water on ground the DEM holds flat, over
+  eases to it. Feathered over 8 m across a seam; what a flight's one curve leaves at a seam is levelled (`level_field`, measured
+  at 20 m: each side's land mean and spread within 400 m against all the land's there, an affine change per channel, so each side
+  meets the other in tone and in haze, and the far ground keeps its own; a ratio of the means alone left the hazy side's flat crowns
+  against the clear side's deep ones, a straight line across the forest above Stateline). The other lakes (Fallen Leaf, Cascade, Marlette: the photo's water on ground the DEM holds flat, over
   2 ha) take one still deep colour, so no flight's glare or seam lies on them.
   It then grades once for all tiers: a white balance a little warmer (toward the game's photo), the chroma × 1.08 (the
   game's air greys it). The tiles keep the photo's own brightness (the dark crowns keep their steps in 8 bits); the shader's gain
