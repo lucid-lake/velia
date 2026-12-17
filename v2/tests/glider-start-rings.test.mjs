@@ -61,7 +61,8 @@ test('the scripted pilot reaches The Narrows\' and Tea time\'s rings from the Em
   const ramp = gliderSitesOf(CURRENT_WATERS).hills.find((h) => h.region === 'emerald-bay').ramps.find((r) => r.id === 'north'), lip = releaseOf(ramp, heightAt);
   for (const id of ['narrows', 'tea-time']) for (const craft of ['hang', 'para']) {
     const g = startRingOf(courseOf(id)), foot = POLARS[craft].footM;
-    const to = { id: `to-${id}`, type: 'ring', crafts: [craft], joins: {}, air: { hour: 12, fromDeg: 0, ms: 0 }, start: { p: [lip.feet.x, lip.feet.y + foot, lip.feet.z], heading: ramp.facingDeg }, gates: [{ at: g.at, r: g.r, heading: g.heading }] };
+    const to = { id: `to-${id}`, type: 'ring', crafts: [craft], joins: {}, air: { hour: 12, fromDeg: 0, ms: 0 },
+      start: { p: [lip.feet.x, lip.feet.y + foot, lip.feet.z], heading: ramp.facingDeg }, gates: [{ at: g.at, r: g.r, heading: g.heading }] };
     const r = fly(to, craft, { maxS: 60 });
     assert.deepEqual([r.view.ended, r.crashes], ['finish', 0], `${id} ${craft}: ${r.view.ended ?? 'not there'} after ${r.s.toFixed(0)} s, ${r.crashes} crashes, last at ${r.track.at(-1)}`);
     assert.ok(r.s < 40, `${id} ${craft}: ${r.s.toFixed(0)} s from the lip`);

@@ -60,8 +60,9 @@ try {
   check(st.s.course === null && st.s.starts.join() === 'narrows,pine-skim,tea-time' && st.s.gates.starts === 3, `free flight: the start rings of the bay's three courses (${st.s.starts}; drawn ${st.s.gates.starts})`);
   check(inView(st) && st.wide >= 60 && st.amber.every(Boolean), `standing on the ramp: The Narrows' ring in view at (${st.c.x.toFixed(0)}, ${st.c.y.toFixed(0)}), ${st.wide.toFixed(0)} px across, amber on its sides ${st.amber}`);
   const bar = await t.eval(() => document.querySelector('.nb[data-bar=new]').getBoundingClientRect().bottom, null, 'the top bar\'s foot');
-  const rim = [0, 90, 180, 270].map((a) => project(st.s.eye, [ring.at[0] + Math.cos(hd) * ring.r * Math.cos(a * Math.PI / 180), ring.at[1] + ring.r * Math.sin(a * Math.PI / 180), ring.at[2] + Math.sin(hd) * ring.r * Math.cos(a * Math.PI / 180)]));
-  check(bar > 20 && rim.every((q) => q.zf > 0 && q.x > 8 && q.x < 1272 && q.y > bar + 8 && q.y < 712), `standing on the ramp the ring is whole in the frame, its top ${(Math.min(...rim.map((q) => q.y)) - bar).toFixed(0)} px under the top bar (${bar.toFixed(0)} px)`);
+  const rim = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([c, u]) => project(st.s.eye, [ring.at[0] + Math.cos(hd) * ring.r * c, ring.at[1] + ring.r * u, ring.at[2] + Math.sin(hd) * ring.r * c]));
+  check(bar > 20 && rim.every((q) => q.zf > 0 && q.x > 8 && q.x < 1272 && q.y > bar + 8 && q.y < 712),
+    `standing on the ramp the ring is whole in the frame, its top ${(Math.min(...rim.map((q) => q.y)) - bar).toFixed(0)} px under the top bar (${bar.toFixed(0)} px)`);
   check(named(st), `its name under it: ${JSON.stringify(st.name)}, the ring's foot at (${st.foot.x.toFixed(0)}, ${st.foot.y.toFixed(0)})`);
   check(await t.eval(() => document.getElementById('lk-ghud').hidden, null, 'the HUD'), 'free flight: no course HUD');
   // the menu card over the stand: the names are words on the page and go under it; the rings are the world's and stay
@@ -86,7 +87,8 @@ try {
   await t.eval(() => window.__velia.played.get('glider').autopilot(true), null, 'the pilot\'s hands for the course');
   const j = await G(t), hourAt = await t.eval(() => window.__hour, null, 'the hour before the ring');
   check(j.course.id === 'narrows' && j.course.state === 'countdown' && j.course.next === ring.join && j.course.joined, `hands off through the ring: The Narrows' countdown, gate ${j.course.next + 1} next`);
-  const un = [Math.sin(hd), -Math.cos(hd)], along = (before.x - ring.at[0]) * un[0] + (before.z - ring.at[2]) * un[1], miss = Math.hypot(before.x - along * un[0] - ring.at[0], before.y - ring.at[1], before.z - along * un[1] - ring.at[2]);
+  const un = [Math.sin(hd), -Math.cos(hd)], along = (before.x - ring.at[0]) * un[0] + (before.z - ring.at[2]) * un[1];
+  const miss = Math.hypot(before.x - along * un[0] - ring.at[0], before.y - ring.at[1], before.z - along * un[1] - ring.at[2]);
   check(miss <= 15, `the hands-off glide passes ${miss.toFixed(1)} m from the ring's centre (r ${ring.r} m)`);
   check(Math.hypot(j.craft.x - before.x, j.craft.y - before.y, j.craft.z - before.z) < 3 && Math.hypot(j.craft.x - ring.at[0], j.craft.y - ring.at[1], j.craft.z - ring.at[2]) < ring.r + 3 && !(await veil()), `no cut: the craft flies on from the ring (${JSON.stringify(j.craft)})`);
   const gate = await t.eval((k) => import('/sim/flightCourses.js').then((c) => c.courseOf('narrows').gates[k].at), ring.join, 'the gate joined at'), gp = project(j.eye, gate);
@@ -128,19 +130,23 @@ try {
   // Tea time from its ring, down on the rock, then Next: the ramp the flight began from, The Narrows' name ahead
   const r0 = await G(t);
   await t.eval(() => { const P = window.__velia.played.get('glider'); P.runNow(); P.autopilot(true, 'tea-time'); }, null, 'the run, the pilot to Tea time\'s ring');
-  const reached = await h.maybe(t.until(() => { const s = window.__velia.played.get('glider').stats(); return s.course?.id === 'tea-time' || s.state === 'crash'; }, null, { what: 'Tea time\'s ring', within: 40, step: 0.25 }), 'the pilot to Tea time\'s ring');
+  const reached = await h.maybe(t.until(() => { const s = window.__velia.played.get('glider').stats(); return s.course?.id === 'tea-time' || s.state === 'crash'; }, null,
+    { what: 'Tea time\'s ring', within: 40, step: 0.25 }), 'the pilot to Tea time\'s ring');
   const tj = await G(t);
-  check(!!reached && tj.course?.id === 'tea-time' && tj.state === 'aloft', `the scripted pilot flies from the ramp through Tea time's ring within 40 s (${tj.course?.id ?? tj.state} after ${tj.tFlight} s at ${JSON.stringify(tj.craft)})`);
+  check(!!reached && tj.course?.id === 'tea-time' && tj.state === 'aloft',
+    `the scripted pilot flies from the ramp through Tea time's ring within 40 s (${tj.course?.id ?? tj.state} after ${tj.tFlight} s at ${JSON.stringify(tj.craft)})`);
   await t.until(() => window.__velia.played.get('glider').stats().course?.state === 'end', null, { what: 'Tea time\'s landing', within: 150, step: 0.5 });
   await t.until(() => document.getElementById('lk-end')?.dataset.on != null, null, { what: 'Tea time\'s end card', within: 6, step: 1 / 30, alsoWall: true });
   const te = await G(t);
-  check(te.state !== 'aloft' && te.state !== 'flare' && Math.abs(te.hour - 9) < 0.5, `Tea time ended on the ground in its morning (${te.state}, ${te.course.ended}, ${te.course.result} points, ${te.hour} h, at ${JSON.stringify(te.craft)} after ${te.tFlight} s)`);
+  check(te.state !== 'aloft' && te.state !== 'flare' && Math.abs(te.hour - 9) < 0.5,
+    `Tea time ended on the ground in its morning (${te.state}, ${te.course.ended}, ${te.course.result} points, ${te.hour} h, at ${JSON.stringify(te.craft)} after ${te.tFlight} s)`);
   await t.eval(() => window.__velia.played.get('glider').autopilot(false), null, 'hands off');
   await t.page.click('#lk-end [data-other=next]');
   await t.until(() => { const s = window.__velia.played.get('glider').stats(); return s.state === 'stand' && !s.course; }, null, { what: 'standing on a ramp after Next', within: 20, step: 0.25, alsoWall: true });
   await t.pause(1500);
   const nx = await seen();
-  check(r0.launch.ramp === 'north' && nx.s.launch.ramp === r0.launch.ramp && nx.s.hour >= r0.hour && nx.s.hour - r0.hour < 0.3, `Next from the ground: the ramp the flight began from, at its hour (the afternoon's clock ran on to the ring; ${nx.s.launch.ramp} at ${nx.s.hour} h; ${r0.launch.ramp} at ${r0.hour} h then)`);
+  check(r0.launch.ramp === 'north' && nx.s.launch.ramp === r0.launch.ramp && nx.s.hour >= r0.hour && nx.s.hour - r0.hour < 0.3,
+    `Next from the ground: the ramp the flight began from, at its hour (the afternoon's clock ran on to the ring; ${nx.s.launch.ramp} at ${nx.s.hour} h; ${r0.launch.ramp} at ${r0.hour} h then)`);
   check(named(nx) && inView(nx) && nx.s.starts.length === 3, `The Narrows' name shows under its ring from there (${JSON.stringify(nx.name)}; ${nx.s.starts})`);
   const onRamp = await namesUp();
   await t.eval(() => window.__velia.played.get('glider').back(), null, 'back to the boat');
