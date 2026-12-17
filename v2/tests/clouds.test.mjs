@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DECK, KEY, keySizeFor, dirToKeyUV, keyUVToDir, createKeySchedule, cloudDrift, fillParams, PARAM_FLOATS, createWeatherState,
-  hash3, perlin, worley, shapeRaw, detailRaw, weatherRaw, STRETCH, stretch, cloudDensity, phase, cloudLightMatch, LIGHT_MATCH, LOW_SUN, lowSunShare } from '../sim/clouds.js';
+  hash3, perlin, worley, shapeRaw, detailRaw, weatherRaw, STRETCH, stretch, cloudDensity, phase, cloudLightMatch, LIGHT_MATCH, LOW_SUN, lowSunShare, HIGH_DECK } from '../sim/clouds.js';
 import { createClouds, keyMips, KEY_WGSL, NOISE_BAKE_WGSL, WEATHER_BAKE_WGSL } from '../render/clouds.js';
 import { CLOUD_READ } from '../render/cloud-read.js';
 import { TWILIGHT } from '../render/grade.js';
@@ -72,7 +72,7 @@ test('the drift rides the shared wind at 1.5 × its speed, toward where it blows
   const z = cloudDrift(6, 123, 0); near(z[0], 0, 1e-12); near(z[1], 0, 1e-12);
 });
 
-test('the params record: 36 floats, the schedule and the deck in their slots, the storm cell and its towers only while a storm is on', () => {
+test('the params record: 40 floats, the schedule and the deck in their slots, the storm cell and its towers only while a storm is on', () => {
   const out = new Float32Array(PARAM_FLOATS);
   const w = createWeatherState(); w.cell = [1200, -900, 3000]; w.cover = 0.8; w.slab = 2500; w.shade = 0.6;
   w.shelfDrop = 460; w.under = 700; w.rainCore = 0.9; w.tall = 0.7;
@@ -83,7 +83,7 @@ test('the params record: 36 floats, the schedule and the deck in their slots, th
   assert.deepEqual(Array.from(out.subarray(12, 16)), [1200, -900, 3000, 0], 'off: no cover');
   assert.equal(out[16], 0); assert.equal(out[17], 0); near(out[18], DECK.density, 1e-7); assert.equal(out[19], 0);
   assert.equal(out[20], 7); assert.equal(out[21], 0.5);
-  assert.equal(PARAM_FLOATS, 36);
+  assert.equal(PARAM_FLOATS, 40);
   assert.deepEqual(Array.from(out.subarray(32, 36)), [0, 0, 0, 0], 'Sail: no air mode');
   assert.deepEqual(Array.from(out.subarray(28, 32)), [0, 0, 0, 0], 'off: no towers');
   assert.deepEqual(Array.from(out.subarray(24, 28)), [1, 1, 1, 0], 'no light match given: v2\'s own light');
@@ -95,6 +95,9 @@ test('the params record: 36 floats, the schedule and the deck in their slots, th
   // air mode: the slab on the ceiling, the full-sphere key, the thermal map's centre and the clouds' weight
   fillParams(out, { air: { cx: 1250, cz: -625, weight: 0.5, baseM: 1100, thickM: 900 } });
   assert.deepEqual(Array.from(out.subarray(6, 8)), [1100, 900]); assert.deepEqual(Array.from(out.subarray(32, 36)), [1, 1250, -625, 0.5]);
+  assert.equal(out[36], 0, 'the thermal map read bilinearly unless asked');
+  fillParams(out, { air: { cx: 0, cz: 0, weight: 1, baseM: 1100, thickM: 900 }, cubic: true }); assert.equal(out[36], 1, 'the cubic read');
+  fillParams(out, { cubic: true }); assert.equal(out[36], 0, 'Sail: no thermal map');
   fillParams(out, { weather: { ...createWeatherState(), cell: [0, 0, 0] } });
   assert.equal(out[14], 1, 'a zero radius is clamped to 1 m');
 });
@@ -240,4 +243,32 @@ test('round 2: the drawn sky lifted through the blue hour, darker past it, the n
   assert.ok(skyMatchStrength(-5.8) > 0 && skyMatchStrength(-5.8) < TWILIGHT.sky, 'easing out after the blue hour');
   for (const e of [-10, -14, -18.4]) assert.ok(Math.abs(skyMatchStrength(e) + (1 - TWILIGHT.night)) < 1e-9, `the night (${e}°): the sky at ${TWILIGHT.night} × its own`);
   for (let e = -12; e <= 10; e += 0.25) assert.ok(Math.abs(skyMatchStrength(e + 0.25) - skyMatchStrength(e)) < 0.3, `no jump at ${e}°`);
+});
+
+test('the high deck: the sun\'s way through the altocumulus is two cone-filtered reads (no point taps of the thresholded field), the rim\'s cut kept', () => {
+  const r = CLOUD_READ(1), way = r.slice(r.indexOf('if (kind == 0)'), r.indexOf('} else {', r.indexOf('if (kind == 0)')));
+  const reads = way.slice(way.indexOf('way =')).match(/highAlto\(([^)]*)\)/g) ?? [];
+  assert.ok(reads.length >= 1 && reads.length <= 2, `${reads.length} reads on the way`);
+  for (const c of reads) assert.ok(/fRw, fTw/.test(c), `each read over the widened footprint: ${c}`);
+  assert.ok(/let cone = length\(rq\) \* [0-9.]+; let fRw = max\(fR, cone\)/.test(r), 'the footprint a share of the step toward the sun');
+  const { rim } = HIGH_DECK;
+  assert.ok(rim.cone >= 0.25 && rim.cone <= 0.6, `the cone ${rim.cone} of the step: wide enough to smooth the shifted edges, narrow enough to keep the rim`);
+  // the two reads × gain carry the three taps' optical depth through a cell's core (a full cell: 3 against gain × 2)
+  assert.ok(Math.abs(rim.gain * rim.at.length - 3) < 0.5, `gain ${rim.gain} × ${rim.at.length} reads near the three taps' 3`);
+  assert.ok(rim.at[1] <= 3.5 && rim.at[0] >= 1, 'the reads inside the taps\' reach');
+  assert.equal(rim.floor, 0.1, 'the cut under the rim\'s light kept: no dim orange, brown, in the shade');
+  assert.deepEqual(HIGH_DECK.alto.cells, [0.36, 0.74, 0.35], 'the cells\' field as approved');
+});
+
+test('air mode\'s far key: where a texel is wider than the detail\'s cells the erosion takes detailFar of the detail\'s mean (specks dimmed, lobes kept); faded 0 it is the old rule', () => {
+  const q = { shape: 0.9, wR: 0.6, wG: 0.5, h: 0.2, coverage: 0.6, type: 0.35 };
+  const spread = (fade) => { const v = [0, 0.3, 0.7, 1].map((detail) => cloudDensity({ ...q, detail, fade })); return Math.max(...v) - Math.min(...v); };
+  const near = spread(0), far = spread(KEY.detailFar);
+  assert.ok(near > 0.1, 'near: the detail erodes');
+  assert.ok(far > 0.25 * near && far < 0.6 * near, `far: a share of the lobes kept (${far.toFixed(3)} of ${near.toFixed(3)}), the specks dimmed`);
+  assert.equal(spread(1), 0, 'fade 1: the mean alone');
+  assert.equal(cloudDensity({ ...q, detail: 0.2, fade: 0 }), cloudDensity({ ...q, detail: 0.2 }));
+  const texelAt = (t) => t * 2 * Math.PI / KEY.desktop[0];
+  assert.ok(texelAt(7500) < KEY.detailFadeM[0] && texelAt(20000) > KEY.detailFadeM[1], 'the fade from about 8 km to 20 km on the desktop key: the far cumulus keep their lobes to 8 km');
+  assert.ok(KEY_WGSL('struct Frame { x: vec4f }', KEY.desktop).includes(`t * KEY_PX) * ${KEY.detailFar} * CL.i.x)`), 'the key march scales the fade by detailFar');
 });

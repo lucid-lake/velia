@@ -44,6 +44,8 @@ export const KEY = Object.freeze({
   noise: 64, weather: 256, driftMul: 1.5,        // the 3D noise's side, the weather map's side, the drift's share of the wind (v1's 1.5)
   cutM: 100,                                     // an eye jump past this re-bakes the whole key at once (a camera cut)
   jumpM: 1000,                                   // air mode: only a jump past this in one frame does (a launch, a retry)
+  detailFadeM: [24, 60], detailFar: 0.6,         // air mode: a key texel this wide (m) at the sample takes detailFar of the detail's mean (cloudDensity fade):
+                                                 // the far cumulus keep a share of their lobes, the key-texel specks dimmed
 });
 
 export const keySizeFor = (pixels) => (pixels < KEY.phonePx ? KEY.phone : KEY.desktop);
@@ -164,7 +166,9 @@ export function cloudLightMatch(sunElevDeg, M = LIGHT_MATCH, L = LOW_SUN) {
 //            gradient into the core, never a stencil cut; edgePow its cover's rise with the density (thin edges see the blue through)
 //   open     the film's opening light: with the sun over open.mu (sine) the deck breaks into cells over the blue (the field and the
 //            cells' levels raised by field, cells; the depth × 1 − depth): broken golden cells at 20:00, not heavy masses
-//   rim      the sun's way through the deck: three taps toward it rim.m m apart (wider with the distance: × 1 + t / rim.km), the light
+//   rim      the sun's way through the deck: two reads toward it at rim.at × rim.m (wider with the distance: × 1 + t / rim.km), each
+//            the cells' mean over a footprint rim.cone of that step (cone-filtered: point taps of the thresholded cells stepped at each
+//            shifted edge, a dark contour inside every cell), × rim.gain (the three taps' optical depth); the light
 //            left e^(−rim.k × (the way's density + thin[0] × the depth)), cut under rim.floor (no dim orange: brown); away from the
 //            sun's bearing × rim.away (the side the sun lights faces the eye): the sun-facing edge of every mass a gold rim; once the
 //            sun has left the lake × rim.after (the afterglow lights the deck through: rose cells, not slate with a rim; afterMirror of it in the lake's mirror,
@@ -185,7 +189,7 @@ export const HIGH_DECK = Object.freeze({ deg: [11, 5, -6.5, -9], cover: [0.02, 0
   cirrus: Object.freeze({ km: 8.2, tileM: [60000, 26000], fineM: [20000, 6000], breakM: 3500, streak: [0.42, 0.78], warpM: [70000, 3500], turn: 0.5, tau: 0.4, lo: 0.52, hi: 0.92 }),
   gap: Object.freeze({ tint: [0.58, 0.7, 1.0], mu: [0.02, 0.35] }), open: Object.freeze({ mu: [0.03, 0.08], field: 0.07, cells: 0.09, depth: 0.6 }), edgePow: 1.1,
   sun: 0.035, last: [0.06, 0.012], arch: [0.03, 0.009, 0.014], body: 1.7, bodyTint: [0.7, 0.79, 0.97], coreDim: 0.72, bodyOut: 2.0, litCover: 2.0, litPow: 1.6, away: 0.5, awayTint: [2.0, 1.0, 0.8], awaySoft: 0.6, afterK: 0.3,
-  rim: Object.freeze({ m: 260, km: 12, k: 0.8, floor: 0.1, away: 0.3, after: 0.3, afterMirror: 0.5 }),
+  rim: Object.freeze({ m: 260, km: 12, k: 0.8, floor: 0.1, away: 0.3, after: 0.3, afterMirror: 0.5, at: [1.0, 2.5], gain: 1.3, cone: 0.35 }),
   thin: [2.0, 2.3], edgeWarm: [1.12, 0.94, 0.6],
   hue: Object.freeze({ mu: [0.06, 0.02, 0.0, -0.025], col: [[2.3, 0.85, 0.02], [2.4, 0.66, 0.0], [2.5, 0.5, 0.02], [1.9, 0.6, 0.9]] }), fwd: [1.0, 4], farKm: 170, px: 0.0012, mirrorPx: 60, mirrorEdge: 0.12, mirrorK: 0.15 });
 // the deck's share (0–1) for a sun elevation (degrees), the cumulus deck's coverage and the storm
@@ -234,11 +238,12 @@ export function tileHalf(tile, side) {
   return n;
 }
 
-// --- the params record (9 × vec4, 144 B), the uniform every reader and the bake share ---
+// --- the params record (10 × vec4, 160 B), the uniform every reader and the bake share ---
 // air: air mode's sky ({ cx, cz, weight, baseM, thickM }: the thermal map's centre, the thermal clouds' weight, the slab on the
-// ceiling: sim/thermalClouds.js), or null (Sail: the deck as it is, the key over the upper half)
-export const PARAM_FLOATS = 36;
-export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DECK, drift = [0, 0], t = 0, row0 = 0, layer = 0, weather = null, seed = 1, night = 0, match = [1, 1, 1, 0], air = null, near = 0, high = 0 }) {
+// ceiling: sim/thermalClouds.js), or null (Sail: the deck as it is, the key over the upper half); cubic: the thermal map read with the
+// cubic B-spline (air mode at L0-L1: the key's step every frame; L2-L3 keep the bilinear read)
+export const PARAM_FLOATS = 40;
+export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DECK, drift = [0, 0], t = 0, row0 = 0, layer = 0, weather = null, seed = 1, night = 0, match = [1, 1, 1, 0], air = null, near = 0, high = 0, cubic = false }) {
   const w = weather ?? NO_WEATHER;
   out[0] = cur; out[1] = prev; out[2] = fade; out[3] = on;
   out[4] = deck.coverage; out[5] = deck.type; out[6] = air ? air.baseM : deck.base; out[7] = air ? air.thickM : deck.thickness;
@@ -251,6 +256,7 @@ export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DE
   // steering flow, v2/sim/storm.js); 30 the near march's hand-over distance in air mode (m; 0: the key holds the whole ray)
   out[28] = w.on && w.dir ? w.dir[0] : 0; out[29] = w.on && w.dir ? w.dir[1] : 0; out[30] = air ? near : 0; out[31] = w.on ? w.tall : 0;
   out[32] = air ? 1 : 0; out[33] = air ? air.cx : 0; out[34] = air ? air.cz : 0; out[35] = air ? air.weight : 0;
+  out[36] = air && cubic ? 1 : 0; out[37] = 0; out[38] = 0; out[39] = 0;
   return out;
 }
 const NO_WEATHER = createWeatherState();
@@ -320,8 +326,9 @@ const sat = (x) => Math.min(1, Math.max(0, x));
 import { smooth } from '../../src/sim/core/math.js';
 // the density algebra at one sample (the WGSL's `baseDensity` + `erode`), from the noise values already fetched:
 // shape, detail in 0..1 (stretched), the weather map's coverage and type variations in 0..1, h the height fraction in
-// the slab, the deck's coverage and type; cell: the storm cell's weight here (0 fair). Returns the eroded density 0..1.
-export function cloudDensity({ shape, detail, wR, wG, h, coverage, type, cell = 0, cellCover = 0 }) {
+// the slab, the deck's coverage and type; cell: the storm cell's weight here (0 fair); fade: the detail's share taken by its mean
+// (air mode's key: a texel wider than the detail's cells, KEY.detailFadeM). Returns the eroded density 0..1.
+export function cloudDensity({ shape, detail, wR, wG, h, coverage, type, cell = 0, cellCover = 0, fade = 0 }) {
   if (h <= 0 || h >= 1) return 0;
   // M5e: in the storm cell (v1's hooks): the type toward towers, a flat base, the coverage held under 1
   const mc = cell * (cellCover > 0.001 ? 1 : 0) * sat(cellCover);
@@ -331,7 +338,7 @@ export function cloudDensity({ shape, detail, wR, wG, h, coverage, type, cell = 
   const cov = Math.max(sat(coverage + (wR - 0.5) * 0.7 + cell * cellCover), mc * 0.82);
   const d = sat((shape * grad - (1 - cov)) / Math.max(cov, 0.05)) * sat(cov * 1.5);
   if (d <= 0) return 0;
-  const dm = lerp(detail, 1 - detail, sat(h * 4));   // wispy under, billowy above
+  const dm = lerp(lerp(detail, 1 - detail, sat(h * 4)), 0.5, fade);   // wispy under, billowy above; far, the mean
   return sat((d - dm * 0.3) / 0.7);
 }
 // the two-lobe Henyey-Greenstein phase of v1's march (× 4π, + 0.1 floor)

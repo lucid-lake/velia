@@ -113,7 +113,7 @@ fn cloudHazeSky(d: vec3f, dT: vec3f) -> vec3f { return twilightSky(d, textureSam
 const MOON_DECK = vec3f(${NIGHT.landColour.map((x) => x.toFixed(3)).join(', ')}) * ${(NIGHT.landLift * NIGHT.moonSky * NIGHT.cloudMoon).toFixed(5)};
 const NL = ${KEY.lightSteps};
 const SHAPE_M = ${KEY.shapeM}.0; const DETAIL_M = ${KEY.detailM}.0; const WEATHER_M = ${KEY.weatherM}.0;
-const LOBE_M = ${THERMAL_CLOUDS.lobe.spanM}.0; const LOBE = vec2f(${THERMAL_CLOUDS.lobe.lo}, ${THERMAL_CLOUDS.lobe.hi});
+const ERODE_M = ${THERMAL_CLOUDS.erode.spanM}.0; const ERODE_K = ${THERMAL_CLOUDS.erode.k};
 const THERM_M = ${THERMAL_CLOUDS.map.spanM}.0; const THERM_FADE = vec2f(${THERMAL_CLOUDS.fadeM[0]}.0, ${THERMAL_CLOUDS.fadeM[1]}.0); const THERM_RAMP = ${(30 / THERMAL_CLOUDS.thickM).toFixed(4)};
 // air mode with the near march on (CL.h.z the hand-over distance, 0 off): the one density is shared by two marches over the ray, the near one's
 // share 1 - handW(t) and the key's handW(t); the two sum to 1 at every distance, so the optical depth of the whole ray is the one function's
@@ -128,6 +128,18 @@ fn cellAt(p: vec3f) -> f32 {
   let rel = p.xz - CL.d.xy; let a = rel.x * DIRX + rel.y * DIRZ;
   let rel2 = rel + vec2f(DIRX, DIRZ) * (min(a, 0.0) * -0.45);
   return (1.0 - smoothstep(0.38, 1.0, length(rel2) / (CL.d.z * (anvil + 1.0)))) * step(0.001, CL.d.w + CL.e.x);
+}
+// the thermal map at uv by the cubic B-spline in four bilinear taps (each pair of texels' weights folded into one tap's place:
+// Sigg and Hadwiger, GPU Gems 2 ch. 20)
+fn thermMap(uv: vec2f) -> vec2f {
+  let sz = vec2f(textureDimensions(tTherm)); let st = uv * sz - 0.5; let i = floor(st); let f = st - i;
+  let f2 = f * f; let f3 = f2 * f;
+  let w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0; let w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+  let w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0; let w3 = f3 / 6.0;
+  let g0 = w0 + w1; let g1 = w2 + w3;
+  let a = (i - 0.5 + w1 / g0) / sz; let b = (i + 1.5 + w3 / g1) / sz;
+  return g0.y * (g0.x * textureSampleLevel(tTherm, sLin, a, 0.0).rg + g1.x * textureSampleLevel(tTherm, sLin, vec2f(b.x, a.y), 0.0).rg)
+    + g1.y * (g0.x * textureSampleLevel(tTherm, sLin, vec2f(a.x, b.y), 0.0).rg + g1.x * textureSampleLevel(tTherm, sLin, b, 0.0).rg);
 }
 struct Base { d: f32, h: f32, q: vec3f, he: f32 }
 // the base density: coverage and type from the weather map, the height gradient, the shape (v1's baseDensity)
@@ -149,10 +161,17 @@ fn baseDensity(p: vec3f) -> Base {
   if (CL.i.x > 0.5) {
     // air mode: a cumulus over each strong thermal (the map's coverage and crown), its base flat on the slab's (the ceiling: a 30 m
     // ramp, not the deck's soft one); round the eye only these, the weather map's own clouds fading in toward the far sky
-    let tc = textureSampleLevel(tTherm, sLin, (p.xz - CL.i.yz) / THERM_M + 0.5, 0.0).rg;
-    // the coverage swells and pinches with the shape noise at a cloud's own scale: towers and bays in the outline (Gardner 1985's
-    // lumpy ellipsoid, here a noise), one fetch only inside a thermal cloud's footprint
-    if (tc.r > 0.0) { therm = clamp(tc.r * CL.i.w * mix(LOBE.x, LOBE.y, textureSampleLevel(tNoise, sRep, q / LOBE_M, 0.0).r), 0.0, 1.0); }
+    // the map's 78 m texels read bilinearly drew a far cumulus as squares and diamonds: inside a cloud's footprint (the bilinear tap
+    // above 0) the cubic B-spline (thermMap: four bilinear taps) at L0-L1 (CL.j.x), smooth across the texels; L2-L3 keep the one tap
+    let uvT = (p.xz - CL.i.yz) / THERM_M + 0.5;
+    var tc = textureSampleLevel(tTherm, sLin, uvT, 0.0).rg;
+    // the edge broken by the detail noise (the Nubis erosion: remap(coverage, detail × erode.k, 1, 0, 1)): the thin rim goes first
+    // and the core keeps, so the outline breaks into rounded lobes; one fetch only inside a thermal cloud's footprint
+    if (tc.r > 0.0) {
+      if (CL.j.x > 0.5) { tc = thermMap(uvT); }
+      let e = textureSampleLevel(tNoise, sRep, q / ERODE_M, 0.0).g * ERODE_K;
+      therm = clamp((tc.r * CL.i.w - e) / (1.0 - e), 0.0, 1.0);
+    }
     let far = smoothstep(THERM_FADE.x, THERM_FADE.y, length(p.xz - CL.i.yz));
     let k = max(clamp(therm * 4.0, 0.0, 1.0), 1.0 - far);   // the thermal cloud's dome and flat base wherever the deck's own are faded out
     hTop = mix(hTop, tc.g, k); ramp = mix(ramp, THERM_RAMP, k);
@@ -168,11 +187,13 @@ fn baseDensity(p: vec3f) -> Base {
   return o;
 }
 // the erosion: the detail octave, wispy under and billowy above
-fn erode(b: Base) -> f32 {
-  let det = textureSampleLevel(tNoise, sRep, (b.q + vec3f(0.0, CL.c.z * 2.0, 0.0)) / DETAIL_M, 0.0).g;
-  let dm = mix(det, 1.0 - det, clamp(b.he * 4.0, 0.0, 1.0));
+// fade: the detail's share taken by its mean (sim/clouds.js cloudDensity)
+fn erodeK(b: Base, fade: f32) -> f32 {
+  var dm = 0.5;
+  if (fade < 1.0) { let det = textureSampleLevel(tNoise, sRep, (b.q + vec3f(0.0, CL.c.z * 2.0, 0.0)) / DETAIL_M, 0.0).g; dm = mix(mix(det, 1.0 - det, clamp(b.he * 4.0, 0.0, 1.0)), 0.5, fade); }
   return clamp((b.d - dm * 0.3) / 0.7, 0.0, 1.0);
 }
+fn erode(b: Base) -> f32 { return erodeK(b, 0.0); }
 fn hg(c: f32, g: f32) -> f32 { return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5) / (4.0 * PI); }
 const OCT_A = vec3f(${NEAR.octaves.a.join(', ')}); const OCT_B = vec3f(${NEAR.octaves.b.join(', ')}); const OCT_C = vec3f(${NEAR.octaves.c.join(', ')});
 // the three-lobe phase with the lobes' eccentricity scaled by e (an octave's), × 4π (1 for an isotropic cloud): Henyey and Greenstein 1941
@@ -233,7 +254,7 @@ struct Light { sky: vec4f, sun: vec4f }
 ${TRANS_READ}
 ${NIGHT_SKY_WGSL}
 ${CLOUD_SHARED_WGSL}
-const W = ${W}.0; const H = ${H}.0; const N = ${steps}; const MAXD = ${KEY.maxDistance}.0;
+const W = ${W}.0; const H = ${H}.0; const N = ${steps}; const MAXD = ${KEY.maxDistance}.0; const KEY_PX = ${(2 * Math.PI / W).toFixed(6)};
 fn hashT(x: u32, y: u32) -> f32 { var h = x * 374761393u + y * 668265263u + 7u * 1442695041u; h = (h ^ (h >> 13u)) * 1274126177u; return f32(h ^ (h >> 16u)) / 4294967296.0; }
 // one segment of the march: n samples, quadratically spaced from t0 to t1, into the running light, transmittance and
 // distance sum
@@ -248,7 +269,9 @@ fn marchSeg(ro: vec3f, dir: vec3f, s: vec3f, t0: f32, t1: f32, n: i32, jit: f32,
     let b = baseDensity(p);
     if (b.d > 0.0) {
       let m = cellAt(p);   // M5e: v1's storm hooks: dense towers (hard cauliflower edges, dark bases), the sky's light scattered in sideways
-      let d = erode(b) * smoothstep(0.0, 20.0, t) * handW(t) * (1.0 + 1.6 * m * CL.d.w);
+      // air mode: where a key texel (t × KEY_PX m) is wider than the detail's cells (44–175 m) its erosion takes detailFar of the mean
+      // (each texel a point of it drew the horizon's cumulus in key-texel specks; all of it blurred them): near and in Sail the detail as before
+      let d = erodeK(b, smoothstep(${KEY.detailFadeM[0]}.0, ${KEY.detailFadeM[1]}.0, t * KEY_PX) * ${KEY.detailFar} * CL.i.x) * smoothstep(0.0, 20.0, t) * handW(t) * (1.0 + 1.6 * m * CL.d.w);
       if (d > 0.002) {
         var od = 0.0;
         for (var k = 0; k < NL; k++) {
@@ -494,7 +517,7 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
       pending = state.rows;
       const high = highDeckShare(sunElevDeg, deckNow.day ?? deckNow.coverage, !!state.weather?.on);
       if (high > 0 && state.on && !highMade) makeHigh();
-      fillParams(params, { ...state, deck: deckNow, weather: state.weather, match: cloudLightMatch(sunElevDeg), air: state.air, near: state.near, high });
+      fillParams(params, { ...state, deck: deckNow, weather: state.weather, match: cloudLightMatch(sunElevDeg), air: state.air, near: state.near, high, cubic: every === 1 });
       params[22] = state.rows;
       device.queue.writeBuffer(paramsBuf, 0, params);
       stats.cycles = sched.state.cycles; stats.on = state.on;

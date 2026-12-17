@@ -179,4 +179,19 @@ test('the key in air mode: the slab on the ceiling, the map written once a versi
   cl.update({ wind, t: 31.3, eye: [4000, 1.6, -500] }); assert.equal(cl.stats.full, full + 2, 'back to Sail: the whole key');
   assert.deepEqual([cl.params[6], cl.params[32]], [700, 0]);
 });
+
+test('the far cumulus\'s coverage read: the cubic B-spline at L0-L1 (the key stepped every frame), bilinear at L2-L3 (every 2nd), none in Sail', async () => {
+  const dev = fakeDevice(), reg = createPipelineRegistry(dev, { errors: [] });
+  const cl = createClouds({ device: dev, reg, frameBGL: {}, frameBG: {}, U: { byteOffset: 0 }, frameStruct: 'struct Frame { x: vec4f }', pixels: 1280 * 720 });
+  const wind = { speedMs: 0, dirDeg: 0 }, { clouds } = sky(1, 14), air = { clouds, n: clouds.length, version: 1, x: 700, z: -500, ceilM: CEIL };
+  cl.update({ wind, t: 0, eye: [700, 1.6, -500] });
+  assert.equal(cl.params[36], 0, 'Sail: no thermal map');
+  cl.update({ wind, t: 0.02, eye: [700, 300, -500], air });
+  assert.equal(cl.params[36], 1, 'L0-L1: cubic');
+  cl.setEvery(2);
+  for (let f = 0; f < 4; f++) cl.update({ wind, t: 0.04 + f / 60, eye: [700, 300, -500], air });
+  assert.equal(cl.params[36], 0, 'L2-L3: bilinear');
+  cl.setEvery(1); cl.update({ wind, t: 0.2, eye: [700, 300, -500], air });
+  assert.equal(cl.params[36], 1, 'back up the ladder: cubic again');
+});
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} vs ${b}`);

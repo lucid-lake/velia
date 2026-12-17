@@ -27,7 +27,7 @@ export const THERMAL_CLOUDS = Object.freeze({
   topM: Object.freeze([300, 900]),    // its top over the base, the same way
   thickM: 900,                        // the slab in air mode (the base on the ceiling, the tallest top under its top)
   cover: 0.8,                         // the coverage at a cloud's centre (the shape and detail noise erode it)
-  lobe: Object.freeze({ spanM: 1600, lo: 0.55, hi: 1.3 }),   // the coverage × the shape noise at this span (lo to hi): bulging towers, not a smooth barrel
+  erode: Object.freeze({ spanM: 1200, k: 0.3 }),    // the coverage's edge eroded by the detail noise at this span (× k): rounded lobes, not a smooth barrel
   max: 96,                            // clouds kept at most (the strongest)
   minW: 0.1,                          // a cloud under this share is not kept
   map: Object.freeze({ side: 256, spanM: 20000 }),
