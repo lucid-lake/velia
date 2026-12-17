@@ -59,6 +59,8 @@ test('the fill\'s grid: twice the region\'s cells where they are coarse, young h
   const south = airFillRegion(REGIONS['south-lake']), bay = airFillRegion(REGIONS.bay);
   assert.ok(south.cell < REGIONS['south-lake'].cell / 1.9 && bay.cell < REGIONS.bay.cell / 1.9);
   for (const R of [south, bay]) assert.ok(R.n * R.n <= AIR_FILL.slots && R.h[0] + R.h[1] <= 12, `${R.n} cells a side, heights ${R.h}`);
+  // no crown under 5 m and a fifth of the slots kept at most: from the air small young crowns read as a field of round dots
+  for (const [R, of] of [[south, REGIONS['south-lake']], [bay, REGIONS.bay]]) assert.ok(R.h[0] >= 5 && R.keepK <= 0.2 * (of.keepK ?? 1) + 1e-9, `heights from ${R.h[0]} m, keep ${R.keepK}`);
   assert.equal(airFillRegion(REGIONS['sand-harbor']), null);
 });
 
@@ -154,10 +156,12 @@ test('air mode: the near meshes and the cards take one olive grade from above, t
   assert.equal(card(0, 1, ATLAS.el.length - 1), 0);
 });
 
-test('air mode: the exposure lift under a low sun, none on the boat or under a high sun', () => {
-  const lift = (air, sunY) => wgslScope(CARD_DRAW_WGSL(wgslStruct(), 4, 128, 256), 'fn airLift(').expr('return ', { air, sunY });
-  assert.equal(lift(0, 0.1), 1);
-  assert.equal(lift(1, 0.9), 1);
-  assert.ok(Math.abs(lift(1, ABOVE.liftSun[0]) - (1 + ABOVE.lift)) < 1e-9);
-  assert.ok(lift(1, 0.2) > 1 && lift(1, 0.2) < lift(1, 0.1));
+test('air mode: the needles\' light lifted under a low sun, none on the boat or under a high sun', () => {
+  const low = (air, sunY) => wgslScope(CARD_DRAW_WGSL(wgslStruct(), 4, 128, 256), 'fn airLow(').expr('return ', { air, sunY });
+  assert.equal(low(0, 0.1), 0);
+  assert.equal(low(1, 0.9), 0);
+  assert.equal(low(1, ABOVE.liftSun[0]), 1);
+  assert.ok(low(1, 0.2) > 0 && low(1, 0.2) < low(1, 0.1));
+  // the sun's lift stays under the sky's: a lit side warm, never lime
+  assert.ok(ABOVE.lift.sun < ABOVE.lift.sky && ABOVE.lift.sun <= 1);
 });

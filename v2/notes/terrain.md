@@ -354,7 +354,7 @@ needles cut at the screen's own resolution, the boughs moving in the wind).
   and crown light than its lower ones (forest/trees.js), a fir's spray is dark along its twig (`NEAR_LIGHT.twig`) and uneven from
   sheet to sheet (`grain`, the vertex's facets). From the air the trees stood 1.8 to 2.2 x brighter than on the boat (`ABOVE.value`
   2.2, set for the painted canopy surface): pale, milky sage crowns over the aerial photo's dark stand. The value is 1.3 now (the
-  photo's own crowns are the measure), the low sun's lift 4.4 so the golden hour keeps its light, and the firs' needles lost their
+  photo's own crowns are the measure), a low sun's lift on the needles only (below), and the firs' needles lost their
   teal (blue under 0.8 of green). References (looked at, not shipped): Wikimedia Commons `File:Lake_Tahoe_pines.jpg` (CC BY 2.0),
   `File:Pinus_jeffreyi_foliage_cones.jpg` (CC BY 2.0), `File:Abies_concolor_Yosemite_NP.jpg` (CC BY-SA 3.0): dark green masses of
   needle brushes, lit on top, deep shade inside, a clean grey-brown stem. `v2/tests/pages/nearPines.page.mjs` holds the pale and the
@@ -395,19 +395,24 @@ what it drew before, byte for byte.
   above shows its round crown. Looking steeply down (the view's pitch past 60° to 80°), the cards seen from 30° to 50° lie flat too,
   so the tall trees at the frame's edges show crowns, not sides stretched outward. The top tile is read at its own size (`ABOVE.bias` 0).
   A conifer's top tile is not the mesh's photograph (seen straight down, its boughs read as a spiky star with a saw-tooth fringe): once
-  the bake is in, `TOP_CROWN_WGSL` writes a rounded, clumped crown over it, as a real stand's from a drone (the Emerald Point
-  orthomosaic): a core off the leader and 5 to 9 clumps round it, near and far from the leader (`ABOVE.clumps`, `clumpR`: an uneven outline, never a flower's ring), each its own size, reach and tone
-  (`clumpTone`), the outline lopsided (`lop`) and ragged with needle tufts (`fringe`, `tuft`); each clump a dome on the crown's cone
-  (`dome`), the seams between clumps in shade (`seam`), the tufts bumps lit on their tops and dark between (`needle`, `tuftDark`). The
+  the bake is in, `TOP_CROWN_WGSL` writes a crown over it as a real conifer's from a drone: a cone off the leader (`ABOVE.cone`), lit
+  on the sun's side and in shade on the far one, its bough tiers as 11 spokes round the leader (`spokes`) with deep shade between them
+  (`spokeDark`) and their tips past a lopsided outline (`spokeRag`, `lop`), ragged with needles (`fringe`) and the needles' fine grain on
+  its face (`tuft`, `needle`, `tuftDark`). Round clumps, each a lit dome (the shape before), read as broccoli from the air. The
   mips carry it, so a far crown is its mean, never a shimmer, and the draw reads one texture (no per-pixel crown in the fragment). Snags,
-  shrubs and broadleaves keep the mesh's view. The domes are lit across by the sun (`ABOVE.lit`: 0.7 on the far side to 1.3 on the sun's,
-  a gradient with their slope). A tile narrower than the clumps' reach holds a smaller crown, never one
-  cut straight at its side; the tufts' noise reads two lattices turned 37° apart (one read as square blocks on a crown 30 m below).
+  shrubs and broadleaves keep the mesh's view. The cone is lit across by the sun (`ABOVE.lit`: 0.45 on the far side to 1.35 on the
+  sun's, a gradient with its slope). A tile narrower than the spokes' reach holds a smaller crown, never one
+  cut straight at its side; the grain's noise reads two lattices turned 37° apart (one read as square blocks on a crown 30 m below).
   Looking straight down, the near meshes' band is 7 × bigger on the screen (`ABOVE.nearUp`): a mesh's crown from above is its boughs'
   star, so the rounded cards hold the view down to a few tens of metres.
   Each crown from above has its own value (× 1.3, ± 15 %: a dark crown among the aerial photo's own) and olive cast (at least 0.6 of the way to olive: the sky's blue on the needles' tops read teal); the near
-  meshes take the same grade (`topTone`), and the cards and meshes keep 0.65 of it from the side. Under a low sun the air forest's light is lifted up to 5.4 × (`ABOVE.lift`, the sun's
-  sine 0.1 to 0.35): its own shade took most of a grazing sun. `v2/tests/forest-above.test.mjs`:
+  meshes take the same grade (`topTone`), and the cards and meshes keep 0.65 of it from the side. Under a low sun (its sine 0.1 to
+  0.35, `ABOVE.liftSun`) the needles' sky light is lifted up to 3 × and their sun 1.8 × (`ABOVE.lift`): the stand's own shade takes most
+  of a grazing sun, so the shade side reads a dark green, not black, while a lit side stays a warm olive. The whole light lifted 5.4 ×
+  made pale sage crowns and lime fans over the aerial photo's dark stand at 20:00 (the pines 1.7 to 2 × the photo's value under them),
+  and stems and snags pale poles; the stems keep their own light, and a stand's shadow line takes a bare stem's sun up to a sine of 0.6
+  (`TREE_LIGHT.stemSun`; the needles' to 0.2). `nearPines` holds the dusk value and lime share, `forestBoughs` the 19:00 value (0.75 to
+  1.05 of the photo's own) and the pale poles. `v2/tests/forest-above.test.mjs`:
   straight down at 100 and 300 m over the bay's densest lidar stand, every tree's drawn axis within 0.13° of the view (it leaned up
   to 30°), and the flat turn never steps (under 0.01 a 0.05° step).
 - **The canopy map** (render/canopyMap.js): round the eye, 1,024² texels (512² at L2-L3: features.js `canopyMap`), 1 m a texel up to
@@ -427,7 +432,8 @@ what it drew before, byte for byte.
   it and dims the sky under a crown. `v2/tests/pages/canopyMap.page.mjs`: a lone pine's shadow tip within 1 m of the sun's point at
   65°, 35° and 18°, of the capped reach at 8°, and two overlapping shadows add; `v2/tests/canopy-map-fade.test.mjs`: the fade.
 - **Density under the eye**: the cull keeps by the crown's footprint too (`AIR_THIN`: 6 px or more is never thinned); the fill
-  scatters the rules again on a grid twice as fine in 4 × 4 region tiles round the eye (young trees, shrubs; none at Sand Harbor),
+  scatters the rules again on a grid twice as fine in 4 × 4 region tiles round the eye (young trees of 5 m and up, a fifth of the
+  slots: small crowns read as a field of round dots from the air; none at Sand Harbor),
   shown within 320 m of the eye (past the cards' air reach) (each axis, thinned by their hash over its outer 40 %: a square that stays inside the window, moved
   64 m at a time, so a move adds or drops no tree). The card cap was never reached.
 - **The open ground** (render/terrain.js, `AIR_FLOOR.open`): inside the map's window the photo's pale sand and granite between the stands is
