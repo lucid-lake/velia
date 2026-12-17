@@ -370,7 +370,8 @@ test('the menu card: a Glider row in the activity legend (its vignette, its line
   const g = tabs[2], r = activityRow('glider');
   assert.deepEqual([g.name, g.sub, g.svg], [r.label, r.sub, vignette(r)]);
   assert.match(r.caption, /near your start/, 'its caption: the crafts\' description (the strip shows the crafts)');
-  assert.deepEqual(CRAFTS.map(([id]) => id), GLIDERS, 'the crafts are the settings\' gliders, in order');
+  assert.deepEqual(CRAFTS.map(([id]) => id).sort(), [...GLIDERS].sort(), 'the crafts are the settings\' gliders');
+  assert.deepEqual(CRAFTS.map(([id]) => id), ['hang', 'sailplane', 'para'], 'the card\'s order: the two heroes first');
   assert.equal(r.go, 'Launch');
 });
 

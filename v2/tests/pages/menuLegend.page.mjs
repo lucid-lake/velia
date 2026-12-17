@@ -1,13 +1,14 @@
 // The menu card's activity legend on the real page (v2/ui/chart/panelPlan.js; the markup's half: v2/tests/menu-legend.test.mjs):
-//   desktop   Sail, Tessie, Glider in one column, 48 px rows; Sail's sub-modes sit right under Sail's row on the term column; a pick lights
-//             one row, moves its caption under it (quieter ink, clear of the next rule), reads its go word, and the go button does not move; ↑ ↓ Home End walk the rows and Enter
-//             picks; the paint loop keeps aria-checked true to the pick; no name or line is cut
-//             (the glider's course row sits under its strip, above the start; it and the flights' line move the go button by their own
-//             heights only); Sail's strip as tall as Tessie's caption (and its air) needs, no more: the glider's second line is not on it;
-//             nothing on the card sits above its title with any row picked
+//   desktop   Sail, Tessie, Glider in one row of three equal columns (cartouche over name, 44 px or more), no name cut; the chosen
+//             one's strip under the whole row: Sail's sub-modes, Tessie's caption (quieter ink, clear of the next rule), the glider's
+//             crafts (Hang glider, Sailplane, Paraglider) with its course list under them and above the start; a pick lights one
+//             column and reads its go word (Set sail, Dive in, Fly The Narrows: a first visit's course), and Sail and Tessie leave the go
+//             button where it is; the arrows, Home and End walk the columns and Enter or Space picks; the paint loop keeps aria-checked
+//             true to the pick; nothing on the card sits above its title with any column picked
 //   6 rows    three rows appended to the activity table (page.route on engine/activities.js: no card code): the legend folds into two
 //             columns, the chosen one's line in the caption under it, a new row's go word, and the go button stays high on a 1280 x 720 card
-//   iPad      (its UA, a finger) rows of 44 px or more; Sail's strip as tight as on a desktop; the Glider's flights' line on the course row's rule, a desktop's pitch under its crafts; the four page links keep 12 px between words (the divider 6 px from each) in the column
+//   iPad      (its UA, a finger) columns of 44 px or more; the Glider's flight switch and course tiles 44 px or more; the four page links
+//             keep 12 px between words (the divider 6 px from each) in the column
 // Run by `npm run test:pages:v2 -- menuLegend` (LAKESHORE_BASE set), or node v2/tests/pages/menuLegend.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 
@@ -56,53 +57,51 @@ const read = (page) => page.evaluate(() => {
       return [...card.querySelectorAll('*')].filter((e) => !e.contains(t) && shown(e) && e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().top < top - 1)
         .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}${e.dataset.lr ? `[${e.dataset.lr}]` : ''}`); })() };
 });
-// Sail's strip under its sub-modes: as tall as the tallest caption an offered row shows plus its 8 px of air (panelPlan.js CAP_AIR), or
-// the sub-modes' own height, so the gap from the sub-modes' line to the next row is what that leaves and no more
-const tightGap = (picksH, capH) => Math.max(picksH, capH + 8) - picksH;
 const near = (a, b, tol = 3) => Math.abs(a - b) <= tol;
+// the glider's course list as laid out: its flight switch's and tiles' heights, the tiles' ids and any cut word
+const courses = (page) => page.evaluate(() => { const l = document.querySelector('#lk-load .lk-ledger [data-lr=course]'); if (!l || l.hidden) return null;
+  const tiles = [...l.querySelectorAll('[data-cs]')];
+  return { fm: Math.round(l.querySelector('.fms').getBoundingClientRect().height), tiles: tiles.map((b) => Math.round(b.getBoundingClientRect().height)), ids: tiles.map((b) => b.dataset.cs),
+    cut: tiles.flatMap((b) => [...b.querySelectorAll('.nm b, .nm i')].filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent)) }; });
 try {
   {
     const { ctx, page, errors } = await open();
     let L = await read(page);
     const ids = L.rows.map((r) => r.id).join();
-    check(L.legend === '1' && ids === 'halcyon,tessie,glider', `one column, the table's order (${L.legend}: ${ids})`);
-    check(L.rows.every((r) => r.h >= 44), `rows of 44 px or more (${L.rows.map((r) => r.h).join(', ')})`);
-    check(L.rows.every((r) => !r.cut.length), `no name or line cut (${JSON.stringify(L.rows.flatMap((r) => r.cut))})`);
-    const sail = L.rows[0];
-    check(!!L.picks && near(L.strip.y, sail.b) && near(L.strip.x, sail.text.x) && L.go.word === 'Set sail',
-      `Sail chosen: its sub-modes right under its row, on the term column (strip ${JSON.stringify(L.strip)}, Sail ${JSON.stringify(sail)}), Set sail`);
-    const go0 = L.go.y, strip0 = L.strip.h, sailGap = L.rows[1].y - L.picks.b, picksH = L.picks.h;
+    check(L.legend === '1' && ids === 'halcyon,tessie,glider', `one row, the table's order (${L.legend}: ${ids})`);
+    check(L.rows.every((r) => r.y === L.rows[0].y) && L.rows.every((r) => near(r.w, L.rows[0].w, 2)) && L.rows.every((r, i) => !i || r.x >= L.rows[i - 1].x + L.rows[i - 1].w - 1),
+      `three equal columns side by side (${L.rows.map((r) => `${r.x}+${r.w}@${r.y}`).join(', ')})`);
+    check(L.rows.every((r) => r.h >= 44), `columns of 44 px or more (${L.rows.map((r) => r.h).join(', ')})`);
+    check(L.rows.every((r) => !r.cut.length), `no name cut (${JSON.stringify(L.rows.flatMap((r) => r.cut))})`);
+    const legendB = Math.max(...L.rows.map((r) => r.b));
+    check(!!L.picks && L.strip.y >= legendB && near(L.strip.x, L.rows[0].x) && L.go.word === 'Set sail',
+      `Sail chosen: its sub-modes under the row of columns (strip ${JSON.stringify(L.strip)}, legend ends ${legendB}), Set sail`);
+    const go0 = L.go.y, strip0 = L.strip.h;
     check(!L.above.length, `Sail: nothing above the title (${L.above.join(', ')})`);
-    // the glider's strip holds its three crafts and under them its flights, Arcade · Sim (controls, full ink like Sail's sub-modes)
-    // across the card's whole width; Tessie's her
-    // caption on the term column
-    for (const [id, word, said, next, quiet] of [['tessie', 'Dive in', /^Swims in water 10\sm deep or more\.$/, 'glider', true], ['glider', 'Launch', /^Hang glider\s*Paraglider\s*Sailplane\s*Arcade\s*Sim$/, null, false]]) {
+    for (const [id, word, said, quiet] of [['tessie', 'Dive in', /^Swims in water 10\sm deep or more\.$/, true], ['glider', 'Fly The Narrows', /^Hang glider\s*Sailplane\s*Paraglider$/, false]]) {
       await page.click(`#lk-load .lk-ledger [data-vb=${id}]`); await page.waitForTimeout(400);
       L = await read(page);
       const r = L.rows.find((x) => x.id === id);
-      check(L.rows.filter((x) => x.on).map((x) => x.id).join() === id && r.tab === 0, `${id}: the one lit row and the tab stop`);
-      check(!L.picks && L.cap && near(L.cap.y, r.b) && near(L.cap.x, quiet ? r.text.x : r.x) && said.test(L.cap.text), `${id}: its caption under its row (${JSON.stringify(L.cap)}; row ${r.b})`);
-      const below = next ? L.rows.find((x) => x.id === next).y : (L.course ?? L.place).y;
-      check(L.cap.b + 6 <= below, `${id}: the caption's last line clears the next rule by 6 px or more (caption ends ${L.cap.b}, next at ${below})`);
-      if (quiet) check(L.cap.ink <= 0.75, `${id}: the caption in a quieter ink than the row's line (${L.cap.ink})`);
-      if (id === 'tessie') check(near(sailGap, tightGap(picksH, L.cap.h), 2) && L.strip.h === strip0,
-        `Sail's rows tight: the sub-modes' line to Tessie's row ${sailGap} px (${tightGap(picksH, L.cap.h)} from Tessie's caption), her strip as Sail's (${L.strip.h}, ${strip0})`);
+      check(L.rows.filter((x) => x.on).map((x) => x.id).join() === id && r.tab === 0, `${id}: the one lit column and the tab stop`);
+      check(!L.picks && L.cap && L.cap.y >= legendB && near(L.cap.x, L.rows[0].x) && said.test(L.cap.text), `${id}: its strip under the row (${JSON.stringify(L.cap)}; legend ends ${legendB})`);
+      const below = (L.course ?? L.place).y;
+      check(L.cap.b + 6 <= below || !quiet, `${id}: the caption's last line clears the next rule by 6 px or more (caption ends ${L.cap.b}, next at ${below})`);
+      if (quiet) check(L.cap.ink <= 0.75, `${id}: the caption in a quieter ink than the column's name (${L.cap.ink})`);
       check(!L.above.length, `${id}: nothing above the title (${L.above.join(', ')})`);
-      // the glider adds its flights' line to its strip and its course row under it, above the start: the go button moves down by those
-      // heights, no more
-      const extra = id === 'glider' ? (L.course?.h ?? -1) + L.strip.h - strip0 : 0;
-      if (id === 'glider') check(!!L.course && L.course.y >= L.cap.b && L.course.b <= L.place.y && L.course.y > L.rows.at(-1).b,
-        `glider: its course row under its strip and above the start, not over the title (course ${JSON.stringify(L.course)}, strip ends ${L.cap.b}, start at ${L.place.y})`);
-      else check(!L.course, `${id}: no course row`);
-      check(L.go.word === word && L.go.y === go0 + extra, `${id}: the go button reads ${word} at y ${go0 + extra} (${L.go.word}, ${L.go.y})`);
+      if (id === 'glider') {
+        const C = await courses(page);
+        check(!!L.course && L.course.y >= L.cap.b - 1 && L.course.b <= L.go.y && L.place.h === 0 && C?.ids.join() === 'narrows,pine-skim,tea-time,runway-18,free' && !C.cut.length,
+          `glider: its course list under the crafts, the start row gone (a course is its place), Free flight last, no word cut (course ${JSON.stringify(L.course)}, ${JSON.stringify(C)})`);
+      } else check(!L.course && L.strip.h === strip0, `${id}: no course list; its strip as tall as Sail's (${L.strip.h}, ${strip0})`);
+      check(L.go.word.toLowerCase() === word.toLowerCase() && (id === 'glider' ? L.go.y > L.course.b : L.go.y === go0), `${id}: the go button reads ${word} (${L.go.word}, y ${L.go.y}; Sail's ${go0})`);
     }
     await page.click('#lk-load .lk-ledger [data-vb=halcyon]'); await page.waitForTimeout(300);
     await page.focus('#lk-load .lk-ledger [data-vb=halcyon]');
-    await page.keyboard.press('ArrowDown'); L = await read(page);
-    check(L.focus === 'tessie' && L.rows.find((r) => r.id === 'halcyon').on, `↓ moves to Tessie without picking (${L.focus})`);
+    await page.keyboard.press('ArrowRight'); L = await read(page);
+    check(L.focus === 'tessie' && L.rows.find((r) => r.id === 'halcyon').on, `→ moves to Tessie without picking (${L.focus})`);
     await page.keyboard.press('End'); L = await read(page); const atEnd = L.focus;
     await page.keyboard.press('Enter'); await page.waitForTimeout(300); L = await read(page);
-    check(atEnd === 'glider' && L.rows.find((r) => r.id === 'glider').on && L.go.word === 'Launch', `End: Glider; Enter picks it (${atEnd})`);
+    check(atEnd === 'glider' && L.rows.find((r) => r.id === 'glider').on && /^Fly /i.test(L.go.word), `End: Glider; Enter picks it (${atEnd}, ${L.go.word})`);
     await page.keyboard.press('Home'); await page.keyboard.press('Space'); await page.waitForTimeout(300); L = await read(page);
     check(L.focus === 'halcyon' && L.rows[0].on, `Home and Space: Sail picked again (${L.focus})`);
     await page.evaluate(() => document.querySelector('#lk-load .lk-ledger [data-vb=tessie]').setAttribute('aria-checked', 'true'));
@@ -127,20 +126,12 @@ try {
   {
     const { ctx, page, errors } = await open({ ipad: true });
     const L = await read(page);
-    check(L.legend === '1' && L.rows.length === 3 && L.rows.every((r) => r.h >= 44), `iPad: three rows of 44 px or more (${L.rows.map((r) => r.h).join(', ')})`);
-    await page.tap('#lk-load .lk-ledger [data-vb=tessie]'); await page.waitForTimeout(400);
-    const T = await read(page), gap = L.rows[1].y - L.picks.b;
-    check(near(gap, tightGap(L.picks.h, T.cap.h), 2), `iPad: Sail's rows tight, the sub-modes' line to Tessie's row ${gap} px (${tightGap(L.picks.h, T.cap.h)} from Tessie's caption)`);
+    check(L.legend === '1' && L.rows.length === 3 && L.rows.every((r) => r.h >= 44), `iPad: three columns of 44 px or more (${L.rows.map((r) => r.h).join(', ')})`);
     const links = await page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-links > .lk-link:not(.lk-go)')].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(); return [e.textContent.trim(), Math.round(b.left), Math.round(b.right)]; }));
     const gaps = links.slice(1).map((l, i) => l[1] - links[i][2]);
-    // the Glider: its flights' 44 px line ends on the course row's rule (its own slack under the words is the air; no 30 px hole)
     await page.tap('#lk-load .lk-ledger [data-vb=glider]'); await page.waitForTimeout(400);
-    const G = await read(page), fms = await page.evaluate(() => Math.round(document.querySelector('#lk-load .lk-row.plan > .tcap.craft > .fms').getBoundingClientRect().bottom));
-    check(G.course && G.course.y - fms >= 0 && G.course.y - fms <= 4, `iPad: the Glider's Arcade/Sim line ends on the course row (${G.course?.y - fms} px between)`);
-    // its crafts' words and its flights' a desktop's line apart (36 px), not two 44 px lines
-    const pitch = await page.evaluate(() => { const mid = (e) => { const b = e.getBoundingClientRect(); return (b.top + b.bottom) / 2; };
-      return Math.round(mid(document.querySelector('#lk-load .lk-row.plan > .tcap.craft .lk-fm')) - mid(document.querySelector('#lk-load .lk-row.plan > .tcap.craft .lk-craft'))); });
-    check(pitch >= 34 && pitch <= 38, `iPad: the Glider's crafts to Arcade ${pitch} px, a desktop's pitch`);
+    const C = await courses(page);
+    check(!!C && C.fm >= 44 && C.tiles.every((h) => h >= 44), `iPad: the Glider's flight switch and course tiles 44 px or more (${C?.fm}; ${C?.tiles.join(', ')})`);
     check(links.length === 4 && gaps.every((g) => g >= 12) && links.at(-1)[2] <= L.place.x + L.place.w + 1, `iPad: the page links keep 12 px or more between words, inside the card's column (${links.map((l) => l[0]).join(' | ')}: ${gaps.join(', ')})`);
     check(!errors.length, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();

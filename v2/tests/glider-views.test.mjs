@@ -197,7 +197,7 @@ test('the top bar\'s craft switch: aloft, the next craft flies on from the same 
   const craft = { id: 'hang' }, { G, veils } = player(craft);
   assert.equal(G.craftId, null, 'not flying: no craft on the bar');
   assert.ok(G.swap().ok); frames(G, 40);
-  assert.deepEqual(G.crafts.map((r) => r[0]), ['hang', 'para', 'sailplane'], 'the card\'s three crafts in its order');
+  assert.deepEqual(G.crafts.map((r) => r[0]), ['hang', 'sailplane', 'para'], 'the card\'s three crafts in its order (the two heroes first)');
   assert.ok(G.crafts.every(([, word, mark]) => word && MARKS[mark]), 'each with its word and mark');
   assert.equal(new Set(G.crafts.map((r) => r[2]).concat(activityRows().find((r) => r.id === 'glider').glyph)).size, 4, 'each craft\'s own mark, none the activity button\'s beside it');
   assert.equal(G.craftId, 'hang');

@@ -10,8 +10,8 @@ import { MARKS } from '../ui/activityMarks.js';
 import { activityRows, addActivity, activityRow } from '../engine/activities.js';
 import { GO_WORDS } from '../ui/frontPlan.js';
 
-const rowsOf = (html) => [...html.matchAll(/<button type="button" class="vb" role="radio" data-vb="([\w-]+)" aria-label="([^"]*)" aria-checked="(\w+)" tabindex="(-?\d)">(<svg class="vg"[^]*?<\/svg>)<span class="nm"><b>([^<]+)<\/b>(?:<i>([^<]+)<\/i>)?<\/span><\/button>/g)]
-  .map((m) => ({ id: m[1], label: m[2], on: m[3] === 'true', tab: +m[4], svg: m[5], name: m[6], line: m[7] ?? null }));
+const rowsOf = (html) => [...html.matchAll(/<button type="button" class="vb" role="radio" data-vb="([\w-]+)" aria-label="([^"]*)"(?: title="([^"]*)")? aria-checked="(\w+)" tabindex="(-?\d)">(<svg class="vg"[^]*?<\/svg>)<span class="nm"><b>([^<]+)<\/b>(?:<i>([^<]+)<\/i>)?<\/span><\/button>/g)]
+  .map((m) => ({ id: m[1], label: m[2], title: m[3] ?? null, on: m[4] === 'true', tab: +m[5], svg: m[6], name: m[7], line: m[8] ?? null }));
 
 test('the legend lists the table\'s rows in its order: Sail (the boat\'s pick id) lit and the one tab stop, each its vignette, name and line', () => {
   const rows = rowsOf(ledgerHtml());
@@ -20,6 +20,7 @@ test('the legend lists the table\'s rows in its order: Sail (the boat\'s pick id
   assert.deepEqual(rows.map((r) => [r.on, r.tab]), rows.map((_, i) => [i === 0, i === 0 ? 0 : -1]));
   for (const [i, r] of activityRows().entries()) {
     assert.equal(rows[i].name, r.label); assert.equal(rows[i].line, r.sub); assert.equal(rows[i].label, `${r.label}, ${r.sub}`);
+    assert.equal(rows[i].title, r.sub, `${r.id}: its line on a hover (the one row of columns shows the name alone)`);
     assert.equal(rows[i].svg, vignette(r), `${r.id}: its vignette`);
     assert.ok(ART[r.id], `${r.id}: an engraved scene of its own`);
     assert.equal(pickRow(pickId(r)), r);
@@ -45,7 +46,7 @@ test('captions and go words come from the rows: Sail\'s modes keep theirs, anoth
     assert.equal(GO_WORDS[r.id], undefined, `${r.id}: no second copy of its go word`);
   }
   assert.deepEqual(Object.keys(GO_WORDS), ['sail', 'cruise', 'regatta']);
-  assert.ok(FOLD_AT >= 4 && FOLD_AT <= 6, 'the legend folds before it outgrows the card');
+  assert.equal(FOLD_AT, 4, 'one row of columns up to three activities (a fourth column would cut a long name), two folded columns from four');
 });
 
 // last: it adds rows to the table for the rest of this file
@@ -79,14 +80,21 @@ test('the glider\'s crafts: a radio per craft in the crafts\' order (the chosen 
   assert.ok(para.includes(CRAFT_ART.para.bold) && para.includes(CRAFT_ART.para.fine) && !para.includes(ART.glider.bold), 'both cuts of the canopy, not the delta');
 });
 
-test('the glider\'s strip: the crafts\' radio group, then the flights\' (Arcade · Sim, Sim the real polar), each with its chosen one lit and the tab stop', async () => {
+test('the glider\'s strip: the crafts\' radio group, the two heroes first (Hang glider, Sailplane, then Paraglider), the chosen one lit and the tab stop', async () => {
   const { gliderStripHtml } = await import('../ui/chart/panelPlan.js');
-  const { FLIGHT_MODES, flightOf } = await import('../ui/crafts.js');
-  const h = gliderStripHtml('para', 'pro');
-  assert.match(h, /^<div class="crs" role="radiogroup" data-own-keys="arrows" aria-label="Craft">.*<\/div><div class="fms" role="radiogroup" data-own-keys="arrows" aria-label="Flight">/);
-  const fs = [...h.matchAll(/data-fm="(\w+)" aria-checked="(\w+)" tabindex="(-?\d)">([^<]+)</g)].map((m) => [m[1], m[2], m[3], m[4]]);
-  assert.deepEqual(fs, [['arcade', 'false', '-1', 'Arcade'], ['pro', 'true', '0', 'Sim']], 'shown as Sim, not PRO');
+  const { CRAFTS, FLIGHT_MODES, flightOf } = await import('../ui/crafts.js');
+  const h = gliderStripHtml('para');
+  assert.match(h, /^<div class="crs" role="radiogroup" data-own-keys="arrows" aria-label="Craft">.*<\/div>$/);
+  assert.deepEqual(CRAFTS.map((r) => r[0]), ['hang', 'sailplane', 'para']);
+  assert.deepEqual([...h.matchAll(/data-craft="(\w+)"/g)].map((m) => m[1]), ['hang', 'sailplane', 'para']);
+  assert.doesNotMatch(h, /data-fm=/, 'the flights live in the course list\'s head, not the strip');
   assert.deepEqual(FLIGHT_MODES.map((r) => r[0]), ['arcade', 'pro']);
   assert.equal(flightOf(true), 'pro'); assert.equal(flightOf(false), 'arcade');
   assert.match(h, /data-craft="para" aria-checked="true"/);
+});
+
+test('the ledger\'s first paint carries an empty course list (filled with the glider picked) and no course row or plate', () => {
+  const h = ledgerHtml();
+  assert.match(h, /<div class="lr cl" data-lr="course" role="group" aria-label="Courses" hidden><\/div>/);
+  assert.doesNotMatch(h, /<button[^>]*data-lr="course"/);
 });

@@ -35,7 +35,7 @@ export const SETTINGS = {
   vessel: 'halcyon',         // the chosen vessel (src/vessels/); ?vessel= wins
   lastMode: '',              // v2's panel (modeSelects): the mode last entered (cruise | sail | regatta), lit first on the entrance; '' none yet (Sail)
   glider: 'hang',            // the glider the Glider activity flies (v2: the menu card's craft row, v2/ui/chart/panelPlan.js): hang | para | sailplane
-  gliderCourse: '',          // the glider's course picked on the menu card (v2/sim/flightCourses.js ids; v2/ui/chart/panelPlates.js): '' free flight
+  gliderCourse: 'narrows',   // the glider's course picked on the menu card (v2/sim/flightCourses.js ids; v2/ui/chart/panelPlan.js): '' free flight; a first visit flies The Narrows' ring run
   gliderBests: {},           // the glider courses' bests on this device, { 'course:craft:mode': s or points } (v2/ui/gliderGame.js bestKey)
   gliderSmoke: false,        // the glider's wingtip smoke, G in flight (v2/render/wingSmoke.js): off until the player turns it on
   launchRun: false,          // the glider's run down the ramp was seen once (v2/sim/hillLaunch.js; living/gliderPlayer.js release sets it): from then on R or Space during the run releases at once

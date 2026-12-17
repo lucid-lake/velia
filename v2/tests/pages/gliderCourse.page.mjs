@@ -3,9 +3,10 @@
 //   the run    the countdown in the course's own air (its steady wind and hour, not the page's), then the clock; the HUD top centre
 //              (the clock, the gate count, the medal's mark to beat); the gates drawn
 //              (render/gates.js: one draw, the next ring and the one after); every gate in order, the finish
-//   the plate  the menu card's Course row with the Glider picked: Free flight and the three courses with their medals; a pick, then Launch
+//   the list   the menu card's course tiles with the Glider picked: the four courses, then Free flight (the last pick here), no medal
+//              yet; a tile's pick names the go button (Fly The Narrows), then Launch
 //   the card   the course's name, its time, the medal and the best, Retry (R) and Next; the best saved in the settings store and its
-//              medal on the plate, in the Arcade column (the flight it was won in)
+//              medal and time on The Narrows' tile, with Arcade lit (the flight it was won in)
 //   R          the course again from its start within 1 s of test time: the countdown, the clock at 0, the first gate next
 //   a crash    into the lake mid-run: the hit plays live (no replay, no word), then flying again at the last gate within 1.5 s; into the
 //              crowns at over 80 km/h: the wing drawn at its stop and on screen for the whole beat; low over them no flight tip shows
@@ -21,16 +22,17 @@ const G = (t) => t.eval(() => window.__velia.played.get('glider').stats(), null,
 try {
   const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
   await t.pause(1200);
-  const row = () => t.eval(() => { const r = document.querySelector('#lk-load .lk-ledger [data-lr=course]'); return r && !r.hidden ? r.querySelector('.v').textContent : null; }, null, 'the course row');
-  check(await row() === null, 'the course row hidden with Sail picked');
+  // the course tiles as shown: [id, name, lit, medal, best]; null while the list is not on the card
+  const tiles = () => t.eval(() => { const l = document.querySelector('#lk-load .lk-ledger [data-lr=course]'); if (!l || l.hidden || !l.getClientRects().length) return null;
+    return [...l.querySelectorAll('[data-cs]')].map((b) => [b.dataset.cs, b.querySelector('.nm b').textContent, b.getAttribute('aria-checked') === 'true', b.querySelector('.mw')?.dataset.medal ?? '', b.querySelector('.bt')?.textContent ?? '']); }, null, 'the course tiles');
+  const go = () => t.eval(() => document.querySelector('#lk-load .lk-links .lk-go').textContent.trim(), null, 'the go button');
+  check(await tiles() === null, 'no course list with Sail picked');
   await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
-  check(await row() === 'Free flight', `the Glider picked: the course row reads ${await row()}`);
-  // the plate: Free flight and the four courses, no medal yet; a pick is the row's word
-  await t.page.click('#lk-load .lk-ledger [data-lr=course]'); await t.pause(300);
-  const plate = await t.eval(() => [...document.querySelectorAll('#lk-cond [data-pc^="course:"]')].map((b) => [b.dataset.pc, b.querySelector('.nm').textContent, [...b.querySelectorAll('.mw')].map((w) => w.dataset.medal ?? '').join('')]), null, 'the course plate');
-  check(plate.map((r) => r[1]).join('|') === 'Free flight|The Narrows|Pine skim|Tea time|Runway 18' && plate.every((r) => r[2] === ''), `the plate lists the courses: ${JSON.stringify(plate)}`);
-  await t.page.click('#lk-cond [data-pc="course:narrows"]'); await t.pause(300);
-  check(await row() === 'The Narrows', `the pick: the row reads ${await row()}`);
+  const L0 = await tiles();
+  check(L0?.map((r) => r[1]).join('|') === 'The Narrows|Pine skim|Tea time|Runway 18|Free flight' && L0.find((r) => r[2])?.[0] === 'free' && L0.every((r) => r[3] === '' && r[4] === ''),
+    `the Glider picked: the courses, then Free flight (lit: the last pick here), no medal yet: ${JSON.stringify(L0)}`);
+  await t.page.click('#lk-load .lk-ledger [data-cs=narrows]'); await t.pause(300);
+  check((await tiles()).find((r) => r[2])?.[0] === 'narrows' && /^Fly The Narrows$/i.test(await go()), `the pick: The Narrows lit, the go button reads ${await go()}`);
   // the skipper's lines from here on (the flight's tips go through it)
   await t.eval(() => {
     const h = window.__velia.m4.ui.services.get('hint'), note = h.note;
@@ -78,12 +80,15 @@ try {
   check((box.l >= 0.75 || box.t >= 0.62) && box.r <= 1 && box.b <= 1, `the end card does not cover the craft (${JSON.stringify(box)})`);
   const saved = await t.eval(() => JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}').gliderBests ?? {}, null, 'the saved bests');
   check(saved['narrows:hang:arcade'] === end.result, `the best saved: ${JSON.stringify(saved)}`);
-  // the menu card: the course row, its plate's gold
+  // the menu card: The Narrows' tile shows the medal and the time, with Arcade lit (the flight it was won in); none under Sim
   await t.page.keyboard.press('Escape'); await t.pause(800);
-  await t.page.click('#lk-load .lk-ledger [data-lr=course]'); await t.pause(300);
-  const medal = await t.eval(() => [...document.querySelectorAll('#lk-cond [data-pc="course:narrows"] .mw')].map((w) => `${w.dataset.fm}:${w.dataset.medal ?? ''}`).join(), null, 'The Narrows\' medals on the plate');
-  check(medal === `arcade:${end.medal},pro:`, `the plate shows The Narrows' medal in the flight it was won in, Arcade (${medal})`);
-  await t.page.keyboard.press('Escape'); await t.pause(200); await t.page.keyboard.press('Escape'); await t.pause(800);
+  const won = (await tiles())?.find((r) => r[0] === 'narrows');
+  check(won?.[3] === end.medal && won?.[4] === clock, `The Narrows' tile shows its ${end.medal} medal and ${clock} with Arcade lit (${JSON.stringify(won)})`);
+  await t.page.click('#lk-load .lk-ledger .cl [data-fm=pro]'); await t.pause(300);
+  const sim = (await tiles())?.find((r) => r[0] === 'narrows');
+  check(sim?.[3] === '' && sim?.[4] === '', `with Sim lit: no medal, no time yet (${JSON.stringify(sim)})`);
+  await t.page.click('#lk-load .lk-ledger .cl [data-fm=arcade]'); await t.pause(300);
+  await t.page.keyboard.press('Escape'); await t.pause(800);
   // R: the course again within 1 s
   await t.page.keyboard.press('r');
   const back = await h.maybe(t.until(() => { const c = window.__velia.played.get('glider').stats().course; return c?.state === 'countdown' && c.clock === 0 && c.next === 0; }, null,

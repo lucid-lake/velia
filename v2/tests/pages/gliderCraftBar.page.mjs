@@ -15,7 +15,7 @@ if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --ba
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
-const SEEN = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true })); sessionStorage.setItem('seeded', '1'); } } catch {} };
+const SEEN = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, gliderCourse: '' })); sessionStorage.setItem('seeded', '1'); } } catch {} };
 const IPAD = 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 const Q = 'seed=1&wind=3&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=off&cinema=0&birth=zephyr-cove';
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
@@ -63,7 +63,7 @@ try {
     check(b.camIcon, 'the camera ▾ wears the camera icon, not the craft\'s mark');
     await tap('.lk-view:not(.off) .xt[data-x=craft]'); await page.waitForTimeout(300);
     const m0 = await menu(page, 'Craft');
-    check(m0?.rows.join() === 'hang,para,sailplane,arcade,pro,smoke' && m0.lit.join() === 'hang,arcade',
+    check(m0?.rows.join() === 'hang,sailplane,para,arcade,pro,smoke' && m0.lit.join() === 'hang,arcade',
       `its menu: the three crafts, the flights, the wingtip smoke; the hang glider and Arcade lit, the smoke off in free flight (${JSON.stringify(m0)})`);
     const before = await G(page);
     await tap('.lk-timepick[aria-label=Craft] button[data-id=para]'); await flying(page, 'para'); await page.waitForTimeout(700);
@@ -82,8 +82,8 @@ try {
     check(eyeHead.drawn && eyeHead.eyeInHead && chaseHead.drawn && !chaseHead.eyeInHead, `the pilot's view: the figure drawn without its head; the chase: with it (${JSON.stringify({ eyeHead, chaseHead })})`);
     // the keyboard: Enter on the control opens the menu on the lit row; the arrows move (round the ends); Enter flies that craft
     await page.focus('.lk-view:not(.off) .xt[data-x=craft]'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
-    const k0 = await menu(page, 'Craft'); for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown'); const k1 = await menu(page, 'Craft');
-    check(k0?.focus === 'sailplane' && k1?.focus === 'hang', `Enter opens it on the sailplane, ArrowDown past the flights and the smoke goes round to the hang glider (${k0?.focus} → ${k1?.focus})`);
+    const k0 = await menu(page, 'Craft'); for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown'); const k1 = await menu(page, 'Craft');
+    check(k0?.focus === 'sailplane' && k1?.focus === 'hang', `Enter opens it on the sailplane, ArrowDown past the paraglider, the flights and the smoke goes round to the hang glider (${k0?.focus} → ${k1?.focus})`);
     await page.keyboard.press('Enter'); await flying(page, 'hang'); await page.waitForTimeout(500);
     check((await bar(page)).word === 'Hang glider' && !(await menu(page, 'Craft')), 'Enter on its row: round to the hang glider');
     await page.keyboard.press('t'); await page.waitForFunction(() => window.__velia.played.as === 'boat', null, { timeout: 20000 }); await page.waitForTimeout(800);

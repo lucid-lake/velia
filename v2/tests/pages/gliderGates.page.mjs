@@ -21,8 +21,7 @@ try {
   const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
   await t.pause(1200);
   await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
-  await t.page.click('#lk-load .lk-ledger [data-lr=course]'); await t.pause(300);
-  await t.page.click('#lk-cond [data-pc="course:narrows"]'); await t.pause(300);
+  await t.page.click('#lk-load .lk-ledger [data-cs=narrows]'); await t.pause(300);
   await t.page.click('#lk-load .lk-links .lk-go');
   await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.course?.state === 'countdown', null, { what: 'The Narrows\' countdown', within: 60, timeout: 180000, step: 0.1, alsoWall: true });
   await t.eval(() => window.__velia.played.get('glider').autopilot(true), null, 'the pilot\'s hands');

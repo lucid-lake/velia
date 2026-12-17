@@ -70,13 +70,13 @@ export function frameSize(shot, height = null) {
 }
 
 // A "card" manoeuvre's hands (pilot.mjs), as a player's: Esc opens the menu card over the flight, then the mouse goes to the Glider
-// page, the craft, Arcade or Sim, the course's row and Launch, one click at a time. → [{ key } | { click: <css selector> }], each
+// page, the craft, Arcade or Sim, the course's tile and Launch, one click at a time. → [{ key } | { click: <css selector> }], each
 // with s: the seconds it is given before the next (the card's own motion)
 export function cardSteps(m) {
   const steps = [{ key: 'Escape', s: 1.2 }, { click: '#lk-load .lk-ledger [data-vb=glider]', s: 0.7 }];
   if (m.craft) steps.push({ click: `#lk-load .lk-craft[data-craft=${m.craft}]`, s: 0.6 });
   if (m.flight) steps.push({ click: `#lk-load .lk-fm[data-fm=${m.flight === 'sim' ? 'pro' : 'arcade'}]`, s: 0.6 });
-  if (m.course) steps.push({ click: '#lk-load .lk-ledger [data-lr=course]', s: 0.6 }, { click: `#lk-cond [data-pc="course:${m.course}"]`, s: 0.7 });
+  if (m.course) steps.push({ click: `#lk-load .lk-ledger [data-cs="${m.course}"]`, s: 0.7 });
   if (m.launch !== false) steps.push({ click: '#lk-load .lk-links .lk-go', s: 0.4 });
   return steps;
 }

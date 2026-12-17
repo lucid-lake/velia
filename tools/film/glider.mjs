@@ -174,7 +174,7 @@ try {
     await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
     if (shot.craft) { await t.page.click(`#lk-load .lk-craft[data-craft=${shot.craft}]`); await t.pause(300); }
     if (shot.flight) { await t.page.click(`#lk-load .lk-fm[data-fm=${shot.flight === 'sim' ? 'pro' : 'arcade'}]`); await t.pause(300); }
-    if (shot.course) { await t.page.click('#lk-load .lk-ledger [data-lr=course]'); await t.pause(300); await t.page.click(`#lk-cond [data-pc="course:${shot.course}"]`); await t.pause(300); }
+    await t.page.click(`#lk-load .lk-ledger [data-cs="${shot.course ?? 'free'}"]`); await t.pause(300);   // a shot with no course: a free flight
     await t.page.click('#lk-load .lk-links .lk-go');
     const start = shot.start ?? (shot.course ? 'course' : 'aloft');
     await t.until((want) => {
