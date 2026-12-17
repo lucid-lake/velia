@@ -489,8 +489,8 @@ function buildAspen(layer, S, shape) {
   return out.finish({ layer, id: S.id, boughs: NB + NL, clipped: 0 });
 }
 
-// a growing vertex/index list, packed into typed arrays at the end (forest/eztree/mesh.js builds into it too)
-export class Mesh {
+// a growing vertex/index list, packed into typed arrays at the end
+class Mesh {
   constructor() { this.v = []; this.i = []; this.nv = 0; }
   put(...f) { for (let k = 0; k < FL; k++) this.v.push(f[k]); return this.nv++; }
   tri(a, b, c) { this.i.push(a, b, c); }
