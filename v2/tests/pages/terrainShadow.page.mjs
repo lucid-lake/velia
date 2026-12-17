@@ -7,8 +7,9 @@
 //   the night (21:36): the terrain shadow's sky light never lights it (the same forest with ?tshadow=0 within 3 levels a
 //     channel); look/v2-night-look (2026-11-15, "never sailing blind") made the night readable on purpose (the
 //     forest 1,6,8 → 5,24,22 with the shadow on or off alike), so the forest stays a silhouette (its luma ≤ 0.7 × the sky's
-//     above the far shore: 19.8 against 30.6, 0.65) and is never black (green ≥ 12: 6 before the night look). The old lock
-//     (within 3 of 2,8,10) pinned the pre-night-look exposure, not the shadow.
+//     above the far shore: 19.8 against 30.6, 0.65) and is never black (green ≥ 10: 6 before the night look). The old lock
+//     (within 3 of 2,8,10) pinned the pre-night-look exposure, not the shadow. The near pines' dark needles (2026-12-16) took
+//     this forest from 2,13,19 to 2,11,16 on purpose, so the floor moved from 12 to 10; black is still 6.
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/terrainShadow.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -25,7 +26,7 @@ export const CASES = Object.freeze([
   // the July snowline (summer snow only on the high crest, 2,750 m on the map's day): this slope, v1's spring snow cap, is bare rock
   { name: 'the old snow cap\'s slope at 13:00, bare in July', q: 'hour=13&campos=1050,3,-820&camlook=-1950,40,-820', box: [770, 95, 800, 105], bare: true },
 ]);
-export const NIGHT = Object.freeze({ q: 'hour=21.6&campos=1050,3,-820&camlook=-1071,40,-2941', box: [120, 300, 400, 350], sky: [800, 20, 1200, 140], silhouette: 0.7, green: 12 });
+export const NIGHT = Object.freeze({ q: 'hour=21.6&campos=1050,3,-820&camlook=-1071,40,-2941', box: [120, 300, 400, 350], sky: [800, 20, 1200, 140], silhouette: 0.7, green: 10 });
 const luma = (m) => 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2];
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
