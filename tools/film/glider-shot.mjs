@@ -3,7 +3,8 @@
 //
 // A shot file:
 //   { "name": "ramp-run", "about": "…", "duration": 4, "fps": 60, "size": [1920, 1080],
-//     "url": { "birth": "fannette", "hour": 6.5, "wind": 2, "seed": 1, … },   the page (a start by its birth; a course flies its own hour)
+//     "url": { "birth": "fannette", "hour": 6.5, "wind": 2, "seed": 1, … },   the page (a start by its birth; the hour is the take's light,
+//                                                a course's too: its wind and lift stay the course's own)
 //     "settings": { "launchRun": false },      settings seeded before the load, over a welcomed player's (the first run and winch play in full when unset)
 //     "craft": "hang" | "para" | "sailplane", "flight": "arcade" | "sim", "course": "narrows" | … | null,
 //                                               clicked on the menu card: a Launch reads the card, not the settings

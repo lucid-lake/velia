@@ -5,7 +5,7 @@
   "duration": 5,
   "fps": 60,
   "size": [1920, 1080],
-  "url": { "birth": "ski-run", "hour": 8, "windspeed": 5, "winddir": 200, "seed": 1 },
+  "url": { "birth": "ski-run", "hour": 19.8, "windspeed": 5, "winddir": 200, "cloudcov": 0.3, "seed": 1 },
   "craft": "sailplane",
   "flight": "arcade",
   "start": "winch",

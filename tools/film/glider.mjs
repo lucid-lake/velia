@@ -41,7 +41,7 @@ const settings = { ...SEEN, ...shot.settings }, query = takeQuery(shot).replace(
 const G = (fn, arg) => `(${fn})(window.__velia.played.get('glider'), ${JSON.stringify(arg ?? null)})`;
 // The take's clocks pinned (the shot's "pin"): a Launch's load takes a different count of frames each run, so the sim clock (the
 // wind's, the water's) and the day's hour stand a little differently when the craft first flies. The sim clock is stepped on to
-// the pin, the hour set to the URL's (a course turns the page to its own), and the flight begun again from there: a course from its
+// the pin, the hour set to the URL's, and the flight begun again from there: a course from its
 // countdown, a winch launch from its line-up; a pilot on the ramp has only stood. Answers the clocks as pinned, for the cut log.
 async function pin(t, glider, stats, s) {
   const clockT = () => t.eval(() => window.__velia.clock.t, null, 'the sim clock');
@@ -55,8 +55,11 @@ async function pin(t, glider, stats, s) {
     if (!await glider((g, id) => g.startCourse(id), s.course.id, 'the course begun again')) throw new Error('the pin: the course did not begin again');
     await t.sailFor(0.5);   // into the veil, the old run still on
     await t.until(() => { const c = window.__velia.played.get('glider').stats().course; return c?.state === 'countdown' && c.wait <= 2.5; }, null, { what: 'the pin: the course\'s countdown again', within: 10, step: 1 / 60 });
-  } else {
-    await t.eval((h) => window.__velia.clock.setHour(h), shot.url.hour, 'the hour pinned');
+  }
+  // the take's light: a course turns the page to its own hour at its start, and the take turns it on to the shot's (the course's
+  // wind and lift stay its own)
+  await t.eval((h) => window.__velia.clock.setHour(h), shot.url.hour, 'the hour pinned');
+  if (!s.course) {
     if (s.state === 'winch' && !shot.place) {
       await glider((g) => g.again(), null, 'the launch again');
       await t.sailFor(0.5);
