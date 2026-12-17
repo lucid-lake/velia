@@ -192,8 +192,9 @@ export const HELMET = Object.freeze({ shell: Object.freeze([0.17, 0.172, 0.176])
 export const WRINKLE = Object.freeze({ m: 0.0025, noseN: 22, noseL: 1.6, tipN: 16, tipL: 1.1, lower: 0.4 });
 export const XPLY = Object.freeze({ pitchM: 0.08, wM: 0.0025, dark: 0.6 });
 // the light through the hang glider's sail (gliderLook.js cloth): the share of the far face's sky light that comes through (the sun's
-// always does, by PANELS.transmit), and the share the frame inside the sail (the keel, the crossbar: CROSSBAR) takes of it
-export const SAIL_THROUGH = Object.freeze({ sky: 1.0, frame: 0.55 });
+// always does, by PANELS.transmit), the share the frame inside the sail (the keel, the crossbar: CROSSBAR) takes of it, and the share
+// a batten takes (its tube's half width battenM, m)
+export const SAIL_THROUGH = Object.freeze({ sky: 1.0, frame: 0.6, batten: 0.8, battenM: 0.010 });
 // the camber's slope added once more to the top surface's shading normal (1: twice the true slope's tilt)
 const FILM_CAMBER = 1.0;
 // the hang glider's broken wing after a hard crash (the pose's fold: its side, the amount 0 … 1, living/gliderCrash.js): outboard of
@@ -207,7 +208,7 @@ export const HANG_FOLD = Object.freeze({ hingeU: 0.42, bendU: 0.22, deg: 65, swe
 // crumpled crumpleM up and down in soft folds (waveK rad per m); the line ends on the cloth move with it
 export const COLLAPSED_NO_SHADOW = 0.3;
 export const PARA_COLLAPSE = Object.freeze({ span: 0.45, chord: 0.35, sagM: 0.8, crumpleM: 0.35, lay: 0.85, waveK: Object.freeze([2.1, 3.3, 1.7, 1.3]) });
-export const FLEX = Object.freeze({ rise: 0.10, twist: 0.06, scallop: 0.012, flutter: 0.004, flutterHz: 9, vTrim: 12.0, maxM: 0.25 });
+export const FLEX = Object.freeze({ rise: 0.10, twist: 0.06, scallop: 0.006, flutter: 0.004, flutterHz: 9, vTrim: 12.0, maxM: 0.25 });
 // the levels by the span's size on the screen (px): near at 160 px or more, mid down to 16, far down to 3, none under (8 % of
 // hysteresis about the last level); and the 6 km draw limit
 export const LOD_PX = Object.freeze({ near: 160, mid: 16, far: 3, hyst: 0.08, drawM: 6000 });
@@ -699,8 +700,8 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let ch = max(${f(chordAt(0))} * (1.0 - au) + ${f(HANG.tipChordM)} * au, 0.3);
       let bu = au * ${HANG.battens}.0; let bd = (fract(bu + 0.5) - 0.5) / ${HANG.battens}.0 * ${f(HANG.spanM / 2)};
       let top = v.slot == ${SLOT.film}u; let low = v.slot == ${SLOT.under}u;
-      // the batten's pocket: 22 mm, on top its sewn channel 25 mm
-      let batten = gline(bd, select(0.022, 0.025, top), aa) * smoothstep(0.02, 0.08, c) * select(1.0, 1.0 - smoothstep(0.9, 0.98, c), top);
+      // the batten's sewn pocket on top: a channel 25 mm
+      let batten = gline(bd, 0.025, aa) * smoothstep(0.02, 0.08, c) * (1.0 - smoothstep(0.9, 0.98, c));
       // the top surface's panel by chord (the lower surface's light comes through the top's panel over it), its piping where the panels
       // meet and along the tip panel's edge, the centre seam over the keel
       let le = ${f(PANELS.le0)} - ${f(PANELS.leTip)} * au;
@@ -767,14 +768,15 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         // the top's panel over it and that panel's batten pockets
         let topT = select(${f(PANELS.transmit.film)}, ${f(PANELS.transmit.le)}, over != ${SLOT.film}u);
         back = mix(mix(mix(${v3(throughTint(PANELS.dye.under))}, ${v3(throughTint(PANELS.dye.outer))}, outer), ${v3(throughTint(PANELS.dye.band))}, band),
-          ${v3(throughTint(PANELS.dye.keel))}, keelP) * topT * (1.0 - 0.75 * gline(bd, 0.022, aa)) * (1.0 - 0.5 * uSeam);
+          ${v3(throughTint(PANELS.dye.keel))}, keelP) * topT * (1.0 - ${f(SAIL_THROUGH.batten)} * gline(bd, ${f(SAIL_THROUGH.battenM)}, aa)) * (1.0 - 0.5 * uSeam);
       }
       let tipP = select(0.0, smoothstep(-aa, aa, (au - ${f(PANELS.tipS)}) * ${f(HANG.spanM / 2)}), top);
-      alb = mix(alb, ${v3(PANELS.dye.tip)} * (1.0 + crinkle), tipP); back = mix(back, ${v3(PANELS.tint.tip)}, tipP);
+      alb = mix(alb, ${v3(PANELS.dye.tip)} * (1.0 + crinkle), tipP); back = mix(back, ${v3(PANELS.tint.tip)}, tipP); tr = mix(tr, ${f(PANELS.transmit.le)}, tipP);
       let pocketK = select(0.0, ${f(PANELS.pocket)}, top) * batten;   // the batten pockets a faint line on top, never a rib
       alb *= (1.0 - 0.15 * seam) * (1.0 - pocketK);
       alb = mix(alb, ${v3(PANELS.dye.pipe)}, select(0.0, 0.85, top) * seam);   // the navy piping on the panels' seams
-      if (!low) { back *= (1.0 - 0.85 * batten) * (1.0 - 0.6 * seam); }
+      // the batten itself (a tube about 2 cm across in its pocket) a dark line in the light through the sheet; thin, so far off it greys
+      if (!low) { back *= (1.0 - ${f(SAIL_THROUGH.batten)} * gline(bd, ${f(SAIL_THROUGH.battenM)}, aa) * smoothstep(0.02, 0.08, c)) * (1.0 - 0.6 * seam); }
       // the frame inside the sail, soft shadows in the light through it (they ride a few centimetres under the cloth): the keel along
       // the root, the crossbar from the keel at the hang point out to the leading edge at the side wires' junction (CROSSBAR)
       let xbarK = clamp(abs(lp.x) / ${f(CROSSBAR.x)}, 0.0, 1.0);

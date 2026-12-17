@@ -216,7 +216,7 @@ test('the sail from above is one taut sheet: the batten pockets faint lines, eac
   assert.ok(WRINKLE.m <= 0.003, `the tension wrinkles ${WRINKLE.m} m: a taut top, never a lumpy one`);
 });
 
-test('the sail is cloth millimetres thick: the tip closed by under a centimetre, the double surface at most 4.2 % of the chord, one sheet at the trailing edge', () => {
+test('the sail is cloth millimetres thick: the tip under a centimetre, the double surface a shallow pocket (under 2 % deep, closing by 60 % of the chord), one sheet aft', () => {
   // the tip's closure (the near level's Dacron outboard of the last station): its depth at each chord station
   const N = m.runs.near, tip = new Map(), te = [];
   for (let i = N.first; i < N.first + N.count; i++) {
@@ -236,11 +236,22 @@ test('the sail is cloth millimetres thick: the tip closed by under a centimetre,
   for (let u = 0; u <= 0.8; u += 0.05) for (let c = 0.2; c <= 1; c += 0.05) {
     deep = Math.max(deep, (sailTop(u, c * HANG.lower.closeAt)[1] - sailLower(u, c)[1] - 2 * HANG.leR * (1 - c) ** 3) / chordAt(u));
   }
-  assert.ok(deep > 0.02 && deep <= 0.042, `the double surface ${(deep * 100).toFixed(1)} % of the chord deep`);
+  assert.ok(deep > 0.01 && deep <= 0.02, `the double surface ${(deep * 100).toFixed(1)} % of the chord deep`);
+  const L = HANG.lower;
+  assert.ok(L.closeAt >= 0.5 && L.closeAt <= 0.6 && L.spanShare <= 0.85, `the lower surface to ${L.closeAt} of the chord, ${L.spanShare} of the half span`);
   assert.ok(HANG.leR * 2 >= 0.06 && HANG.leR * 2 <= 0.08, `the leading edge's tube ${HANG.leR * 2} m`);
 });
 
-test('the light through the sail: the sky\'s too (a thin sheet), the keel and the crossbar soft shadows in it', () => {
+test('the light through the sail: the cream glows against the sun, the navy a fifth as much or less; the sky\'s too (a thin sheet); the battens, the keel and the crossbar shadows in it', () => {
+  // the share of the sun each panel passes in its brightest channel (transmit × tint): the cream half the sun or more, the navy dark
+  const glow = (k, tint) => PANELS.transmit[k] * Math.max(...tint);
+  assert.ok(glow('film', PANELS.tint.film) >= 0.45 && glow('te', PANELS.tint.te) >= 0.35, `the cream passes ${glow('film', PANELS.tint.film).toFixed(2)}, ${glow('te', PANELS.tint.te).toFixed(2)}`);
+  const navyTip = sailCase().expr('tipP); tr = ', { tr: PANELS.transmit.film, tipP: 1 }) * Math.max(...PANELS.tint.tip);
+  const cream = glow('film', PANELS.tint.film), navy = glow('le', PANELS.tint.le);
+  assert.ok(navy <= cream / 5 && navyTip <= cream / 5, `the navy passes ${navy.toFixed(3)}, its tip ${navyTip.toFixed(3)}`);
+  // a batten's line in the light through the top sheet: dark at its middle, thin (gone 2 cm off it)
+  const bat = (bd) => sailCase().expr('if (!low) { back *= ', { bd, aa: 0.002, c: 0.5, seam: 0, gline });
+  assert.ok(bat(0) <= 0.3 && bat(0.02) === 1, `the batten ${bat(0).toFixed(2)} at its middle, ${bat(0.02).toFixed(2)} 2 cm off`);
   assert.ok(sailCase().args('col = cloth(', {}, [7])[7] === SAIL_THROUGH.sky && SAIL_THROUGH.sky > 0, 'the sky through the hang glider\'s sail');
   // the cloth's light through it with the sun on the near side (through 0): the far face's sky light (1 here) comes through when sky is on
   const through = (sky) => wgslScope(GLIDER_LOOK_WGSL, 'fn cloth(').expr('col += ', { back: 1, transmit: 0.3, through: 0, sky, n: 0, sunPerp: () => 1, ambientAt: () => 1 });
