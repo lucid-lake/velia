@@ -1,6 +1,8 @@
 // The glider's game: one course played (sim/flightCourses.js), a pure state machine. The played thing (living/gliderPlayer.js) hands it
 // the craft's pose each flight tick and reads back the state, the next gate, the clock and the score; no DOM, no GPU, no clock of its own.
 //   const g = createGame(course, { craft });   g.start() (the countdown; also a retry: everything from the top)
+//     g.start({ next, clock, from }): a course begun through its start ring in free flight (sim/flightCourses.js startRingOf): the gate
+//     it is joined at, the clock at its go (the course's joins), and the ring { at, heading }, a crash's respawn until a gate is passed
 //   g.step(dt, s) → events [{ type, i? }]   ('go', 'gate' i, 'miss' i, 'chain' i: the multiplier grown to i, 'break': a chain over ×1
 //     broken, 'finish' or 'crash': the end)   s: { x, y, z, near, hOver, landed }: the craft's place (m), its feet's distance to the nearest
 //     trees, rock or water (m, Infinity: none within reach), its feet's height over the surface under it (m), and on the tick it first
@@ -34,7 +36,7 @@ const planeOf = (g) => { const h = g.heading * DEG; return { x: g.at[0], y: g.at
 
 export function createGame(course, { craft = 'hang' } = {}) {
   const type = course.type, planes = (type === 'ring' ? course.gates : type === 'prox' ? course.banners : []).map(planeOf);
-  const S = { state: 'idle', t: 0, clock: 0, next: 0, score: 0, mult: 1, chainT: 0, missed: null, result: null, ended: null, px: NaN, py: NaN, pz: NaN, hOver: 0 };
+  const S = { state: 'idle', t: 0, clock: 0, next: 0, score: 0, mult: 1, chainT: 0, missed: null, result: null, ended: null, px: NaN, py: NaN, pz: NaN, hOver: 0, first: 0, from: null };
   const events = [];
   const ev = (type, i) => { events.push(i == null ? { type } : { type, i }); };
   function finish(result, ended = 'finish') { S.state = 'end'; S.result = result; S.ended = ended; ev(ended); }
@@ -54,8 +56,8 @@ export function createGame(course, { craft = 'hang' } = {}) {
       return { state: S.state, type, wait: S.state === 'countdown' ? GAME.countdownS - S.t : 0, clock: S.clock, score: Math.round(S.score), mult: S.mult, next: S.next, count: planes.length, missed: S.missed, result: S.result,
         medal: S.state === 'end' ? medalOf(course, craft, S.result) : null, ended: S.ended };
     },
-    start() {
-      Object.assign(S, { state: 'countdown', t: 0, clock: 0, next: 0, score: 0, mult: 1, chainT: 0, missed: null, result: null, ended: null, px: NaN, py: NaN, pz: NaN });
+    start({ next = 0, clock = 0, from = null } = {}) {
+      Object.assign(S, { state: 'countdown', t: 0, clock, next, first: next, from, score: 0, mult: 1, chainT: 0, missed: null, result: null, ended: null, px: NaN, py: NaN, pz: NaN });
       return self;
     },
     step(dt, s) {
@@ -98,7 +100,7 @@ export function createGame(course, { craft = 'hang' } = {}) {
       events.length = 0;
       if (S.state !== 'run' && S.state !== 'countdown') return null;
       if (type === 'ring') {
-        const g = S.next > 0 ? course.gates[S.next - 1] : null, p = g ? g.at : course.start.p, h = (g ? g.heading : course.start.heading) * DEG;
+        const g = S.next > S.first ? course.gates[S.next - 1] : S.from ?? { at: course.start.p, heading: course.start.heading }, p = g.at, h = g.heading * DEG;
         S.px = NaN; S.missed = null;
         return { p: { x: p[0], y: p[1], z: p[2] }, heading: h };
       }

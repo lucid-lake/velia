@@ -8,7 +8,8 @@
 //   audio           the page's sound door, kept for the crash's voices
 //   fill.boats      the hill launches' and the airfield's windsocks flown (their props added to the landmarks with the first glider made); the lake's wakes from above
 //   scene.solid2    the wing and its pilot, opaque, with the birds and the helicopters
-//   scene.clear     the wing's shadow on the ground, its wires, the motes at thermal bases (blended, after the sky); a course's gates;
+//   scene.clear     the wing's shadow on the ground, its wires, the motes at thermal bases (blended, after the sky); a course's gates
+//                   or free flight's start rings;
 //                   the wingtip smoke's trails
 //   towns.loadLand  the towns' land-use map, fetched with the first glider made and at each entry (the air pack's; a phone has none);
 //                   towns.dropLand as air mode is left (its GPU buffer back)
@@ -24,6 +25,7 @@ import { createSun } from '../../sim/sun.js';
 import { reducedNow } from '../../sim/steadyCamera.js';
 import { regionNamesOf, gliderSitesOf } from '../../sim/regions.js';
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
+import { levelKeyOfBirth } from '../../terrain/region.js';
 import { pageSettings } from '../../ui/settingsStore.js';
 import { proWanted } from '../../ui/modeSwitch.js';
 import { cardUp } from '../../ui/cardUp.js';
@@ -130,6 +132,8 @@ export const GLIDER = {
           airfield: (line, winch) => airfieldOn(g, c, line, winch),
           pro: () => c.feature('pro').on && proWanted(c.flags, pageSettings()),   // PRO (?pro, else Setup's proMode; no phone has it): the real polar, else the arcade
           farCourse: (k) => !!c.farMove?.(k.birth),
+          // a course flown on the level loaded has its start ring in free flight (none in a fixed air scene's view)
+          courseHere: (k) => !c.flags.airscene && levelKeyOfBirth(CURRENT_WATERS, k.birth) === c.levelKey,
           forest: () => c.forest ?? null, roofAt: (x, z) => c.buildings?.roofAt?.(x, z) ?? -Infinity, audio: () => g.audio ?? null, gusts: () => c.terrain.gust ?? null,
           startCarried: () => (c.hook.pickCarried?.as === 'glider' ? c.hook.pickCarried.pick : null) });
         if (g.air) {   // ?airscene=: the scene's path on the player

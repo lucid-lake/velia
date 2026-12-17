@@ -4,8 +4,9 @@
 // and the page's hook flies a course with it (living/gliderPlayer.js autopilot: the page test, the captures).
 //   const P = createCoursePilot(course, { surfaceAt })   surfaceAt(x, z): the crowns, the ground or the lake (m over the lake)
 //   P.control(c, view, out) → out { pitch, roll, brake }   c: the arcade craft; view: the game's view (its next gate)
-//   flyCourse(course, craft, { height, surfaceAt, nearAt, landing, maxS }) → { result, view, s, crashes, track }   in the course's own
-//     air (sim/glider/courseAir.js, the page's air during a course) at 1/60 s from the course's start, over the crowns: landing a
+//   flyCourse(course, craft, { height, surfaceAt, nearAt, landing, maxS, ring, clock }) → { result, view, s, crashes, track }   in the course's own
+//     air (sim/glider/courseAir.js, the page's air during a course) at 1/60 s from the course's start (ring: from its start ring, as a
+//     free flight begins it, joined at the ring's gate with the clock at its go: clock, else the course's joins), over the crowns: landing a
 //     sim/glider/landing.js machine (the crash lines); a ring run's crash respawns at the last gate as the game says; track: the craft's
 //     place every 0.25 s and at the end
 //   stillWorld({ height, cover }) → { surfaceAt, nearAt, landing() }   the world off the page: the crowns where the cover's forest
@@ -22,6 +23,7 @@
 import * as ARCADE from './arcade.js';
 import { ARC, arcadeSpeeds } from './arcade.js';
 import { createGame } from './game.js';
+import { startRingOf } from '../flightCourses.js';
 import { createCanopyTop } from './canopyTop.js';
 import { createKindAt } from './cover.js';
 import { createLanding } from './landing.js';
@@ -103,15 +105,15 @@ export function createCoursePilot(course, { surfaceAt }) {
   };
 }
 
-export function flyCourse(course, craft, { height, surfaceAt, nearAt, landing, maxS = 300 }) {
-  const groundY = (x, z) => Math.max(0, height(x, z)), DEGH = course.start.heading * DEG, sp = course.start.p;
+export function flyCourse(course, craft, { height, surfaceAt, nearAt, landing, maxS = 300, ring = false, clock = null }) {
+  const from = ring ? startRingOf(course) : null, groundY = (x, z) => Math.max(0, height(x, z)), DEGH = (from ?? course.start).heading * DEG, sp = from?.at ?? course.start.p;
   let t = 0, crashes = 0;
   const air = createCourseAir(course, { height, tReal: () => t }), rec = { near: Infinity };
   // a craft placed in the air there (as the page's begin and respawn: the air felt, the craft at the wind's pace)
   const make = (p, h) => { air.frame(p); air.feel(p, h, 0, POLARS[craft], rec);
     return ARCADE.createCraft(craft, { p, heading: h, speedMs: arcadeSpeeds(craft).cruiseMs, w: { x: rec.wx, y: rec.wy, z: rec.wz } }); };
   let c = make({ x: sp[0], y: sp[1], z: sp[2] }, DEGH);
-  const game = createGame(course, { craft }).start(), pilot = createCoursePilot(course, { surfaceAt }), ctl = { pitch: 0, roll: 0, brake: 0 }, hands = { pitch: 0, roll: 0, brake: 0, flare: 0 };
+  const game = createGame(course, { craft }).start(from ? { next: from.join, clock: clock ?? course.joins[craft] ?? 0, from } : {}), pilot = createCoursePilot(course, { surfaceAt }), ctl = { pitch: 0, roll: 0, brake: 0 }, hands = { pitch: 0, roll: 0, brake: 0, flare: 0 };
   const s = { x: 0, y: 0, z: 0, near: Infinity, hOver: 0, landed: null }, track = [];
   landing.reset();
   while (t < maxS && game.view.state !== 'end') {
