@@ -85,7 +85,7 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
     worker.onerror = (e) => { errors.push(`ground worker: ${e.message}`); };
     return worker;
   };
-  const fetchImage = (url, scale = 1) => new Promise((resolve, reject) => { const id = nextId++; pending.set(id, { resolve, reject }); ensureWorker().postMessage({ id, url, scale }); });
+  const fetchImage = (url, scale = 1, premul = false) => new Promise((resolve, reject) => { const id = nextId++; pending.set(id, { resolve, reject }); ensureWorker().postMessage({ id, url, scale, premul }); });
   const queue = [];   // { kind: 'tile' | 'detail' | 'drape' | 'copy', tex, x, y, layer, w, h, data, done }
   let detailLanded = 0;
   function landTile(t, msg) {
@@ -210,7 +210,7 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
       const t = D.order.shift(), sl = D.slots[t.tier][t.slot];
       if (sl.key !== t.key || sl.state !== 'wanted') continue;
       sl.state = 'flying'; D.flying++;
-      fetchImage(new URL(drapeTileUrl(D.man.tiers[t.tier], t), document.baseURI).href).then((msg) => {
+      fetchImage(new URL(drapeTileUrl(D.man.tiers[t.tier], t), document.baseURI).href, 1, D.man.alpha === 'straight').then((msg) => {   // (straight colour: premultiplied as it decodes)
         if (drape !== D) return;
         if (msg.w !== DRAPE.tile || msg.h !== DRAPE.tile) throw new Error(`drape tile ${D.man.tiers[t.tier].name} ${t.key}: ${msg.w}×${msg.h}, expected ${DRAPE.tile}²`);
         stats.drape.bytes += msg.bytes;

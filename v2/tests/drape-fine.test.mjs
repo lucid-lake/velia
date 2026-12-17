@@ -48,10 +48,15 @@ test('an octave shows only while a pixel is finer than it; the finest are needle
   for (let i = 0; i < O.length; i++) assert.ok(octaveShow(i, 0.03) > 0.3, `octave ${i} at 0.03 texels`);
 });
 
-test('a steep face is read across its stretch; a slope under 39 degrees as flown', () => {
-  assert.equal(steepRead(1), 1); assert.equal(steepRead(DRAPE_FINE.steep[0]), 1);
-  close(steepRead(DRAPE_FINE.steep[1]), DRAPE_FINE.steep[1], 1e-9, 'the full stretch');
-  close(steepRead(8), 8, 1e-9, 'a cliff');
+test('a steep face is read across its stretch, spread over its crowns\' streaks; a slope under 27 degrees as flown', () => {
+  const st = (deg) => 1 / Math.cos(deg * Math.PI / 180);
+  assert.equal(steepRead(1), 1); assert.equal(steepRead(st(26)), 1, 'a slope under 27 degrees');
+  close(steepRead(DRAPE_FINE.steep[1]), DRAPE_FINE.steep[1] * DRAPE_FINE.spread, 1e-9, 'the full spread');
+  // Mount Tallac's faces (40 to 50 degrees): a crown's streak down the face is read into its mean over 2 texels and more
+  assert.ok(DRAPE_FINE.spread >= 2);
+  assert.ok(steepRead(st(40)) >= 2, `40 degrees: ${steepRead(st(40)).toFixed(2)} texels`);
+  assert.ok(steepRead(st(49)) >= DRAPE_FINE.spread * st(49) - 1e-6, `49 degrees: ${steepRead(st(49)).toFixed(2)} texels`);
+  close(steepRead(8), 8 * DRAPE_FINE.spread, 1e-9, 'a cliff');
   let last = 1; for (let s = 1; s < 10; s += 0.1) { assert.ok(steepRead(s) >= last - 1e-12, 'monotonic'); last = steepRead(s); }
 });
 
