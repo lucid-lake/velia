@@ -55,8 +55,7 @@ try {
     ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
   await far.pause(1200);
   await far.page.click('#lk-load .lk-ledger [data-vb=glider]'); await far.pause(400);
-  await far.page.click('#lk-load .lk-ledger [data-lr=course]'); await far.pause(300);
-  await far.page.click('#lk-cond [data-pc="course:runway-18"]'); await far.pause(300);
+  await far.page.click('#lk-load .lk-ledger [data-cs="runway-18"]'); await far.pause(300);
   await far.page.click('#lk-load .lk-links .lk-go');
   // the test clock stepped (and the wall clock let run) until the page has reloaded into South Lake's level
   for (let i = 0; i < 600; i++) {

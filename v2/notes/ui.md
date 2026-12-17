@@ -325,14 +325,26 @@ the boat": the activity switch's leave, the boat at the start last picked). The 
 Tests: `v2/tests/glider-chart.test.mjs`, `v2/tests/chart-lenses.test.mjs`, `v2/tests/glider-starts.test.mjs`, `v2/tests/pages/chartActivity.page.mjs`,
 `v2/tests/pages/gliderStarts.page.mjs`.
 
-**The gliders: the hang glider, the paraglider and the sailplane.** With Glider picked on the menu card the strip under its row holds
-the crafts, HANG GLIDER · PARAGLIDER · SAILPLANE, in the sub-modes' widget (small caps on the hairline spread across the term column, the
-chosen one's amber pip, one line while they fit and a second when they do not, the slot measured so nothing under it moves;
-`ui/crafts.js` `CRAFTS`, `ui/chart/panelPlan.js` `craftsHtml`), and the Glider cartouche draws the craft picked (`ui/activityArt.js`
+**The gliders: the hang glider, the sailplane and the paraglider.** The menu card's activities stand in one row of three equal
+columns (SAIL | TESSIE | GLIDER: the cartouche over the name, the italic line a hover title; four or more fold into two ruled columns;
+`ui/chart/panelPlan.js` `legendHtml`, `FOLD_AT`), the chosen one's strip under the whole row. With Glider picked the strip holds the
+crafts, HANG GLIDER · SAILPLANE · PARAGLIDER (the two heroes first), in the sub-modes' widget (small caps spread across the card, the
+chosen one's amber pip; `ui/crafts.js` `CRAFTS`, `craftsHtml`), and the Glider cartouche draws the craft picked (`ui/activityArt.js`
 `craftArt`: the paraglider's canopy, the sailplane's long wing, else the delta). A press saves the settings' `glider` (`hang` | `para` |
 `sailplane`, the hang glider on a first visit); the next Launch flies it, T and the wheel fly the last picked, the end card's Launch
-re-flies it and its other buttons fly each other craft (saved: "Launch · Paraglider · Sailplane · Menu"), and a change made on the card
+re-flies it and its other buttons fly each other craft (saved: "Launch · Sailplane · Paraglider · Menu"), and a change made on the card
 in flight relaunches when the card closes (`living/gliderPlayer.js`).
+**The courses on the card** (an event list, as racing and flight games show their events: a tile each with its type, place, medal and
+best, the difficulty a switch beside it; `ui/chart/panelPlates.js` `coursesHtml`, mounted by `panelPlan.js`): under the crafts, a head
+(COURSES, and the flight switch ARCADE | SIM: two cells on a navy hairline, the lit one amber, saved as `proMode`), then a tile per course
+in `sim/flightCourses.js` order and Free flight last. A tile: its ring (amber when chosen, on a soft amber wash), its name, its kind and
+the shore of its start in italic ("Ring run · Emerald Bay"; a craft it does not allow: the crafts it does), its best and medal in the flight
+lit at the right. A course's tile is its place: a pick selects its start's pin on the map (`birthplace.pick`; one on another level is saved
+and the page reloads into it on Launch), and the Start row shows only under Free flight, indented as its own line. The go button names
+the pick (Fly The Narrows; Free flight: Launch; in flight Resume, or the new pick's word: `vesselPick.go`, `.changed`). The settings'
+`gliderCourse` is `narrows` on a first visit (with the hang glider and Arcade); a returning player's last pick wins ('' Free flight).
+The arrows walk each radio group and pick. Tests: `v2/tests/panel-plates.test.mjs`, `glider-menu.test.mjs`, `menu-legend.test.mjs`,
+`v2/tests/pages/gliderMenu.page.mjs`, `menuLegend.page.mjs`, `gliderCourse.page.mjs`.
 While you fly, the top bar's sub-mode slot holds the craft control (`ui/topBar.js` `craft`, wired in `ui/sail.js` from the played thing's
 `crafts`, `craftId` and `switchCraft`), the camera ▾'s kind (`ui/barPick.js`): the craft flown, its mark (`ui/crafts.js` `CRAFT_MARKS`: each craft's own,
 the hang glider's a plan view, so it never repeats the activity's glider beside it), its word on the cream pill ("Hang glider") and a ▾;

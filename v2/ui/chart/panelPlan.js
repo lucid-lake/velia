@@ -1,15 +1,14 @@
 // The panel's float plan (owner, 2026-11-18: "the left side is blank … we need a good, scalable design for the left side card"; the
 // pick of renders/panel-scalable option A). On the desktop and tablet panel (mapScreen.js, data-map-card=panel) the voyage line
 // becomes a short ledger of rows, one thing a player may change per row, each with its own small mark instead of a label:
-//   (◯) SAIL        the activities: a chart legend (NOAA Chart No. 1's symbol and term columns), one ruled row per activity this
-//       a 28 ft sloop    device offers, built from engine/activities.js in its fixed order: an engraved vignette in an oval
-//       · JUST SAIL · CRUISE · REGATTA   cartouche (ui/activityArt.js), the name in small caps, its italic line. The chosen row: its
-//   (◯) TESSIE      cartouche filled amber, its name at full ink (no plate). Under the chosen row, indented to the term column, its
-//       the lake monster   strip: Sail's sub-modes (three small-caps words, the chosen with an amber pip; the shared shell's mode picks,
-//   (◯) GLIDER      moved here and relabelled inside the panel only), another activity's one-line caption in the same slot, so a
-//       silent flight over the lake   pick moves no row under the list. From FOLD_AT activities the legend folds into two columns of
-//                   cartouche and name, the chosen one's italic in a caption under them and the strip back under the whole legend;
-//                   where only Sail is offered (a phone) the boat's name, a plain label.
+//    (◯)  |  (◯)   |  (◯)      the activities: a chart legend, one row of equal columns, one per activity this device offers, built
+//    SAIL | TESSIE | GLIDER    from engine/activities.js in its fixed order: an engraved vignette in an oval cartouche (ui/activityArt.js)
+//   · JUST SAIL · CRUISE · REGATTA   over the name in small caps, its italic line the column's title (a hover) and part of its name for a
+//                   screen reader. The chosen column: its cartouche filled amber, its name at full ink (no plate). Under the legend, across
+//                   the card, the chosen one's strip: Sail's sub-modes (three small-caps words, the chosen with an amber pip; the shared
+//                   shell's mode picks, moved here and relabelled inside the panel only), another activity's one-line caption or the
+//                   glider's crafts in the same slot. From FOLD_AT activities the legend folds into two columns of cartouche and name,
+//                   the chosen one's italic in a caption under them; where only Sail is offered (a phone) the boat's name, a plain label.
 //   ⌖ Off Fannette ›        the start: the Start plate (a pick selects its pin on the map, like a click on it)
 //   ◷ 4 Jul · 15:00 · Fair · 16 kn S ›   the conditions (owner, 2026-11-20: one row for the clock, the weather and the wind; a narrow
 //                            panel drops the wind's speed, then its word): the conditions plate (Time of day · Weather · Wind)
@@ -24,11 +23,13 @@
 //   const plan = mountPanelPlan({ root, services, chart });  plan.paint(), plan.escTaken(), plan.contains(el), plan.dispose()
 // offers: (id) → bool, whether the legend shows that activity's row (ui/sail.js reads engine/activities.js listed).
 // deepAt(x, z) → m of water: with Tessie picked the Start plate offers only the pins in DEEP_M or more.
-// The glider picked: the strip holds its crafts (CRAFTS: HANG GLIDER · PARAGLIDER · SAILPLANE, the sub-modes' widget: small caps on one
+// The glider picked: the strip holds its crafts (CRAFTS: HANG GLIDER · SAILPLANE · PARAGLIDER, the sub-modes' widget: small caps on one
 // hairline, the chosen one's amber pip); a press picks at once, saved as the settings' glider (the next Launch flies it; in play it
-// launches when the card closes: living/gliderPlayer.js). Under them, the same widget, its flights (FLIGHT_MODES: ARCADE · SIM, as Sail
-// picks its modes), saved as Setup's proMode (the boat's PRO recess reads and writes the same setting); flown from the next launch or
-// retry. The Course plate shows each course's medal in each flight.
+// launches when the card closes: living/gliderPlayer.js). Under them the courses, listed on the card as an event list (panelPlates.js
+// coursesHtml): a head with the flight switch (FLIGHT_MODES: ARCADE | SIM, saved as Setup's proMode, which the boat's PRO recess shares;
+// flown from the next launch or retry), then a tile per course (its name, its kind and the shore it is flown over, the medal and the
+// best in the flight lit), Free flight last. A course's tile is its place too: the pick selects its start's pin on the map, and the Start
+// row shows only under Free flight, the one flight that starts where the player picks. The go button names the pick (Fly The Narrows).
 // Another activity than Sail picked (one way to play, no sub-modes): its row's caption holds the strip, the go button reads its row's
 // word (Dive in, Launch: front.js goWord; Sail is the mode under it); back on Sail the pill returns with the mode lit before; the pick
 // is the service 'vesselPick' ({ get(), set(id), mode() }; Sail's id there is 'halcyon', the boat): the play's swap reads it when the card
@@ -36,16 +37,16 @@
 // services: 'conditions' (v2/ui/sail.js: { hour(), date(), wind(), level(), setLevel(n), levels, weather: { current(), pick(id), rows },
 // time: { rows, current(), pick(id) } }), 'birthplace'. Without 'conditions' the two rows stay hidden.
 import { shipClock } from '../../../src/ui/shipClock.js';
-import { plateHtml, KIND_OF, COURSE_KINDS } from './panelPlates.js';
+import { plateHtml, KIND_OF, COURSE_KINDS, SHORES, coursesHtml } from './panelPlates.js';
 import { drawSky, drawRose, sunDrag, MARK_HOURS } from './condChart.js';
 import { MARKS as ACT } from '../activityMarks.js';
 import { vignette, craftArt } from '../activityArt.js';
 import { activityRows, activityRow, homeActivity } from '../../engine/activities.js';
 import { PANEL_ON } from './panelCss.js';
 import { pageSettings } from '../settingsStore.js';
-import { CRAFTS, FLIGHT_MODES, flightOf } from '../crafts.js';
+import { CRAFTS, flightOf } from '../crafts.js';
 import { COURSES, courseOf, medalOf } from '../../sim/flightCourses.js';
-import { bestKey } from '../gliderGame.js';
+import { bestKey, resultWords } from '../gliderGame.js';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const compass8 = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -54,11 +55,11 @@ const ART_MIN_GAP = 64;   // px: under this the lighthouse coast stays away (a s
 // each sub-mode's one plain line (the pill cell's title, shown on a long press, and its aria-description; Just sail needs none)
 export const SUB_LINES = Object.freeze({ cruise: 'Autopilot and music. Just watch.', regatta: 'Race other boats.', school: 'Learn to sail, step by step.' });
 export const PILL_WORDS = Object.freeze({ sail: 'Just sail' });   // the pill's words in the panel (the shell keeps Sail)
-// the legend folds into two columns from this many activities on: one planned reflow, before the list outgrows the card (one column
-// of 6 rows would push the go button under 540 px at 1280 x 720; two columns of 8 are about 200 px)
-export const FOLD_AT = 5;
-// the legend's row heights (px), one column and folded: the strip under the chosen row is placed by them
-const ROW_H = 48, ROW_H2 = 42, CAP_AIR = 8;   // CAP_AIR: px between a caption's last line and the next rule
+// the legend folds into two columns from this many activities on: one planned reflow, before the row outgrows the card (four columns
+// would cut Helicopter's name on the 300 px panel; two columns of 8 are about 200 px)
+export const FOLD_AT = 4;
+// the legend's heights (px): a column of the one row (cartouche over name), a folded row
+const COL_H = 74, ROW_H2 = 42, CAP_AIR = 8;   // CAP_AIR: px between a caption's last line and the next rule
 const STRIP_H = 36;   // a sub-mode's line (44 px on touch)
 // the pick's id for a row: Sail's is the boat's, 'halcyon' (the 'vesselPick' service and its readers carry it); an id back to its row
 export const pickId = (r) => (r.home ? 'halcyon' : r.id);
@@ -66,11 +67,7 @@ export const pickRow = (id) => (id === 'halcyon' ? homeActivity() : activityRow(
 // the glider's crafts' strip (ui/crafts.js CRAFTS): its radio buttons, the chosen one lit and the tab stop
 export const craftsHtml = (on) => CRAFTS.map(([id, word]) => `<button type="button" class="lk-craft" role="radio" data-craft="${id}"`
   + ` aria-checked="${id === on}" tabindex="${id === on ? 0 : -1}">${esc(word)}</button>`).join('');
-// the glider's strip: the crafts, then the flights (FLIGHT_MODES: Arcade · Sim) on a line of their own, each a radio group
-const flightsHtml = (on) => FLIGHT_MODES.map(([id, word]) => `<button type="button" class="lk-fm" role="radio" data-fm="${id}"`
-  + ` aria-checked="${id === on}" tabindex="${id === on ? 0 : -1}">${esc(word)}</button>`).join('');
-export const gliderStripHtml = (craft, flight) => `<div class="crs" role="radiogroup" data-own-keys="arrows" aria-label="Craft">${craftsHtml(craft)}</div>`
-  + `<div class="fms" role="radiogroup" data-own-keys="arrows" aria-label="Flight">${flightsHtml(flight)}</div>`;
+export const gliderStripHtml = (craft) => `<div class="crs" role="radiogroup" data-own-keys="arrows" aria-label="Craft">${craftsHtml(craft)}</div>`;
 export const DEEP_M = 10;            // m: the pins Tessie may start from (her behaviours' depth)
 
 const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -79,7 +76,6 @@ const MARKS = {
   place: ic('<circle cx="12" cy="12" r="3"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'),
   time: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   sky: ic('<path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>'),
-  course: ic('<ellipse cx="14" cy="12" rx="4.5" ry="7.5"/><path d="M2 12h11m-3-3 3 3-3 3"/>'),   // a ring gate and the line through it
 };
 
 const P = `${PANEL_ON} #lk-load:not([data-pg])`;
@@ -178,17 +174,62 @@ ${P} .lk-ledger .lr[data-lr=vessel],${P} .lk-ledger .lr[data-lr=vessel1]{order:4
 ${P} .lk-sheet .lk-row.plan{order:5;display:block!important;margin:0 0 8px!important;padding:0!important;position:relative;
   min-height:var(--lk-strip);width:100%}
 ${P} .lk-sheet .lk-row.plan > .k,${P} .lk-sheet .lk-row.plan > .ch{display:none!important}
-/* the glider's course row (shown with the glider picked) under its strip, above the start; without an order it led the card, over the title */
+/* the glider's courses (shown with the glider picked) under its strip, above the start; without an order they led the card, over the title */
 ${P} .lk-ledger .lr[data-lr=course],
 ${P} .lk-ledger .lr[data-lr=place]{order:6}
+/* the courses: an event list in the legend's language. The head: Courses in small caps, the flight switch at its right (two cells on a
+   navy hairline, the lit one amber: the medals and bests below are that flight's). Each tile: its ring (amber when chosen), its name in
+   small caps over its kind and shore in italic, its best and medal at the right; hairlines between the tiles, the chosen one on a soft
+   amber wash. Free flight last, its ring dashed; its start row sits under it, indented to the names. */
+${P} .lk-ledger .lr.cl{display:block;min-height:0;margin:2px 0 4px;padding:0;border-top:0;cursor:default}
+${P} .lk-ledger .lr.cl:hover{background:none}
+${P} .lk-ledger .lr.cl[hidden]{display:none}
+${P} .lk-ledger .cl .ct{display:flex;align-items:center;justify-content:space-between;height:36px}
+${P} .lk-ledger .cl .cap{font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;color:rgb(28 35 64 / .8)}
+${P} .lk-ledger .cl .fms{display:flex;height:28px;box-sizing:border-box;border:1px solid rgb(28 35 64 / .55);border-radius:999px;overflow:hidden}
+${P} .lk-ledger .cl .lk-fm{all:unset;box-sizing:border-box;display:flex;align-items:center;padding:0 14px;cursor:pointer;white-space:nowrap;
+  color:rgb(28 35 64 / .82);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.08em}
+${P} .lk-ledger .cl .lk-fm + .lk-fm{border-left:1px solid rgb(28 35 64 / .55)}
+${P} .lk-ledger .cl .lk-fm:hover{color:rgb(28 35 64)}
+${P} .lk-ledger .cl .lk-fm[aria-checked=true]{background:rgb(var(--lk-amber));color:rgb(28 35 64)}
+${P} .lk-ledger .cl .lk-fm:focus-visible{outline:2px solid var(--navy);outline-offset:-4px;border-radius:999px}
+${T} .lk-ledger .cl .ct{height:48px}
+${T} .lk-ledger .cl .fms{height:46px}   /* its cells 44 px inside the hairline */
+${P} .lk-ledger .cl .css{display:flex;flex-direction:column}
+${P} .lk-ledger .cl .cs{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:22px minmax(0,1fr) auto;
+  align-items:center;column-gap:10px;
+  height:42px;padding:0 6px 0 0;cursor:pointer;border-radius:6px;color:rgb(28 35 64 / .82)}
+${P} .lk-ledger .cl .cs + .cs::before{content:'';position:absolute;left:32px;right:0;top:0;height:1px;background:rgb(28 35 64 / .16)}
+${P} .lk-ledger .cl .cs:hover{color:rgb(28 35 64);background:rgb(var(--ink3) / .1)}
+${P} .lk-ledger .cl .cs[aria-checked=true]{color:rgb(28 35 64);background:rgb(var(--lk-amber) / .24)}
+${P} .lk-ledger .cl .cs[aria-checked=true]::before,${P} .lk-ledger .cl .cs[aria-checked=true] + .cs::before{content:none}
+${P} .lk-ledger .cl .cs:focus-visible{outline:2px solid var(--navy);outline-offset:-2px}
+${T} .lk-ledger .cl .cs{height:46px}
+${P} .lk-ledger .cl .md{justify-self:center;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid rgb(28 35 64 / .55)}
+${P} .lk-ledger .cl .md[data-free]{border-style:dashed}
+${P} .lk-ledger .cl .cs[aria-checked=true] .md{border:1.5px solid rgb(28 35 64);background:rgb(var(--lk-amber));box-shadow:0 0 0 1px rgb(28 35 64 / .25)}
+${P} .lk-ledger .cl .nm{display:flex;flex-direction:column;gap:4px;min-width:0}
+${P} .lk-ledger .cl .nm b{font:500 15px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${P} .lk-ledger .cl .nm i{font:italic 400 13px/1.1 var(--lk-font);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.86}
+${P} .lk-ledger .cl .cs[data-off] .nm{opacity:.62}
+${P} .lk-ledger .cl .rs{display:flex;align-items:center;gap:7px;font:400 14px/1 var(--lk-ui);font-variant-numeric:tabular-nums;letter-spacing:.01em}
+${P} .lk-ledger .cl .mw{flex:none;width:11px;height:11px;box-sizing:border-box;border-radius:50%;border:1.5px solid rgb(28 35 64 / .7)}
+${P} .lk-ledger .cl .mw[data-medal=gold]{background:#E2B24A}
+${P} .lk-ledger .cl .mw[data-medal=silver]{background:#C3C7CC}
+${P} .lk-ledger .cl .mw[data-medal=bronze]{background:#B87A4B}
+${P} .lk-ledger .lr[data-lr=place][data-sub]{margin-left:32px;border-top-color:transparent}
 ${P} .lk-ledger .lr[data-lr=cond]{order:7}
-${P} .lk-ledger .lr.vs{display:flex;flex-direction:column;align-items:stretch;gap:0;margin-top:6px;padding:0 0 4px;min-height:0;border-top:0;cursor:default}
+/* one row: equal columns, a hairline between them (never through a cartouche), each its cartouche over its name */
+${P} .lk-ledger .lr.vs{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:stretch;gap:0;margin-top:8px;padding:0 0 6px;
+  min-height:0;border-top:0;cursor:default}
 ${P} .lk-ledger .lr.vs:hover{background:none}
-${P} .lk-ledger .lr.vs .vb{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:56px minmax(0,1fr);
-  column-gap:12px;align-items:center;  height:${ROW_H}px;cursor:pointer;color:rgb(28 35 64 / .82);text-align:left;border-radius:6px}
+${P} .lk-ledger .lr.vs .vb{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:7px;height:${COL_H}px;min-width:0;cursor:pointer;color:rgb(28 35 64 / .82);text-align:center;border-radius:6px}
+${P} .lk-ledger .lr.vs .vb:hover{background:rgb(var(--ink3) / .1)}
 ${P} .lk-ledger .lr.vs .vb[hidden]{display:none}   /* an activity this device does not offer */
-${P} .lk-ledger .lr.vs .vb + .vb::before{content:'';position:absolute;left:68px;right:0;top:0;height:1px;background:rgb(28 35 64 / .16)}
-${P} .lk-ledger .lr.vs .vb .nm{display:flex;flex-direction:column;gap:3px;min-width:0}
+${P} .lk-ledger .lr.vs .vb + .vb::before{content:'';position:absolute;left:0;top:14px;bottom:14px;width:1px;background:rgb(28 35 64 / .16)}
+${P} .lk-ledger .lr.vs .vb .nm{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;max-width:100%}
+${P} .lk-plan[data-legend="1"] .lk-ledger .lr.vs .vb .nm i{display:none}
 ${P} .lk-ledger .lr.vs .vb .nm b{font:500 15px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
 ${P} .lk-ledger .lr.vs .vb .nm i{font:italic 400 15px/1.1 var(--lk-font);letter-spacing:.01em;white-space:nowrap;
@@ -222,26 +263,21 @@ ${P} .lk-ledger .vb[aria-checked=true] .vg .cart2{stroke:rgb(28 35 64 / .45)}
 ${P} .lk-ledger .vb[aria-checked=true] .vg .s{fill:rgb(var(--lk-amber))}
 ${P} .lk-ledger .vb[aria-checked=true] .vg .g{stroke:#1c2340;stroke-width:1.2}
 ${T} .lk-ledger .lr.vs .vb{min-height:44px}
-/* one column: the strip sits under the chosen row, indented to the term column. The chosen row keeps its room below it; the strip
-   (the next element in the panel's column) is lifted by the rows under the chosen one (--lk-after, set by paint) */
 /* the strip's slot: the sub-modes' 36 px (44 on touch), or the tallest caption an offered row may show plus its air (--lk-cap-h, measured
    by paint), so a wrapped caption never meets the next rule and place, time and the go button stay put whichever row is picked; the
-   glider picked adds only its flights' line */
+   glider's crafts fit the same slot */
 ${P} .lk-plan{--lk-strip0:${STRIP_H}px;--lk-strip:max(var(--lk-strip0),var(--lk-cap-h,0px))}
 ${T} .lk-plan{--lk-strip0:44px}
-${P} .lk-plan:not([data-legend="2"],[data-legend="0"]){--lk-after:${Math.max(0, activityRows().length - 1)}}
-${P} .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-ledger .lr.vs .vb[aria-checked=true]{margin-bottom:var(--lk-strip)}
-${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan{margin:calc(var(--lk-strip) * -1 - 4px) 0 4px 68px!important;
-  width:calc(100% - 68px);min-height:var(--lk-strip);  top:calc(var(--lk-after) * -${ROW_H}px)}
-${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan .v.picks{border-bottom:0!important}
-${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan .lk-pick{flex:none;justify-content:flex-start}
-${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan .v.picks{justify-content:space-between!important}
-/* two columns (FOLD_AT or more): cartouche and name, the chosen one's line in the caption under them; the strip under the whole legend */
-${P} .lk-plan[data-legend="2"] .lk-ledger .lr.vs{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));justify-content:space-between;
-  column-gap:10px;row-gap:0}   /* each column as wide as its longest name: Helicopter or Seaplane whole */
-${P} .lk-plan[data-legend="2"] .lk-ledger .lr.vs .vb{grid-template-columns:42px minmax(0,1fr);column-gap:8px;height:${ROW_H2}px}
+/* one row: Sail's sub-modes under it end on the start row's own hairline (no second rule over it) */
+${P} .lk-sheet .lk-plan[data-legend="1"] .lk-row.plan .v.picks{border-bottom:0!important}
+/* two columns (FOLD_AT or more): cartouche beside name in ruled rows, the chosen one's line in the caption under them */
+${P} .lk-plan[data-legend="2"] .lk-ledger .lr.vs{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,max-content));justify-content:space-between;
+  column-gap:10px;row-gap:0;margin-top:6px;padding-bottom:4px}   /* each column as wide as its longest name: Helicopter or Seaplane whole */
+${P} .lk-plan[data-legend="2"] .lk-ledger .lr.vs .vb{display:grid;grid-template-columns:42px minmax(0,1fr);column-gap:8px;align-items:center;
+  text-align:left;height:${ROW_H2}px}
+${P} .lk-plan[data-legend="2"] .lk-ledger .lr.vs .vb .nm{align-items:flex-start}
 ${T} .lk-plan[data-legend="2"] .lk-ledger .lr.vs .vb{height:44px}
-${P} .lk-plan[data-legend="2"] .lk-ledger .lr.vs .vb::before{left:50px}
+${P} .lk-plan[data-legend="2"] .lk-ledger .lr.vs .vb::before{left:50px;right:0;top:0;bottom:auto;width:auto;height:1px}
 ${P} .lk-plan[data-legend="2"] .lk-ledger .lr.vs .vb:nth-of-type(2)::before{content:none}
 ${P} .lk-plan[data-legend="2"] .lk-ledger .lr.vs .vb svg.vg{width:42px;height:28px}
 ${P} .lk-plan[data-legend="2"] .lk-ledger .lr.vs .vb .nm b{letter-spacing:.05em}
@@ -279,22 +315,15 @@ ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap{display:block}
 ${P} .lk-sheet .lk-row.plan > .tcap.craft{left:0;right:0;padding:0;pointer-events:auto;flex-wrap:wrap;justify-content:space-between;align-items:stretch;
   column-gap:8px;row-gap:0;font:500 14px/1 var(--lk-font);opacity:1}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap.craft{display:flex}
-/* one column: the three crafts need the card's whole width for one line, so their strip reaches back over the term column's indent */
-${P} .lk-sheet .lk-plan:not([data-legend="2"],[data-legend="0"]) .lk-row.plan > .tcap.craft{left:-68px}
 ${P} .lk-sheet .lk-row.plan > .tcap.craft > div{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:8px;width:100%}
-/* the flights (Arcade · Sim) on their own line under the crafts, from the left edge, as far apart as a craft's words */
-${P} .lk-sheet .lk-row.plan > .tcap.craft > .fms{justify-content:flex-start;column-gap:28px}
-/* on a finger the flights' 44 px line drawn up over the crafts' own slack, so the two lines sit a desktop's pitch apart (each word
-   still on a 44 px target: the crafts' lose only their bottom ${44 - STRIP_H} px, under the flights' words) */
-${T} .lk-sheet .lk-row.plan > .tcap.craft > .fms{margin-top:${STRIP_H - 44}px}
-${P} .lk-sheet .lk-row.plan > .tcap :is(.lk-craft,.lk-fm){all:unset;flex:none;display:flex;align-items:center;gap:7px;height:var(--lk-strip0);
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:none;display:flex;align-items:center;gap:7px;height:var(--lk-strip0);
   cursor:pointer;white-space:nowrap;
   color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.06em}
-${P} .lk-sheet .lk-row.plan > .tcap :is(.lk-craft,.lk-fm):hover,
-${P} .lk-sheet .lk-row.plan > .tcap :is(.lk-craft,.lk-fm)[aria-checked=true]{color:rgb(28 35 64)}
-${P} .lk-sheet .lk-row.plan > .tcap :is(.lk-craft,.lk-fm)[aria-checked=true]::before{content:'';display:block;flex:none;width:6px;height:6px;border-radius:50%;
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft:hover,
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]{color:rgb(28 35 64)}
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]::before{content:'';display:block;flex:none;width:6px;height:6px;border-radius:50%;
   background:rgb(var(--lk-amber));box-shadow:0 0 0 1px rgb(28 35 64 / .55)}
-${P} .lk-sheet .lk-row.plan > .tcap :is(.lk-craft,.lk-fm):focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
 /* the header (2026-12-02): one lockup, VELIA over LAKE TAHOE SIM, both in Jost's
    tracked capitals on one left edge; the script hero and its wave leave the card (they stay on the loading screen, the share card and
    the site). The caps line is tracked so its ink ends near VELIA's last letter: one block, not two lines. */
@@ -318,19 +347,21 @@ const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 // folded legend's caption (hidden in one column; its words are each button's own label)
 export function legendHtml(rows = activityRows(), chosen = 'halcyon') {
   const vb = (r) => { const id = pickId(r), on = id === chosen, label = r.sub ? `${r.label}, ${r.sub}` : r.label;
-    return `<button type="button" class="vb" role="radio" data-vb="${id}" aria-label="${esc(label)}" aria-checked="${on}" tabindex="${on ? 0 : -1}">${vignette(r)}<span class="nm"><b>${esc(r.label)}</b>${r.sub ? `<i>${esc(r.sub)}</i>` : ''}</span></button>`; };
+    return `<button type="button" class="vb" role="radio" data-vb="${id}" aria-label="${esc(label)}"${r.sub ? ` title="${esc(r.sub)}"` : ''} aria-checked="${on}" tabindex="${on ? 0 : -1}">${vignette(r)}<span class="nm"><b>${esc(r.label)}</b>${r.sub ? `<i>${esc(r.sub)}</i>` : ''}</span></button>`; };
   return rows.map(vb).join('') + '<p class="lgcap" aria-hidden="true"></p>';
 }
 
 // the ledger's markup, one source for the page's first paint (tools/loading_shell.py) and the mount: the activity legend (Sail lit, its
-// tab stop), the phone's plain boat label (hidden), the glider's course (shown with the glider picked), the start and the conditions.
+// tab stop), the phone's plain boat label (hidden), the glider's courses (filled and shown with the glider picked), the start and the
+// conditions.
 // place and cond: the rows' first words (paint() sets the live ones)
 export function ledgerHtml({ place = '', cond = '' } = {}) {
   const POP = ' aria-haspopup="true" aria-expanded="false" aria-controls="lk-cond"';
   const row = (id, label, v = '') => `<button class="lr" type="button" data-lr="${id}" aria-label="${label}"${POP}${v ? '' : ' hidden'}>${MARKS[id === 'cond' ? 'time' : id]}<span class="v">${esc(v)}</span><i class="ch" aria-hidden="true">›</i></button>`;
   // the activities: the legend; a phone: Halcyon, a plain label
   const vessel = `<div class="lr vs" data-lr="vessel" role="radiogroup" data-own-keys="arrows Home End" aria-label="Activity">${legendHtml()}</div><div class="lr lbl" data-lr="vessel1" role="note" aria-label="Boat" hidden>${MARKS.vessel}<span class="v"></span><i aria-hidden="true"></i></div>`;
-  return `<div class="lk-ledger" role="group" aria-label="Voyage">${vessel}${row('course', 'Course', '')}${row('place', 'Where she starts', place)}`
+  const courses = '<div class="lr cl" data-lr="course" role="group" aria-label="Courses" hidden></div>';
+  return `<div class="lk-ledger" role="group" aria-label="Voyage">${vessel}${courses}${row('place', 'Where she starts', place)}`
     + `${row('cond', 'Conditions', cond)}</div>`;
 }
 
@@ -346,7 +377,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
 
   // the ledger, before the mode row (the voyage line stays in the DOM for v1's page code and the phone, hidden on the panel)
   // the page's first paint carries the ledger already (tools/loading_shell.py writes ledgerHtml into v2/index.html): it is taken as it is
-  const IDS = ['course', 'place', 'cond'];
+  const IDS = ['place', 'cond'];
   const pill = plan.querySelector('.lk-row.plan');
   let led = plan.querySelector(':scope > .lk-ledger');
   const own = !led;   // drawn here (a page without the first paint's ledger): dispose() takes it away again
@@ -382,7 +413,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     const cap = boat === 'halcyon' ? '' : pickRow(boat)?.caption ?? '';
     if (!crafts) { for (const a of ['role', 'aria-label', 'aria-description']) tcap.removeAttribute(a); tcap.textContent = cap; return; }
     tcap.setAttribute('role', 'group'); tcap.setAttribute('aria-label', 'Glider'); tcap.setAttribute('aria-description', cap);
-    tcap.innerHTML = gliderStripHtml(craftOn(), flightOn());
+    tcap.innerHTML = gliderStripHtml(craftOn());
   }
   const craftOn = () => store()?.get?.('glider') ?? CRAFTS[0][0];   // the settings refuse an unknown craft (src/ui/settings.js GLIDERS)
   const flightOn = () => flightOf(!!store()?.get?.('proMode'));   // Arcade or Sim: the one setting the boat's PRO recess shares
@@ -396,18 +427,20 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     const next = box.firstElementChild; next.dataset.craft = id; svg.replaceWith(next);
   }
   tcap?.addEventListener('click', (e) => {
-    const b = e.target.closest?.('button[data-craft],button[data-fm]'); if (!b) return;
+    const b = e.target.closest?.('button[data-craft]'); if (!b) return;
     e.stopPropagation();
-    if (b.dataset.craft) store()?.set?.('glider', b.dataset.craft); else store()?.set?.('proMode', b.dataset.fm === 'pro');
-    paintCaption(); paintCraftArt();
-    tcap.querySelector(b.dataset.craft ? `[data-craft=${b.dataset.craft}]` : `[data-fm=${b.dataset.fm}]`)?.focus({ preventScroll: true });
+    store()?.set?.('glider', b.dataset.craft);
+    paintCaption(); paintCraftArt(); paint(); goPaint();
+    tcap.querySelector(`[data-craft=${b.dataset.craft}]`)?.focus({ preventScroll: true });
   });
-  tcap?.addEventListener('keydown', (e) => {
-    const b = e.target.closest?.('button[data-craft],button[data-fm]'); if (!b || !/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+  // a radio group's arrows (the crafts, the flights, the courses): the next one is picked, as a radio group does
+  const arrows = (e) => {
+    const b = e.target.closest?.('button[data-craft],button[data-fm],button[data-cs]'); if (!b || !/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
     const all = [...b.closest('[role=radiogroup]').querySelectorAll('button')];
     const o = all[(all.indexOf(b) + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? all.length - 1 : 1)) % all.length];
     e.preventDefault(); e.stopPropagation(); o.click();
-  });
+  };
+  tcap?.addEventListener('keydown', arrows);
   { const links = root.querySelector('.lk-card .lk-links'), at = links?.querySelector(':scope > .lk-foot') ?? null;   // after the go button and the (hidden) Chart, before the foot
     for (const sel of ['[data-go=settings]', '[data-go=keys]', '.lk-pb', '[data-go=logbook]']) { const el = links?.querySelector(`:scope > ${sel}`); if (el && el !== at) moveTo(el, links, at); } }   // each in front of the same anchor: Setup, Keys, Photobook, Logbook
 
@@ -416,17 +449,43 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   root.appendChild(pl);
   let opener = null, boat = 'halcyon', modeBefore = null, offDrag = null;   // modeBefore: the mode lit when another activity was picked (back on the Halcyon)
   const deepOk = (r) => !deepAt || !(Number.isFinite(r.x)) || deepAt(r.x, r.z) >= DEEP_M;
-  const LABEL = { start: 'Start', cond: 'Conditions', course: 'Course' };
-  // the glider's courses as the plate lists them: Free flight, then each with its best medal in the craft picked in each flight
+  const LABEL = { start: 'Start', cond: 'Conditions' };
+  // the glider's courses as the card lists them: each course (its kind and shore, its medal and best in the craft it is flown in and
+  // the flight lit), then Free flight. A craft a course does not allow: its tile names the crafts it does (a pick flies the first)
   const courseOn = () => courseOf(store()?.get?.('gliderCourse') ?? '')?.id ?? '';
+  const shoreOf = (birth) => SHORES[(bp()?.list?.() ?? []).find((r) => r.id === birth)?.region] ?? '';
   function courseRows() {
-    const craft = craftOn(), bests = store()?.get?.('gliderBests') ?? {};
-    return [{ id: '', name: 'Free flight', kind: COURSE_KINDS.free, medals: null }, ...COURSES.map((c) => {
-      const flies = CRAFTS.filter(([id]) => c.crafts.includes(id)).map(([, w]) => w).join(', ');   // the crafts it allows
-      const kind = c.crafts.includes(craft) ? COURSE_KINDS[c.type] : flies;
-      const medals = FLIGHT_MODES.map(([m]) => { const v = bests[bestKey(c.id, craft, m)] ?? null; return medalOf(c, craft, v); });
-      return { id: c.id, name: c.name, kind, medals };
-    })];
+    const craft = craftOn(), flight = flightOn(), bests = store()?.get?.('gliderBests') ?? {};
+    return [...COURSES.map((c) => {
+      const ok = c.crafts.includes(craft), flown = ok ? craft : c.crafts[0];
+      const line = ok ? [COURSE_KINDS[c.type], shoreOf(c.birth)].filter(Boolean).join(' · ')
+        : CRAFTS.filter(([id]) => c.crafts.includes(id)).map(([, w]) => w).join(', ');
+      const best = bests[bestKey(c.id, flown, flight)] ?? null;
+      return { id: c.id, name: c.name, line, off: !ok, medal: medalOf(c, flown, best) ?? '', best: best == null ? '' : resultWords(c, best) };
+    }), { id: 'free', name: 'Free flight', line: COURSE_KINDS.free, medal: null, best: '' }];
+  }
+  // the course list, drawn again only when its words change (the craft, the flight, the pick, a best)
+  let listKey = '';
+  function paintCourses(show) {
+    const el = R('course'); if (!el) return;
+    el.hidden = !show;
+    if (!show) return;
+    const html = coursesHtml({ flight: flightOn(), chosen: courseOn() || 'free', rows: courseRows() });
+    if (html === listKey) return;
+    const f = el.contains(doc.activeElement) ? doc.activeElement : null;
+    const fk = f?.dataset.cs != null ? `[data-cs="${f.dataset.cs}"]` : f?.dataset.fm ? `[data-fm=${f.dataset.fm}]` : null;
+    listKey = html; el.innerHTML = html;
+    if (fk) el.querySelector(fk)?.focus({ preventScroll: true });
+  }
+  // a course's tile is its place: its start's pin selected on the map (the chart's lens follows the start; a start on another level is
+  // only saved and the page reloads into it on Launch), never a move for a free flight (its Start row picks)
+  function courseStart() {
+    const c = courseOf(courseOn()), s = bp(); if (!c || !s || (s.chosen === c.birth && (s.current ?? c.birth) === c.birth)) return;
+    if (s.list?.().some((r) => r.id === c.birth && !r.locked)) s.pick(c.birth);
+  }
+  function pickCourse(id) {
+    store()?.set?.('gliderCourse', id === 'free' ? '' : id);   // flown on Launch, or when the card closes in flight
+    courseStart(); paint(); goPaint();
   }
   function buildPlate(k) {
     const c = cond();
@@ -439,7 +498,6 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
       d.weather = c.weather?.rows ?? [];
       d.levels = c.levels ?? [];
     }
-    if (k === 'course') d.courses = courseRows();
     if (k === 'start' && !d.births.length) return false;
     offDrag?.(); offDrag = null;
     pl.innerHTML = plateHtml(k, d); pl.dataset.kind = k; pl.setAttribute('aria-label', LABEL[k]);
@@ -454,7 +512,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     if (pl.hidden) return;
     const c = cond(), s = bp();
     const now = { time: c?.time?.current?.() ?? null, weather: c?.weather?.current?.() ?? null, wind: String(c?.level?.() ?? ''), boat,
-      start: s ? (s.current ?? (s.chosen)) : null, course: courseOn() };
+      start: s ? (s.current ?? (s.chosen)) : null };
     for (const b of pl.querySelectorAll('[data-pc]')) { const [k, id] = b.dataset.pc.split(':'); b.setAttribute('aria-checked', String(now[k] === id)); }
     const sky = pl.querySelector('.sky'), rose = pl.querySelector('.rose'), w = c?.wind?.(), st = skyState();
     const key = [pl.dataset.kind, Math.round((st.hour ?? 0) * 60), st.chosen, Math.round(w?.fromDeg ?? 0), Math.round(w?.kn ?? 0), sky?.clientWidth].join('|');
@@ -504,7 +562,6 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     const b = e.target.closest?.('[data-pc]'); if (!b || b.disabled) return;
     const [k, id] = b.dataset.pc.split(':');
     if (k === 'start') { closePlate(false); pickStart(id); return; }
-    if (k === 'course') { closePlate(true); store()?.set?.('gliderCourse', id); paint(); return; }   // flown when the card closes
     pickCond(k, id);
   });
   // arrows move inside a plate's group, as a radio group does (the start list, each conditions strip)
@@ -531,12 +588,20 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
       // Tessie: a shallow pin moves to her water
       const s = bp(), cur = s?.list?.().find((r) => r.id === (s.current ?? s.chosen));
       if (boat === 'tessie' && s && cur && !deepOk(cur)) { const deep = s.list().find((r) => !r.locked && deepOk(r)); if (deep) pickStart(deep.id); }
+      if (boat === 'glider') courseStart();   // the course lit (The Narrows on a first visit): its start's pin
     }
     paint();
-    services?.get?.('menu')?.paint?.();   // the go button's word follows the pick (Dive in, Launch)
+    goPaint();
     onLens?.(boat, { quiet });   // the chart's lens follows the activity (mapScreen.js: the glide to its frame)
   }
-  services?.provide?.('vesselPick', { get: () => boat, set: (id, o) => setBoat(id, o) });
+  const goPaint = () => services?.get?.('menu')?.paint?.();   // the go button's word follows the pick (Dive in, Fly The Narrows)
+  // the glider's go word: the course lit (Fly The Narrows), else the row's own (Launch); changed: in flight, the card's pick differs from
+  // the one it opened with (the go button then names the new flight instead of Resume)
+  const flightPick = () => `${courseOn()}|${craftOn()}|${flightOn()}`;
+  let openedWith = null;
+  const goWord = () => { if (boat !== 'glider') return null; const c = courseOf(courseOn()); return c ? `Fly ${c.name}` : null; };
+  services?.provide?.('vesselPick', { get: () => boat, set: (id, o) => setBoat(id, o), go: goWord,
+    changed: () => boat === 'glider' && openedWith != null && openedWith !== flightPick() });
   // Dive in or Launch at the entrance: Sail is the mode under it (selected first, then the go button's own press starts it)
   const goBtn = root.querySelector('.lk-links .lk-go');
   goBtn?.addEventListener('click', () => { if (boat !== 'halcyon' && root.dataset.state === 'home') root.querySelector('.lk-pick[data-mode=sail]:not([aria-checked=true])')?.click?.(); }, true);
@@ -545,10 +610,21 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   led.addEventListener('click', (e) => {
     const v = e.target.closest?.('button[data-vb]');
     if (v) { e.stopPropagation(); closePlate(); if (v.dataset.vb !== boat) setBoat(v.dataset.vb); return; }
+    const cs = e.target.closest?.('button[data-cs]');
+    if (cs) {
+      e.stopPropagation(); closePlate(); pickCourse(cs.dataset.cs);
+      R('course').querySelector(`[data-cs="${cs.dataset.cs}"]`)?.focus({ preventScroll: true }); return;
+    }
+    const fm = e.target.closest?.('button[data-fm]');
+    if (fm) {
+      e.stopPropagation(); closePlate(); store()?.set?.('proMode', fm.dataset.fm === 'pro'); paint(); goPaint();
+      R('course').querySelector(`[data-fm=${fm.dataset.fm}]`)?.focus({ preventScroll: true }); return;
+    }
     const b = e.target.closest?.('button[data-lr]'); if (!b) return;
     e.stopPropagation(); openPlate(b);
   });
   led.addEventListener('keydown', (e) => {
+    if (e.target.closest?.('button[data-cs],button[data-fm]')) { arrows(e); return; }
     // the legend's arrows walk the table's order (in two columns too: ← ↑ back, → ↓ on, wrapping); Home and End its ends
     const v = e.target.closest?.('button[data-vb]'), step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
     if (!v || (step == null && e.key !== 'Home' && e.key !== 'End')) return;
@@ -571,8 +647,8 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   function fitCaption(live) {
     if (!tcap) return;
     const caps = live.map((b) => (b.dataset.vb === 'halcyon' ? '' : pickRow(b.dataset.vb)?.caption ?? '')).filter(Boolean);
-    const crafts = live.some((b) => b.dataset.vb === 'glider'), flights = crafts && boat === 'glider';
-    const key = `${pill.clientWidth}|${doc.fonts?.status ?? ''}|${caps.join('|')}|${crafts}|${flights}`;
+    const crafts = live.some((b) => b.dataset.vb === 'glider');
+    const key = `${pill.clientWidth}|${doc.fonts?.status ?? ''}|${caps.join('|')}|${crafts}`;
     if (key === capKey) return;
     capKey = key;
     let h = 0;
@@ -580,13 +656,10 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
       const m = tcap.cloneNode(); m.style.cssText = 'display:block;visibility:hidden'; m.setAttribute('aria-hidden', 'true');
       m.classList.remove('craft'); pill.appendChild(m);
       for (const c of caps) { m.textContent = c; h = Math.max(h, m.getBoundingClientRect().height); }
-      // the crafts' strip: its own height (one line, or two beside a third craft), no air under it (the next row's hairline is its edge);
-      // with the glider picked its flights' line under them too, and the captions' air, so that second line clears the next rule; a touch
-      // line's 8 px over a desktop's already leaves that much under its words, so it adds none (no 30 px hole above the next row)
+      // the crafts' strip: its own height (one line, or two beside a third craft), no air under it (the next row's hairline is its edge)
       if (crafts) {
-        m.classList.add('craft'); m.style.display = 'flex'; m.innerHTML = flights ? gliderStripHtml('', '') : craftsHtml('');
-        const line = parseFloat(win.getComputedStyle(plan).getPropertyValue('--lk-strip0')) || STRIP_H;
-        h = Math.max(h, m.getBoundingClientRect().height - (flights ? Math.min(CAP_AIR, line - STRIP_H) : CAP_AIR));
+        m.classList.add('craft'); m.style.display = 'flex'; m.innerHTML = gliderStripHtml('');
+        h = Math.max(h, m.getBoundingClientRect().height - CAP_AIR);
       }
       m.remove();
     }
@@ -597,8 +670,8 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   const text = (sel) => sum?.querySelector(sel)?.textContent?.trim() ?? '';
   function paint() {
     const set = (id, v) => { const el = R(id); if (!el) return; el.hidden = !v; const s = el.querySelector('.v'); if (s.textContent !== v) s.textContent = v; };
-    // the legend: a row per activity offered, the chosen one lit; where Sail alone is offered, Halcyon, a plain label. data-legend on the
-    // plan: 1 one column (the strip under the chosen row, lifted by --lk-after rows), 2 folded, 0 no legend
+    // the legend: a column per activity offered, the chosen one lit; where Sail alone is offered, Halcyon, a plain label. data-legend on
+    // the plan: 1 one row of columns, 2 folded, 0 no legend
     { const seg = R('vessel'), one = R('vessel1'), tabs = [...seg.querySelectorAll('[data-vb]')];
       for (const b of tabs) b.hidden = b.dataset.vb !== 'halcyon' && !offers?.(b.dataset.vb);
       const live = tabs.filter((b) => !b.hidden), two = live.length > 1;
@@ -609,20 +682,17 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
       for (const b of tabs) { const t = b === f ? 0 : -1; if (b.tabIndex !== t) b.tabIndex = t; }
       const fold = !two ? '0' : live.length >= FOLD_AT ? '2' : '1';
       if (plan.dataset.legend !== fold) plan.dataset.legend = fold;
-      const after = String(Math.max(0, live.length - 1 - live.findIndex((b) => b.dataset.vb === boat)));
-      if (plan.style.getPropertyValue('--lk-after') !== after) plan.style.setProperty('--lk-after', after);
       const cap = seg.querySelector('.lgcap'), r = pickRow(boat), h = r ? `<b>${esc(r.label)}</b>${r.sub ? `, <i>${esc(r.sub)}</i>` : ''}` : '';
       if (cap && cap.innerHTML !== h) cap.innerHTML = h;
       paintCraftArt(); fitCaption(live); }
-    // a craft picked elsewhere (the end card, the top bar), a flight (the top bar's craft menu, the boat's PRO recess)
-    if (boat === 'glider' && (tcap?.querySelector('[data-craft][aria-checked=true]')?.dataset.craft !== craftOn()
-      || tcap?.querySelector('[data-fm][aria-checked=true]')?.dataset.fm !== flightOn())) paintCaption();
-    const place = text('[data-v=place]') || bp()?.name?.() || '';
+    // a craft picked elsewhere (the end card, the top bar); the list follows a flight picked elsewhere too (the top bar's craft menu,
+    // the boat's PRO recess) and a best won
+    if (boat === 'glider' && tcap?.querySelector('[data-craft][aria-checked=true]')?.dataset.craft !== craftOn()) paintCaption();
+    paintCourses(boat === 'glider');
+    // the start: Sail's and Tessie's row; with the glider only under Free flight (a course's tile is its place)
+    const free = boat === 'glider' && !courseOn(), place = boat === 'glider' && !free ? '' : text('[data-v=place]') || bp()?.name?.() || '';
     set('place', place);
-    // the glider's course row: the course picked, or Free flight; shown only with the glider picked
-    const course = boat === 'glider' ? courseOf(courseOn())?.name ?? 'Free flight' : '';
-    set('course', course);
-    R('course')?.setAttribute('aria-label', `Course: ${course}`);
+    R('place').toggleAttribute('data-sub', free);
     const c = cond();
     const clock = c ? shipClock({ hour: c.hour?.(), date: c.date?.() }) : null;
     // the one conditions row: the clock, the weather and the wind; a narrow panel drops the wind's speed, then its word
@@ -668,7 +738,9 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   // the keyboard starts on Set sail at the entrance (the panel mounts after the card went live, so home.js's first focus missed it)
   const go = () => root.querySelector('.lk-links .lk-go');
   const focusGo = () => { const g = go(), a = doc.activeElement; if (root.dataset.state !== 'home' || root.dataset.pg || !g || !g.getClientRects().length || g.closest('[inert]')) return; if (!a || a === doc.body || a === doc.documentElement) g.focus({ preventScroll: true }); };
-  const so = win.MutationObserver ? new win.MutationObserver(() => win.setTimeout(focusGo, 60)) : null;
+  // the flight the menu opened over: the go button names a changed pick (openedWith: null outside the menu)
+  const onState = () => { openedWith = root.dataset.state === 'menu' ? openedWith ?? flightPick() : null; win.setTimeout(focusGo, 60); };
+  const so = win.MutationObserver ? new win.MutationObserver(onState) : null;
   so?.observe(root, { attributes: true, attributeFilter: ['data-state'] });
   win.setTimeout(focusGo, 60);
   paint(); fitArt();
@@ -676,6 +748,6 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     el: led, plate: pl, paint, fitArt, get boat() { return boat; }, setBoat,
     escTaken: () => closePlate(true),
     contains: (t) => pl.contains(t),
-    dispose() { offDrag?.(); mo?.disconnect(); so?.disconnect(); ro?.disconnect(); win.clearInterval?.(tick); doc.removeEventListener('pointerdown', onDown, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); offPick?.(); offMoved?.(); tcap?.remove(); root.removeAttribute('data-vessel-own'); delete plan.dataset.legend; plan.style.removeProperty('--lk-after'); plan.style.removeProperty('--lk-cap-h'); for (const [b, t, ti, ad] of words0) { b.textContent = t; if (ti == null) b.removeAttribute('title'); else b.title = ti; if (ad == null) b.removeAttribute('aria-description'); else b.setAttribute('aria-description', ad); } for (const [el, par, nx] of order0.reverse()) { try { par.insertBefore(el, nx && nx.parentNode === par ? nx : null); } catch { /* gone */ } } if (own) led.remove(); pl.remove(); root.removeAttribute('data-art'); root.removeAttribute('data-art-low'); },
+    dispose() { offDrag?.(); mo?.disconnect(); so?.disconnect(); ro?.disconnect(); win.clearInterval?.(tick); doc.removeEventListener('pointerdown', onDown, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); offPick?.(); offMoved?.(); tcap?.remove(); root.removeAttribute('data-vessel-own'); delete plan.dataset.legend; plan.style.removeProperty('--lk-cap-h'); for (const [b, t, ti, ad] of words0) { b.textContent = t; if (ti == null) b.removeAttribute('title'); else b.title = ti; if (ad == null) b.removeAttribute('aria-description'); else b.setAttribute('aria-description', ad); } for (const [el, par, nx] of order0.reverse()) { try { par.insertBefore(el, nx && nx.parentNode === par ? nx : null); } catch { /* gone */ } } if (own) led.remove(); pl.remove(); root.removeAttribute('data-art'); root.removeAttribute('data-art-low'); },
   };
 }

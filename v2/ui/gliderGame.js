@@ -6,6 +6,7 @@
 //     this run set it), Retry (R), Next (the next course; free: a course begun through its start ring in free flight, back to free flight)
 //   hudWords(course, view, goal) → { big, small, note }   pure: the HUD's three lines
 //   clockWords(s) → '1:12.4' (under a minute: '48.2')      bestKey(course, craft, mode) → the settings' gliderBests key
+//   resultWords(course, v) → '1:12.4' or '860 pts'
 // The HUD: the clock (a ring run) or the score with its chain (×3, a proximity run), the gate count ("4 / 8"), and the next medal's
 // mark to beat ("Gold 1:19.7"); a missed gate's line under it until it is flown through. The countdown's 3, 2, 1 in its place. No plate:
 // cream type on the scene with a navy shadow, as the crash's word (ui/crashWord.js).
@@ -16,6 +17,8 @@ export const clockWords = (s) => { const t = Math.max(0, s ?? 0), m = Math.floor
 export const bestKey = (course, craft, mode = 'arcade') => `${course}:${craft}:${mode}`;
 const scoreWords = (n) => Math.round(n ?? 0).toLocaleString('en-US');
 const valueWords = (course, v) => (course.type === 'ring' ? clockWords(v) : scoreWords(v));
+// a result in a few words: a ring run's time, else its points ('1:12.4', '860 pts'; the menu card's course tiles)
+export const resultWords = (course, v) => (course.type === 'ring' ? clockWords(v) : `${scoreWords(v)} pts`);
 
 export function hudWords(course, view, goal) {
   const aim = goal ? `${MEDAL_WORDS[goal.medal]} ${valueWords(course, goal.value)}` : '';

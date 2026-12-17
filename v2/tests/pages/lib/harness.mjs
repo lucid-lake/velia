@@ -38,7 +38,9 @@ const STRICT = process.env.LAKESHORE_STRICT === '1';
 const STEP_MS = 60_000;                                     // the default wall budget of one evaluate or wait
 const SAIL_MS_PER_S = 10_000;                              // the wall budget of one second of test time (30 frames)
 const BOOT_MS = 300_000;                                    // a cold page on a loaded GPU: shaders, terrain, models
-export const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
+// a returning player: the first-visit lines seen, and a free flight the glider's last pick (a first visit's is The Narrows' ring run:
+// the pages that check it start with no settings)
+export const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, gliderCourse: '' };
 
 // a frame time: readable as text, refused as a number (only budget() unwraps it)
 const FRAME_MS = Symbol('frame ms');

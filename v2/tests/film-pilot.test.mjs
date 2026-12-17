@@ -166,7 +166,7 @@ test('the ramp and the card: W held until the lip; the card\'s picks handed to t
   assert.equal(at(5, { course: 'run' }).beat, '3 glide');
   const steps = cardSteps({ craft: 'sailplane', flight: 'sim', course: 'narrows' });
   assert.deepEqual(steps.map((e) => e.key ?? e.click), ['Escape', '#lk-load .lk-ledger [data-vb=glider]', '#lk-load .lk-craft[data-craft=sailplane]', '#lk-load .lk-fm[data-fm=pro]',
-    '#lk-load .lk-ledger [data-lr=course]', '#lk-cond [data-pc="course:narrows"]', '#lk-load .lk-links .lk-go']);
+    '#lk-load .lk-ledger [data-cs="narrows"]', '#lk-load .lk-links .lk-go']);
   assert.ok(steps.every((e) => e.s > 0));
 });
 

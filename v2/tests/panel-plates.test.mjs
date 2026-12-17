@@ -1,13 +1,14 @@
 // The panel's side plates' words and markup (v2/ui/chart/panelPlates.js): Start is an engraved list of the starts (pin, name, shore);
-// the conditions are the in-game sheet's three strips under their captions; the glider's courses a list with their medals.
+// the conditions are the in-game sheet's three strips under their captions; the glider's courses are no plate but a list on the card itself
+// (coursesHtml: the flight switch, then a tile per course with its medal and best, Free flight last).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plateHtml, KIND_OF, CAPTIONS, SHORES, COURSE_KINDS } from '../ui/chart/panelPlates.js';
+import { plateHtml, coursesHtml, KIND_OF, CAPTIONS, SHORES, COURSE_KINDS } from '../ui/chart/panelPlates.js';
 
 const keys = (html) => [...html.matchAll(/data-pc="([^"]+)"/g)].map((m) => m[1]);
 
 test('every ledger row opens a plate kind; one conditions row (owner, 2026-11-20)', () => {
-  assert.deepEqual(KIND_OF, { place: 'start', cond: 'cond', course: 'course' });   // the vessel row has no plate (two buttons in the row)
+  assert.deepEqual(KIND_OF, { place: 'start', cond: 'cond' });   // the vessel row has no plate (two buttons in the row); the courses are on the card
   const h = plateHtml('start', { births: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B', disabled: true }] });
   assert.match(h, /data-pc="start:b"[^>]* disabled/, 'a shallow pin is greyed while Tessie is picked');
   assert.doesNotMatch(h, /data-pc="start:a"[^>]* disabled/);
@@ -37,18 +38,22 @@ test('conditions: a caption over each strip, each strip one radio group under th
   assert.deepEqual(keys(h), ['time:dawn', 'weather:fair', 'wind:1']);
 });
 
-test('the glider\'s courses: Free flight, then each course, its ring, its name, its kind and its medal in each flight (Arcade, Sim); one radio group', () => {
-  const h = plateHtml('course', { courses: [{ id: '', name: 'Free flight', kind: COURSE_KINDS.free, medals: null },
-    { id: 'narrows', name: 'The Narrows', kind: COURSE_KINDS.ring, medals: ['gold', null] }, { id: 'tea-time', name: 'Tea time', kind: 'Hang glider, Paraglider', medals: [null, 'bronze'] }] });
-  assert.deepEqual(keys(h), ['course:', 'course:narrows', 'course:tea-time']);
-  assert.match(h, new RegExp(`<h3 class="ch"><span>${CAPTIONS.course}</span><span class="fh" data-fm="arcade">Arcade</span><span class="fh" data-fm="pro">Sim</span></h3>`), 'the flights\' words head their columns');
-  assert.match(h, /role="radiogroup" data-own-keys="arrows" aria-label="Course"/);
-  assert.match(h, /data-pc="course:narrows"[^>]*aria-description="Arcade: gold medal, Sim: no medal"><i class="md" aria-hidden/);
-  assert.match(h, /data-pc="course:narrows".*?<i class="mw" data-fm="arcade" data-medal="gold" aria-hidden="true"><\/i><i class="mw" data-fm="pro" aria-hidden="true"><\/i><\/button>/, 'gold won in Arcade, none yet in Sim');
-  assert.match(h, /data-pc="course:tea-time".*?<i class="mw" data-fm="arcade" aria-hidden="true"><\/i><i class="mw" data-fm="pro" data-medal="bronze" aria-hidden="true"><\/i>/, 'bronze won in Sim');
-  assert.match(h, /data-pc="course:"[^>]*><i class="md" data-free.*?<i class="mw" data-fm="arcade" data-none/, 'free flight: a dashed ring, no medals');
-  assert.match(h, /<i class="rg">Ring run<\/i>/);
-  assert.match(h, /<i class="rg">Hang glider, Paraglider<\/i>/);
+test('the glider\'s courses: the flight switch (Arcade · Sim, one radio group) at the head, then a tile per course (its ring, name, kind and shore, best and medal in the flight lit), Free flight last; one radio group', () => {
+  const rows = [{ id: 'narrows', name: 'The Narrows', line: `${COURSE_KINDS.ring} · Emerald Bay`, medal: 'gold', best: '1:12.4' },
+    { id: 'tea-time', name: 'Tea time', line: 'Hang glider, Paraglider', medal: '', best: '', off: true },
+    { id: 'free', name: 'Free flight', line: COURSE_KINDS.free, medal: null, best: '' }];
+  const h = coursesHtml({ flight: 'pro', chosen: 'narrows', rows });
+  assert.match(h, new RegExp(`^<div class="ct"><span class="cap">${CAPTIONS.courses}</span><div class="fms" role="radiogroup" data-own-keys="arrows" aria-label="Flight">`));
+  assert.deepEqual([...h.matchAll(/data-fm="(\w+)" aria-checked="(\w+)" tabindex="(-?\d)">([^<]+)</g)].map((m) => m.slice(1)),
+    [['arcade', 'false', '-1', 'Arcade'], ['pro', 'true', '0', 'Sim']], 'Sim lit, the tab stop; said Sim, not PRO');
+  assert.match(h, /<div class="css" role="radiogroup" data-own-keys="arrows" aria-label="Course">/);
+  assert.deepEqual([...h.matchAll(/data-cs="([\w-]+)" aria-checked="(\w+)" tabindex="(-?\d)"/g)].map((m) => m.slice(1)),
+    [['narrows', 'true', '0'], ['tea-time', 'false', '-1'], ['free', 'false', '-1']], 'the courses in order, Free flight last; the chosen one lit and the tab stop');
+  assert.match(h, /data-cs="narrows"[^>]*aria-label="The Narrows, Ring run · Emerald Bay" aria-description="Sim: gold medal, best 1:12.4">/);
+  assert.match(h, /data-cs="narrows".*?<b>The Narrows<\/b><i>Ring run · Emerald Bay<\/i>.*?<span class="bt">1:12.4<\/span><i class="mw" data-medal="gold"><\/i>/, 'its kind and shore, its best and medal');
+  assert.match(h, /data-cs="tea-time"[^>]* data-off [^>]*aria-description="Sim: no medal yet">.*?<i>Hang glider, Paraglider<\/i>.*?<span class="bt"><\/span><\/span><\/button>/, 'a craft it does not allow: the crafts it does, no medal yet (no disc)');
+  assert.match(h, /data-cs="free"[^>]*aria-label="Free flight, Fly anywhere">(?!.*aria-description)<i class="md" data-free aria-hidden="true"><\/i>.*?<span class="rs" aria-hidden="true"><\/span><\/button>/, 'free flight: a dashed ring, no medal, no best');
+  assert.doesNotMatch(coursesHtml({ rows: [{ id: 'x', name: '<b>', line: '', medal: '', best: '' }] }), /<b><b>/, 'names escaped');
 });
 
 test('names are escaped', () => {

@@ -1,0 +1,75 @@
+// The menu card's Glider page on the real page (v2/ui/chart/panelPlan.js, the tiles' markup v2/ui/chart/panelPlates.js coursesHtml):
+//   first    a first visit to the glider: Hang glider lit, then Sailplane, then Paraglider; Arcade lit in the courses' flight switch; the
+//            courses as tiles (The Narrows, Pine skim, Tea time, Runway 18, then Free flight), The Narrows lit, each its kind and shore;
+//            no Start row (a course is its place); the go button reads Fly The Narrows; nothing scrolls sideways and the go button is on
+//            screen at 1280 x 720
+//   place    a tile's pick selects its start (Runway 18: Off Ski Run, saved for the reload into South Lake; The Narrows: Off Fannette);
+//            Free flight shows the Start row under it and the go word Launch
+//   keys     the arrows walk the tiles and pick, as a radio group
+//   crafts   the Sailplane picked: the courses it cannot fly name the crafts that can, The Narrows among them
+//   last     a returning player's last pick wins: the course and the craft after a reload, Free flight too
+// Run by `npm run test:pages:v2 -- gliderMenu` (LAKESHORE_BASE set), or node v2/tests/pages/gliderMenu.page.mjs --base http://127.0.0.1:<port>
+import { harness, SEEN } from './lib/harness.mjs';
+
+const h = await harness();
+const { check } = h;
+const { gliderCourse: _, ...FIRST } = SEEN;   // the first-visit lines seen, the glider never flown
+const once = (v) => { try { if (!localStorage.getItem('lakeshore.settings.v1')) localStorage.setItem('lakeshore.settings.v1', JSON.stringify(v)); } catch { /* blocked */ } };
+const Q = 'seed=1&wind=3&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=off&cinema=0&birth=fannette';
+// the Glider page as shown: the crafts, the flight, the tiles ([id, lit, line, off]), the Start row, the go word, the birthplace pick
+const read = (t) => t.eval(() => {
+  const q = (s) => document.querySelector(`#lk-load ${s}`), all = (s) => [...document.querySelectorAll(`#lk-load ${s}`)];
+  const place = q('.lk-ledger [data-lr=place]'), go = q('.lk-links .lk-go'), card = q('.lk-card'), bp = window.__velia.m4.ui.services.get('birthplace');
+  return { crafts: all('.lk-craft').filter((b) => b.getClientRects().length).map((b) => `${b.dataset.craft}:${b.getAttribute('aria-checked')}`),
+    flight: all('.cl .lk-fm[aria-checked=true]').map((b) => b.dataset.fm).join(),
+    tiles: all('.cl [data-cs]').filter((b) => b.getClientRects().length).map((b) => [b.dataset.cs, b.getAttribute('aria-checked') === 'true', b.querySelector('.nm i').textContent, b.hasAttribute('data-off')]),
+    place: place && !place.hidden && place.getClientRects().length ? { sub: place.hasAttribute('data-sub'), text: place.textContent.trim() } : null,
+    go: go.textContent.trim(), goB: Math.round(go.getBoundingClientRect().bottom), h: innerHeight,
+    // past the card's right edge: the ledger's furthest right (its art is clipped behind the glass and never scrolls), and can the card scroll sideways
+    wide: document.scrollingElement.scrollWidth - innerWidth, cardWide: Math.round(Math.max(...all('.lk-ledger *').filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().right)) - card.getBoundingClientRect().right),
+    cardScrolls: !['hidden', 'clip'].includes(getComputedStyle(card).overflowX) && card.scrollWidth > card.clientWidth,
+    focus: document.activeElement?.dataset?.cs ?? null, birth: bp?.chosen ?? null, glider: q('.lk-ledger [data-vb=glider]')?.getAttribute('aria-checked') === 'true' };
+}, null, 'the Glider page');
+const lit = (G) => G.tiles.find((r) => r[1])?.[0] ?? null;
+const glider = async (t) => { if (!(await read(t)).glider) { await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400); } };
+
+try {
+  const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, settings: null, init: [[once, FIRST]], ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
+  await t.pause(1200);
+  await glider(t);
+  let G = await read(t);
+  check(G.crafts.join() === 'hang:true,sailplane:false,para:false' && G.flight === 'arcade', `first visit: Hang glider lit, then Sailplane, Paraglider; Arcade lit (${G.crafts.join()}; ${G.flight})`);
+  check(G.tiles.map((r) => r[0]).join() === 'narrows,pine-skim,tea-time,runway-18,free' && lit(G) === 'narrows', `the courses up front, Free flight last, The Narrows lit (${JSON.stringify(G.tiles)})`);
+  check(G.tiles[0][2] === 'Ring run · Emerald Bay' && G.tiles[3][2] === 'Spot landing · South Lake' && G.tiles[4][2] === 'Fly anywhere', `each tile its kind and shore (${G.tiles.map((r) => r[2]).join(' | ')})`);
+  check(!G.place && /^Fly The Narrows$/i.test(G.go), `no Start row for a course; the go button reads ${G.go}`);
+  check(G.wide <= 0 && G.cardWide <= 0 && !G.cardScrolls && G.goB <= G.h, `nothing past the card's edge or scrolling sideways (page ${G.wide}, ledger ${G.cardWide} px, card scrolls ${G.cardScrolls}); the go button on screen (ends ${G.goB} of ${G.h})`);
+  check(G.birth === 'fannette', `The Narrows' start picked (${G.birth})`);
+  // a tile is its place
+  await t.page.click('#lk-load .lk-ledger [data-cs="runway-18"]'); await t.pause(400); G = await read(t);
+  check(lit(G) === 'runway-18' && G.birth === 'ski-run' && /^Fly Runway 18$/i.test(G.go), `Runway 18: its start Off Ski Run picked (${G.birth}), the go button ${G.go}`);
+  await t.page.click('#lk-load .lk-ledger [data-cs=narrows]'); await t.pause(400); G = await read(t);
+  check(lit(G) === 'narrows' && G.birth === 'fannette', `The Narrows again: Off Fannette (${G.birth})`);
+  await t.page.click('#lk-load .lk-ledger [data-cs=free]'); await t.pause(400); G = await read(t);
+  check(lit(G) === 'free' && G.place?.sub && /Off Fannette/.test(G.place.text) && /^Launch$/i.test(G.go), `Free flight: the Start row under it (${JSON.stringify(G.place)}), the go button ${G.go}`);
+  // the keys: the arrows pick the next tile
+  await t.page.click('#lk-load .lk-ledger [data-cs=narrows]'); await t.pause(300);
+  await t.page.focus('#lk-load .lk-ledger [data-cs=narrows]'); await t.page.keyboard.press('ArrowDown'); await t.pause(300); G = await read(t);
+  check(lit(G) === 'pine-skim' && G.focus === 'pine-skim', `↓ picks Pine skim and keeps the focus on it (${lit(G)}, ${G.focus})`);
+  // a craft a course does not allow
+  await t.page.click('#lk-load .lk-craft[data-craft=sailplane]'); await t.pause(300); G = await read(t);
+  const nar = G.tiles.find((r) => r[0] === 'narrows'), pine = G.tiles.find((r) => r[0] === 'pine-skim');
+  check(nar[3] && nar[2] === 'Hang glider, Paraglider' && !pine[3], `the Sailplane: The Narrows names the crafts that fly it (${JSON.stringify(nar)}), Pine skim flies it`);
+  // the last pick wins over the first visit's
+  await t.page.click('#lk-load .lk-ledger [data-cs="tea-time"]'); await t.pause(300);
+  await t.page.click('#lk-load .lk-craft[data-craft=para]'); await t.pause(300);
+  await t.reload(); await t.pause(1200); await glider(t); G = await read(t);
+  check(lit(G) === 'tea-time' && G.crafts.join() === 'hang:false,sailplane:false,para:true', `after a reload: Tea time and the Paraglider kept (${lit(G)}; ${G.crafts.join()})`);
+  await t.page.click('#lk-load .lk-ledger [data-cs=free]'); await t.pause(300);
+  await t.reload(); await t.pause(1200); await glider(t); G = await read(t);
+  check(lit(G) === 'free' && !!G.place, `after a reload: Free flight kept (${lit(G)})`);
+  check(t.errors.length === 0, `no page errors (${t.errors.join(' | ')})`);
+  await t.close();
+} catch (e) {
+  check(false, `the run stopped: ${String(e?.message ?? e).split('\n')[0]}`);
+}
+await h.done();

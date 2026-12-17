@@ -1,10 +1,10 @@
-// The glider's flight pick, Arcade · Sim (v2/ui/chart/panelPlan.js the menu card's strip, v2/ui/topBar.js the craft menu, Setup's proMode
+// The glider's flight pick, Arcade · Sim (v2/ui/chart/panelPlan.js the menu card's courses' switch, v2/ui/topBar.js the craft menu, Setup's proMode
 // the one setting, read at each launch and retry: v2/living/gliderPlayer.js), on the real page:
-//   desktop   the card's Glider strip: Arcade · Sim under the crafts, Arcade lit on a fresh page; Sim picked: saved as proMode and the boat's
+//   desktop   the card's Glider courses: the Arcade | Sim switch at their head, Arcade lit on a fresh page; Sim picked: saved as proMode and the boat's
 //             PRO on with it; Launch flies the real polar. The top bar's craft menu: the crafts, then Arcade · Sim, the craft flown and the
 //             flight picked lit; Arcade picked in the air: saved, the boat's PRO off, said once on the skipper's line, flown on as it was
 //             until Try again, which flies the arcade. The keyboard reaches the menu's flights (Enter, the arrows, Enter). A reload keeps
-//             the pick; the boat's PRO recess flips it back, and the card's strip follows
+//             the pick; the boat's PRO recess flips it back, and the card's switch follows
 //   iPad      a tap on the card's Sim, Launch flies the real polar; a tap on the craft menu's Arcade saves it
 // Run by `npm run test:pages:v2 -- gliderFlightPick` (LAKESHORE_BASE set), or node v2/tests/pages/gliderFlightPick.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -15,7 +15,7 @@ if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --ba
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
-const SEEN = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true })); sessionStorage.setItem('seeded', '1'); } } catch {} };
+const SEEN = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, gliderCourse: '' })); sessionStorage.setItem('seeded', '1'); } } catch {} };
 const IPAD = 'Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 const Q = 'seed=1&wind=3&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=off&cinema=0&birth=zephyr-cove';
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
@@ -36,7 +36,7 @@ async function open(ipad = false) {
 }
 // the card's flights (shown, lit), the saved pick, the boat's PRO, the flight flown
 const state = (page) => page.evaluate(() => {
-  const fm = [...document.querySelectorAll('#lk-load .lk-row.plan .lk-fm')].filter((b) => b.getClientRects().length);
+  const fm = [...document.querySelectorAll('#lk-load .lk-ledger .cl .lk-fm')].filter((b) => b.getClientRects().length);
   const g = window.__velia.played.get?.('glider')?.stats?.();
   return { card: fm.map((b) => `${b.dataset.fm}:${b.textContent}:${b.getAttribute('aria-checked')}`).join(), saved: JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}').proMode ?? null,
     boatPro: !!window.__velia.m4.ui.pro, flown: g?.active ? g.mode : null, state: g?.state ?? null };
@@ -50,7 +50,7 @@ try {
   {
     const { ctx, page, errors, tap } = await open();
     let s = await state(page);
-    check(s.card === 'arcade:Arcade:true,pro:Sim:false' && s.saved === null && !s.boatPro, `the card's strip: Arcade · Sim under the crafts, Arcade lit on a fresh page (${JSON.stringify(s)})`);
+    check(s.card === 'arcade:Arcade:true,pro:Sim:false' && s.saved === null && !s.boatPro, `the card's flight switch: Arcade | Sim at the courses' head, Arcade lit on a fresh page (${JSON.stringify(s)})`);
     await page.focus('#lk-load .lk-fm[data-fm=arcade]'); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(300);
     s = await state(page);
     check(s.card === 'arcade:Arcade:false,pro:Sim:true' && s.saved === true && s.boatPro, `the keys: → picks Sim, saved as proMode, the boat's PRO on with it (${JSON.stringify(s)})`);
@@ -62,7 +62,7 @@ try {
     check(s.flown === 'pro', `Launch flies the real polar (${s.flown})`);
     await tap('.lk-view:not(.off) .xt[data-x=craft]'); await page.waitForTimeout(300);
     const m = await menu(page);
-    check(m?.rows.join() === 'hang,para,sailplane,arcade,pro,smoke' && m.lit.join() === 'hang,pro' && m.sep.join() === 'arcade,smoke' && m.words.slice(3, 5).join() === 'Arcade,Sim',
+    check(m?.rows.join() === 'hang,sailplane,para,arcade,pro,smoke' && m.lit.join() === 'hang,pro' && m.sep.join() === 'arcade,smoke' && m.words.slice(3, 5).join() === 'Arcade,Sim',
       `the craft menu: the crafts, a hairline, Arcade · Sim, a hairline, the wingtip smoke; the hang glider and Sim lit (${JSON.stringify(m)})`);
     await tap('.lk-timepick[aria-label=Craft] button[data-id=arcade]'); await page.waitForTimeout(800);
     s = await state(page);
@@ -76,12 +76,12 @@ try {
     const k = await menu(page); await page.keyboard.press('Enter'); await page.waitForTimeout(500);
     s = await state(page);
     check(k?.focus === 'pro' && s.saved === true && s.boatPro && s.flown === 'arcade', `the keys reach Sim in the craft menu (${k?.focus}; ${JSON.stringify(s)})`);
-    // a reload keeps the pick; the boat's PRO recess flips the same setting and the card's strip follows
+    // a reload keeps the pick; the boat's PRO recess flips the same setting and the card's switch follows
     await page.reload({ waitUntil: 'load' }); await home(page);
     await tap('#lk-load .lk-ledger [data-vb=glider]'); await page.waitForTimeout(400);
     s = await state(page);
     check(s.card === 'arcade:Arcade:false,pro:Sim:true' && s.saved === true && s.boatPro, `after a reload: Sim still lit, the boat's PRO on (${JSON.stringify(s)})`);
-    // the card's strip follows on its paint tick (1 s): wait for its Arcade to light, not a fixed time
+    // the card's switch follows on its paint tick (1 s): wait for its Arcade to light, not a fixed time
     await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('pro'));
     await page.waitForFunction(() => document.querySelector('#lk-load .lk-fm[data-fm=arcade]')?.getAttribute('aria-checked') === 'true', null, { timeout: 5000 }).catch(() => {});
     s = await state(page);

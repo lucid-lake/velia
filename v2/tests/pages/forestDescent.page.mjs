@@ -39,7 +39,7 @@ function zoom(a, k) {
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(() => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true })); } catch { /* blocked */ } });
+  await page.addInitScript(() => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, gliderCourse: '' })); } catch { /* blocked */ } });
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
   await page.goto(`${BASE}/?birth=${S.birth}&hour=12&weather=fair&wind=2&wlook=clear&seed=1&attract=0&birds=0&mute=1&stage=off&cinema=0`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.ready, null, { timeout: 240000 });

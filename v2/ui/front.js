@@ -116,11 +116,12 @@ export function installFront({ settings, B, windField = null, clock, views = nul
     canEnter: () => buildGate.ready,   // a phone: Sail starts once every pipeline is built (a tap before is remembered); a tablet or a desktop: at once
     modeSelects: () => document.documentElement.dataset.mapCard === 'panel',   // the desktop and tablet panel on the live map (owner, 2026-11-18: "bring back the ENTER / RESUME button"): a mode press selects, Set sail starts it, Resume in play; the phone card keeps a tap entering
     remembered: () => settings.get('lastMode'),   // the mode last entered is lit first on the panel (?mode= wins)
-    goWord: ({ mode, menu, changed }) => {   // the go button names the choice: Set sail, Start cruise, Start race, Dive in, Launch; in play Resume, or the word of a changed pick
-      const S = ui?.services, vp = S?.get('vesselPick')?.get?.() ?? 'halcyon', act = vp === 'halcyon' ? null : vp, word = act ? activityRow(act)?.go ?? GO_WORDS.sail : GO_WORDS[mode] ?? GO_WORDS.sail;   // an activity's word is its row's (engine/activities.js go)
+    goWord: ({ mode, menu, changed }) => {   // the go button names the choice: Set sail, Start cruise, Start race, Dive in, Fly The Narrows, Launch; in play Resume, or the word of a changed pick
+      const S = ui?.services, pick = S?.get('vesselPick'), vp = pick?.get?.() ?? 'halcyon', act = vp === 'halcyon' ? null : vp;
+      const word = act ? pick?.go?.() ?? activityRow(act)?.go ?? GO_WORDS.sail : GO_WORDS[mode] ?? GO_WORDS.sail;   // an activity's word: the pick's own (the glider's course: Fly The Narrows), else its row's (engine/activities.js go)
       if (!menu) return word;
       const as = S?.get('played')?.as ?? 'boat';
-      return changed || (act ?? 'boat') !== as ? word : null;
+      return changed || !!pick?.changed?.() || (act ?? 'boat') !== as ? word : null;
     },
     welcome: false,   // no "How do you sail?" and no "show the welcome again" (owner, 2026-11-21): the profile lives in Setup
     pickToEnter: true,   // no ENTER button on the first card (menuCard.js removes it); a desk lights Sail and Enter starts it (deskEnter below, owner 2026-11-17), touch has no lit mode

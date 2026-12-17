@@ -25,7 +25,7 @@ const read = async (t, clip) => {
 const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
 const share = (a, f) => a.filter(f).length / a.length;
 
-const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, settings: { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, glider: 'sailplane', launchWinch: true },
+const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, settings: { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, gliderCourse: '', glider: 'sailplane', launchWinch: true },
   ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
 await t.pause(1200);
 await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
