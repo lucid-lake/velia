@@ -1,4 +1,4 @@
-// The glider course's world cues (sim/flightCourses.js, game.js), drawn only during a course, all calm: steady lines of the game's warm
+// The glider courses' world cues (sim/flightCourses.js, game.js), all calm: steady lines of the game's warm
 // accent with a soft edge, a constant width in metres (render/raceLines.js LINE_METRIC: as wide as a real band at its distance, never
 // wider up close; far off a thin floor, fainter with distance), no glow, no pulse, no flash. The ring run's next gate is one thin ring,
 // the one after the same ring fainter, no other, and a few quiet chevrons in the air along the line between them; a passed gate fades
@@ -6,13 +6,17 @@
 // rings laid on the ground they cross (a smooth line just over it, so on a sloping rock no ring hangs in the air or cuts the frame), as
 // slim and as calm as a gate's ring. ONE pipeline ('glider-gates', in the glider's group) and one instanced draw of the race lines' ribbons
 // (RACE_LINES_WGSL: depth-tested, no depth written, premultiplied); the segments are rewritten only when the next gate changes and
-// while a passed gate fades. Outside a course nothing is recorded and no buffer is held: the course's set makes its segments' buffer, and
-// its end (setCourse(null): the course dropped, air mode left) gives it back.
+// while a passed gate fades. In free flight the courses' start rings (sim/flightCourses.js startRingOf: each the gate's own ring, a
+// little larger, nothing else) hang where a course begins; a course's cues take their place while it is flown. With neither nothing is
+// recorded and no buffer is held: the first set makes the segments' buffer, and the last one's end (setCourse(null) with no start
+// rings, air mode left) gives it back.
 //   gateSegments(course, next, groundAt, out, passed) → n   pure: the segments (render/raceLines.js SEG_FLOATS each) into out
 //     (Float32Array); next: the game's next gate or banner (−1: the run over, nothing but the landing's rings); groundAt(x, z): the
 //     ground (m); passed: { i, k } the gate just passed and its alpha share (1 … 0), or null
 //   const G = createGates({ device, reg, frameBGL, frameStruct, hdrTarget, msaa, depthFormat, height });
-//   G.setCourse(course | null)   G.setNext(i, dt) (each course frame: the next gate, the frame's step for the passed gate's fade)
+//   startSegments(rings, out) → n   pure: the start rings' segments ([{ at, r, heading }])
+//   G.setStarts(rings | null) (free flight's start rings: drawn while no course is set; the same array again writes nothing)
+//   G.setCourse(course | null, next = 0) (next: the gate a course joined part way begins at)   G.setNext(i, dt) (each course frame: the next gate, the frame's step for the passed gate's fade)
 //   G.draw(pass, c) (scene.clear, frame bind group 0 already set)   G.free() (air mode left: the buffer given back)   G.stats
 import { RACE_LINES_WGSL, SEG_FLOATS, LINE_METRIC } from './raceLines.js';
 
@@ -32,34 +36,45 @@ export const GATES = Object.freeze({
 });
 const pack = (c) => ((Math.round(c[0] * 255) & 255) | ((Math.round(c[1] * 255) & 255) << 8) | ((Math.round(c[2] * 255) & 255) << 16) | ((Math.round(c[3] * 255) & 255) << 24)) >>> 0;
 
-export function gateSegments(course, next, groundAt, out, passed = null) {
+// the segments' writer into out: seg (one metric segment a → b, w metres wide, ink col), ring (a gate's upright circle: centre g.at,
+// radius g.r, across its heading), circle (k segments: centre c, its plane's two unit axes e1, e2, radius r), n (the count so far)
+function lines(out) {
   const u32 = new Uint32Array(out.buffer, out.byteOffset, out.length), max = Math.floor(out.length / SEG_FLOATS);
-  let n = 0;
-  // one metric segment a → b, w metres wide, ink col
-  const seg = (a, b, w, col) => {
-    if (n >= max) return;
-    const o = n * SEG_FLOATS;
+  const L = { n: 0 };
+  L.seg = (a, b, w, col) => {
+    if (L.n >= max) return;
+    const o = L.n * SEG_FLOATS;
     out[o] = a[0]; out[o + 1] = a[1]; out[o + 2] = a[2]; out[o + 3] = w; out[o + 4] = b[0]; out[o + 5] = b[1]; out[o + 6] = b[2]; out[o + 7] = 0;
     u32[o + 8] = pack(col); out[o + 9] = 0; out[o + 10] = 0; out[o + 11] = LINE_METRIC;
-    n++;
+    L.n++;
   };
-  // a circle of k segments: centre c, its plane's two unit axes e1, e2, radius r
-  const circle = (c, e1, e2, r, k, w, col) => {
+  L.circle = (c, e1, e2, r, k, w, col) => {
     let p = null;
     for (let i = 0; i <= k; i++) {
       const a = (2 * Math.PI * i) / k, q = [c[0] + (e1[0] * Math.cos(a) + e2[0] * Math.sin(a)) * r, c[1] + (e1[1] * Math.cos(a) + e2[1] * Math.sin(a)) * r, c[2] + (e1[2] * Math.cos(a) + e2[2] * Math.sin(a)) * r];
-      if (p) seg(p, q, w, col);
+      if (p) L.seg(p, q, w, col);
       p = q;
     }
   };
+  L.ring = (g, col) => { const h = g.heading * DEG; L.circle(g.at, [Math.cos(h), 0, Math.sin(h)], [0, 1, 0], g.r, GATES.ringSegs, GATES.w.ring, col); };
+  return L;
+}
+
+export function startSegments(rings, out) {
+  const L = lines(out);
+  for (const g of rings) L.ring(g, GATES.ink.next);
+  return L.n;
+}
+
+export function gateSegments(course, next, groundAt, out, passed = null) {
+  const L = lines(out), { seg } = L;
   const W = GATES.w, I = GATES.ink;
   if (course.type === 'ring') {
-    const gs = course.gates, across = (g) => { const h = g.heading * DEG; return [Math.cos(h), 0, Math.sin(h)]; };
+    const gs = course.gates;
     const rings = next >= 0 ? [[next, I.next], [next + 1, I.after]] : [];
     if (passed && passed.k > 0) rings.push([passed.i, [I.next[0], I.next[1], I.next[2], I.next[3] * Math.min(1, passed.k)]]);
     for (const [i, col] of rings) {
-      const g = gs[i];
-      if (g) circle(g.at, across(g), [0, 1, 0], g.r, GATES.ringSegs, W.ring, col);
+      if (gs[i]) L.ring(gs[i], col);
     }
     // the chevrons along the line from the next gate to the one after, pointing the way
     const a = gs[next], b = gs[next + 1];
@@ -99,13 +114,13 @@ export function gateSegments(course, next, groundAt, out, passed = null) {
       }
     });
   }
-  return n;
+  return L.n;
 }
 
 export function createGates({ device, reg, frameBGL, frameStruct, hdrTarget, msaa = 1, depthFormat = 'depth32float', height }) {
   const f32 = new Float32Array(MAX_GATE_SEGMENTS * SEG_FLOATS), bytes = f32.byteLength;
   const bgl = device.createBindGroupLayout({ label: 'glider-gates', entries: [{ binding: 0, visibility: STAGE.VERTEX, buffer: { type: 'read-only-storage' } }] });
-  // the segments' buffer: made on a course's set, given back by setCourse(null) or free() (air mode left)
+  // the segments' buffer: made on a course's or the start rings' set, given back with the last of them or by free() (air mode left)
   let sbuf = null, bg = null;
   const bufs = () => {
     if (sbuf) return;
@@ -116,21 +131,33 @@ export function createGates({ device, reg, frameBGL, frameStruct, hdrTarget, msa
   const blend = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
   reg.add('glider-gates', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, bgl] }), vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
-  const stats = { course: null, next: null, count: 0, uploads: 0, draws: 0, passed: null };
-  let course = null;
-  const write = (next) => {
-    stats.next = next;
-    stats.count = gateSegments(course, next, height, f32, stats.passed);
+  const stats = { course: null, next: null, count: 0, uploads: 0, draws: 0, passed: null, starts: 0 };
+  let course = null, starts = null;
+  const upload = (n) => {
+    stats.count = n;
     bufs();
-    if (stats.count) device.queue.writeBuffer(sbuf, 0, f32.buffer, 0, stats.count * SEG_FLOATS * 4);
+    if (n) device.queue.writeBuffer(sbuf, 0, f32.buffer, 0, n * SEG_FLOATS * 4);
     stats.uploads++;
+  };
+  const write = (next) => { stats.next = next; upload(gateSegments(course, next, height, f32, stats.passed)); };
+  // no course: the start rings, or nothing (the buffer given back)
+  const idle = () => {
+    stats.count = 0; stats.starts = starts?.length ?? 0;
+    if (starts) upload(startSegments(starts, f32)); else { sbuf?.destroy?.(); sbuf = null; bg = null; }
   };
   return {
     stats,
-    setCourse(c) {
+    setStarts(rings) {
+      const next = rings?.length ? rings : null;
+      if (next === starts) return;
+      starts = next;
+      if (!course) idle();
+    },
+    setCourse(c, next = 0) {
       course = c ?? null; stats.course = course?.id ?? null; stats.count = 0; stats.next = null; stats.passed = null;
-      if (!course) { sbuf?.destroy?.(); sbuf = null; bg = null; return; }
-      write(0);   // write() makes the buffer (bufs)
+      if (!course) { idle(); return; }
+      stats.starts = 0;
+      write(next);   // write() makes the buffer (bufs)
     },
     setNext(i, dt = 0) {
       if (!course) return;
@@ -141,13 +168,13 @@ export function createGates({ device, reg, frameBGL, frameStruct, hdrTarget, msa
       write(i);
     },
     draw(pass, c) {
-      if (!course || !stats.count) return;   // outside a course: nothing recorded
+      if (!stats.count) return;   // no course and no start rings: nothing recorded
       pass.setPipeline(reg.get('glider-gates')); pass.setBindGroup(1, bg);
       pass.draw(6, stats.count); c.calls++; c.triangles += 2 * stats.count; stats.draws++;
     },
     free() {
-      sbuf?.destroy?.(); sbuf = null; bg = null; course = null;
-      Object.assign(stats, { course: null, next: null, count: 0, passed: null });
+      sbuf?.destroy?.(); sbuf = null; bg = null; course = null; starts = null;
+      Object.assign(stats, { course: null, next: null, count: 0, passed: null, starts: 0 });
     },
   };
 }
