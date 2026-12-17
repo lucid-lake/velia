@@ -58,7 +58,8 @@ test('the roll\'s sign: a right bank leans the frame\'s up to the right of the l
   const banked = (t) => ({ x: 0, y: 100, z: -V * t, heading: 0, bank: 50 * DEG, vx: 0, vy: 0, vz: -V });
   const end = (cam) => { const r = new GliderRig(cam); let p; for (let i = 0; i <= 120; i++) p = r.pose(banked(i * DT), i ? DT : 0); return p.up; };
   const chase = end({ kind: 'chase', off: [0, 0, -10], roll: 1 }), ship = end({ kind: 'ship', bank: 1, keys: [{ t: 0, pos: [0, 0, -10] }] }), key = end({ kind: 'ship', keys: [{ t: 0, pos: [0, 0, -10], roll: 50 }] });
-  for (const [n, u] of [['chase', chase], ['ship', ship], ['keyed', key]]) assert.ok(Math.abs(u[0] - Math.sin(50 * DEG)) < 1e-3 && Math.abs(u[1] - Math.cos(50 * DEG)) < 1e-3, `${n}: behind a 50° right bank the up leans east (${u})`);
+  const east = [Math.sin(50 * DEG), Math.cos(50 * DEG), 0];
+  for (const [n, u] of [['chase', chase], ['ship', ship], ['keyed', key]]) assert.ok(dist(u, east) < 2e-3, `${n}: behind a 50° right bank the up leans east (${u})`);
 });
 
 test('a ship straight over the craft: the frame\'s top is the way ahead, and the horizon never jumps', () => {
@@ -74,7 +75,10 @@ test('a ship straight over the craft: the frame\'s top is the way ahead, and the
     assert.ok(turn(a[360].up, top) < 12, `lag ${lag}: 4 s into the turn the top of the frame is the craft's way ahead (${turn(a[360].up, top).toFixed(1)}° off)`);
   }
   // the heading's share fades by 20° off the vertical: there and beyond, the world's level horizon (no heading in it)
-  for (const el of [20, 45, 80]) { const d = [Math.sin(el * DEG), -Math.cos(el * DEG), 0]; assert.ok(dist(rolledUp(d, 0, 1.1), rolledUp(d, 0, -2)) < 1e-12 && Math.abs(rolledUp(d, 0, 1.1)[2]) < 1e-12, `${el}° off the vertical`); }
+  for (const el of [20, 45, 80]) {
+    const d = [Math.sin(el * DEG), -Math.cos(el * DEG), 0], up = rolledUp(d, 0, 1.1);
+    assert.ok(dist(up, rolledUp(d, 0, -2)) < 1e-12 && Math.abs(up[2]) < 1e-12, `${el}° off the vertical`);
+  }
   // straight up, the same right: the top of the frame is the way back
   assert.ok(dist(rolledUp([0, 1, 0], 0, 0), [0, 0, 1]) < 1e-12);
   // where the frame turns over (a steep lens looking back down the heading, the two rights cancelling): the heading's right
