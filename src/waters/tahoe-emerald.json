@@ -22,7 +22,7 @@
     {"id": "tahoecity", "name": "Off Tahoe City", "lat": 39.1703, "lon": -120.1284, "start": "tahoe-city", "signature": true, "phone": true, "theme": "evening", "photobook": {"tab": "tahoe", "slug": "off-tahoe-city-evening", "title": "Evening sun off Tahoe City"}},
     {"id": "glidecove", "name": "Above Zephyr Cove", "lat": 39.0162, "lon": -119.9351, "signature": false, "phone": false, "theme": "glider", "photobook": {"tab": "zephyr", "slug": "glider-over-zephyr-cove", "title": "Over Zephyr Cove"}},
     {"id": "glidepilot", "name": "Above Zephyr Cove", "lat": 39.0162, "lon": -119.9351, "signature": false, "phone": false, "theme": "glider", "photobook": {"tab": "zephyr", "slug": "glider-pilot-on-the-bar", "title": "On the bar, above the pines"}},
-    {"id": "kayakers", "name": "Off Fannette Island", "lat": 38.9545, "lon": -120.0989, "signature": false, "phone": false, "theme": "kayak", "photobook": {"tab": "emerald", "slug": "kayakers-fannette-morning", "title": "A calm morning paddle"}}
+    {"id": "kayakers", "name": "Off Fannette Island", "lat": 38.9545, "lon": -120.0989, "signature": false, "phone": false, "load": false, "theme": "kayak", "photobook": {"tab": "emerald", "slug": "kayakers-fannette-morning", "title": "A calm morning paddle"}}
   ],
   "stills": {
     "hero": "/brand/stills/reel-golden-1920.webp",
