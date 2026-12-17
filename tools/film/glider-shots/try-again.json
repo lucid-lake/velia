@@ -1,0 +1,23 @@
+{
+  "name": "try-again",
+  "shot": 10,
+  "about": "Try again: the same fall as crash-pines, picked up on the end card with Try again; R at 1 s, and the wing is aloft on its line at once.",
+  "duration": 3,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "fannette", "hour": 10.75, "seed": 1 },
+  "craft": "hang",
+  "flight": "arcade",
+  "start": "ready",
+  "pin": 30,
+  "view": "chase",
+  "place": { "x": -1010, "z": 150, "agl": 32, "headingDeg": 96 },
+  "clean": { "keep": ["card"] },
+  "preroll": 13,
+  "inputs": [
+    { "t": -999, "hold": ["KeyW", "Space"] },
+    { "t": -9, "hold": [] },
+    { "t": 1, "key": "r" }
+  ],
+  "stills": [0.5, 1.5, 2.5]
+}

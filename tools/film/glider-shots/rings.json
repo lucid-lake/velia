@@ -1,0 +1,21 @@
+{
+  "name": "rings",
+  "shot": 11,
+  "about": "The Narrows: the countdown's last counts with the HUD, the go, the dive to the first amber ring and through it (at 8.5 s). No smoke.",
+  "duration": 9,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "fannette", "hour": 12, "seed": 1 },
+  "craft": "hang",
+  "flight": "arcade",
+  "course": "narrows",
+  "start": "course",
+  "pin": 30,
+  "view": "chase",
+  "clean": { "keep": ["hud"] },
+  "preroll": 1,
+  "inputs": [
+    { "t": -999, "auto": true }
+  ],
+  "stills": [0.8, 5, 8.3]
+}

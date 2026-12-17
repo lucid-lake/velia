@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { GliderRig, fixedEye, ahead } from '../tools/film/gliderCam.mjs';
-import { takeQuery, takeFrames, cleanCss, KEEP } from '../tools/film/glider-shot.mjs';
+import { takeQuery, takeFrames, cleanCss, KEEP, frameSize, prerollRuns } from '../tools/film/glider-shot.mjs';
 
 const DT = 1 / 60, DEG = Math.PI / 180;
 // a wing flying north-east at 14 m/s, sinking 1 m/s, in a slow right turn
@@ -87,6 +87,42 @@ test('every glider shot file pins its page: a birth, the hour, the seed, the tes
   }
 });
 
+test('the film\'s 18 shots, each one a file: numbered 1 to 18, a game view by its name, the clocks pinned on every flight, a free flight placed', () => {
+  assert.deepEqual(shots.map((s) => s.shot).sort((a, b) => a - b), Array.from({ length: 18 }, (_, i) => i + 1));
+  assert.equal(new Set(shots.map((s) => s.name)).size, shots.length, 'one name each');
+  for (const s of shots) {
+    if (s.view != null) assert.match(s.view, /^(chase|eye|tip|side|front)$/, `${s.name}: the game's view`);
+    if (s.ui) { assert.ok(!s.pin && !s.clean, `${s.name}: a card take`); continue; }
+    assert.ok(s.pin >= 20, `${s.name}: the clocks pinned past the Launch's load`);
+    assert.ok(s.clean === true || s.clean?.keep?.every((k) => KEEP[k]), `${s.name}: a clean frame`);
+    if (!s.course && s.start === 'ready') assert.ok(s.place && (s.place.x != null || s.place.column != null || s.place.cloud != null), `${s.name}: a free flight placed in the world`);
+    if (s.marks === false) assert.ok(s.course, `${s.name}: marks are a course's`);
+    for (const e of s.inputs ?? []) assert.ok(Number.isFinite(e.t) && e.t < s.duration, `${s.name}: an input inside the take`);
+  }
+});
+
+test('a probe draws the take\'s own page 720 px high; a card take\'s denser page keeps its CSS size', () => {
+  const flight = { size: [1920, 1080] }, card = { size: [1920, 1080], page: [960, 540] };
+  assert.deepEqual(frameSize(flight), { size: [1920, 1080], scale: 1, page: [1920, 1080] });
+  const p = frameSize(flight, 720);
+  assert.deepEqual([p.size, p.page], [[1280, 720], [1920, 1080]]);
+  assert.ok(Math.abs(p.scale - 2 / 3) < 1e-12);
+  assert.equal(frameSize(card).scale, 2);
+  assert.ok(Math.abs(frameSize(card, 720).scale - 4 / 3) < 1e-12);
+  // a game view named by a take is never read as a page size
+  assert.deepEqual(frameSize({ size: [1920, 1080], view: 'chase' }).page, [1920, 1080]);
+});
+
+test('the preroll\'s runs: every frame once, an input\'s frame and a film camera\'s warm frames stepped singly, no call over 4 s', () => {
+  const frames = (runs) => runs.reduce((a, [n]) => a + n, 0);
+  // 3 s before frame 0: inputs at the start and 1 s before frame 0, a camera's last 15 frames
+  assert.deepEqual(prerollRuns(180, 60, [-999, -1, 0.4], 15), [[120, false], [45, false], [15, true]]);
+  assert.deepEqual(prerollRuns(15, 60, [], 15), [[15, true]], 'the warm frames alone');
+  const long = prerollRuns(4584, 60, [-999], 0);
+  assert.ok(frames(long) === 4584 && long.every(([n, single]) => n <= 240 && !single), `a 76 s preroll in ${long.length} calls`);
+  assert.deepEqual(prerollRuns(60, 60, [-0.5], 0), [[30, false], [30, false]], 'a run ends where an input falls due');
+});
+
 test('the clean frame: everything over the picture hidden but what the take keeps', () => {
   const all = cleanCss([]);
   assert.match(all, /body > \*:not\(canvas#c\)[^{]*\{visibility:hidden !important\}/);
@@ -105,7 +141,13 @@ test('the overlays: a caption is spaced caps, cream on a navy plate; the title c
     assert.ok(html.includes(`>${c.text}<`) && html.includes('text-transform:uppercase') && html.includes(`color:rgb(${CREAM})`) && html.includes(`background:rgba(${NAVY},.9)`), c.name);
     assert.ok(c.text.split(' ').length <= 4, `${c.name}: a verb line, four words at most`);
   }
+  const { URL_PX, WATERMARK } = await import('../tools/film/overlays.mjs');
   const title = overlayHtml('title', list.title, list.size);
+  // the address reads on a phone's feed (a 1080p frame about 390 pt wide: 12 pt or more), and is the largest line under the word
+  assert.ok(URL_PX * 390 / 1920 >= 12 && title.includes(`font:500 ${URL_PX}px/1 Atk`) && [...title.matchAll(/font:\d+ (\d+)px/g)].map((m) => +m[1]).filter((n) => n > URL_PX).length === 1, 'the address');
+  const mark = overlayHtml('watermark', list.watermark, [1920, 1080]);
+  assert.ok(mark.includes('data:image/svg+xml;base64,') && mark.includes(`opacity:${WATERMARK.opacity}`) && !mark.includes('background:rgba'), 'the watermark: the lockup alone, no plate');
+  assert.ok(mark.includes('right:86.4px') && mark.includes('bottom:75.6px') && mark.includes('height:34.6px'), 'bottom-right: its right edge at 95.5 % of the width, its bottom at 93 % of the height, 3.2 % high');
   for (const w of ['Velia', 'Lake Tahoe Sim', 'Fly it free in your browser', 'velia.lucidlakelabs.com']) assert.ok(title.includes(`>${w}<`), w);
   assert.ok(!title.includes('background:rgba'), 'the title has no plate');
   assert.ok(overlayHtml('caption', { text: 'a' }, [960, 540]).includes('font:500 17px/1 Atk'), 'sized by the frame\'s height');

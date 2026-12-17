@@ -1,0 +1,21 @@
+{
+  "name": "gold-card",
+  "shot": 13,
+  "about": "The Narrows flown to its finish by the scripted pilot: the end card with the time and the medal, held.",
+  "duration": 3,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "fannette", "hour": 12, "seed": 1 },
+  "craft": "hang",
+  "flight": "arcade",
+  "course": "narrows",
+  "start": "course",
+  "pin": 30,
+  "view": "chase",
+  "clean": { "keep": ["card"] },
+  "preroll": 76.4,
+  "inputs": [
+    { "t": -999, "auto": true }
+  ],
+  "stills": [0.5, 1.5, 2.5]
+}

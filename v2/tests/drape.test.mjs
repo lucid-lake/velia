@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DRAPE_RELIGHT } from '../render/terrain.js';
 import { DRAPE, TILE, tilesOf, drapeOrder, drapeTileUrl, textureSize, PHOTO_SETS } from '../terrain/photo.js';
 import { AIR_PACK } from '../living/airPack.js';
 import { RUNWAY } from '../sim/runway.js';
@@ -120,6 +121,7 @@ test('the source is recorded: NAIP 2022, public domain, the service, its flights
   assert.ok(man.flights.length >= 1 && man.flights.every((d) => /^2022-\d\d-\d\d$/.test(d)), man.flights.join(', '));
   assert.ok(man.fetched.length >= 1);
   assert.equal(man.grade.gain, DRAPE.albedo, 'the shader\'s gain is the build\'s');
+  assert.equal(DRAPE_RELIGHT.slope, man.strength, 'the shader puts back the share of the slope\'s shading the build took out');
   const attr = readFileSync(resolve(ROOT, 'ATTRIBUTION.md'), 'utf8');
   assert.match(attr, /v2\/photo\/air/, 'ATTRIBUTION.md names the drape');
 });

@@ -1,0 +1,74 @@
+// The near conifers read as Tahoe's pines and firs from the air, not as pale toys (render/forest.js ABOVE.value, SHAPES' needles,
+// tuftCut): over the pines behind Zephyr Cove's beach at 15:00, in air mode,
+//   just over the crowns, 24 deg down (the view a crash into the pines ends on): the foliage is a dark green. A pale, milky sage
+//     crown (a green pixel brighter than PALE_L) is under PALE_MAX of the frame (it was 3.5 %), and a teal one (blue over red by a
+//     third, near its green) under TEAL_MAX (the firs' needles read teal: 1.9 %);
+//   100 m straight down: the crowns sit in the ground's own dark greens: the pale share under PALE_MAX (it was 7.4 %), the teal
+//     share under TEAL_MAX (1.6 %).
+// Run by `npm run test:pages:v2 -- nearPines` (LAKESHORE_BASE set), or node v2/tests/pages/nearPines.page.mjs --base http://127.0.0.1:<port>
+import { chromium } from 'playwright-core';
+import { PNG } from 'pngjs';
+
+const argv = process.argv.slice(2);
+const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
+const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : null;
+if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
+let fails = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
+const W = 1280, H = 720, AT = [13254.35, -5760.19], PALE_L = 95, PALE_MAX = 0.012, TEAL_MAX = 0.006, FOLIAGE_MIN = 0.25;
+// the foliage's pixels (green over red and blue): their share of the frame, the pale ones' and the teal ones'
+function shares(p) {
+  const d = p.data; let fol = 0, pale = 0, teal = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2], L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (g > r * 1.08 && g > b * 1.02) { fol++; if (L > PALE_L) pale++; }
+    if (g > r * 1.5 && b > r * 1.3 && b > 0.75 * g && L > 45) teal++;
+  }
+  return { fol: fol / (W * H), pale: pale / (W * H), teal: teal / (W * H) };
+}
+const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+try {
+  const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  const seen = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
+  await page.addInitScript((v) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(v)); } catch { /* blocked */ } }, seen);
+  await page.goto(`${BASE}/?birth=zephyr-cove&hour=15&weather=fair&wind=2&wlook=clear&seed=1&birds=0&attract=0&headless=1`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
+  // air mode, then the camera pinned: the eye, the heading and the pitch down (deg) a view
+  await page.evaluate(async ([x, z]) => {
+    const V = window.__velia;
+    for (let i = 0; i < 20; i++) await V.renderOnce();
+    await V.gliderLoad(); for (let k = 0; k < 600; k++) { const r = await V.activities.enter('glider', { entry: 'swap' }); if (r?.ok) break; await V.renderOnce(); }
+    const G = V.played.get('glider');
+    for (let i = 0; i < 2000 && !(G.stats().active && G.stats().trees > 0); i++) await V.renderOnce();
+    const g = Math.max(0, V.terrain.field.height(x, z)), top = G.surface(x, z), cam0 = G.camera.bind(G), D = Math.PI / 180;
+    window.__views = { crowns: { pos: [x - 26, top + 2, z - 15], hd: 60, pitch: 24 }, down: { pos: [x, g + 100, z], hd: 60, pitch: 90 } };
+    window.__view = 'crowns';
+    G.camera = (dt, c, orbit) => {
+      const out = cam0(dt, c, orbit), v = window.__views[window.__view], h = v.hd * D, pt = v.pitch * D, f = [Math.sin(h), 0, -Math.cos(h)];
+      G.place({ x: v.pos[0] - 40, y: v.pos[1] + 60, z: v.pos[2] - 40, heading: 0 });   // the craft out of the frame
+      const target = [v.pos[0] + f[0] * Math.cos(pt) * 100, v.pos[1] - Math.sin(pt) * 100, v.pos[2] + f[2] * Math.cos(pt) * 100];
+      return { ...out, pos: v.pos, target, up: v.pitch > 85 ? f : [0, 1, 0], fov: 55, near: 0.5 };
+    };
+  }, AT);
+  await page.addStyleTag({ content: '* { visibility: hidden !important } canvas { visibility: visible !important }' });
+  for (const [name, what] of [['crowns', 'just over the crowns'], ['down', '100 m straight down']]) {
+    await page.evaluate(async (n) => {
+      const V = window.__velia; window.__view = n;
+      for (let i = 0; i < 90; i++) await V.renderOnce();
+      await new Promise((r) => setTimeout(r, 800));
+      for (let i = 0; i < 40; i++) await V.renderOnce();
+    }, name);
+    const shot = await page.screenshot({ type: 'png' });
+    if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}-${name}.png`, shot);
+    const s = shares(PNG.sync.read(shot));
+    check(s.fol > FOLIAGE_MIN, `${what}: the trees fill ${(100 * s.fol).toFixed(1)} % of the frame (over ${100 * FOLIAGE_MIN} %: the view holds a stand)`);
+    check(s.pale < PALE_MAX, `${what}: pale, milky crowns are ${(100 * s.pale).toFixed(2)} % of the frame (under ${100 * PALE_MAX} %)`);
+    check(s.teal < TEAL_MAX, `${what}: teal crowns are ${(100 * s.teal).toFixed(2)} % of the frame (under ${100 * TEAL_MAX} %)`);
+  }
+  check(errors.length === 0, `no page errors (${errors[0] ?? 'none'})`);
+  await page.close();
+} finally { await browser.close(); }
+console.log(fails ? `${fails} FAILED` : 'all passed');
+process.exit(fails ? 1 : 0);

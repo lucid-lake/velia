@@ -1,7 +1,9 @@
 // The glider take runner: one scripted, seeded flight per shot file (tools/film/glider-shots/*.json; the format is in
 // glider-shot.mjs), frame-stepped on the page's test clock and written as 1080p60.
 //   node tools/film/glider.mjs --shot tools/film/glider-shots/ramp-run.json --out <dir> [--base http://127.0.0.1:<port>]
-//        [--frames n] [--keep-frames] [--no-encode] [--stills 0.5,2,3.5]
+//        [--frames n] [--keep-frames] [--no-encode] [--stills 0.5,2,3.5] [--probe [s]]
+// --probe: the framing check before a full render: the take's page drawn 720 px high, 1 s of it from s seconds in (0: frame 0;
+// the frames before are flown and not written; --frames n: n frames of it), one still from its middle (or --stills), no clip.
 // It opens the real page (never a capture page: the menu card, the Launch and the launch are the game's own), clicks the card's
 // craft, flight and course, waits for the shot's start, closes the keys panel, sets the view, flies the shot's inputs and steps
 // one frame of 1/fps s at a time; each frame is a screenshot of the page (PNG), then ffmpeg makes the clip. A film camera
@@ -17,15 +19,16 @@ import { resolve, basename } from 'node:path';
 import { ROOT, startVite, onSignals } from '../lib/serve.mjs';
 import { harness, SEEN } from '../../v2/tests/pages/lib/harness.mjs';
 import { GliderRig, fixedEye, ahead } from './gliderCam.mjs';
-import { takeQuery, takeFrames, cleanCss } from './glider-shot.mjs';
+import { takeQuery, takeFrames, cleanCss, frameSize, prerollRuns } from './glider-shot.mjs';
 
 const argv = process.argv.slice(2), args = {};
 for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) { const k = argv[i].slice(2), v = argv[i + 1]; if (v === undefined || v.startsWith('--')) args[k] = true; else { args[k] = v; i++; } }
-if (!args.shot || !args.out) { console.log('node tools/film/glider.mjs --shot <file.json> --out <dir> [--base url] [--frames n] [--keep-frames] [--no-encode] [--stills t,t]'); process.exit(2); }
+if (!args.shot || !args.out) { console.log('node tools/film/glider.mjs --shot <file.json> --out <dir> [--base url] [--frames n] [--keep-frames] [--no-encode] [--stills t,t] [--probe [s]]'); process.exit(2); }
 
 const shot = JSON.parse(readFileSync(resolve(ROOT, args.shot), 'utf8'));
-const out = resolve(args.out), fps = shot.fps ?? 60, dt = 1 / fps, total = Math.min(takeFrames(shot), Number(args.frames ?? Infinity));
-const [W, H] = shot.size, [VW, VH] = shot.view ?? shot.size, dir = resolve(out, `${shot.name}-frames`), DEG = Math.PI / 180, WARM_S = 0.25;
+const out = resolve(args.out), fps = shot.fps ?? 60, dt = 1 / fps, probe = args.probe != null, from = probe && args.probe !== true ? Math.round(Number(args.probe) * fps) : 0;
+const total = Math.min(takeFrames(shot), probe ? from + Number(args.frames ?? fps) : Number(args.frames ?? Infinity));
+const { size: [W, H], scale, page: [VW, VH] } = frameSize(shot, probe ? 720 : null), dir = resolve(out, `${shot.name}-frames`), DEG = Math.PI / 180, WARM_S = 0.25;
 const frame = (i) => resolve(dir, `f${String(i).padStart(5, '0')}.png`);
 mkdirSync(out, { recursive: true });
 if (existsSync(dir)) rmSync(dir, { recursive: true });
@@ -36,10 +39,37 @@ if (vite) onSignals(vite.stop);
 const base = args.base ?? vite.base, h = await harness({ base });
 const settings = { ...SEEN, ...shot.settings }, query = takeQuery(shot).replace(/&testclock=1$/, '');   // the harness adds the test clock
 const G = (fn, arg) => `(${fn})(window.__velia.played.get('glider'), ${JSON.stringify(arg ?? null)})`;
-const rec = { shot: shot.name, url: `/?${query}&testclock=1`, seed: shot.url.seed ?? 1, settings, size: [W, H], fps, frames: [0, total - 1], preroll: shot.preroll ?? 0, samples: [], hashes: {} };
+// The take's clocks pinned (the shot's "pin"): a Launch's load takes a different count of frames each run, so the sim clock (the
+// wind's, the water's) and the day's hour stand a little differently when the craft first flies. The sim clock is stepped on to
+// the pin, the hour set to the URL's (a course turns the page to its own), and the flight begun again from there: a course from its
+// countdown, a winch launch from its line-up; a pilot on the ramp has only stood. Answers the clocks as pinned, for the cut log.
+async function pin(t, glider, stats, s) {
+  const clockT = () => t.eval(() => window.__velia.clock.t, null, 'the sim clock');
+  const at = await clockT();
+  if (at > shot.pin) throw new Error(`the pin: the launch ended at ${at.toFixed(2)} s of sim time, past "pin": ${shot.pin}`);
+  // the sim clock runs at the game's speed, so the frames to the pin are counted on the clock itself: quarter seconds, then steps
+  // too short to carry it past
+  while (await t.eval(async (to) => { const c = window.__velia.clock; for (let i = 0; i < 40 && c.t < to - 0.6; i++) await window.__velia.advance(0.25); return c.t < to - 0.6; }, shot.pin, 'the frames to the pin')) { /* on */ }
+  while (await t.eval(async (to) => { const c = window.__velia.clock; for (let i = 0; i < 120 && c.t < to - 1e-6; i++) await window.__velia.advance(1 / 240); return c.t < to - 1e-6; }, shot.pin, 'the last steps to the pin')) { /* on */ }
+  if (s.course) {
+    if (!await glider((g, id) => g.startCourse(id), s.course.id, 'the course begun again')) throw new Error('the pin: the course did not begin again');
+    await t.sailFor(0.5);   // into the veil, the old run still on
+    await t.until(() => { const c = window.__velia.played.get('glider').stats().course; return c?.state === 'countdown' && c.wait <= 2.5; }, null, { what: 'the pin: the course\'s countdown again', within: 10, step: 1 / 60 });
+  } else {
+    await t.eval((h) => window.__velia.clock.setHour(h), shot.url.hour, 'the hour pinned');
+    if (s.state === 'winch' && !shot.place) {
+      await glider((g) => g.again(), null, 'the launch again');
+      await t.sailFor(0.5);
+      await t.until(() => { const g = window.__velia.played.get('glider').stats(); return g.state === 'winch' && g.winch?.state === 'wait' && !g.winch.held; }, null, { what: 'the pin: lined up again', within: 20, step: 1 / 60 });
+    } else if (s.state === 'aloft' && !shot.place) throw new Error('the pin: a free flight is pinned by its "place"');
+  }
+  const now = await stats();
+  return { asked: shot.pin, clockT: +(await clockT()).toFixed(4), hour: now.hour };
+}
+const rec = { shot: shot.name, url: `/?${query}&testclock=1`, seed: shot.url.seed ?? 1, settings, size: [W, H], fps, frames: [from, total - 1], preroll: shot.preroll ?? 0, samples: [], hashes: {} };
 let code = 0;
 try {
-  const t = await h.boot({ viewport: [VW, VH], query, person: true, settings, context: { deviceScaleFactor: W / VW },
+  const t = await h.boot({ viewport: [VW, VH], query, person: true, settings, context: { deviceScaleFactor: scale },
     ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
   const stats = () => t.eval(() => window.__velia.played.get?.('glider')?.stats?.() ?? null, null, 'the glider\'s stats');
   const glider = (fn, arg, what) => t.page.evaluate(G(fn, arg)).catch((e) => { throw new Error(`${what}: ${e.message}`); });
@@ -69,40 +99,50 @@ try {
     await t.until((want) => {
       const g = window.__velia.played.get?.('glider')?.stats?.();
       if (!g?.active || window.__velia.airLoading?.()?.shown) return false;
-      return want === 'course' ? g.course?.state === 'countdown' || g.course?.state === 'run' : g.state === want;
+      return want === 'course' ? g.course?.state === 'countdown' || g.course?.state === 'run' : want === 'ready' ? ['stand', 'winch', 'aloft'].includes(g.state) : g.state === want;
     }, start, { what: `the launch: ${start}, the loading screen gone`, within: 120, timeout: 300000, step: 0.25, alsoWall: true });
     await t.sailFor(1);   // the veil up
     const s = await stats();
     if (shot.craft && s.craftId !== shot.craft || (shot.course ?? null) !== (s.course?.id ?? null)) throw new Error(`the card's picks did not fly: ${s.craftId}, ${s.course?.id ?? 'free flight'}`);
     Object.assign(rec, { craft: s.craftId, course: s.course?.id ?? null, flight: s.mode, launch: s.launch });
+    if (shot.pin != null) rec.pin = await pin(t, glider, stats, s);
     if (await t.eval(() => !!document.getElementById('lk-help')?.checkVisibility(), null, 'the keys panel')) { await t.page.keyboard.press('h'); await t.pause(300); }
     if (shot.view && s.view !== shot.view) { await glider((g, v) => g.setView(v), shot.view, 'the view'); await t.sailFor(1.2); }
     if (shot.place) {
       const ok = await glider((g, [P, D]) => {
         const c = g.film(), f = [Math.sin(c.heading), -Math.cos(c.heading)], r = [Math.cos(c.heading), Math.sin(c.heading)];
-        const x = P.x ?? c.x + f[0] * (P.ahead ?? 0) + r[0] * (P.right ?? 0), z = P.z ?? c.z + f[1] * (P.ahead ?? 0) + r[1] * (P.right ?? 0);
-        return g.place({ x, z, y: P.y ?? g.surface(x, z) + P.agl, heading: P.headingDeg != null ? P.headingDeg * D : c.heading + (P.turnDeg ?? 0) * D });
+        // off the launch's thermal column at the height asked, or off the nearest full cumulus's centre: the air moves from run to run
+        const sky = P.cloud != null ? g.sky() : null, near = sky && sky.clouds.slice(0, sky.n).filter((k) => k.w >= 0.9).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z))[0];
+        const o = P.column != null ? g.column(P.y) : near, east = P.column ?? P.cloud;
+        if (east != null && !o) return false;
+        const x = o ? o.x + east : P.x ?? c.x + f[0] * (P.ahead ?? 0) + r[0] * (P.right ?? 0), z = o ? o.z : P.z ?? c.z + f[1] * (P.ahead ?? 0) + r[1] * (P.right ?? 0);
+        return g.place({ x, z, y: P.y ?? g.surface(x, z) + P.agl, bank: (P.bankDeg ?? 0) * D, heading: P.headingDeg != null ? P.headingDeg * D : c.heading + (P.turnDeg ?? 0) * D });
       }, [shot.place, DEG], 'the place');
-      if (!ok) throw new Error('the place: no craft');
+      if (!ok) throw new Error('the place: no craft, no column or no cloud there');
     }
+    if (shot.marks === false) await glider((g) => g.marks(false), null, 'the course\'s marks hidden');
     if (shot.clean !== false) await t.page.addStyleTag({ content: cleanCss(shot.clean?.keep ?? []) });
     // the preroll, flown and drawn but not captured; the camera stands for its last WARM_S, so the first frame's sky and water are this view's
-    const pre = Math.max(shot.preroll ?? 0, WARM_S), n = Math.round(pre * fps), warm = Math.round(WARM_S * fps);
-    for (let k = 0; k < n; k++) {
-      await due(-(n - k) * dt);
-      if (shot.camera && k === n - warm) {
-        craft = await glider((g) => g.film(), null, 'the craft');
-        rig = new GliderRig(shot.camera);
-        const eye = fixedEye(shot.camera, craft);
-        if (eye?.agl != null) rig.stand(await glider((g, p) => g.surface(p[0], p[2]), eye.pos, 'the surface under the tripod') + eye.agl);
+    const pre = Math.max(shot.preroll ?? 0, WARM_S), n = Math.round(pre * fps), warm = shot.camera ? Math.round(WARM_S * fps) : 0;
+    let k = 0;
+    for (const [count, single] of prerollRuns(n, fps, inputs.map((e) => e.t), warm)) {
+      for (let j = 0; j < (single ? count : 1); j++, k += single ? 1 : count) {
+        await due(-(n - k) * dt);
+        if (shot.camera && k === n - warm) {
+          craft = await glider((g) => g.film(), null, 'the craft');
+          rig = new GliderRig(shot.camera);
+          const eye = fixedEye(shot.camera, craft);
+          if (eye?.agl != null) rig.stand(await glider((g, p) => g.surface(p[0], p[2]), eye.pos, 'the surface under the tripod') + eye.agl);
+        }
+        const pose = rig ? rig.pose(k === n - warm ? craft : ahead(craft, dt), k === n - warm ? 0 : dt) : undefined;
+        // a run with no input and no camera: its frames stepped in one call, each 1/fps s, none read back
+        craft = await t.page.evaluate(G(async (g, [p, d, m]) => { if (p) g.film(p); for (let i = 0; i < m; i++) await window.__velia.advance(d); return g.film(); }, [pose ?? null, dt, single ? 1 : count]));
       }
-      const pose = rig ? rig.pose(k === n - warm ? craft : ahead(craft, dt), k === n - warm ? 0 : dt) : undefined;
-      craft = await t.page.evaluate(G(async (g, [p, d]) => { if (p) g.film(p); await window.__velia.advance(d); return g.film(); }, [pose ?? null, dt]));
     }
   } else if (shot.clean) throw new Error('a card take keeps its UI: "clean" is for flights');
 
   // ---- the frames ----
-  const tRender = Date.now(), hashAt = new Set([0, Math.floor(total / 2), total - 1]);
+  const tRender = Date.now(), hashAt = new Set([from, Math.floor((from + total) / 2), total - 1]);
   let holdLeft = Math.round((shot.holdLoading ?? 0) * fps);
   for (let i = 0; i < total; i++) {
     await due(i * dt);
@@ -113,6 +153,7 @@ try {
     if (held) { holdLeft--; await new Promise((r) => setTimeout(r, 1000 * dt)); }
     else if (shot.ui) await t.pause(1000 * dt);   // the card's CSS runs on the wall clock
     else craft = await t.page.evaluate(G(async (g, [p, d]) => { if (p) g.film(p); await window.__velia.advance(d); return g?.film() ?? null; }, [pose, dt]));
+    if (i < from) continue;
     await t.page.screenshot({ path: frame(i), type: 'png' });
     if (hashAt.has(i)) rec.hashes[i] = createHash('sha256').update(readFileSync(frame(i))).digest('hex').slice(0, 16);
     if (i % (fps / 2) === 0) {
@@ -126,9 +167,9 @@ try {
   if (rec.errors.length) { console.error(`page errors:\n${rec.errors.join('\n')}`); code = 1; }
 
   // ---- the stills, the clip, the cut log ----
-  const stills = (typeof args.stills === 'string' ? args.stills.split(',').map(Number) : shot.stills ?? [0.25, 0.5, 0.75].map((k) => +(k * total * dt).toFixed(2)));
-  rec.files = stills.map((s) => { const f = resolve(out, `${shot.name}-${s}s.png`); copyFileSync(frame(Math.min(total - 1, Math.round(s * fps))), f); return f; });
-  if (!args['no-encode']) {
+  const stills = (typeof args.stills === 'string' ? args.stills.split(',').map(Number) : probe ? [+((from + total) / 2 * dt).toFixed(2)] : shot.stills ?? [0.25, 0.5, 0.75].map((k) => +(k * total * dt).toFixed(2)));
+  rec.files = stills.map((s) => { const f = resolve(out, `${shot.name}-${s}s.png`); copyFileSync(frame(Math.min(total - 1, Math.max(from, Math.round(s * fps)))), f); return f; });
+  if (!args['no-encode'] && !probe) {
     const ff = (a) => execFileSync('ffmpeg', ['-y', '-v', 'error', ...a], { stdio: 'inherit' });
     const mp4 = resolve(out, `${shot.name}.mp4`), sheet = resolve(out, `${shot.name}-sheet.jpg`), bt709 = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
     ff(['-framerate', String(fps), '-i', resolve(dir, 'f%05d.png'), '-vf', `scale=${W}:${H}:flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv,format=yuv420p`,
@@ -136,10 +177,10 @@ try {
     ff(['-i', mp4, '-vf', `select='not(mod(n\\,${Math.max(1, Math.floor(total / 6))}))',scale=640:-2,tile=3x2`, '-frames:v', '1', '-q:v', '3', sheet]);
     rec.files.unshift(sheet, mp4);
   }
-  if (!args['keep-frames'] && !args['no-encode']) rmSync(dir, { recursive: true });
+  if (!args['keep-frames'] && (probe || !args['no-encode'])) rmSync(dir, { recursive: true });
   writeFileSync(resolve(out, `${shot.name}.json`), JSON.stringify(rec, null, 1));
-  appendFileSync(resolve(out, 'cut-log.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), shot: shot.name, file: basename(args.shot), url: rec.url, seed: rec.seed, frames: rec.frames, fps, size: rec.size, hashes: rec.hashes, clip: `${shot.name}.mp4` })}\n`);
-  console.log(`${shot.name}: ${total} frames at ${W}×${H} in ${rec.renderS} s (${(rec.renderS / (total * dt)).toFixed(1)} s per s of footage)\n${rec.files.join('\n')}`);
+  appendFileSync(resolve(out, 'cut-log.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), shot: shot.name, file: basename(args.shot), url: rec.url, seed: rec.seed, frames: rec.frames, fps, size: rec.size, pin: rec.pin ?? null, hashes: rec.hashes, clip: probe ? null : `${shot.name}.mp4` })}\n`);
+  console.log(`${shot.name}: ${total - from} frames at ${W}×${H} in ${rec.renderS} s (${(rec.renderS / ((total - from) * dt)).toFixed(1)} s per s of footage)\n${rec.files.join('\n')}`);
 } catch (e) {
   console.error(`take ${shot.name}: ${e?.message ?? e}`); code = 1;
 } finally {
