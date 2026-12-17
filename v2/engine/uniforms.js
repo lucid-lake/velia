@@ -36,7 +36,7 @@ export const FRAME_FIELDS = Object.freeze([
   // storm round 2 (appended: every earlier offset holds, the slot stays 512 B)
   ['track', 'vec4f', 4],      // the storm cell's drift (unit x, z: the one wind's steering flow, v2/sim/storm.js), 0, 0
   ['mist', 'vec4f', 4],       // the spray mist (v2/sim/mist.js): the level's amount (0 off), 0, the wisps' drift x, z (m)
-  ['skyNoon', 'vec4f', 4],    // the noon sky's share (render/grade.js skyNoonShare: the high sun's match and mirror), 0, 0, 0
+  ['skyNoon', 'vec4f', 4],    // the noon sky's share (render/grade.js skyNoonShare: the high sun's match and mirror), the view from the air (1 while a glider flies: render/rocks.js AIR_GRANITE), 0, 0
   // the water at the player's hull (appended: every earlier offset holds; the block fills its 512 B slot)
   ['hero', 'vec4f', 4],       // her plan's centre x, z (m), her heading (rad), on (1; 0: no rim or band: render/boat/hullRim.js)
 ]);

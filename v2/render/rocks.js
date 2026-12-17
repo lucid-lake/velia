@@ -77,6 +77,27 @@ export const RANGE_M = 2500, MIN_PX = 0.7;
 // v1's two granite tones (landmarks.js: 0x5d5a54 → 0x8a867c by a noise, read pale under v1's AgX and sun), linear,
 // lifted to the clarity bed's weathered granite (clarity-optics.js BED.graniteDark … granite) so the shore reads as v1's
 export const TONES = Object.freeze([[0.26, 0.245, 0.215], [0.60, 0.565, 0.49]]);
+// The shore's stones seen from the air (the glider: Frame.skyNoon.y): beside the aerial photo's ground the boat's pale, dry granite
+// reads as white toy blocks. From the air a stone above the water takes the photo's granite: its brightness pressed under `cap` (a
+// soft knee: a pale stone falls furthest, a dark one barely), its hue `hue` of the way to the photo's grey-tan, lichen and weather in
+// dark patches a metre or two across (`lichen` at their darkest), and a split block's faces lit `soft` of the way to the round
+// stone's (no hard white facets)
+export const AIR_GRANITE = Object.freeze({ cap: 0.3, hue: 0.7, tan: Object.freeze([1.0, 0.93, 0.8]), lichen: 0.4, soft: 0.75 });
+// the same rule in JS (the tests): a linear albedo [r, g, b] → the stone's from the air, li its lichen 0..1
+export function airGranite(A, li = 0, air = 1, G = AIR_GRANITE) {
+  const lum = 0.2126 * A[0] + 0.7152 * A[1] + 0.0722 * A[2], tl = 0.2126 * G.tan[0] + 0.7152 * G.tan[1] + 0.0722 * G.tan[2];
+  const L = G.cap * (1 - Math.exp(-lum / G.cap)) * (1 - G.lichen * li);
+  return A.map((c, i) => c + air * (L * ((c / Math.max(lum, 1e-4)) * (1 - G.hue) + (G.tan[i] / tl) * G.hue) - c));
+}
+export const AIR_GRANITE_WGSL = `
+fn airGranite(A: vec3f, p: vec3f, air: f32) -> vec3f {
+  if (air <= 0.0) { return A; }
+  let W = vec3f(0.2126, 0.7152, 0.0722); let tn = vec3f(${AIR_GRANITE.tan.join(', ')});
+  let lum = dot(A, W);
+  let li = smoothstep(0.5, 0.8, vnoise(p.xz * 0.7 + vec2f(p.y * 0.9, 5.3))) * (0.6 + 0.4 * vnoise(p.xz * 3.1 + vec2f(1.7, p.y * 2.3)));
+  let L = ${AIR_GRANITE.cap} * (1.0 - exp(-lum / ${AIR_GRANITE.cap})) * (1.0 - ${AIR_GRANITE.lichen} * li);
+  return mix(A, L * mix(A / max(lum, 1e-4), tn / dot(tn, W), ${AIR_GRANITE.hue}), air);
+}`;
 
 const HASH_WGSL = `
 fn hashU(x: u32) -> u32 { var h = x; h ^= h >> 16u; h *= 0x7feb352du; h ^= h >> 15u; h *= 0x846ca68bu; h ^= h >> 16u; return h; }
@@ -469,6 +490,7 @@ ${SHADOW_READ('tShadowR', 'sShadowR')}
 fn hash12(p: vec2f) -> f32 { var p3 = fract(vec3f(p.x, p.y, p.x) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 fn vnoise(p: vec2f) -> f32 { let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); return mix(mix(hash12(i), hash12(i + vec2f(1.0, 0.0)), u.x), mix(hash12(i + vec2f(0.0, 1.0)), hash12(i + vec2f(1.0, 1.0)), u.x), u.y); }
 const T0 = vec3f(${TONES[0].join(', ')}); const T1 = vec3f(${TONES[1].join(', ')});
+${AIR_GRANITE_WGSL}
 @vertex fn vs(@location(0) p: vec3f, @location(1) n: vec3f, @builtin(instance_index) ii: u32) -> RV {
   var wp: vec3f; var wn: vec3f;
   let tone = rockWorld(p, n, vis[ii], &wp, &wn);
@@ -500,7 +522,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     col = WUP * E / PI * (lit * T + RINF * (1.0 - T));
   } else {
     let E = sunAt(p.y, s) * nl * shadow + landSky(n, ${LAND_SKY.terrain.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)});   // fix(v2) terrain shadow: the terrain's sky (render/sky.js landSky), so a boulder in shade reads as the ground round it
-    col = depthTint(A, p, vec3f(${LAND_LOOK.slate.join(", ")})) * E / PI;   // fix(v2) mountains: v1's depth tint on the ground's boulders
+    col = depthTint(airGranite(A, p, F.skyNoon.y), p, vec3f(${LAND_LOOK.slate.join(", ")})) * E / PI;   // v1's depth tint on the ground's boulders; from the air the photo's granite
   }
   var out = select(aerialLand(col, v.pos.xy, p), aerial(col, v.pos.xy, p), p.y < 0.0);   // the land's air (v1's far look)
   let toP = p - F.cam.xyz; let dist = length(toP);
@@ -549,6 +571,7 @@ ${WARP_WGSL}
 ${CAUSTIC_WGSL}
 fn hash12(p: vec2f) -> f32 { var p3 = fract(vec3f(p.x, p.y, p.x) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 fn vnoise(p: vec2f) -> f32 { let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); return mix(mix(hash12(i), hash12(i + vec2f(1.0, 0.0)), u.x), mix(hash12(i + vec2f(0.0, 1.0)), hash12(i + vec2f(1.0, 1.0)), u.x), u.y); }
+${AIR_GRANITE_WGSL}
 const PL_MOSS = ${v3b(PHOTO_LOOK.moss)}; const PL_MOSSD = ${v3b(PHOTO_LOOK.mossDark)}; const PL_PALE = ${v3b(PHOTO_LOOK.pale)}; const ROCK_MEAN_B = ${v3b(ROCK_MEAN)};
 ${GRANITE_WGSL}
 ${SHELF_ZONE_WGSL}${BLOCK_WGSL}${SHELF_ROCK_WGSL}
@@ -616,7 +639,12 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
   // the painted stones' granite (render/bed.js graniteAlbedo): mostly bare wet granite, a patchy film on some tops, a few dark
   var A = graniteAlbedo(tone, n.y, vnoise(p.xz * 0.9 + tone * 7.0)) * (vnoise(p.xz * 1.7 + p.y * 1.3) * 0.3 + 0.85);
   let block = v.blk.x > 0.5;
-  if (block) { n = blockFace(v); A = shelfRock(p, n, v.lp, u32(v.blk.y), tone, shelfNear(p, v.blk.z)); }   // the faces' own normals: hard edges
+  var face = n;
+  if (block) {
+    // the faces' own normals: hard edges; from the air (and over the water) lit most of the way to the round stone's (AIR_GRANITE.soft)
+    face = blockFace(v); A = shelfRock(p, face, v.lp, u32(v.blk.y), tone, shelfNear(p, v.blk.z));
+    n = normalize(mix(face, n, ${AIR_GRANITE.soft} * F.skyNoon.y * step(0.0, p.y)));
+  }
   let nl = max(dot(n, s), 0.0);
   let shadow = shadowAt(p, nl);
   var col: vec3f;
@@ -650,7 +678,8 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     A = mix(dry, dry * 0.3, wet);
     A = mix(A, A * 0.7, (1.0 - smoothstep(0.8, 1.8, p.y)) * 0.6);   // damp above the wet band
     A = mix(A, PL_MOSSD * 0.45, (1.0 - smoothstep(0.0, 0.2, p.y)) * 0.75);
-    if (block) { A = shelfRock(p, n, v.lp, u32(v.blk.y), tone, shelfNear(p, v.blk.z)); }
+    if (block) { A = shelfRock(p, face, v.lp, u32(v.blk.y), tone, shelfNear(p, v.blk.z)); }
+    A = airGranite(A, p, F.skyNoon.y);
     var E = sunAt(p.y, s) * nl * shadow + landSky(n, ${LAND_SKY.terrain.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)});
     if (block) { E += sunAt(p.y, s) * (0.1 * (1.0 - 0.6 * n.y) * smoothstep(0.0, 0.3, s.y)); }   // the light the water and the pale rock round it throw back into a block's shaded faces
     col = depthTint(A, p, vec3f(${LAND_LOOK.slate.join(", ")})) * E / PI;
