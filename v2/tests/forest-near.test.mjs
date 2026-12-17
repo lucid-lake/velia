@@ -4,8 +4,8 @@
 // (the cull's list, the sort, the draw) is checked on a page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NEAR, NEAR_CAP_MAX, NEAR_FADE_S, SLOT_BITS, nearHand, nearShares, nearKey, mergeMeshes, nearAt } from '../forest/near.js';
-import { buildAll, FL, KIND } from '../forest/trees.js';
+import { NEAR, NEAR_CAP_MAX, NEAR_FADE_S, SLOT_BITS, nearHand, nearShares, nearKey, mergeMeshes, nearAt, NEAR_PART, partScale, partAt } from '../forest/near.js';
+import { buildAll, FL, KIND, ANCHOR, packAnchor, unpackAnchor, BRUSH0, txsOf } from '../forest/trees.js';
 import { SHAPES, CAP, CARD_DRAW_WGSL, CULL_WGSL } from '../render/forest.js';
 import { wgslStruct } from '../engine/uniforms.js';
 import { lintWgsl } from '../engine/wgsl-lint.js';
@@ -113,4 +113,48 @@ test('per quality level: L0 the band, L1 later (a tree bigger on the screen), no
   assert.deepEqual(nearAt(0), { ...N });
   assert.ok(nearAt(1).px0 > N.px0 && nearAt(1).px1 > N.px1);
   assert.equal(nearAt(2), null); assert.equal(nearAt(3), null);
+});
+
+test('a near tree on a widened crown keeps its parts\' proportions: tufts, limbs and the lodgepole\'s sheets carry an anchor and stand where the stretch takes it, never stretched into fans', () => {
+  // the anchor's code: two 12-bit numbers a float holds exactly, back within a quarter of a millimetre a metre
+  for (const [x, z] of [[0, 0], [0.31, -0.27], [-0.6, 0.6], [0.123456, 0.654321]]) {
+    const w = packAnchor(x, z), [ax, az] = unpackAnchor(w);
+    assert.ok(w > 1.5 && w === Math.fround(w), `the code ${w} is exact in a float`);
+    assert.ok(Math.abs(ax - x) < 3e-4 && Math.abs(az - z) < 3e-4, `(${x}, ${z}) comes back (${ax}, ${az})`);
+  }
+  const card = buildAll(SHAPES), near = buildAll(SHAPES, true), id = (n) => SHAPES.findIndex((s) => s.id === n);
+  // the baked meshes carry none (their bytes are the cards'): a sheet's fourth coordinate is its pattern scale, a tuft's and the bark's 1
+  for (const m of card) for (let i = 0; i < m.nv; i++) { const k = m.V[i * FL + 6], w = m.V[i * FL + 13]; if (k === KIND.tuft || k === KIND.bark) assert.equal(w, ANCHOR.none, `${m.id}: no anchor in the bake`); if (k === KIND.spray || k === KIND.curtain) assert.equal(w, Math.fround(txsOf(m.layer)), `${m.id}: the pattern scale`); }
+  // the near lodgepole: every sheet of its boughs anchored, several to a bough, each short (the bake's one sheet ran 0.66 of the bough)
+  const lp = near[id('lodgepole')], sheets = new Map();
+  let tufts = 0, limbRings = 0;
+  for (let i = 0; i < lp.nv; i++) {
+    const o = i * FL, k = lp.V[o + 6], w = lp.V[o + 13];
+    if (k === KIND.spray) {
+      assert.ok(w > 1.5, 'a near lodgepole sheet carries its anchor');
+      const [ax, az] = unpackAnchor(w), key = `${lp.V[o + 9]}:${w}`, r = Math.hypot(lp.V[o] - ax, lp.V[o + 2] - az) * 16;   // model metres from its anchor (H 16)
+      sheets.set(key, Math.max(sheets.get(key) ?? 0, r));
+    } else if (k === KIND.tuft) { assert.ok(w > 1.5, 'a tuft carries its anchor'); tufts++; }
+    else if (k === KIND.bark && w > 1.5) limbRings++;
+  }
+  const boughs = new Set([...sheets.keys()].map((k) => k.split(':')[0])).size;
+  assert.ok(sheets.size >= 0.9 * BRUSH0.n * boughs && boughs > 20, `${sheets.size} sheets on ${boughs} boughs (${BRUSH0.n} a bough)`);
+  // against the bake's one sheet a bough (half its box's diagonal, model metres): the longest near sheet reaches well under it
+  const box = new Map(), cl = card[id('lodgepole')];
+  for (let i = 0; i < cl.nv; i++) { const o = i * FL; if (cl.V[o + 6] !== KIND.spray) continue; const b = box.get(cl.V[o + 9]) ?? [Infinity, Infinity, -Infinity, -Infinity]; box.set(cl.V[o + 9], [Math.min(b[0], cl.V[o]), Math.min(b[1], cl.V[o + 2]), Math.max(b[2], cl.V[o]), Math.max(b[3], cl.V[o + 2])]); }
+  const one = Math.max(...[...box.values()].map((b) => Math.hypot(b[2] - b[0], b[3] - b[1]) * 16 / 2)), reach = Math.max(...sheets.values());
+  assert.ok(reach < 0.7 * one, `no near sheet reaches more than ${reach.toFixed(2)} m from its anchor (the bake's one sheet: ${one.toFixed(2)} m)`);
+  assert.ok(tufts > 0 && limbRings > 0, 'the tufts and the limbs are anchored too');
+  // the pines' tufts and limbs likewise
+  const pine = near[id('pine')]; let pt = 0;
+  for (let i = 0; i < pine.nv; i++) if (pine.V[i * FL + 6] === KIND.tuft) { assert.ok(pine.V[i * FL + 13] > 1.5); pt++; }
+  assert.ok(pt > 100, `${pt} tuft vertices anchored`);
+  // the draw's rule: on a crown stretched to 2.2 × the height a part 0.05 from its anchor is drawn NEAR_PART.widen × its own size
+  // from it, not 2.2 ×, and its anchor where the stretch puts it; a crown not widened past that draws as before
+  const h = 10, wide = 2.2 * h;
+  assert.equal(partScale(wide, h), NEAR_PART.widen * h); assert.equal(partScale(0.9 * h, h), 0.9 * h);
+  assert.ok(Math.abs(partAt(0.3, 0.3, wide, h) - 0.3 * wide) < 1e-9, 'the anchor rides the stretch: the crown keeps its reach');
+  assert.ok(Math.abs((partAt(0.35, 0.3, wide, h) - partAt(0.3, 0.3, wide, h)) - 0.05 * NEAR_PART.widen * h) < 1e-9, 'the part keeps its size');
+  assert.ok(Math.abs(partAt(0.35, 0.3, h, h) - 0.35 * h) < 1e-9, 'an unwidened crown is drawn as it was');
+  assert.ok(NEAR_PART.widen < 1.5, 'a part is never drawn half again as wide as it is');
 });
