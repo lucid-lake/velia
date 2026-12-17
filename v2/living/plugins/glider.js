@@ -123,8 +123,9 @@ export const GLIDER = {
           headless: !!c.P.headless, film: c.flags.filmcam === true, aspect: () => c.canvas.width / Math.max(1, c.canvas.height), screenH: () => c.canvas.height, birds: () => c.plugins.get('birds')?.sim ?? null, heli: () => c.plugins.get('heli') ?? null,
           openMenu: () => c.m4?.front?.home?.open?.(), card: c.P.headless ? () => false : cardUp, wheelOpen: () => !!c.activities.open, played: () => c.player.as,
           touch: () => c.feature('gliderTouch').on, pad: firstPad, craft: () => pageSettings().get('glider'), setCraft: (id) => pageSettings().set('glider', id),
-          // the course picked on the menu card ('' free flight), the courses' bests on this device (ui/gliderGame.js bestKey), the cues
-          course: () => pageSettings().get('gliderCourse'), setCourse: (id) => pageSettings().set('gliderCourse', id),
+          // the course picked on the menu card ('' free flight; a fixed air scene flies its free air, whatever the last pick), the courses'
+          // bests on this device (ui/gliderGame.js bestKey), the cues
+          course: () => (c.flags.airscene ? '' : pageSettings().get('gliderCourse')), setCourse: (id) => pageSettings().set('gliderCourse', id),
           bests: () => pageSettings().get('gliderBests'), saveBest: (k, v) => { const st = pageSettings(); st.set('gliderBests', { ...st.get('gliderBests'), [k]: v }); },
           gates: () => (g.ready ? g.gates : null),
           // the wingtip smoke's drawing and the G key's choice (off until a player turns it on, in a course too), kept on this device
