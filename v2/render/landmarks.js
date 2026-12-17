@@ -87,10 +87,6 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
 @vertex fn vs(v: VI) -> VO {
   var o: VO; o.pos = F.viewProj * vec4f(v.p, 1.0); o.world = v.p; o.n = v.n; o.a = v.a; o.b = v.b; o.uv = v.uv; return o;
 }
-fn sunAt(h: f32, s: vec3f) -> vec3f {
-  let r = Rg + F.sky.z + h * 0.001 - F.cam.y * 0.001;
-  return F.sky.x * transAt(r, s.y) * step(0.0, raySphere(vec3f(0.0, r, 0.0), s, Rg) * -1.0) * F.storm.y;   // × the storm cell's shade (1 fair): the land under the deck, as the water and the boat (v1's sunShade)
-}
 ${SHORE_LIGHT_WGSL}
 // v1's MeshStandardMaterial under v2's light (render/towns.js's shore, above the water), then the air and the clouds in front
 fn lit(p: vec3f, nIn: vec3f, A: vec3f, rough: f32, px: vec2f) -> vec3f {
@@ -99,7 +95,7 @@ fn lit(p: vec3f, nIn: vec3f, A: vec3f, rough: f32, px: vec2f) -> vec3f {
   let nl = max(dot(n, s), 0.0);
   var shadow = 0.0; if (nl > 0.001) { shadow = shadowAt(p, nl); }
   let eSky = LIGHT.sky.rgb + nightLand();
-  let eSun = sunAt(p.y, s) * nl * shadow;
+  let eSun = sunLand(p, s) * nl * shadow;
   let E = eSun + (skyIrr(n) + eSky * (0.5 + 0.5 * n.y)) * SKY_K;
   var out = aerial(A * E / PI + shoreSpec(n, V, s, A, rough, 0.0, eSun), px, p);
   let toP = p - F.cam.xyz; let dist = length(toP);
@@ -115,7 +111,7 @@ fn litTea(p: vec3f, n: vec3f, A: vec3f, rough: f32, px: vec2f) -> vec3f {
   let nl = max(dot(n, s), 0.0);
   var shadow = 0.0; if (nl > 0.001) { shadow = shadowAt(p, nl); }
   let eSky = LIGHT.sky.rgb + nightLand();
-  let eSun = sunAt(p.y, s) * nl * shadow;
+  let eSun = sunLand(p, s) * nl * shadow;
   let sky = (skyIrr(n) + eSky * (0.5 + 0.5 * n.y)) * SKY_K;
   let neutral = vec3f(dot(sky, vec3f(0.2126, 0.7152, 0.0722))) * TEA_SKY_TINT;
   let spec = shoreSpec(n, V, s, A, rough, 0.0, eSun);

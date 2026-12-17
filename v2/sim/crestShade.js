@@ -44,7 +44,7 @@ export function crestLit(p, s, C = CREST) {
 // round it together, many times scattered: a pink orange, brighter than the shade by stops. With the sun under deg[1]° (whole
 // under deg[0]°) the land's sun light is drawn `soften` of the way to its own grey and × `gain`, rising to × `last` as the sun
 // falls from lastDeg[0]° to lastDeg[1]° (the ground and the trees; the crest's shadow above cuts it to the lit slopes).
-export const ALPENGLOW = Object.freeze({ deg: [2, 5], gain: 3.2, last: 9, lastDeg: [1.5, -0.5], soften: 0.3 });
+export const ALPENGLOW = Object.freeze({ deg: [2, 5], gain: 1.2, last: 3, lastDeg: [1.5, -0.5], soften: 0.3 });
 export const alpenglowShare = (elevDeg, A = ALPENGLOW) => 1 - ss(A.deg[0], A.deg[1], elevDeg);
 // the land's sun light c = [r, g, b] with the alpenglow on it, for the sun's elevation (deg): the JS twin of the WGSL lowSunLand
 export function lowSunLand(c, elevDeg, A = ALPENGLOW) {

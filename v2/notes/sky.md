@@ -967,6 +967,54 @@ the east shore's upper slopes over its foot), `high-deck.test.mjs` (the hours, t
 `crest-shade.test.mjs` (the table against the terrain, the line's climb, none by day or at dawn, the alpenglow's gain),
 `dusk-glow.test.mjs` (gold to ember, rose into violet, toward the sun only).
 
+### The film's sunset: a cloud deck, not a painted one; gold, coral, a dark land (round 3, 2026-12-16: render/cloud-read.js highDeck, sim/clouds.js HIGH_DECK, render/sky.js LAND_HAZE, sunLand and DUSK, render/water.js WATER_FAR, render/boat.js duskRim)
+
+Round 2's deck read painted where it stood high in the frame: flat patches of one colour inside hard contour lines (one cell octave
+formed between narrow levels, every patch full to the same density) and wood-grain streaks (the cirrus bent 9 km by its warp).
+Its colour was the transmittance's (a cream at 20:00, a pastel pink at 20:20) with the sky's warm light on its body. Measured
+against altocumulus at sunset (Wikimedia Commons, CC BY-SA 4.0:
+https://commons.wikimedia.org/wiki/File:Altocumulus_maculatus_at_sunset_7th_Brigade_Park_Chermside_P1380300.jpg,
+https://commons.wikimedia.org/wiki/File:Altocumulus_and_altocumulus_undulatus_at_sunset_7th_Brigade_Park_Chermside_P1060537.jpg,
+https://commons.wikimedia.org/wiki/File:Altocumulus_at_sunset_Galley_Common_June_13_2022_08.jpg): many small cells with soft
+edges, the thin edges lit gold or orange, the thick cores a slate grey under them, deep blue between.
+
+- **The cells** (`alto.tileM`, `mix`, `cells`): three octaves (6 km, 2.1 km, 900 m tiles) formed over a wider band and lifted by
+  the field's own swell, under a softer field and a 900 m warp (was 2.6 km): breaks and soft edges inside every patch. The tile's
+  across coordinate wraps before the sampler (`fract`), so a far coordinate keeps its sub-texel steps (stairs at the edges).
+- **The cirrus** (`cirrus`): a 3.5 km warp (was 9 km), a third streak octave that breaks them (`breakM`), a wider band, tau 0.4:
+  thin wisps, not a grain over the sky.
+- **The light through it** (`thin`, `edgeWarm`, `fwd`): its thinness e^(-4 density) sets the sun's share (none in a core), a thin
+  edge's gain and warmth, and the silver lining; the body takes the sky's luminance in a cool grey (`body`, `bodyTint`), not the
+  band's warm light, so cores read slate, not brown.
+- **Its colour** (`hue`): the photos' arc by the sun's sine at the shell: gold (0.12), orange (0.05), coral (0.01), rose (-0.02),
+  at the transmittance's luminance. The model's clean upper air has no dust to draw the evening's colours.
+- **The purple light later and weaker** (`DUSK.roseDeg` +3 → +0.5°, `roseK` 0.7 → 0.55): at 20:20 the sky over the band is blue
+  between the clouds, not a lavender.
+- **The lake** (`mirrorK` 0.15: the waves mix the mirrored deck with the blue between; `WATER_FAR.duskLobe`: at a low sun only
+  the sun's path takes the band's warm hue): deep and cool away from the glitter.
+- **The land's air** (`LAND_HAZE.shade`, `goneDeg`, `goneK`): away from a low sun, and everywhere once it has set, the haze over
+  the land is the earth's shadow's blue, not the belt's pink; after the sunset it is thinner toward the sun (× 0.45). The west
+  shore at 20:45 stands as a dark blue silhouette; the east shore's foot at 20:20 in a blue shade.
+- **The alpenglow** (`ALPENGLOW.gain` 3.2 → 1.2, `last` 9 → 3): the east shore keeps its dark forest under the warm light (it read
+  as pink sand dunes).
+- **The towns, the rocks, the harbours, the landmarks** (`sunLand`): one shared sun with the crest's shadow and the alpenglow;
+  their own copies of `sunAt` are gone.
+- **The crafts, the pilots, the crews** (`BOAT_LIGHT.dusk`, `duskRim` in `ambientAt`): from the sun's 8° to its −7°, the bright
+  sky round the sun's bearing wrapped round a figure (rim 2.5) and the sky's light added (fill 1.0): into the sun a wing's
+  underside and a crew's shirts keep their colour.
+
+**After** (1280 × 720, `v2/tests/pages/sunsetFilm.page.mjs`; before on main in brackets): 20:00 the deck's lit undersides 224, 176,
+150 (216, 192, 181); 20:20 242, 184, 165 (240, 199, 182) over cores at 0.33 of them (0.73); the lake left of the sun's path 46,
+34, 47 (105, 65, 57); the east shore's foot 80, 73, 83 (106, 79, 69); the west shore at 20:45 106, 83, 94 under a sky 219, 172,
+146 (174, 118, 88); the helmsman's shirt at 20:45 45, 7, 16 (21, 2, 6). At 20:35 the lake left of the path is red over blue 0.89
+(0.81 under a bare sky; round 2 asked it redder than 1.08 times that, so `sunsetSky` now asks a little redder and still blue).
+Unchanged: every frame with the sun over 8° and the night.
+
+**Left.** The pilot seen from behind into the sun stays a dark navy figure (his suit is dark; the rim is a pixel wide at 30 m).
+The deck is still two flat shells: its parallax is the shells' heights only.
+
+**Locks:** `sunsetFilm.page.mjs` (each of the above; all seven fail on main), `sunsetSky.page.mjs` (round 1 and 2's).
+
 ### The storm's water, deck, haze and rain (#18, 2026-11-14: render/water.js, clouds.js, sky.js, storm.js; sim/clouds.js)
 
 v1 against v2 at four storm poses, measured (`tools/v2-storm.mjs`: each pose in both apps, 147 s into the arc, between two

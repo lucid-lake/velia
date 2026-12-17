@@ -70,7 +70,7 @@ export const NIGHT_WATER = Object.freeze({ f0: 0.15, body: 0.3, sky: 0.3, e0: 0,
 // (blue by day, the dusk's pink-lavender and gold, the night's deep blue) instead of one flat navy. The navy past the shelf near the
 // boat (inside `near`) and the clarity in the shallows (the bed's share) are untouched; none under a storm (its slate rules); the
 // lite water (a phone, L2-L3) has none. up: the sky's sample over the horizon (sine)
-export const WATER_FAR = Object.freeze({ near: 250, far: 2500, k: 0.4, up: 0.05, floor: 0.08 });
+export const WATER_FAR = Object.freeze({ near: 250, far: 2500, k: 0.4, up: 0.05, floor: 0.08, duskLobe: 8 });
 
 // the moon's glitter path (look/v2-night-look, owner 2026-11-15: "a beautiful night light and water effect"): the glint's lobe
 // off the moon's direction over the pixel's own slope spread × lobe (no wide floor, so the near waves' faces catch it or not
@@ -1044,7 +1044,9 @@ ${lite ? '' : `  // the lake from above (render/waterAir.js): the column's cobal
     colLift = body * awK * max(tA - tB, vec3f(0.0)) * (1.0 - exp(-WK * depth * awPath(V.y, s.y))); body *= tn; deep = max(deep, awK * awCover(depth));
   }
   // feat/v2-look-ponlai: the far body takes the hue of the sky over the horizon ahead (WATER_FAR), its luminance kept
-  let farSky = ${WATER_FAR.k.toFixed(3)} * smoothstep(${WATER_FAR.near.toFixed(1)}, ${WATER_FAR.far.toFixed(1)}, dist) * (1.0 - F.storm.x);
+  // at a low sun only the path toward it takes the band's warm hue: the rest of the lake keeps its deep blue
+  let sunPath = pow(max(dot(normalize(-V.xz + vec2f(1e-5, 0.0)), normalize(s.xz + vec2f(1e-5, 0.0))), 0.0), ${WATER_FAR.duskLobe.toFixed(1)});
+  let farSky = ${WATER_FAR.k.toFixed(3)} * smoothstep(${WATER_FAR.near.toFixed(1)}, ${WATER_FAR.far.toFixed(1)}, dist) * (1.0 - F.storm.x) * mix(1.0, sunPath, duskW());
   if (farSky > 0.0) {
     let hzD = normalize(vec3f(-V.x, ${WATER_FAR.up.toFixed(3)}, -V.z)); let hz = duskGlow(hzD, skyRadiance(hzD));   // the low sun's band in it (render/sky.js DUSK)
     body = mix(body, hz * max(dot(body, LUMA) / max(dot(hz, LUMA), 1e-6), ${WATER_FAR.floor.toFixed(3)}), farSky);

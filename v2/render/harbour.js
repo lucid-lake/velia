@@ -62,10 +62,6 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   o.tg = vec2f(round(v.a.w * 255.0) / ${TAG.groundK.toFixed(1)}, round(v.n.w * 127.0) / ${TAG.eaveK.toFixed(1)});   // a house's ground and eave (world m; eave 0: none)
   return o;
 }
-fn sunAt(h: f32, s: vec3f) -> vec3f {
-  let r = Rg + F.sky.z + h * 0.001 - F.cam.y * 0.001;
-  return F.sky.x * transAt(r, s.y) * step(0.0, raySphere(vec3f(0.0, r, 0.0), s, Rg) * -1.0) * F.storm.y;
-}
 ${SHORE_LIGHT_WGSL}
 fn desat(c: vec3f, k: f32) -> vec3f { return mix(c, vec3f(dot(c, vec3f(0.2126, 0.7152, 0.0722))), k); }
 fn hh(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
@@ -609,14 +605,14 @@ fn weather(part: u32, p: vec3f, n: vec3f, tg: vec2f, s: vec3f, a: vec3f, ao: f32
   } else {
     // the houses' rules (render/buildings.js HOUSE): the sky's light toward neutral (no blue cast on the white trim), and at night the
     // walls, decks and roofs sit dark (the ambient trimmed to ${LOOK.nightAmb}): only the windows and the lamps glow
-    let eSun = sunAt(p.y, s) * nl * shadow;
+    let eSun = sunLand(p, s) * nl * shadow;
     var sk = skyIrr(n); sk = mix(sk, vec3f(dot(sk, vec3f(0.2126, 0.7152, 0.0722))), ${LOOK.skyNeutral.toFixed(2)});
     let trimN = mix(1.0, ${LOOK.nightAmb.toFixed(2)}, night);
     let E = eSun + (sk + eSky * (0.5 + 0.5 * n.y)) * SKY_K * mix(1.0, aoV, 0.6) * trimN;
     col = A * (1.0 - m.metal) * E / PI + shoreSpec(n, V, s, A, m.rough, m.metal, eSun) * m.spec * aoV * trimN + m.emit;
     if (v.part == ${P.cloth}u && (v.code & 32u) == 0u) {   // a canopy's cloth passes a share of the sun: its shaded side glows in its own colour
       let back = max(dot(-n, s), 0.0);
-      if (back > 0.001) { col += m.a * sunAt(p.y, s) * back * shadowAt(p + n * 0.3, back) * ${LOOK.clothPass.toFixed(2)} / PI; }
+      if (back > 0.001) { col += m.a * sunLand(p, s) * back * shadowAt(p + n * 0.3, back) * ${LOOK.clothPass.toFixed(2)} / PI; }
     }
   }
   var out = aerial(col, v.pos.xy, p);

@@ -101,7 +101,8 @@ export const LAND_LOOK = Object.freeze({
 // the far ridges' haze (landHaze): near m with none, L m its e-folding past near, H m the air's scale height (the ray's mean height
 // is half the land's), dusk the golden hour's gain (× duskW), sun the low sun's gain toward its bearing (lobe the power; lowDeg the
 // sun's heights over which it comes in), max its share at most, up the sine of the horizon sky it takes
-export const LAND_HAZE = Object.freeze({ near: 1500, L: 18000, H: 1500, dusk: 0.0, sun: 1.0, lobe: 4, lowDeg: [4, 25], max: 0.55, up: 0.04 });
+export const LAND_HAZE = Object.freeze({ near: 1500, L: 18000, H: 1500, dusk: 0.0, sun: 1.0, lobe: 4, lowDeg: [4, 25], max: 0.55, up: 0.04,
+  shade: [0.34, 0.45, 0.8], shadeK: 0.85, shadeDim: 0.8, shadeDeg: [1, 5], goneDeg: [-2, 0], goneK: 0.45 });
 export const SUN = Object.freeze({ illuminance: 18, discDeg: 0.2665, discCos: Math.cos(0.2665 * Math.PI / 180), lakeAltKm: 1.897 });
 
 // --- the JS mirrors of the LUT parametrisations (the WGSL below is the same text in WGSL) ---
@@ -566,11 +567,16 @@ fn landHaze(col: vec3f, p: vec3f) -> vec3f {
   let dh = normalize(vec3f(ray.x, 0.0, ray.z) + vec3f(1e-5, 0.0, 0.0));
   let s = normalize(F.sun.xyz); let sh = normalize(vec3f(s.x, 0.0, s.z) + vec3f(1e-5, 0.0, 0.0));
   let low = 1.0 - smoothstep(${Math.sin(LAND_HAZE.lowDeg[0] * Math.PI / 180).toFixed(5)}, ${Math.sin(LAND_HAZE.lowDeg[1] * Math.PI / 180).toFixed(5)}, s.y);
-  let lobe = pow(max(dot(dh, sh), 0.0), ${LAND_HAZE.lobe.toFixed(1)}) * low * step(-0.05, s.y);
+  let gone = smoothstep(${Math.sin(LAND_HAZE.goneDeg[0] * Math.PI / 180).toFixed(5)}, ${Math.sin(LAND_HAZE.goneDeg[1] * Math.PI / 180).toFixed(5)}, s.y);   // 1 with the sun up, 0 once it is gone from the land's air
+  let lobe = pow(max(dot(dh, sh), 0.0), ${LAND_HAZE.lobe.toFixed(1)}) * low * gone;
   var k = (1.0 - exp(-(d - ${LAND_HAZE.near.toFixed(1)}) / ${LAND_HAZE.L.toFixed(1)})) * exp(-max(p.y, 0.0) / ${(2 * LAND_HAZE.H).toFixed(1)});
-  k = min(k * (1.0 + ${LAND_HAZE.dusk.toFixed(2)} * duskW() + ${LAND_HAZE.sun.toFixed(2)} * lobe), ${LAND_HAZE.max.toFixed(2)});
+  k = min(k * (1.0 + ${LAND_HAZE.dusk.toFixed(2)} * duskW() + ${LAND_HAZE.sun.toFixed(2)} * lobe), ${LAND_HAZE.max.toFixed(2)}) * mix(${LAND_HAZE.goneK.toFixed(2)}, 1.0, gone);
   let hd = normalize(vec3f(dh.x, ${LAND_HAZE.up.toFixed(3)}, dh.z));
-  return mix(col, duskGlow(hd, skyRadianceShown(hd)), k);
+  // away from a low sun, and everywhere once it has set, the air over the land stands in the earth's shadow: its blue, not the band's glow
+  let hz = duskGlow(hd, skyRadianceShown(hd)); let sd = 1.0 - smoothstep(${Math.sin(LAND_HAZE.shadeDeg[0] * Math.PI / 180).toFixed(5)}, ${Math.sin(LAND_HAZE.shadeDeg[1] * Math.PI / 180).toFixed(5)}, s.y);
+  let away = max(pow(max(-dot(dh, sh), 0.0), 1.5) * sd, 1.0 - gone) * duskW() * ${LAND_HAZE.shadeK.toFixed(2)};
+  let shade = vec3f(${LAND_HAZE.shade.map((x) => (x / (0.2126 * LAND_HAZE.shade[0] + 0.7152 * LAND_HAZE.shade[1] + 0.0722 * LAND_HAZE.shade[2])).toFixed(4)).join(', ')}) * (dot(hz, vec3f(0.2126, 0.7152, 0.0722)) * ${LAND_HAZE.shadeDim.toFixed(2)});
+  return mix(col, mix(hz, shade, away), k);
 }
 fn aerialLand(col: vec3f, px: vec2f, p: vec3f) -> vec3f {
   let a = landHaze(mix(col, aerialAir(col, px, p), ${LAND_LOOK.hazeK.toFixed(3)}), p);
@@ -639,7 +645,7 @@ fn aerialParts(px: vec2f, p: vec3f, Tout: ptr<function, vec3f>) -> vec3f {
 export const DUSK = Object.freeze({ deg: [-6, -1.5, 6, 12], low: [10, 2.5],
   orange: [1.0, 0.36, 0.07], gold: [1.0, 0.6, 0.16], goldDeg: [1, 5], ember: [1.0, 0.25, 0.07], emberDeg: [-3.5, -0.5],
   peach: [1.0, 0.76, 0.44], warmH: 0.1, warmReach: 0.45, warmK: 0.9, warmLobe: 2, warmKnee: 0.42,
-  rose: [1.0, 0.5, 0.6], violet: [0.6, 0.47, 1.0], roseDeg: [3, -1, -4.5, -6], roseH: [0.05, 0.2, 0.34, 0.75], roseMix: [0.18, 0.5], roseK: 0.7, roseLift: 1.15, roseLobe: 1.5,
+  rose: [1.0, 0.5, 0.6], violet: [0.6, 0.47, 1.0], roseDeg: [0.5, -2, -4.5, -6.5], roseH: [0.05, 0.2, 0.34, 0.75], roseMix: [0.18, 0.5], roseK: 0.55, roseLift: 1.15, roseLobe: 1.5,
   zenith: [0.22, 0.42, 1.0], zenithK: 0.85, zenithH: [0.03, 0.3],
   warm: [1.0, 0.62, 0.36], sunTint: 0.75, aureole: 2.0, aureoleK: 900, halo: 0.3, haloK: 140, glow: 0.4, glowPow: 4, glowH: 0.1,
   pink: [1.0, 0.50, 0.62], belt: 0.75, beltDeg: [4, 0, -3.5, -6], beltH: 0.11, beltLift: 1.1,
@@ -739,6 +745,12 @@ fn lowSunLand(c: vec3f, s: vec3f) -> vec3f {
   let w = 1.0 - smoothstep(${sn(ALPENGLOW.deg[0])}, ${sn(ALPENGLOW.deg[1])}, s.y);
   let g = mix(${ALPENGLOW.last.toFixed(3)}, ${ALPENGLOW.gain.toFixed(3)}, smoothstep(${sn(ALPENGLOW.lastDeg[1])}, ${sn(ALPENGLOW.lastDeg[0])}, s.y));
   return mix(c, vec3f(dot(c, vec3f(0.2126, 0.7152, 0.0722))), ${ALPENGLOW.soften.toFixed(3)} * w) * (1.0 + (g - 1.0) * w);
+}
+// the sun on a world point p of the land and what stands on it (the towns, the rocks, the harbours, the landmarks): through the air
+// from p's height, under the storm cell's shade, with the alpenglow and the west crest's shadow
+fn sunLand(p: vec3f, s: vec3f) -> vec3f {
+  let r = Rg + F.sky.z + (p.y - F.cam.y) * 0.001;
+  return lowSunLand(F.sky.x * transAt(r, s.y) * step(0.0, raySphere(vec3f(0.0, r, 0.0), s, Rg) * -1.0) * F.storm.y, s) * crestLit(p, s);
 }`;
 };
 export const SKY_READ = `

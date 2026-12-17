@@ -147,25 +147,33 @@ export function cloudLightMatch(sunElevDeg, weather = null, M = LIGHT_MATCH, L =
 //   deg      the sun's heights the deck forms over (none over deg[0]°, whole under deg[1]°) and leaves over (deg[2]° to deg[3]°: the
 //            night's sky is the stars'); the day's sky has none of it
 //   cover    the cumulus deck's coverage it comes with: none on a Clear sky (cover[0]), whole from Fair's (cover[1])
-//   alto, cirrus   each shell: km over the lake, tileM the tile's size on it (m: the fields' patches, the cells, the fine grain; the
-//            cirrus's along and across its streaks, turned `turn` rad off north and bent by warpM: a field of that size moves them that far), tau its optical depth where full, lo/hi the noise's
-//            levels between which it forms
-//   sun      the sun's light on it (× the air's transmittance from the shell's own height, to the power redden: the evening's dust
-//            and haze on that long path, which the model's clean upper air lacks), soften of its colour's way to grey
+//   alto, cirrus   each shell: km over the lake, tau its optical depth where full, lo/hi the noise's levels between which its
+//            field forms (its patches, tileM[0] m), warpM the field that bends it (its size, how far, m). The altocumulus's cells:
+//            three octaves (tileM[1..3] m, weights mix) formed between cells[0] and cells[1], cells[2] of the field's own swell
+//            added (soft edges and breaks inside a patch, never one flat sheet). The cirrus's streaks along and across (tileM m,
+//            fineM the finer pair, breakM their breaks), turned `turn` rad off north, formed between streak[0] and streak[1]
+//   sun      the sun's light on it (× the air's luminance transmittance from the shell's own height), in the hue of the photos'
+//            arc by the sun's sine at the shell: gold, orange, coral, rose at hue.mu[0..3] (the model's clean upper air has no
+//            dust to draw the evening's colours)
 //   last     the shell's last light: the sun's falls over last[0] (sine) under the shell's own horizon and last[1] over it (the
 //            twilight arch still lights a cloud the sun has just left: no hard edge of the earth's shadow across the deck)
 //   arch     the least of the sun's transmittance there (r, g, b): past the direct sun the twilight arch's dim magenta, to the last light's end
-//   body     the sky's light on its body (× the level sky's irradiance / π), drawn `bodyTint`
-//   relief   the lit side's share by the density's fall toward the sun (over reliefM m): cells with a lit edge and a blue-grey body;
-//   thick    the sun's share left in a thick core (thick[2], between densities thick[0] and thick[1]): thin veils glow, the bodies stay cool
-//   fwd      the forward lobe toward the sun (gain, power): the silver lining
+//   body     the sky's light on its body (× the level sky's luminance / π: the zenith's blue grey, not the band's warm), drawn `bodyTint`
+//   under    the sun's sine at the shell from which (under[1]) to which (under[0]) its underside becomes the lit side
+//   relief   the lit side's share by the density's fall toward the sun (over reliefM m): cells with a lit edge
+//   thin     the light through it by its thickness: e^(−thin[0] × density) its thinness; the lit side's floor thin[1], a thick
+//            core's share of the sun thin[2], a thin edge's gain thin[3], warmed by edgeWarm: thin edges glow, cores stay dark
+//   fwd      the forward lobe toward the sun (gain, power) on its thin parts: the silver lining
 //   farKm    the e-folding distance of its fade into the horizon's air
 //   px       a pixel's angle (rad), for the tile's filtering by the shell's footprint (× mirrorPx in the water's mirror: the waves' blur, and the
-//            fields' edges wider by mirrorEdge of the noise's range there); lakeKm the lake over the sea (render/sky.js SUN.lakeAltKm)
+//            fields' edges wider by mirrorEdge of the noise's range there; mirrorK its share there: the waves mix it with the
+//            blue between); lakeKm the lake over the sea (render/sky.js SUN.lakeAltKm)
 export const HIGH_DECK = Object.freeze({ deg: [11, 5, -6.5, -9], cover: [0.02, 0.24], drift: 2.5, lakeKm: 1.897,
-  alto: Object.freeze({ km: 4.6, tileM: [64000, 9500, 2600], warpM: [30000, 2600], tau: 1.4, lo: 0.57, hi: 0.84 }),
-  cirrus: Object.freeze({ km: 8.2, tileM: [90000, 22000], fineM: [36000, 7000], warpM: [70000, 9000], turn: 0.5, tau: 0.5, lo: 0.5, hi: 0.9 }),
-  sun: 0.3, redden: 1.5, soften: 0.2, last: [0.06, 0.012], arch: [0.03, 0.009, 0.014], body: 0.4, bodyTint: [0.8, 0.9, 1.15], relief: 3, reliefM: 500, thick: [0.35, 0.95, 0.3], fwd: [2.5, 4], farKm: 170, px: 0.0012, mirrorPx: 60, mirrorEdge: 0.12 });
+  alto: Object.freeze({ km: 4.6, tileM: [64000, 6000, 2100, 900], mix: [0.45, 0.35, 0.2], cells: [0.4, 0.74, 0.35], warpM: [30000, 900], tau: 4.0, lo: 0.46, hi: 0.96 }),
+  cirrus: Object.freeze({ km: 8.2, tileM: [60000, 26000], fineM: [20000, 6000], breakM: 3500, streak: [0.42, 0.78], warpM: [70000, 3500], turn: 0.5, tau: 0.4, lo: 0.52, hi: 0.92 }),
+  sun: 0.24, last: [0.06, 0.012], arch: [0.03, 0.009, 0.014], body: 0.4, bodyTint: [0.7, 0.8, 1.05], relief: 3, reliefM: 300,
+  under: [0.04, 0.2], thin: [4.0, 0.25, 0.0, 1.4], edgeWarm: [1.12, 0.94, 0.6],
+  hue: Object.freeze({ mu: [0.12, 0.05, 0.01, -0.02], col: [[1.8, 0.88, 0.0], [2.3, 0.62, 0.0], [2.5, 0.5, 0.1], [1.9, 0.6, 0.9]] }), fwd: [2.5, 4], farKm: 170, px: 0.0012, mirrorPx: 60, mirrorEdge: 0.12, mirrorK: 0.15 });
 // the deck's share (0–1) for a sun elevation (degrees), the cumulus deck's coverage and the storm
 export function highDeckShare(sunElevDeg, coverage, storm = false, H = HIGH_DECK) {
   if (storm) return 0;
