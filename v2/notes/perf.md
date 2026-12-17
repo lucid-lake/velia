@@ -85,7 +85,8 @@ Measured on an M5 Pro, Safari 27.2 against Chrome 158, one production build, 144
   (DESK_MAXPX) keeps the hardware resolve. ?hdrresolve=0 is the A/B.
 - **SMAA 1x** (`postAA`): where the scene draws at one sample (an iPad at Battery, the msaa-per-sample desk, any L2-L3) the composite
   writes the 'ldr' target (the swap chain's format) and the `smaa` pass (edges, weights, blend) writes the swap chain. Luma edges at
-  0.1, 16 search steps, corner rounding 25 %, no diagonal search. The tables: the 1x orthogonal 80 x 80 part of the area table and
+  0.1, 16 search steps, corner rounding 25 %, no diagonal search. The blend never darkens a highlight (every channel at or over
+  0.8): the dusk path's sparks at Battery keep their count (265 of 2-60 px against 276 with ?postaa=0; 215 when the blend dimmed them). The tables: the 1x orthogonal 80 x 80 part of the area table and
   the 66 x 33 search table (render/smaaTex.js, 20 KB of base64). A phone only with ?postaa=1; ?postaa=0 is the A/B.
 - **Cost**, own-share GPU medians (headless Chrome, M5 Pro, ski-run 13:00, 240 frames a run, ABBA; load average 10-15 from other
   work): the resolve pass 0.09 ms at 1280 x 720 and 0.22-0.31 ms at 1920 x 1080; the scene pass's stored samples add about

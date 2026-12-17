@@ -4,14 +4,16 @@
 //   edges    luma edge detection on the tonemapped, encoded picture (threshold SMAA.threshold, local contrast adaptation x 2)
 //   weights  for each edge, the search along it (SMAA.steps steps of 2 pixels, bilinear fetches of 4 edges at once), the
 //            crossing edges at both ends, the area table's coverage for that pattern, and the corner rounding (SMAA.corner)
-//   blend    each pixel mixed with the neighbour across its strongest edge by that coverage
+//   blend    each pixel mixed with the neighbour across its strongest edge by that coverage; a highlight (every channel at or
+//            over SMAA.highlight: the glint's sparks on the water, a crest) is never darkened by it, only its dark side is
+//            blended toward it, so the sparks keep their size and the edge keeps its step
 // No diagonal search (the orthogonal patterns carry the mast's and the leech's steps at the 1x cost). Not FXAA, which blurs
 // the texture inside a surface (the drape, the terrain's detail); SMAA moves only pixels on a found edge's staircase.
 //   createSmaa({ device, reg, graph, context, format }) → { target, ready }: target() is the composite's target this frame
 //   ('ldr' while the chain runs, else 'swap'); the chain's pass ('smaa', after the composite) encodes only on those frames
 import { AREA_B64, SEARCH_B64 } from './smaaTex.js';
 
-export const SMAA = Object.freeze({ threshold: 0.1, steps: 16, corner: 0.25, area: 80, search: [66, 33] });
+export const SMAA = Object.freeze({ threshold: 0.1, steps: 16, corner: 0.25, area: 80, search: [66, 33], highlight: 0.8 });
 
 const VS = `struct VOut { @builtin(position) pos: vec4f }
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VOut {
@@ -111,12 +113,14 @@ export const SMAA_BLEND_WGSL = `${VS}
   let here = textureLoad(tW, p, 0);
   // the weights on this pixel's four sides: right (its right neighbour's west edge), bottom (the pixel below's north edge), left, top
   let a = vec4f(textureLoad(tW, min(p + vec2i(1, 0), hi), 0).a, textureLoad(tW, min(p + vec2i(0, 1), hi), 0).g, here.z, here.x);
-  if (dot(a, vec4f(1.0)) < 1e-5) { return vec4f(textureLoad(tColor, p, 0).rgb, 1.0); }
+  let mine = textureLoad(tColor, p, 0).rgb;
+  if (dot(a, vec4f(1.0)) < 1e-5) { return vec4f(mine, 1.0); }
   let h = max(a.x, a.z) > max(a.y, a.w);
   let off = select(vec4f(0.0, a.y, 0.0, a.w), vec4f(a.x, 0.0, a.z, 0.0), h);
   var bw = select(a.yw, a.xz, h); bw /= bw.x + bw.y;
   let c = uv.xyxy + off * vec4f(rt, -rt);
-  return vec4f(bw.x * textureSampleLevel(tColor, sLin, c.xy, 0.0).rgb + bw.y * textureSampleLevel(tColor, sLin, c.zw, 0.0).rgb, 1.0);
+  let mixed = bw.x * textureSampleLevel(tColor, sLin, c.xy, 0.0).rgb + bw.y * textureSampleLevel(tColor, sLin, c.zw, 0.0).rgb;
+  return vec4f(select(mixed, max(mixed, mine), min(min(mine.r, mine.g), mine.b) >= ${SMAA.highlight}), 1.0);
 }`;
 
 const bytes = (b64) => Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
