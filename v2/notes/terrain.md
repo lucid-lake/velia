@@ -461,17 +461,26 @@ what it drew before, byte for byte.
   past 60 m, so no shore texel is drawn out into a streak; a tile with no ground is not written), takes out the broad slope's
   shading at the capture sun as build_naip.py does (the crowns' own shade stays), and matches the flights. NAIP is a mosaic of
   quarter quads, each of one flight, and it is flown state by state: Nevada's flight meets California's along the state line,
-  across the quads (`state_line` finds the line in the mosaic by the step in the blue's share). Each zone (a quad's side of that
-  line) of a flight other than the bay's gets a tone curve per channel from three things every zone holds (`anchors`, gathered over
-  the 2.5 m tier's boxes; a zone past them takes its flight's pooled curve): the land's dark end and the forest's crowns land on the bay flight's (a straight part: the forest keeps
-  its depth and its green), and past the crowns red and blue turn toward the paving, which keeps the bay flight's grey; a matched
-  texel under twice the reference's dark end eases to it. Feathered over 8 m across a seam between flights, 120 m between two zones
-  of one. It then grades once for all tiers: a white balance a little warmer (toward the game's photo), the chroma × 1.08 (the
+  across the quads (`state_line` finds the line in the mosaic by the step in the blue's share). Where two flights meet, `--flights`
+  fetched each one's raster alone over a 1 km band; `seams_of` marks, texel by texel, which of them the mosaic holds there (the
+  service mosaics each resolution on its own, so each tier's source resolution has its own marks), so a jog in a seam lands on the
+  right side (a line through the band put a jog's corner of Nevada's photo on California's side: a grey block on the north shore).
+  Each flight gets a tone curve per channel onto the bay's flight from those bands (`pair_curves`: the same ground as both flew it,
+  quantile against quantile, two straight parts; a flight with no band beside the bay's is chained through one that has): Nevada's
+  flight is 2 to 4 times as bright as California's over the same forest. A matched texel under twice the reference's dark end
+  eases to it. Feathered over 8 m across a seam; what a flight's one curve leaves at a seam is levelled (`level_field`, measured
+  at 20 m: each side's land mean and spread within 400 m against all the land's there, an affine change per channel, so each side
+  meets the other in tone and in haze, and the far ground keeps its own; a ratio of the means alone left the hazy side's flat crowns
+  against the clear side's deep ones, a straight line across the forest above Stateline). The other lakes (Fallen Leaf, Cascade, Marlette: the photo's water on ground the DEM holds flat, over
+  2 ha) take one still deep colour, so no flight's glare or seam lies on them.
+  It then grades once for all tiers: a white balance a little warmer (toward the game's photo), the chroma × 1.08 (the
   game's air greys it). The tiles keep the photo's own brightness (the dark crowns keep their steps in 8 bits); the shader's gain
   `DRAPE.albedo` (0.55: under the game's noon sun level ground is as bright on screen as the tiles; the bay's land median on the
   game's photo is 0.205, which read dull, dark and cool from the air) makes them albedo. A tier's weight falls to nothing over
-  200 m inside its boxes' outline (1.5 km at the basin box's own edge: the far land past it keeps its look) in the tiles' alpha,
-  the colour premultiplied by it.
+  200 m inside its boxes' outline (1.5 km at the basin box's own edge: the far land past it keeps its look) in the tiles' alpha, in
+  its own lossless plane, the colour straight (the manifest's `alpha`); the page premultiplies as it decodes (terrain/premultiply.js:
+  the worker's 2D canvas holds colour premultiplied in 8 bits, so a tile stored premultiplied came back in coarse steps, divided by
+  an alpha under a tenth into white, lime and orange texels along a tier's outline).
   On air mode's entry (a desktop's full set only: a phone never flies, Sail never fetches it) a second photo array is made, 4096²
   texels a layer: the base's two layers copied in and a layer a tier (626 MB with its mips, fixed: `drapeGpuBytes`). A tier's layer is
   a window of 8 × 8 tiles round the eye's aim (2.5 km across at 0.6 m, 4.1 km at 1 m, 10 km at 2.5 m, 20 km at 5 m; the 20 m tier fits
@@ -490,8 +499,8 @@ what it drew before, byte for byte.
   keeps the photo's sharpness across the view. Under one texel across a pixel the photo gets its fine structure back
   (render/drapeFine.js: the texel widened against its local mean, and a four-octave grain below the texel whose swing is a share
   of the photo's local luminance, less on ground with no green; the colour stays the photo's; nothing is added past one texel a
-  pixel). A face steeper than about 40° is read across its stretch, so the texels the vertical projection draws out down a cliff
-  read as the face's mean colour under the same grain; the air floor's terms and the canopy surface are not drawn under it; the
+  pixel). A face steeper than about 27° is read across its stretch times up to 3 (whole past 48°), so a crown and its shadow,
+  drawn out by the vertical projection into a streak down the face, read as the face's mean colour under the same grain, at the photo's own texel; the air floor's terms and the canopy surface are not drawn under it; the
   stand's shade (the canopy grid's, the canopy map's) keeps 0.15 of its darkening under a high sun and 0.8 under a low one, and the
   sky is not dimmed under the crowns (the photo holds its own shade). The build took 0.6 of the slope's shading at the photo's sun
   out of the tiles, so a draped face turned from the sun takes the sun's cosine at the power 0.6 of its ratio to level ground's
