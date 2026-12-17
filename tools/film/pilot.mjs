@@ -23,7 +23,8 @@
 //   glide    { s: 2, bankDeg: 0, agl? }                                       hands steady (a bank held, or a height)
 //   turnTo   { headingDeg, bankDeg: 40 }                                      a coordinated turn onto a heading
 //   thermal  { s: 20, bankDeg: 35, maxDeg: 50, findS: 20, liftMs: 0.5 }       flown straight until the vario reads lift and on to its best, then circled, tighter as it weakens
-//   gates    { count: n | all, low: 0.45 }                                    the course's gates in order: aimed at a point before each on its axis, then through
+//   gates    { count: n | all, low: 0.45, leadS: 4 }                          the course's gates in order: aimed at a point on each one's axis leadS s
+//                                                                             of flight ahead of the craft's place along it (0: straight at the gate), then through
 //   land     { at: [x, z], brakeM: 8, flareM: 2.5 }                           down a glide line to the point, the brake under brakeM, S to flare
 //   crash    { agl: 0, afterS: 1.2 }                                          a steep dive into the surface on purpose, then R after afterS
 //   run      {}                                                               W held on the ramp until the pilot flies off its lip
@@ -162,7 +163,7 @@ export function createPilot(plan, { flight = 'arcade', glideDeg = 4.5, gates = n
         if (k >= end) return null;
         const g = gates[k], ux = Math.sin(g.heading * DEG), uz = -Math.cos(g.heading * DEG);
         const d = Math.hypot(g.at[0] - s.x, g.at[2] - s.z), along = (s.x - g.at[0]) * ux + (s.z - g.at[2]) * uz;
-        const back = d > PILOT.gateLastM ? Math.max(0, -(along + PILOT.gateLeadS * Math.max(20, s.V ?? 20))) : 0;
+        const back = d > PILOT.gateLastM ? Math.max(0, -(along + (m.leadS ?? PILOT.gateLeadS) * Math.max(20, s.V ?? 20))) : 0;
         const ax = g.at[0] - ux * back, az = g.at[2] - uz * back, y = g.at[1] - g.r * (m.low ?? 0.45);
         const e = wrapDeg(bearing(s.x, s.z, ax, az) - s.heading);
         const dist = Math.max(10, Math.hypot(ax - s.x, az - s.z) + back);
