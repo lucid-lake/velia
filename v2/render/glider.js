@@ -73,8 +73,8 @@ import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HAN
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
 import { GLIDER_LOOK_WGSL, LOOK, HZ_N, DYE, throughTint } from './gliderLook.js';
 import { buildParaMesh, PARA_DYE, LINE, LINE_LOOK, LINE_ROW, RISER_MAILLON, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
-import { SAIL_SHED } from '../sim/glider/tumble.js';
-import { FX } from '../sim/glider/crashFx.js';   // the crash's mote kinds   // the sailplane's shed panel's joint and tip as built
+import { SAIL_SHED } from '../sim/glider/tumble.js';   // the sailplane's shed panel's joint and tip as built
+import { FX } from '../sim/glider/crashFx.js';   // the crash's mote kinds
 import { buildSailMesh, buildSailCockpit, DOOR, YAW_STRING, PANEL_POD, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, BODY as SAIL_BODY, COCKPIT_SUN_WGSL, COCKPIT_SUN, FRAME_CODE, sailTargets, sailHead, sailPoints, SEAT, SEAT_BACK, SEAT_PART, WHEELS, SPOILER } from './sailplaneMesh.js';
 import { createGliderPilotRender, proneHead, pilotTargets, waveTargets, runTargets, pilotLook, SEAT_HARNESS, PILOT_LOOK, GLOVE, COCKPIT_BOUNCE } from './gliderPilot.js';
 import { CAP_FORM, HEAD_LOOK, BRIM_SHADE, FACE_AO } from './pilotHead.js';
