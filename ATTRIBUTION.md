@@ -325,6 +325,13 @@ The impostor hull card follows the idea in agargaro/octahedral-impostor (MIT), s
 |---|---|---|---|---|---|
 | The bloom chain's shape: the first downsample's 4 bilinear taps each clamped and Karis-weighted (`kar`: 1 / (1 + max channel)), 4-tap box downs, 4-tap tent ups added level onto level; the final pass's triangular dither from two interleaved-gradient-noise samples (`ign`) | Abyssal Garden, https://github.com/Noniv/abyssal-garden (commit a596354, `source/src/shaders.js` `W_BLIT` lines 134–159, `S_G` line 204, `W_POST` line 779) | Maksymilian Dendura | MIT | 2026-11-18 | re-written in v2's WGSL and frame graph: an exposed-space soft-knee threshold after the Karis average, a half-resolution mip chain of up to 6 levels, the ups added at a scatter of 0.55 (blend constant), the glow added to the exposed colour before AgX; the dither after v1's LUT at ±1 LSB with a fixed pattern. The full MIT notice (Copyright (c) 2026 Maksymilian Dendura) is kept in `v2/render/bloom.js`'s header |
 
+## Anti-aliasing (2026-12-17: `v2/render/smaa.js`, `v2/render/smaaTex.js`, `v2/render/resolve.js`)
+
+| Technique | Source | Author | Licence | Read | Use |
+|---|---|---|---|---|---|
+| SMAA 1x: the luma edge detection with local contrast adaptation, the orthogonal pattern search with bilinear 4-edge fetches, the corner rounding, the neighbourhood blend; the area table (its 1x orthogonal 80 x 80 part) and the search table, embedded as data | SMAA, https://github.com/iryoku/smaa (v2.8: `SMAA.hlsl`, `Textures/AreaTex.h`, `Textures/SearchTex.h`); the two tables decoded from the PNGs in three.js r184 `examples/jsm/tsl/display/SMAANode.js` (MIT) | Jorge Jimenez, Jose I. Echevarria, Tiago Sousa, Diego Gutierrez | MIT | 2026-12-17 | ported to WGSL in v2's frame graph: the frames drawn at one sample, after the tonemap; no diagonal search, no temporal or multisample modes |
+| The tone-weighted MSAA resolve: each sample weighted by 1 / (1 + its brightest channel x the exposure) before the average | "Tone mapping" (Graphic Rants, 2013) and "High Quality Temporal Supersampling" (SIGGRAPH 2014) | Brian Karis | a published technique | 2026-12-17 | written in WGSL: the 4x scene's resolve up to 3.4 Mpx |
+
 ## The look from Ponlai (feat/v2-look-ponlai, 2026-11-20: `v2/render/rockDetail.js`, `terrain/ground/rock-*.webp`, `v2/render/purkinje.js`, `v2/render/water.js` WATER_FAR)
 
 | Technique | Source | Author | Licence | Read | Use |

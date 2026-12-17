@@ -92,6 +92,11 @@ export function lutBaker(device, tex, G = GRADE) {
   bake(0);
   return bake;
 }
+// the LUT's texture, sampler and writer (main.js: the composite's group 2)
+export function createGradeLut(device, G = GRADE) {
+  const tex = device.createTexture({ label: 'grade-lut', size: [G.size, G.size, G.size], dimension: '3d', format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  return { bake: lutBaker(device, tex, G), view: tex.createView({ dimension: '3d' }), sampler: device.createSampler({ label: 'grade-lut', magFilter: 'linear', minFilter: 'linear' }) };
+}
 export const gradeStrength = (elevDeg, G = GRADE) => G.night + (1 - G.night) * smooth01(G.dayDeg[0], G.dayDeg[1], elevDeg);
 export const skyStrength = (elevDeg, S = SKY) => smooth01(S.dayDeg[0], S.dayDeg[1], elevDeg);
 
