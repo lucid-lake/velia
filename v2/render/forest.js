@@ -52,8 +52,8 @@ export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // so the tall trees at the frame's edges show their crowns, not their sides stretched outward like fallen trees. From above a conifer
 // stand reads dark olive (the sky's blue on the needles' tops made the crowns teal): each crown's value × value, its cast at least
 // oliveMin of the way to olive; from the side in air mode the same grade at the share `side`, so cards and near meshes agree;
-// a conifer's crown from above (TOP_CROWN_WGSL, baked into the top tile) is rounded and clumped, as a real stand's from a drone: a core
-// and a ring of clumps (clumps: how many, clumpR: their radius over the crown's, each its own size, reach and tone ± clumpTone), the
+// a conifer's crown from above (TOP_CROWN_WGSL, baked into the top tile) is clumped and uneven, as a real stand's from a drone: a core
+// and clumps round it, near and far (clumps: how many, clumpR: their radius over the crown's, each its own size, reach and tone ± clumpTone), the
 // outline lopsided (lop) and soft with needles (fringe: the needles' reach over the crown's radius), each clump a dome (dome: its
 // slope) with its seams to the next in shade (seam); on its face the needles' tufts (tuft: how many across the crown's radius, each a
 // bump: needle its slope, tuftDark the light left between them);
@@ -61,10 +61,10 @@ export const ATLAS = Object.freeze({ az: 12, el: [0, 30, 60] });
 // spread: a crown's width once its card lies flat, over its own (under 1: from high up the cards are crowns among the canopy surface's,
 // not wide balls over it); nearUp: the near meshes' band's growth on the screen looking straight down
 export const ABOVE = Object.freeze({
-  flat: [65, 75], down: [30, 50], look: [60, 80], lit: Object.freeze([0.7, 1.3]), side: 0.65, lift: 2.6, liftSun: Object.freeze([0.1, 0.35]),
-  spread: 0.85, nearUp: 6, bias: 0.0,
-  clumps: Object.freeze([7, 11]), clumpR: Object.freeze([0.26, 0.42]), clumpTone: 0.18, lop: 0.25, fringe: 0.2, dome: 0.55, seam: 0.5, needle: 1.6, tuft: 15, tuftDark: 0.4,
-  tone: 0.15, value: 2.2, oliveMin: 0.6, olive: Object.freeze([1.0, 1.0, 0.72]),
+  flat: [65, 75], down: [30, 50], look: [60, 80], lit: Object.freeze([0.7, 1.3]), side: 0.65, lift: 4.4, liftSun: Object.freeze([0.1, 0.35]),
+  spread: 0.8, nearUp: 6, bias: 0.0,
+  clumps: Object.freeze([5, 9]), clumpR: Object.freeze([0.18, 0.44]), clumpTone: 0.25, lop: 0.5, fringe: 0.3, dome: 0.55, seam: 0.3, needle: 1.6, tuft: 15, tuftDark: 0.3,
+  tone: 0.15, value: 1.3, oliveMin: 0.6, olive: Object.freeze([1.0, 1.0, 0.72]),
 });
 // the view's weight for ABOVE.down from the sine of its pitch below the horizon: 0 under look[0]°, 1 past look[1]°
 export function lookDown(sinDown) {
@@ -83,8 +83,8 @@ export function lookDown(sinDown) {
 const BASE_SHAPES = [
   { id: 'pine', cb: 0.40, rho: 0.19, R: 0.22, kind: 0, tiers: 10, droop: 0.12, trunk: 0.018, needle: [0.030, 0.043, 0.036], bark: [0.20, 0.125, 0.085] },
   { id: 'lodgepole', cb: 0.45, rho: 0.11, R: 0.15, kind: 0, tiers: 12, droop: 0.05, trunk: 0.017, needle: [0.032, 0.047, 0.034], bark: [0.22, 0.18, 0.14] },
-  { id: 'whitefir', cb: 0.05, rho: 0.215, R: 0.268, kind: 1, tiers: 16, droop: 0.22, trunk: 0.020, needle: [0.022, 0.039, 0.033], bark: [0.24, 0.23, 0.21] },
-  { id: 'redfir', cb: 0.07, rho: 0.195, R: 0.246, kind: 1, tiers: 18, droop: 0.18, trunk: 0.020, needle: [0.019, 0.034, 0.031], bark: [0.19, 0.12, 0.09] },
+  { id: 'whitefir', cb: 0.05, rho: 0.215, R: 0.268, kind: 1, tiers: 16, droop: 0.22, trunk: 0.020, needle: [0.024, 0.038, 0.027], bark: [0.24, 0.23, 0.21] },
+  { id: 'redfir', cb: 0.07, rho: 0.195, R: 0.246, kind: 1, tiers: 18, droop: 0.18, trunk: 0.020, needle: [0.021, 0.034, 0.026], bark: [0.19, 0.12, 0.09] },
   { id: 'cedar', cb: 0.04, rho: 0.215, R: 0.27, kind: 2, tiers: 14, droop: 0.0, trunk: 0.026, needle: [0.033, 0.047, 0.030], bark: [0.22, 0.12, 0.08] },
   { id: 'snag', cb: 0.55, rho: 0.09, R: 0.12, kind: 3, tiers: 7, droop: 0.1, trunk: 0.024, needle: [0.25, 0.24, 0.22], bark: [0.25, 0.24, 0.22] },
   { id: 'shrub', cb: 0.0, rho: 1.0, R: 1.12, kind: 4, tiers: 4, droop: 0.0, trunk: 0.06, needle: [0.027, 0.036, 0.017], bark: [0.17, 0.12, 0.09] },   // manzanita and huckleberry oak in the stand's half-light: v1's leaf hue (species.js 0.105, 0.138, 0.066), darker than the pines' lit needles so the brush never reads lime on bare ground
@@ -175,6 +175,10 @@ const BAKE_COMMON = `
 const DRZ = 1.5;   // the bake's depth range (unit frame): the widest frame (the shrub's 1.12) fits
 struct BK { layer: u32, fe: u32, H: f32, R: f32 }
 @group(0) @binding(0) var<uniform> P: BK;`;
+// a pine's needle cluster (tuftCut): how many shoots lie on a sheet, how far from its middle their points stand (over the cluster's
+// radius), a shoot's length and half-width (over the radius, lo to hi), the needles' pitch along it (m) and the light the cluster's
+// middle keeps (core)
+export const TUFT = Object.freeze({ shoots: 6, spread: 0.5, len: Object.freeze([0.5, 0.8]), wid: Object.freeze([0.2, 0.3]), needle: 0.014, core: 0.45 });
 export const TREE_CUT_WGSL = `
 fn hash11(x: f32) -> f32 { var p = fract(x * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 fn hash21(p: vec2f) -> f32 { var p3 = fract(vec3f(p.x, p.y, p.x) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -210,24 +214,34 @@ fn curtainCut(tx: vec4f, sd: f32, fw: f32) -> f32 {
   fine3 = max(fine3, saturate((0.42 * (1.0 - 0.6 * e4) - f4) / max(fw / 0.043, 0.001) + 0.5) * step(e4, 1.0));
   return mix(fine3, step(tx.z, 0.62), smoothstep(0.45, 1.2, ap3));
 }
-// a pine's tuft: long needles radiating from one point, each its own length, a dense core (tx.xy metres from the
-// point, tx.z the tuft's radius)
+// a pine's needle cluster: a twig's end shoots, each a brush of needles slanting forward along it, lying every way across the
+// sheet from their own points (never one star of needles from the middle), dense at each shoot's axis and ragged at its sides
+// (tx.xy metres from the sheet's middle, tx.z the cluster's radius)
 fn tuftCut(tx: vec4f, sd: f32, fw: f32) -> f32 {
-  let r = length(tx.xy); let e = r / tx.z;
-  if (e > 1.0) { return 0.0; }
-  if (fw > 0.07) { return step(e, 0.74 + 0.12 * hash11(floor(atan2(tx.y, tx.x) * 3.0) + sd)); }
-  let th = atan2(tx.y, tx.x) / 6.2831853;
-  var c = step(e, 0.24 + 0.08 * hash11(sd * 3.1));
-  for (var s = 0; s < 2; s++) {
-    let nn = select(34.0, 23.0, s == 1);
-    let a = th * nn + sd * select(0.37, 0.71, s == 1); let k = floor(a);
-    let h = hash11(k + sd * select(17.0, 29.0, s == 1));
-    let len = select(0.62 + 0.38 * h, 0.40 + 0.45 * h, s == 1);
-    let f = abs(a - k - 0.5) * 6.2831853 * r / nn;   // metres from the needle's line
-    let wid = 0.0075 * (1.0 - 0.5 * e / len);
-    c = max(c, saturate((wid - f) / max(fw, 1e-4) + 0.5) * step(e, len));
+  let q = tx.xy / tx.z;
+  if (dot(q, q) > 1.0) { return 0.0; }
+  let ap = fw / ${TUFT.needle};
+  var c = 0.0;
+  for (var i = 0; i < ${TUFT.shoots}; i++) {
+    let h1 = hash11(sd * 3.1 + f32(i) * 7.13); let h2 = hash11(sd * 5.7 + f32(i) * 3.31); let h3 = hash11(sd * 1.3 + f32(i) * 11.7);
+    let ba = h1 * 6.2831853; let da = h3 * 6.2831853;
+    let d = vec2f(cos(da), sin(da)); let len = ${TUFT.len[0]} + ${TUFT.len[1] - TUFT.len[0]} * h2;
+    let p = q - vec2f(cos(ba), sin(ba)) * ${TUFT.spread} * sqrt(h2) + d * len * 0.5;
+    let t = dot(p, d) / len; let w = abs(dot(p, vec2f(d.y, -d.x)));
+    let hw = (${TUFT.wid[0]} + ${TUFT.wid[1] - TUFT.wid[0]} * h1) * smoothstep(-0.12, 0.2, t) * (1.0 - smoothstep(0.7, 1.05, t));
+    if (hw <= 0.0 || w > hw) { continue; }
+    // the needles: lines slanting forward from the shoot's axis, each its own length, thinner toward its tip
+    let sN = (t * len - w * 0.8) * tx.z / ${TUFT.needle} + h3 * 9.0; let k = floor(sN); let f = abs(sN - k - 0.5);
+    let e = w / (hw * (0.6 + 0.4 * hash11(k + sd * 17.0 + f32(i) * 31.0)));
+    let fine = saturate((mix(0.42, 0.06, pow(saturate(e), 0.7)) - f) / max(ap, 1e-3) + 0.5) * step(e, 1.0);
+    c = max(c, mix(fine, step(e, 0.42), smoothstep(0.45, 1.2, ap)));
   }
   return c;
+}
+// a needle cluster's own shade: its middle, where the shoots cross, keeps TUFT.core of the sky and the sun its rim takes
+fn tuftCore(kind: f32, tx: vec4f) -> f32 {
+  if (kind < 3.5 || kind > 4.5) { return 1.0; }
+  return mix(${TUFT.core}, 1.0, smoothstep(0.15, 0.85, length(tx.xy) / max(tx.z, 1e-4)));
 }
 // the manzanita's leaves: small ovals, two offset grids of them, each turned its own way; ragged at the sheet's rim
 fn leafCut(tx: vec4f, sd: f32, fw: f32) -> f32 {
@@ -323,7 +337,7 @@ struct FO { @location(0) a: vec4f, @location(1) b: vec4f }
   if (t.cut < 0.5 || (t.bark > 0.5 && t.fc < -0.2)) { discard; }   // (the stem's inner faces are never seen)
   var o: FO;
   o.a = vec4f(t.N * 0.5 + 0.5, 1.0);
-  o.b = vec4f(saturate(0.5 + v.ud.y / (2.0 * (P.R + 0.5))), saturate(v.mat.y * (0.3 + 0.7 * v.mat.z)), t.tone, t.bark);
+  o.b = vec4f(saturate(0.5 + v.ud.y / (2.0 * (P.R + 0.5))), saturate(v.mat.y * (0.3 + 0.7 * v.mat.z)) * tuftCore(v.mat.x, v.tx), t.tone, t.bark);
   return o;
 }`;
 
@@ -388,7 +402,7 @@ struct LP { layer: u32, p1: u32, p2: u32, p3: u32 }
 }`;
 
 // a conifer's crown from straight above (ABOVE), written over its top tile once the bake is in (the mesh's own top view read as a
-// star of boughs; a real stand from a drone is round, soft, clumped crowns): a core off the leader and a ring of clumps, each its own
+// star of boughs; a real stand from a drone is dark, uneven, clumped crowns): a core off the leader and clumps round it, each its own
 // size, reach and tone, the union's outline ragged with needles; each clump a dome on the crown's cone, the seams between clumps in
 // shade, the needles' grain on its face. Texel (x, y) is the unit frame's (x, z) = q × rho (the top view's right is +x, its rows run
 // to +z). The alpha keeps the bake's outline: CARD_CUT on the edge, rising inside and falling outside 0.25 a texel, so the mips hold
@@ -418,7 +432,7 @@ fn crownAt(q: vec2f, sd: u32, tn: ptr<function, f32>) -> vec4f {
   for (var k = 0u; k < nC; k++) {
     let hk = hash01((sd * 31u) ^ (k * 2654435761u)); let hr = hash01((sd * 17u) ^ (k * 40503u));
     let a = (f32(k) + 0.6 * (hk - 0.5)) / f32(nC) * 6.2831853 + ph.y;
-    let c = vec2f(cos(a), sin(a)) * (0.4 + 0.22 * hr) * (1.0 + ${f(ABOVE.lop)} * sin(a + ph.z));
+    let c = vec2f(cos(a), sin(a)) * (0.28 + 0.4 * hr) * (1.0 + ${f(ABOVE.lop)} * sin(a + ph.z));
     let rk = mix(${f(ABOVE.clumpR[0])}, ${f(ABOVE.clumpR[1])}, fract(hk * 7.13));
     let d = rk - length(q - c);
     if (d > din) { din2 = din; din = d; tc = (q - c) / rk; *tn = hr; } else { din2 = max(din2, d); }
@@ -1065,7 +1079,7 @@ fn env(t: f32) -> f32 { return sqrt(max(0.0, 5.07 * t * (1.0 - t) * (1.0 - 0.45 
 // the near tree's crown toward the sun: how much of the crown's foliage lies between a point and the sun, marched through
 // the species' own envelope (forest/trees.js: R0 × (1 − y)^pw + 0.014 of the height, foliage from y0), as light through a
 // cloud of needles (Beer–Lambert); a pine's open crown lets more through
-export const NEAR_LIGHT = Object.freeze({ steps: 8, step: 0.035, k: 7.0, floor: 0.08, aoMix: 0.7, bough: [0.62, 0.62, 0.7], dead: [0.75, 0.85, 1.05], dens: { pine: 0.55, brush: 0.7, fir: 1.0, cedar: 1.0, snag: 0.1, shrub: 0.6, aspen: 0.5 } });
+export const NEAR_LIGHT = Object.freeze({ steps: 8, step: 0.035, k: 7.0, floor: 0.08, aoMix: 0.7, twig: 0.55, grain: 0.25, bough: [0.62, 0.62, 0.7], dead: [0.75, 0.85, 1.05], dens: { pine: 0.55, brush: 0.7, fir: 1.0, cedar: 1.0, snag: 0.1, shrub: 0.6, aspen: 0.5 } });
 // the near tree's wind (forest/sway.js's trunk bend, the card's, so mesh and card lean as one; then each bough's own bob,
 // out along it, and the tufts' shiver): m per (m/s × m out from the stem)
 export const NEAR_WIND = Object.freeze({ bough: 0.0035, boughW: 2.1, tuft: 0.0012, tuftW: 5.3 });
@@ -1190,7 +1204,11 @@ struct DO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   // vertex's, interpolated)
   var N = N0; if (!bark) { N = N0 - 2.0 * min(fc, 0.0) * Ng; }
   N = normalize(N + v.fac.xyz * select(select(1.1, 0.8, k > 4.5 && k < 5.5), 0.3, bark));
-  var tone = v.fac.w; var ao = saturate(v.mat.y * (0.3 + 0.7 * v.mat.z));
+  var tone = v.fac.w; var ao = saturate(v.mat.y * (0.3 + 0.7 * v.mat.z)) * tuftCore(k, v.tx);
+  // a spray's own shade: dark along its twig, lit toward the needles' tips, and uneven from sheet to sheet by the needles' facets
+  // (the vertex's: no noise read a pixel), never one smooth plate
+  if (k > 5.5) { ao *= mix(${f(NEAR_LIGHT.twig)}, 1.0, smoothstep(0.05, 0.7, abs(v.tx.y))); }
+  if (!bark) { ao *= 1.0 + ${f(2 * NEAR_LIGHT.grain)} * v.fac.x; }
   if (bark) {
     // the bark's plates per pixel (the bake's rule); the stem seen close: its plates stand proud of deep fissures (the plates'
     // own noise as relief, the fissures dark and shut off from the sky)

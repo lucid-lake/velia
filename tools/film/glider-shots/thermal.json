@@ -1,0 +1,22 @@
+{
+  "name": "thermal",
+  "shot": 14,
+  "about": "The thermal: the paraglider circles in the launch's lift column 130 m over the eagle: she climbs to the wing and crosses ahead of it on her own circle, 20 to 30 m off, fair-weather cumulus over the far shore. Sim flight, so a 2 s press of D leaves a held 25 degree bank.",
+  "duration": 6,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "fannette", "hour": 14, "weather": "fair", "seed": 1 },
+  "craft": "para",
+  "flight": "sim",
+  "start": "ready",
+  "pin": 30,
+  "view": "chase",
+  "place": { "column": 30, "y": 520, "headingDeg": 180 },
+  "clean": true,
+  "preroll": 7.5,
+  "inputs": [
+    { "t": -999, "hold": ["KeyD"] },
+    { "t": -5.5, "hold": [] }
+  ],
+  "stills": [1, 3, 5]
+}

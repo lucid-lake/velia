@@ -123,3 +123,25 @@ test('no shade baked: a vertex carries a material, ao and open sky in 0..1, the 
   assert.ok(mean(inner) < 0.6 * mean(outer), `inner ${mean(inner).toFixed(3)} vs outer ${mean(outer).toFixed(3)}`);
   assert.equal(SPECIES.length, SHAPES.length);
 });
+
+test('a pine\'s needle cluster is lit on top and in shade underneath: a sheet\'s upper corners keep more of the crown\'s light and of the sky than its lower ones', () => {
+  for (const id of ['pine', 'jeffrey', 'jeffrey-old']) {
+    const m = M.find((x) => x.id === id); let up = 0, down = 0, upSky = 0, downSky = 0, n = 0;
+    for (let i = 0; i + 3 < m.nv; i++) {
+      const q = [0, 1, 2, 3].map((k) => vtx(m, i + k)); if (q.some((v) => v.kind !== KIND.tuft)) continue;
+      const hi = Math.max(...q.map((v) => v.p[1])), lo = Math.min(...q.map((v) => v.p[1])); if (hi - lo < 0.01) { i += 3; continue; }   // (a sheet lying flat has no upper side)
+      for (const v of q) { if (v.p[1] === hi) { up += v.ao; upSky += v.open; } if (v.p[1] === lo) { down += v.ao; downSky += v.open; } }
+      n++; i += 3;
+    }
+    assert.ok(n > 50, `${id}: ${n} standing cluster sheets`);
+    const f = (x) => (x / n).toFixed(2);
+    assert.ok(up > 1.15 * down && upSky > 1.15 * downSky, `${id}: the upper corners' light ${f(up)} over the lower ones' ${f(down)}, the sky ${f(upSky)} over ${f(downSky)}`);
+  }
+});
+
+test('the firs\' needles are a dark green, never teal: their blue under 0.8 of their green, over their red', () => {
+  for (const id of ['whitefir', 'redfir', 'whitefir-old', 'redfir-young']) {
+    const c = SHAPES.find((x) => x.id === id).needle;
+    assert.ok(c[2] < 0.8 * c[1] && c[2] > c[0], `${id}: needles ${c}`);
+  }
+});

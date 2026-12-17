@@ -190,7 +190,7 @@ the white fir 101, the cedar 89, the Jeffrey pine 80, the lodgepole 66), each bo
 droops (Cold Smoke's droop d0 → d1 per species; the pine's upper boughs turn up). On each bough a sheet whose needles
 are cut out per pixel in the bake: the firs a flat spray (branchlets every 0.115 m with wavy sides and a second, finer
 set across them) and a hanging curtain of strands; the cedar two sprays rolled up on edge (fans); the Jeffrey pine bare
-boughs (bark) with 5–8 tufts of long needles (five sheets through a point, needles radiating, a dense core) from 0.4 L to
+boughs (bark) with 5–8 clusters of needles (five sheets through a point, each cut into shoots of needles) from 0.4 L to
 the tip; the lodgepole a brushy spray on the outer 60 % and a tuft; the snag a bleached stem with broken stubs; the
 manzanita 110 cupped leaf sheets (small ovals cut per pixel) on 15 red stems. No snow: it is July. The meshes: 0.7–7.8 k
 triangles a tree, 29.3 k in all, 2.2 MB of buffers (destroyed after the bake), 12–18 ms on the CPU.
@@ -347,6 +347,18 @@ needles cut at the screen's own resolution, the boughs moving in the wind).
   cost nothing measurable, the alpha-cut sheets most (the depth pass cuts every sheet behind the first; the shading pass lights
   each pixel once). The phone and L2–L3 pay nothing (nothing built). Before the depth pass, the tuft and branchlet masks and
   the size band the island view cost +11 ms and the telephoto +31 ms.
+- **The pines' needles and the trees' value from the air.** A pine's cluster of needles was one star of long needles from a point
+  on each of its five sheets: close up a pom-pom, a fan of spikes. `tuftCut` now lays `TUFT.shoots` shoots across a sheet from
+  their own points, each a brush of needles slanting forward along it, dense at its axis and ragged at its sides (the bake and the
+  near trees' mask share it); the cluster's middle keeps `TUFT.core` of its light (`tuftCore`), a sheet's upper corners more sky
+  and crown light than its lower ones (forest/trees.js), a fir's spray is dark along its twig (`NEAR_LIGHT.twig`) and uneven from
+  sheet to sheet (`grain`, the vertex's facets). From the air the trees stood 1.8 to 2.2 x brighter than on the boat (`ABOVE.value`
+  2.2, set for the painted canopy surface): pale, milky sage crowns over the aerial photo's dark stand. The value is 1.3 now (the
+  photo's own crowns are the measure), the low sun's lift 4.4 so the golden hour keeps its light, and the firs' needles lost their
+  teal (blue under 0.8 of green). References (looked at, not shipped): Wikimedia Commons `File:Lake_Tahoe_pines.jpg` (CC BY 2.0),
+  `File:Pinus_jeffreyi_foliage_cones.jpg` (CC BY 2.0), `File:Abies_concolor_Yosemite_NP.jpg` (CC BY-SA 3.0): dark green masses of
+  needle brushes, lit on top, deep shade inside, a clean grey-brown stem. `v2/tests/pages/nearPines.page.mjs` holds the pale and the
+  teal share of two air views behind Zephyr Cove's beach.
 - Not done: the near trees cast no shadow of their own on the ground (the terrain's map is 2.4 m a texel); the shrub keeps its
   card until it is very close; the near trees' colour is the cards' (the owner's round-2 palette).
 
@@ -377,7 +389,7 @@ what it drew before, byte for byte.
   (red and blue over green, the orthomosaic's, none past 1.5 to 4 km: the far hills keep their look). Past the cards the floor between
   the crowns is the cards' (duff and understory, not the photo's green), and the canopy map's shadows of trees not drawn there are
   off (the painted crowns cast their own). Under the cards it is a dark bed (× 0.75, mottled at 3.5 m, no crowns painted: they read as blurred
-  ghosts) over 0.65 of a closed stand, the cards' duff in the rest and where the stand is open; a card lying flat is 0.85 × its width (`ABOVE.spread`) and its crown's value × 2.2. The
+  ghosts) over 0.65 of a closed stand, the cards' duff in the rest and where the stand is open; a card lying flat is 0.8 × its width (`ABOVE.spread`). The
   yard trees round the houses keep the ground's reach from the air (`SOURCE.yard`, `yardL`): a cabin stands in its pines, never a
   dark box on the canopy.
   The far ground does not rise by the canopy's height from the air (`CANOPY.lift`: seen from above its 8 m grid made bumps and walls
@@ -390,7 +402,7 @@ what it drew before, byte for byte.
   so the tall trees at the frame's edges show crowns, not sides stretched outward. The top tile is read at its own size (`ABOVE.bias` 0).
   A conifer's top tile is not the mesh's photograph (seen straight down, its boughs read as a spiky star with a saw-tooth fringe): once
   the bake is in, `TOP_CROWN_WGSL` writes a rounded, clumped crown over it, as a real stand's from a drone (the Emerald Point
-  orthomosaic): a core off the leader and a ring of 7 to 11 clumps (`ABOVE.clumps`, `clumpR`), each its own size, reach and tone
+  orthomosaic): a core off the leader and 5 to 9 clumps round it, near and far from the leader (`ABOVE.clumps`, `clumpR`: an uneven outline, never a flower's ring), each its own size, reach and tone
   (`clumpTone`), the outline lopsided (`lop`) and ragged with needle tufts (`fringe`, `tuft`); each clump a dome on the crown's cone
   (`dome`), the seams between clumps in shade (`seam`), the tufts bumps lit on their tops and dark between (`needle`, `tuftDark`). The
   mips carry it, so a far crown is its mean, never a shimmer, and the draw reads one texture (no per-pixel crown in the fragment). Snags,
@@ -399,8 +411,8 @@ what it drew before, byte for byte.
   cut straight at its side; the tufts' noise reads two lattices turned 37° apart (one read as square blocks on a crown 30 m below).
   Looking straight down, the near meshes' band is 7 × bigger on the screen (`ABOVE.nearUp`): a mesh's crown from above is its boughs'
   star, so the rounded cards hold the view down to a few tens of metres.
-  Each crown from above has its own value (× 2.2, ± 15 %: a dark crown in the canopy surface) and olive cast (at least 0.6 of the way to olive: the sky's blue on the needles' tops read teal); the near
-  meshes take the same grade (`topTone`), and the cards and meshes keep 0.65 of it from the side. Under a low sun the air forest's light is lifted up to 3.6 × (`ABOVE.lift`, the sun's
+  Each crown from above has its own value (× 1.3, ± 15 %: a dark crown among the aerial photo's own) and olive cast (at least 0.6 of the way to olive: the sky's blue on the needles' tops read teal); the near
+  meshes take the same grade (`topTone`), and the cards and meshes keep 0.65 of it from the side. Under a low sun the air forest's light is lifted up to 5.4 × (`ABOVE.lift`, the sun's
   sine 0.1 to 0.35): its own shade took most of a grazing sun. `v2/tests/forest-above.test.mjs`:
   straight down at 100 and 300 m over the bay's densest lidar stand, every tree's drawn axis within 0.13° of the view (it leaned up
   to 30°), and the flat turn never steps (under 0.01 a 0.05° step).

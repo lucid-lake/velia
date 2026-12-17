@@ -1,0 +1,18 @@
+{
+  "name": "golden-glide",
+  "shot": 17,
+  "about": "The long glide low over the open lake at golden hour: the eye rides beside the sailplane on the side away from the sun, the wing against the sun's path on the water. No smoke.",
+  "duration": 5,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "ski-run", "hour": 20, "cloudcov": 0.3, "seed": 1 },
+  "craft": "sailplane",
+  "flight": "arcade",
+  "start": "ready",
+  "pin": 30,
+  "place": { "x": 5000, "z": 1000, "agl": 13, "headingDeg": 20 },
+  "camera": { "kind": "track", "off": [34, 1.5, 10], "fov": 28, "tau": 1.2 },
+  "clean": true,
+  "preroll": 15,
+  "stills": [1, 2.5, 4]
+}
