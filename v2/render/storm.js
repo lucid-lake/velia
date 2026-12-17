@@ -103,7 +103,7 @@ export function createStormDraw({ device, reg, frameBGL, frameBG, U, frameStruct
   const bgBolt = boltBufs.map((b) => device.createBindGroup({ layout: bglBolt, entries: [{ binding: 0, resource: { buffer: b } }] }));
   const mesh = bolts ? { verts: new Float32Array(BOLT.maxVerts * 8), index: new Uint32Array(BOLT.maxVerts * 3), nv: 0, ni: 0 } : { nv: 0, ni: 0 };
   const normal = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
-  const add = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
+  const add = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } };   // the bolt's light; the frame's alpha kept (render/sunRays.js scales its light by it)
   const mR = reg.shader('storm-rain', RAIN_WGSL(frameStruct));
   reg.add('storm-rain', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bglRain] }), vertex: { module: mR, entryPoint: 'vs' }, fragment: { module: mR, entryPoint: 'fs', targets: [{ ...hdrTarget, blend: normal }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });

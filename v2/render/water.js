@@ -1076,8 +1076,10 @@ ${lite ? '' : `  // the lake from above (render/waterAir.js): the column's cobal
     let tl = 0.5 + 0.5 * dot(vb, lb);
     let lobe = mix(JE_CROSS, 1.0, tl * tl * tl);
     let hue = CR_HUE * exp(-WK * CR_THIN);
-    // at the brightness of the sky the surface already mirrors here (skyR: filtered, steady; no second sky read)
-    crestC = hue / max(dot(hue, LUMA), 1e-4) * dot(skyR, LUMA) * JE_LIFT;
+    // at the brightness of the sky the surface already mirrors here (skyR: filtered, steady; no second sky read); at a low sun
+    // (duskW) in the sky's own hue through the thin water: the day's teal under a rose or gold sky read as blue flecks
+    let skyT = skyR * exp(-WK * CR_THIN);
+    crestC = mix(hue / max(dot(hue, LUMA), 1e-4), skyT / max(dot(skyT, LUMA), 1e-6), duskW()) * dot(skyR, LUMA) * JE_LIFT;
     crestB = clamp(smoothstep(JE_P0, JE_P1, hRel) * lobe * (0.5 + 0.5 * awayS) * (0.4 + 0.6 * acrossV) * JE_BLEND * windK * (1.0 - nk), 0.0, JE_MAX);
   }
   if (suOn(${SURF_BITS.crest}u)) {
