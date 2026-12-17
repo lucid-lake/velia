@@ -61,7 +61,7 @@ AIR_TIERS = (
                                                          _box('airzslope'))),
     dict(name='t1', texel=1.0, src='0.6m', q=76, boxes=tuple(_box(n) for n in AIR_NEAR)),     # the west and south shores, South Lake Tahoe, Stateline
     dict(name='t2', texel=2.5, src='1.25m', q=68, boxes=tuple(_box(n) for n in AIR_SHORE)),   # the rest of the shore and its slopes
-    dict(name='t3', texel=5.0, src='5.0m', q=74, boxes=(_box('airrim'),)),                    # the far high ground
+    dict(name='t3', texel=5.0, src='5.0m', q=80, boxes=(_box('airrim'),)),                    # the far high ground
     dict(name='t4', texel=20.0, q=84, boxes=(_box('airrim'),), **{'from': 't3'}),
 )
 AIR_TILE = 512

@@ -31,10 +31,10 @@ export const AIR_FLOOR = Object.freeze({
   // the canopy surface from the air (render/terrain.js, the canopy blanket: past the cards, and under them from high up) where no aerial
   // photo lies over it: a calm tone, the slope's own light on the forest's dark olive, with the stand's large-scale variation only;
   // no crown is drawn on it at any height. sparse: the cover under which an open stand's bed shows the floor; gain: the canopy's
-  // value from the air near the eye (the blanket's albedo is a far slope's, under the air's haze), olive its tint there (the
-  // orthomosaic's red over blue)
+  // value from the air near the eye (the blanket's albedo is a far slope's, under the air's haze; at 1.2 a stand is as dark as the
+  // aerial photo's beside it), olive its tint there (the orthomosaic's red over blue)
   sparse: Object.freeze([0.27, 0.52]),
-  gain: 3.0,
+  gain: 1.2,
   olive: Object.freeze([1.0, 0.9, 0.92]),
   oliveAt: Object.freeze([1500, 4000]),   // m from the eye over which the olive falls to none
   gainAt: Object.freeze([350, 900]),   // m from the eye over which the gain falls to none (the far hills keep their look)

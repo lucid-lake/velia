@@ -379,7 +379,7 @@ what it drew before, byte for byte.
   device that has no drape) it is a calm tone, as the far mountains are: the terrain's own slope under the sun (the canopy grid's
   8 m slopes are left out of the normal in the air), the forest's dark olive on it, varied by the stand's 230 m tone and the
   stands' own (`standTone`) only; the 14 m and 45 m grain, the thin-cover darkening on the 8 m grid and the ski stands' 8 m crown
-  noise are off in the air (`airK` in render/terrain.js). Near the eye its value is the canopy's own from above (× 3.0, up to
+  noise are off in the air (`airK` in render/terrain.js). Near the eye its value is the canopy's own from above (× 1.2, as dark as the aerial photo's stand; up to
   1.8 × more under a low sun), none of that past 350 to 900 m, and an olive cast (red and blue over green, the orthomosaic's, none
   past 1.5 to 4 km: the far hills keep their look). Under the cards it is a dark plain bed (× 0.75) over 0.65 of a closed stand, the
   cards' duff in the rest and where the stand is open; a card lying flat is 0.8 × its width (`ABOVE.spread`). No small pines are

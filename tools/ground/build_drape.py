@@ -77,8 +77,8 @@ def axes(G, k=1):
     return G['x0'] + (np.arange(G['w'] // k) + 0.5) * t, G['z0'] + (np.arange(G['h'] // k) + 0.5) * t
 
 # the grade (linear light): --measure over the bay's land puts the drape's de-lit median luminance on the game's photo's at a gain of
-# 0.205 (0.1018 → 0.0209); from the air that read dull, dark and cool against the photo itself (the game's own canopy from above was
-# lifted 3 × near the eye where no photo lies: render/airFloor.js AIR_FLOOR.gain); at 0.55 level ground under the game's noon sun is as bright on screen as
+# 0.205 (0.1018 → 0.0209); from the air that read dull, dark and cool against the photo itself;
+# at 0.55 level ground under the game's noon sun is as bright on screen as
 # the tiles themselves (the west shore from 300 m: the frame's mean 81.9, the tiles' 82.4; at 0.36 it read 68.1); the white balance a little warmer, toward the game's
 # mean colour (0.91, 1, 0.81 of the drape's), the chroma × 1.08 (the game's air greys it)
 GRADE = dict(gain=0.55, wb=(0.98, 1.0, 0.92), sat=1.08)
@@ -319,10 +319,11 @@ def state_line(raw, work, lv):
     if best is None or best[0] / best[3] < 0.01: sys.exit('the state line: no step found in the mosaic')
     return best[1], zc, best[2]
 
-def in_nevada(line, x, z, lon):
-    """Nevada's side of the state line: east of the oblique line (state_line) south of its corner in the lake, east of the corner's
-    meridian north of it (the line runs due north there, along the quarter quads' own edges)"""
-    return np.where(z > line[1], x > line[0] + line[2] * (z - line[1]), lon > STATE['corner'][1])
+def in_nevada(line, x, z, ci):
+    """Nevada's side of the state line: east of the oblique line (state_line) south of its corner in the lake; north of it the line
+    runs due north along the quarter quads' own edge, so there it is the cells east of the corner's (ci: a point's cell, moved to
+    where the mosaic's seam really runs)"""
+    return np.where(z > line[1], x > line[0] + line[2] * (z - line[1]), ci >= math.floor(STATE['corner'][1] / QQ + 1e-9))
 
 def zones(G, seams, line, k=1):
     """each texel's quarter-quad cell (lon, lat indices; every k-th texel), the seams between California's flights moved to where they
@@ -338,13 +339,13 @@ def zones(G, seams, line, k=1):
         else:
             off = (lat / QQ - e) * QQ * M_LAT; col = ci == c
             cj[col & (off >= sh) & (off < 0)] = e; cj[col & (off >= 0) & (off < sh)] = e - 1
-    return ci, cj, in_nevada(line, X, Z, lon)
+    return ci, cj, in_nevada(line, X, Z, ci)
 
 def zone_flights(fl, line):
     """→ (a zone's flight: (cell i, cell j, Nevada's side) → date, Nevada's flight): a cell is named by the flight at its centre; its
     texels on the other side of the state line are Nevada's flight, or the flight of the nearest cell whose centre is California's"""
     def centre(c): x, y = FROM_LL.transform((c[0] + 0.5) * QQ, (c[1] + 0.5) * QQ); return x, -y
-    nv = {c: bool(in_nevada(line, *centre(c), (c[0] + 0.5) * QQ)) for c in fl}
+    nv = {c: bool(in_nevada(line, *centre(c), c[0])) for c in fl}
     dates = [fl[c] for c in fl if nv[c]]; nevada = max(set(dates), key=dates.count) if dates else None
     ca = [c for c in fl if not nv[c]]
     def of(key):
@@ -638,7 +639,7 @@ if __name__ == '__main__':
     print('the state line', line, 'Nevada', MJ['nevada'], 'the dark end', MJ['dark'], len(A), 'zones matched to', ref, flush=True)
     M = dict(fl=fl, seams=seams, line=line, A=A, dark=np.array(MJ['dark']))
     part = tuple(map(int, a.part.split('/')))
-    for name in a.tiers.split(','):
+    for name in filter(None, a.tiers.split(',')):   # (--tiers '': the manifest alone, from the records in <work>)
         if part[1] == 1:   # (a whole run starts the tier clean)
             shutil.rmtree(os.path.join(a.out, name), ignore_errors=True)
             for f in glob.glob(os.path.join(a.work, f'tier_{name}.*.json')): os.remove(f)

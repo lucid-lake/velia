@@ -22,7 +22,7 @@
 //   its mips re-baked) and its place taken by the one that enters, so the array's bytes never grow. A tile holds its colour
 //   premultiplied by its alpha (the tier's own soft edge), so a cleared or unlanded neighbour never darkens it in a mip or a bilinear
 //   read. A capture primes the windows round its eye. Air mode left binds the base again and frees the array a second later.
-import { PHOTO_SETS, LAYER, TILE, DRAPE, textureSize, streamOrder, drapeWindow, drapeTiles, drapeOrder, drapeRecord, tileUrl, drapeTileUrl, withRegion, BUDGET_BYTES } from '../terrain/photo.js';
+import { PHOTO_SETS, LAYER, TILE, DRAPE, textureSize, streamOrder, drapeWindow, drapeTiles, drapeOrder, drapeRecord, drapeGpuBytes, tileUrl, drapeTileUrl, withRegion, BUDGET_BYTES } from '../terrain/photo.js';
 
 export const DETAIL = Object.freeze({ size: 512, layers: 12, files: [{ url: '/terrain/ground/albedo.webp', layer0: 0, scale: 1, count: 6 }, { url: '/terrain/ground/pack.webp', layer0: 6, scale: 2, count: 6 }] });
 // the close rock's two layers (render/rockDetail.js ROCK_LAYER): the albedo at 512², the pack (normal x, y, height) at 512²
@@ -226,19 +226,21 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
     if (stats.drape.loadMs == null) { stats.drape.loadMs = +(performance.now() - D.t0).toFixed(1); D.t0 = null; }
   }
   // air mode entered (a desktop's full set): the drape's array made, its windows round the eye, their tiles streaming; resolves when the
-  // windows' tiles are all fetched (a capture then pumps them in)
+  // windows' tiles are all fetched (a capture then pumps them in). Asked again while it lives (a capture, once its flight has a place):
+  // the windows put round that eye, and the same wait
+  const drapeFetched = (D) => new Promise((ok) => { const tick = () => { if (drape !== D || (!D.flying && !D.order.length)) ok(); else setTimeout(tick, 8); }; tick(); });
   function loadDrape(eye) {
     if (variant !== 'full' || !photo) return Promise.resolve();
-    if (drapeP) return drapeP;
+    if (drapeP) return drapeP.then(() => { const D = drape; if (!D) return null; aimDrape(D, eye); return drapeFetched(D); });
     const ask = ++drapeAsk, t0 = performance.now();
     return (drapeP = (async () => {
       drapeMan ??= await fetch(new URL(DRAPE.manifest, document.baseURI).href).then((r) => { if (!r.ok) throw new Error(`${DRAPE.manifest}: ${r.status}`); return r.json(); });
       if (ask !== drapeAsk) return;
-      stats.drape = { on: true, tiers: drapeMan.tiers.length, tiles: 0, tilesTotal: 0, bytes: 0, loadMs: null, cleared: 0 };
+      stats.drape = { on: true, tiers: drapeMan.tiers.length, tiles: 0, tilesTotal: 0, bytes: 0, loadMs: null, cleared: 0, gpuBytes: drapeGpuBytes(drapeMan.tiers.length) };
       const D = makeDrape(drapeMan, ask);
       D.t0 = t0;
       aimDrape(D, eye);
-      await new Promise((ok) => { const tick = () => { if (drape !== D || (!D.flying && !D.order.length)) ok(); else setTimeout(tick, 8); }; tick(); });
+      await drapeFetched(D);
     })().catch((e) => { if (ask === drapeAsk) drapeP = null; errors.push(`ground drape: ${e?.message ?? e}`); }));
   }
   // the flight's frame at the clock's t (s): the aim moved ahead of the eye by the mean of its velocity (over DRAPE.tauS s: a

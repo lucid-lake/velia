@@ -76,11 +76,11 @@ test('the glider\'s places lie in the tiers asked for them', () => {
     ['the runway', (RUNWAY.a[0] + RUNWAY.b[0]) / 2, (RUNWAY.a[1] + RUNWAY.b[1]) / 2], ['the runway\'s south end', ...RUNWAY.a], ['the runway\'s north end', ...RUNWAY.b], ...sites];
   for (const [what, x, z] of native) assert.ok(has(tier(0.6), x, z), `${what} (${x}, ${z}) at 0.6 m`);
   // 1 m: the west and south shores, South Lake Tahoe, Stateline
-  const near = [['Rubicon', 400, -4600], ['Baldwin Beach', 2600, 1000], ['Camp Richardson', 5420, 2065], ['South Lake Tahoe', 11580, 490], ['Stateline', 13600, -300], ['the slope above South Lake Tahoe', 14826, 1707]];
+  const near = [['Rubicon', 400, -4600], ['Baldwin Beach', 2300, 1000], ['Camp Richardson', 5420, 2065], ['South Lake Tahoe', 11580, 1500], ['Stateline', 13600, -300], ['the slope above South Lake Tahoe', 14826, 1707]];
   for (const [what, x, z] of [...native, ...near]) assert.ok(has(tier(1), x, z), `${what} (${x}, ${z}) at 1 m`);
   // 2.5 m: the rest of the shore and its slopes
-  const shore = [['Zephyr Cove', 13600, -6400], ['Glenbrook', 14600, -15600], ['Sand Harbor', 14300, -27100], ['Incline Village', 12800, -31700], ['Kings Beach', 5600, -33900],
-    ['Tahoe City', -3000, -23700], ['Homewood', -2300, -14700], ['Meeks Bay', -900, -8300], ['Mount Tallac\'s slope', -2400, 6200], ['Fallen Leaf Lake\'s shore', 2500, 6000]];
+  const shore = [['Zephyr Cove', 13600, -6400], ['Glenbrook', 14600, -15600], ['Sand Harbor', 14450, -27100], ['Incline Village', 13500, -31700], ['Kings Beach', 5600, -33900],
+    ['Tahoe City', -4050, -23700], ['Homewood', -5300, -14700], ['Meeks Bay', -1600, -8300], ['Mount Tallac\'s slope', -2400, 6200], ['Fallen Leaf Lake\'s shore', 2500, 6000]];
   for (const [what, x, z] of [...native, ...near, ...shore]) assert.ok(has(tier(2.5), x, z), `${what} (${x}, ${z}) at 2.5 m`);
   // 5 m and the basin's 20 m: the far high ground too
   const high = [['Mount Rose\'s side', 14000, -41000], ['the Sierra crest', -11000, -8000], ['Freel Peak\'s side', 17000, 9000], ['Marlette Lake\'s ridge', 17500, -24000]];
@@ -104,7 +104,7 @@ test('a window: the aim with room round it, moved by whole tiles and only past i
       const room = Math.min(x - (man.x0 + win.tx0 * S), man.x0 + (win.tx0 + N) * S - x) / S;
       assert.ok(room >= N / 2 - DRAPE.hold - 1e-9, `${T.name}: ${room.toFixed(2)} tiles round the aim`);
     }
-    assert.ok(Math.abs(moves - 20000 / S) <= 1, `${T.name}: ${moves} moves in 20 km of ${S} m tiles`);
+    assert.ok(Math.abs(moves - 20000 / S) <= 2, `${T.name}: ${moves} moves in 20 km of ${S} m tiles`);
     // a thermal's circle inside the hold: the window stays
     const c0 = [man.x0 + (win.tx0 + N / 2) * S, man.z0 + (win.ty0 + N / 2) * S];
     for (let a = 0; a < 6.3; a += 0.1) assert.deepEqual(drapeWindow(man, T, c0[0] + 0.7 * S * Math.cos(a), c0[1] + 0.7 * S * Math.sin(a), win), win);

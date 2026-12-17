@@ -401,7 +401,8 @@ fn photoAt(xz: vec2f, fp: f32) -> Photo {
 }
 ${DRAPE_FINE_WGSL}
 // the air drape (air mode: the real aerial photo, graded, its own crowns and shade): a tier's layer is a window of tiles round the
-// eye, a tile's place its index modulo the window (terrain/photo.js DRAPE), so the read wraps (the sampler repeats); a texel holds its
+// eye, a tile's place its index modulo the window (terrain/photo.js DRAPE), so the read wraps (the gradients are the pixel's own, never
+// the wrap's); a texel holds its
 // colour premultiplied by its alpha (the tier's own soft edge; 0 where no tile has landed), and the window's weight falls to nothing
 // over DRAPE.fade texels at its edge. dx, dz: the pixel's steps over the ground (m), so the read is anisotropic: a pixel that spans
 // 0.3 m across the view and 2 m along it (a wing's low, flat look at the ground) keeps the photo's sharpness across it, where one mip
@@ -411,7 +412,7 @@ ${DRAPE_FINE_WGSL}
 fn drapeTier(L: DrapeL, p: vec3f, dx: vec2f, dz: vec2f, stretch: f32) -> vec4f {
   let e = min(min(p.x - L.b.x, p.z - L.b.y), min(L.b.z - p.x, L.b.w - p.z));
   if (e <= 0.0) { return vec4f(0.0); }
-  let sz = vec2f(textureDimensions(tPhoto)); let uv = (p.xz - L.a.xy) * L.a.z / sz; let layer = i32(L.a.w);
+  let sz = vec2f(textureDimensions(tPhoto)); let uv = fract((p.xz - L.a.xy) * L.a.z / sz); let layer = i32(L.a.w);
   let major = max(length(dx), length(dz)) * L.a.z; let minor = abs(dx.x * dz.y - dx.y * dz.x) * L.a.z * L.a.z / max(major, 1e-6);   // the pixel's long and short spans (texels)
   var t: vec4f; var lod = log2(max(minor, 1.0));
   if (stretch > 1.0) { lod = log2(max(major, stretch)); t = textureSampleLevel(tPhoto, sPhoto, uv, layer, lod); }
@@ -1530,7 +1531,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   entries.push({ binding: B.cmap, visibility: FR, buffer: { type: 'read-only-storage' } });   // air mode's canopy map
   const bgl = device.createBindGroupLayout({ label: 'terrain', entries });
   const sN = device.createSampler({ label: 'terrain-maps', magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-  const sPhoto = device.createSampler({ label: 'terrain-photo', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 16 });   // (the air drape's read is anisotropic and wraps: drapeTier; the base photo's levels are read inside their own soft edge)
+  const sPhoto = device.createSampler({ label: 'terrain-photo', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 16 });   // (the air drape's read is anisotropic: drapeTier)
   const sDetail = device.createSampler({ label: 'terrain-detail', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 4 });
   const sSlope = device.createSampler({ label: 'terrain-slope', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
   const sShadowDflt = device.createSampler({ label: 'terrain-shadow-none', compare: 'less' });
