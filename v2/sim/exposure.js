@@ -28,8 +28,32 @@ export const groundLight = (e) => Math.max(0, Math.sin((e * Math.PI) / 180)) + E
 const m2Gain = (e, E) => Math.max(1, Math.min(E.maxGain, Math.sqrt(groundLight(E.refElevDeg) / groundLight(e))));
 const moonDiv = (e, moonShare) => 1 + Math.max(0, moonShare) * Math.min(1, (nightGain(e) - 1) / (NIGHT_GAIN - 1));
 // the factor before the URL's exposure / 6 and the moon (the scene's HDR × this goes into the tone curve)
+// The sunset is exposed for its sky (SUNSET_HOLD: deg → the share of the exposure kept; linear between, 1 outside). The dusk gains
+// above hold the ground at its daytime level while the light goes (× 3.8 between the sun's +4.2° and +1.6°), which lifts the low
+// sun's sky into the tone curve's shoulder, where every colour is drawn pale: a cream glare round the sun under a lavender-grey sky.
+// A photograph of a sunset is exposed one to one and a half stops under that: the sky keeps its orange and its blue, the land
+// against the sun goes to a silhouette and the land facing it keeps the last warm light. Whole again by the night (−8°: its long
+// exposure is the night's own look) and above +8° (the afternoon).
+export const SUNSET_HOLD = Object.freeze([[7, 1], [4.2, 0.8], [1.6, 0.58], [-1, 0.48], [-3.4, 0.52], [-5.8, 0.85], [-8, 1]]);
+export function sunsetHold(elevDeg, K = SUNSET_HOLD) {
+  if (elevDeg >= K[0][0] || elevDeg <= K[K.length - 1][0]) return 1;
+  for (let i = 1; i < K.length; i++) if (elevDeg >= K[i][0]) { const t = (K[i - 1][0] - elevDeg) / (K[i - 1][0] - K[i][0]); return K[i - 1][1] + (K[i][1] - K[i - 1][1]) * t; }
+  return 1;
+}
+// The frame's exposure for a view: the hold is whole looking toward the sun's bearing and SUNSET_AWAY of it is given back looking
+// away from it, as a camera metering the frame would (toward the sun it meters the bright sky; away from it the lit land and the
+// Belt of Venus, a stop dimmer). sun: the sun's unit direction with its elevDeg; fwd: the view's unit direction (a view straight
+// down meters half way).
+export const SUNSET_AWAY = 0.7;
+export function frameExposure(exposure, sun, fwd, moonShare = 0) {
+  const hold = sunsetHold(sun.elevDeg), toSun = (fwd[0] * sun.x + fwd[2] * sun.z) / (Math.hypot(sun.x, sun.z) || 1);
+  return exposureFactor(exposure, sun.elevDeg, EXPOSURE, moonShare) * (1 + (1 / hold - 1) * SUNSET_AWAY * (0.5 - 0.5 * toSun));
+}
 export function baseFactor(sunElevDeg = 60, E = EXPOSURE, look = 'v1') {
   if (look === 'v2') return E.base * m2Gain(sunElevDeg, E) * nightGain(sunElevDeg);
+  return dayNightFactor(sunElevDeg, E) * sunsetHold(sunElevDeg);
+}
+function dayNightFactor(sunElevDeg, E) {
   // look/v2-night-look: the night gain over the whole (it was inside the cap of v1's schedule, which held 20:15 at 0.56 × v1's frame)
   return Math.min(E.v1Base * exposureAt(sunElevDeg) / 6, Math.max(E.v1Base, E.nightBase * m2Gain(sunElevDeg, E))) * nightGain(sunElevDeg);
 }

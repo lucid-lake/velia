@@ -37,7 +37,7 @@ test('the levels: nothing by day, the airglow in from the sunset (full by −8°
 
 test('the night exposure: continuous from dusk to deep night, × NIGHT_GAIN by −8°, exposed down under the moon only at night', () => {
   let prev = exposureFactor(6, 10);
-  for (let e = 10; e >= -25; e -= 0.1) { const f = exposureFactor(6, e); assert.ok(f >= prev - 1e-12, `never darker as the sun sinks (${e}°)`); assert.ok(f / prev < 1.06, `no step at ${e}°: ${(f / prev).toFixed(3)}`); prev = f; }   // look/v2-night-look: up to 1.055 per 0.1° from +3.5° to the sunset (1.7 real s a 0.1° at 20 game s a real s; 1.17 × in 5 real s)
+  for (let e = 10; e >= -25; e -= 0.1) { const f = exposureFactor(6, e); assert.ok(f >= prev * 0.997, `never darker as the sun sinks, but for the sunset's hold easing in (under 0.3 % a step) (${e}°)`); assert.ok(f / prev < 1.06, `no step at ${e}°: ${(f / prev).toFixed(3)}`); prev = f; }   // look/v2-night-look: up to 1.055 per 0.1° from +3.5° to the sunset (1.7 real s a 0.1° at 20 game s a real s; 1.17 × in 5 real s)
   assert.ok(Math.abs(nightGain(-8) - NIGHT_GAIN) < 1e-9 && nightGain(4) === 1 && nightGain(-1) > 1, 'full by −8°, 1 above +3.5°, already lifting at sunset');
   assert.ok(exposureFactor(6, -20, undefined, 1) < exposureFactor(6, -20) * 0.51);
 });

@@ -29,7 +29,7 @@ import { createGovernor, createRefreshProbe, idleBudget, GOV_WORK, GOV_SETTLE_MS
 import { createPacer } from './engine/pacer.js'; import { createFrameDriver, useDisplay } from './engine/frameDriver.js';   // perf(v2) phone 30 fps: the frame limiter
 import { createHook } from './engine/hook.js';
 import { cameraPose } from './engine/camera.js';
-import { exposureFactor, waterKeep, stormExposure } from './sim/exposure.js';
+import { frameExposure, waterKeep, stormExposure } from './sim/exposure.js';
 import { lutBaker, gradeStrength, skyStrength, skyMatchStrength, skyNoonShare, GRADE } from './render/grade.js';   // fix(v2) frame look: v1's camera
 import { mat4, perspectiveReversed, lookDir, multiply, invert, DEG } from './engine/math.js';
 import { createSun } from './sim/sun.js';
@@ -1097,7 +1097,7 @@ async function boot() {
   let bandNow = 0;   // the Milky Way's level this frame (v2/sim/night.js nightLevels band): the day clock's night-sky line
   let moonShareNow = 0;   // M5e: the moon's share of its full light this frame (the exposure comes down under it)
   let stormDarkNow = 0;   // fix(v2) frame look: the storm's dark this frame (the exposure never under M2's adaptation in a storm: sim/exposure.js stormExposure)
-  const expNow = () => stormExposure(exposureFactor(P.exposure, sunNow.elevDeg, undefined, moonShareNow), P.exposure, sunNow.elevDeg, moonShareNow, stormDarkNow);
+  const expNow = () => stormExposure(frameExposure(P.exposure, sunNow, fwd, moonShareNow), P.exposure, sunNow.elevDeg, moonShareNow, stormDarkNow);
   // --- M5e plug-in: the storm (v2/sim/storm.js on src/sim/weather/stormSim.js): the arc on the scene clock, the outflow on
   // this wind field, the strikes; v1's URL rows start it (?weather=storm&stormt=…), ?storms=natural lets one come; the top
   // bar's Weather menu (Clear | Fair | Storm) eases the deck's coverage and starts or sends away the storm; the thunder on
