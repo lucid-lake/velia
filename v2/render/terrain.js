@@ -1095,7 +1095,9 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // a draped face turned from the sun takes back only the share of the slope's shading that the build took out (DRAPE_RELIGHT)
     let nlD = mix(nl2, max(nl2, s.y * pow(nl2 / max(s.y, 1e-3), ${DRAPE_RELIGHT.slope.toFixed(2)})), dw);
     let E = sunAt(h, s) * nlD * shadow * floorSh + landSky(n, LAND_SKY.x, LAND_SKY.z) * skyK + nightLand() * (0.5 + 0.5 * n.y);
-    col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, normalize(F.cam.xyz - p), s, sunAt(h, s) * nl2 * shadow * floorSh, ${LAND_LOOK.rough.toFixed(2)}) * shoreSpecK;   // fix(v2) mountains: v1's ground specular
+    // v1's ground specular, its sun lobe under the cover's masking (sky.js coverMask: no hairline glints on ridgelets near edge-on)
+    let Vg = normalize(F.cam.xyz - p);
+    col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, Vg, s, sunAt(h, s) * nl2 * shadow * floorSh * coverMask(dot(n, Vg), nl2), ${LAND_LOOK.rough.toFixed(2)}) * shoreSpecK;
     // T3: the far forest's canopy (render/canopy.js: every tree the cards draw, splatted into a grid) takes
     // the ground the cards leave as they thin (1 − coverNear: the cards' own curve, so the forest's cover holds through the
     // hand-off): the needles' colour on the canopy's own normal (the ground's slope plus the crowns' surface: the sun rakes
