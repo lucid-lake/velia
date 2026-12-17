@@ -4,7 +4,7 @@
 // needles the bake cuts out per pixel (render/forest.js TREE_CUT_WGSL), so every outline ends in a fringe of needles,
 // with sky through the gaps between the tiers. Summer at Tahoe: no snow on any bough.
 //   fir (white, red) and cedar: flat sprays with hanging curtains of branchlets under each bough (the cedar's sprays
-//   are fans turned up on edge); the pines (Jeffrey, lodgepole): bare boughs with tufts of long needles at their tips,
+//   are fans turned up on edge); the pines (Jeffrey, lodgepole): bare boughs with clusters of needled shoots at their tips,
 //   the lodgepole's twigs brushy along the outer part; the snag: a bleached stem with broken stubs; the manzanita: a
 //   mound of leaf sheets on red stems.
 // Ported with changes from Cold Smoke (src/14_trees.js: env(), boughs(), build(); commit eaf635c,
@@ -233,8 +233,9 @@ export function buildTree(layer, shape, lod0 = false) {
       }
       for (let i = 0; i < n; i++) for (let k = 0; k < sides; k++) { const a = l0 + i * (sides + 1) + k, c = a + sides + 1; out.tri(a, c, a + 1); out.tri(a + 1, c, c + 1); }
     };
-    // a tuft of long needles: five sheets through one point, turned every way (a fibonacci set of normals, rolled by
-    // the tuft's own seed); the normals lean out from the point, so a tuft shades as the little ball of needles it is
+    // a cluster of needles at a twig's end: five sheets through one point, turned every way (a fibonacci set of normals, rolled by
+    // the cluster's own seed), each cut into shoots of needles (render/forest.js tuftCut); the normals lean out from the point and
+    // a sheet's upper corners keep more of the sky and the crown's light than its lower ones: lit on top, in shade underneath
     const tuft = (p0, rt, seed) => {
       const p = [p0[0], Math.min(p0[1], top - rt * 1.1), p0[2]];   // (inside the frame's top)
       const tr = RNG(seed), q = inCrown(Math.hypot(p[0] - axis(p[1])[0], p[2] - axis(p[1])[1]), p[1]);
@@ -248,7 +249,7 @@ export function buildTree(layer, shape, lod0 = false) {
         for (let c = 0; c < 4; c++) {
           const su = c & 1 ? 1 : -1, sv = c & 2 ? 1 : -1;
           const d = [u[0] * su + w[0] * sv, u[1] * su + w[1] * sv, u[2] * su + w[2] * sv];
-          put([p[0] + d[0] * rs, p[1] + d[1] * rs, p[2] + d[2] * rs], norm([d[0] + nrm[0] * 0.7, d[1] + nrm[1] * 0.7 + 0.25, d[2] + nrm[2] * 0.7]), KIND.tuft, lerp(0.4, 0.85, q), lerp(0.2, 0.95, q) * openAt(p[1]), b.id * 7 + s + seed % 5, su * rs, sv * rs, rs, 1);
+          put([p[0] + d[0] * rs, p[1] + d[1] * rs, p[2] + d[2] * rs], norm([d[0] + nrm[0] * 0.7, d[1] + nrm[1] * 0.7 + 0.25, d[2] + nrm[2] * 0.7]), KIND.tuft, sat(lerp(0.4, 0.85, q) * (1 + 0.4 * d[1])), sat(lerp(0.2, 0.95, q) * openAt(p[1]) * (1 + 0.45 * d[1])), b.id * 7 + s + seed % 5, su * rs, sv * rs, rs, 1);
         }
         out.tri(v0, v0 + 1, v0 + 2); out.tri(v0 + 1, v0 + 3, v0 + 2);
       }
