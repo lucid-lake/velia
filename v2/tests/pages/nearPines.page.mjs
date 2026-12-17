@@ -1,10 +1,15 @@
 // The near conifers read as Tahoe's pines and firs from the air, not as pale toys (render/forest.js ABOVE.value, SHAPES' needles,
-// tuftCut): over the pines behind Zephyr Cove's beach at 15:00, in air mode,
-//   just over the crowns, 24 deg down (the view a crash into the pines ends on): the foliage is a dark green. A pale, milky sage
-//     crown (a green pixel brighter than PALE_L) is under PALE_MAX of the frame (it was 3.5 %), and a teal one (blue over red by a
-//     third, near its green) under TEAL_MAX (the firs' needles read teal: 1.9 %);
-//   100 m straight down: the crowns sit in the ground's own dark greens: the pale share under PALE_MAX (it was 7.4 %), the teal
-//     share under TEAL_MAX (1.6 %).
+// tuftCut): over the pines behind Zephyr Cove's beach at 15:00, in air mode, each view framed three ways: as played (the aerial
+// photo under the pines), the pines alone (the drape dropped: the procedural ground under them) and the photo alone (?layers without
+// the forest);
+//   just over the crowns, 24 deg down (the view a crash into the pines ends on): the foliage is a dark green. On the pines alone a pale,
+//     milky sage crown (a green pixel brighter than PALE_L) is under PALE_MAX of the frame (it was 3.5 %), and a teal one (blue over
+//     red by a third, near its green) under TEAL_MAX (the firs' needles read teal: 1.9 %);
+//   100 m straight down: the crowns sit in the ground's own dark greens: on the pines alone the pale share under PALE_MAX (it was
+//     7.4 %), the teal share under TEAL_MAX (1.6 %);
+//   as played, in both views, the pines add no pale crowns to the photo's: the pale share is at most the photo's own in that frame
+//     (the photo's sunlit crowns are as pale as the bay flight's own: 5.5 % of the low view, 3.0 % of the view down; the pines,
+//     standing over them, leave 1.3 % and 2.5 %), and the teal share is under TEAL_MAX.
 // Run by `npm run test:pages:v2 -- nearPines` (LAKESHORE_BASE set), or node v2/tests/pages/nearPines.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -28,20 +33,22 @@ function shares(p) {
 }
 const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
-try {
+// the two views of one page: ?<extra> on the URL; drop: the drape dropped once air mode holds its trees → { name: shares }
+async function frames(tag, extra = '', drop = false) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   const seen = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
   await page.addInitScript((v) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(v)); } catch { /* blocked */ } }, seen);
-  await page.goto(`${BASE}/?birth=zephyr-cove&hour=15&weather=fair&wind=2&wlook=clear&seed=1&birds=0&attract=0&headless=1`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?birth=zephyr-cove&hour=15&weather=fair&wind=2&wlook=clear&seed=1&birds=0&attract=0${extra}&headless=1`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
   // air mode, then the camera pinned: the eye, the heading and the pitch down (deg) a view
-  await page.evaluate(async ([x, z]) => {
+  await page.evaluate(async ([x, z, drop, trees]) => {
     const V = window.__velia;
     for (let i = 0; i < 20; i++) await V.renderOnce();
     await V.gliderLoad(); for (let k = 0; k < 600; k++) { const r = await V.activities.enter('glider', { entry: 'swap' }); if (r?.ok) break; await V.renderOnce(); }
     const G = V.played.get('glider');
-    for (let i = 0; i < 2000 && !(G.stats().active && G.stats().trees > 0); i++) await V.renderOnce();
+    for (let i = 0; i < 2000 && !(G.stats().active && (!trees || G.stats().trees > 0)); i++) await V.renderOnce();
+    if (drop) V.ground.dropDrape();
     const g = Math.max(0, V.terrain.field.height(x, z)), top = G.surface(x, z), cam0 = G.camera.bind(G), D = Math.PI / 180;
     window.__views = { crowns: { pos: [x - 26, top + 2, z - 15], hd: 60, pitch: 24 }, down: { pos: [x, g + 100, z], hd: 60, pitch: 90 } };
     window.__view = 'crowns';
@@ -51,9 +58,13 @@ try {
       const target = [v.pos[0] + f[0] * Math.cos(pt) * 100, v.pos[1] - Math.sin(pt) * 100, v.pos[2] + f[2] * Math.cos(pt) * 100];
       return { ...out, pos: v.pos, target, up: v.pitch > 85 ? f : [0, 1, 0], fov: 55, near: 0.5 };
     };
-  }, AT);
+    // the drape's windows whole round the eye before a frame is read
+    const st = () => V.ground.stats.drape;
+    for (let i = 0; i < 6000 && !drop && st()?.on && (st().loadMs == null || V.ground.queued); i++) { await V.renderOnce(); await new Promise((r) => setTimeout(r, 4)); }
+  }, [...AT, drop, !extra.includes('layers')]);
   await page.addStyleTag({ content: '* { visibility: hidden !important } canvas { visibility: visible !important }' });
-  for (const [name, what] of [['crowns', 'just over the crowns'], ['down', '100 m straight down']]) {
+  const out = {};
+  for (const name of ['crowns', 'down']) {
     await page.evaluate(async (n) => {
       const V = window.__velia; window.__view = n;
       for (let i = 0; i < 90; i++) await V.renderOnce();
@@ -61,14 +72,23 @@ try {
       for (let i = 0; i < 40; i++) await V.renderOnce();
     }, name);
     const shot = await page.screenshot({ type: 'png' });
-    if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}-${name}.png`, shot);
-    const s = shares(PNG.sync.read(shot));
-    check(s.fol > FOLIAGE_MIN, `${what}: the trees fill ${(100 * s.fol).toFixed(1)} % of the frame (over ${100 * FOLIAGE_MIN} %: the view holds a stand)`);
-    check(s.pale < PALE_MAX, `${what}: pale, milky crowns are ${(100 * s.pale).toFixed(2)} % of the frame (under ${100 * PALE_MAX} %)`);
-    check(s.teal < TEAL_MAX, `${what}: teal crowns are ${(100 * s.teal).toFixed(2)} % of the frame (under ${100 * TEAL_MAX} %)`);
+    if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}-${tag}-${name}.png`, shot);
+    out[name] = shares(PNG.sync.read(shot));
   }
-  check(errors.length === 0, `no page errors (${errors[0] ?? 'none'})`);
+  check(errors.length === 0, `${tag}: no page errors (${errors[0] ?? 'none'})`);
   await page.close();
+  return out;
+}
+try {
+  const played = await frames('played'), pines = await frames('pines', '', true), photo = await frames('photo', '&layers=terrain,sky,water');
+  for (const [name, what] of [['crowns', 'just over the crowns'], ['down', '100 m straight down']]) {
+    const s = played[name], p = pines[name], o = photo[name];
+    check(s.fol > FOLIAGE_MIN, `${what}: the trees fill ${(100 * s.fol).toFixed(1)} % of the frame (over ${100 * FOLIAGE_MIN} %: the view holds a stand)`);
+    check(p.pale < PALE_MAX, `${what}, the pines alone: pale, milky crowns are ${(100 * p.pale).toFixed(2)} % of the frame (under ${100 * PALE_MAX} %)`);
+    check(p.teal < TEAL_MAX, `${what}, the pines alone: teal crowns are ${(100 * p.teal).toFixed(2)} % of the frame (under ${100 * TEAL_MAX} %)`);
+    check(s.pale <= o.pale, `${what}, as played: pale crowns are ${(100 * s.pale).toFixed(2)} % of the frame, the aerial photo's own ${(100 * o.pale).toFixed(2)} % (at most it)`);
+    check(s.teal < TEAL_MAX, `${what}, as played: teal crowns are ${(100 * s.teal).toFixed(2)} % of the frame (under ${100 * TEAL_MAX} %)`);
+  }
 } finally { await browser.close(); }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);
