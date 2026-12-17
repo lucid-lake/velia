@@ -121,10 +121,6 @@ fn matOf(inst: f32) -> vec2f {
   o.ax = select(vec3f(Z.x, 0.0, Z.z), vec3f(X.x, 0.0, X.z), sz.x >= sz.z) / max(max(sz.x, sz.z), 1e-3);
   return o;
 }
-fn sunAt(h: f32, s: vec3f) -> vec3f {
-  let r = Rg + F.sky.z + h * 0.001 - F.cam.y * 0.001;
-  return F.sky.x * transAt(r, s.y) * step(0.0, raySphere(vec3f(0.0, r, 0.0), s, Rg) * -1.0) * F.storm.y;   // × the storm cell's shade (1 fair): the land under the deck, as the water and the boat (v1's sunShade)
-}
 ${SHORE_LIGHT_WGSL}
 fn tHash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
 fn tNoise(p: vec2f) -> f32 {
@@ -181,7 +177,7 @@ fn tNoise(p: vec2f) -> f32 {
     // none: the warm bounce of 2026-11-13 read the walls brown where v1's are a sky-lit blue grey). Then v1's
     // MeshStandardMaterial's reflection: the sun's GGX lobe and the sky through the split sum, F0 0.04 (metalness 0.1 on
     // the towns' decks), with v1's roughness per instance (the pack's material byte)
-    let eSun = sunAt(p.y, s) * nl * shadow;
+    let eSun = sunLand(p, s) * nl * shadow;
     let E = eSun + (skyIrr(n) + eSky * (0.5 + 0.5 * n.y)) * SKY_K;
     let V = normalize(F.cam.xyz - p);
     col = A * (1.0 - v.mat.y) * E / PI + shoreSpec(n, V, s, A, roughT, v.mat.y, eSun) * specK;

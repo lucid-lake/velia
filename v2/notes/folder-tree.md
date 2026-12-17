@@ -72,6 +72,7 @@ v2/index.html ─ main.js (boot: flags → device → manifests → targets → 
                        mesh.js (a skeleton → trees.js's vertex, the cards' and the near detail), presets.js (Tahoe's trees; pure)
   render/clouds.js     M5a: the noise and weather bakes (at load), the key march (a band of rows a frame), the GPU side;
                        the blended layer's mip chain, re-made each frame (the far water's shimmer fix)
+  render/duskRim.js    the low sun's rim and fill on the crafts, the pilots and the crews (DUSK_RIM; render/boat.js ambientAt adds it)
   render/cloud-read.js M5a: the readers every scene shader gets through the sky-read group (cloudAt, cloudDistKm, skyWithClouds;
                        cloudAtUEGrad: the key filtered over a footprint, for the water's mirror)
   render/bed.js        M5c: v1's clarity bed in WGSL for the terrain pass (sand, ripples, cobbles, boulders, caustics, the

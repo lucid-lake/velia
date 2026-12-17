@@ -20,7 +20,7 @@ struct CloudU { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, f: vec4f, g: v
 // the earth's shadow crosses the deck from the east), on the side the density falls toward the sun; the sky's on its body.
 // Returns the premultiplied light (HDR scale) and the transmittance; (0, 0, 0, 1) by day, by night, in a storm and on a Clear sky.
 const HIGH_DECK_WGSL = (H = HIGH_DECK) => {
-  const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x)), v2 = (a) => `vec2f(${a.map(f).join(', ')})`;
+  const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x)), v2 = (a) => `vec2f(${a.map(f).join(', ')})`, v3 = (c) => `vec3f(${c.map(f).join(', ')})`;
   const rot = `mat2x2f(${Math.cos(H.cirrus.turn).toFixed(5)}, ${Math.sin(H.cirrus.turn).toFixed(5)}, ${(-Math.sin(H.cirrus.turn)).toFixed(5)}, ${Math.cos(H.cirrus.turn).toFixed(5)})`;
   return `
 // the tile at q (m) with a period per (m): rd the ray's bearing on the shell, fR and fT the footprint along and across it (m). The
@@ -29,7 +29,7 @@ const HIGH_DECK_WGSL = (H = HIGH_DECK) => {
 fn highTap(q: vec2f, per: vec2f, rd: vec2f, fR: f32, fT: f32) -> vec4f {
   let sz = vec2f(textureDimensions(tKey)); let k = vec2f(0.5 * sz.y / sz.x, 0.5);
   let uv = q / per;
-  return textureSampleGrad(tKey, sView, vec2f(uv.x * k.x, 0.25 + fract(uv.y) * 0.5), ${KEY_LAYERS + 1}, rd * fR / per * k, vec2f(-rd.y, rd.x) * fT / per * k);
+  return textureSampleGrad(tKey, sView, vec2f(fract(uv.x) * k.x, 0.25 + fract(uv.y) * 0.5), ${KEY_LAYERS + 1}, rd * fR / per * k, vec2f(-rd.y, rd.x) * fT / per * k);
 }
 // the deck's share this frame: the params' (the sun's height, the weather), with the sun in the west (the evening's deck: the
 // morning's low sun keeps its clear sky)
@@ -37,15 +37,16 @@ fn highShare() -> f32 { return CL.f.w * smoothstep(0.0, 0.3, -normalize(F.sun.xy
 fn highAlto(q0: vec2f, rd: vec2f, fR: f32, fT: f32, k: f32, e: f32) -> f32 {
   let q = q0 + (highTap(q0, vec2f(${f(H.alto.warpM[0])}), rd, fR, fT).ba - 0.5) * ${f(H.alto.warpM[1])};
   let field = smoothstep(${f(H.alto.lo)} - e, ${f(H.alto.hi)} + e, highTap(q, vec2f(${f(H.alto.tileM[0])}), rd, fR, fT).r + 0.25 * (k - 1.0));
-  let cells = 0.62 * highTap(q + vec2f(3100.0, 700.0), vec2f(${f(H.alto.tileM[1])}), rd, fR, fT).g + 0.38 * highTap(q.yx, vec2f(${f(H.alto.tileM[2])}), rd.yx, fR, fT).b;
-  return field * smoothstep(0.36 - e, 0.66 + e, cells + 0.22 * (field - 0.5));
+  let cells = ${f(H.alto.mix[0])} * highTap(q + vec2f(3100.0, 700.0), vec2f(${f(H.alto.tileM[1])}), rd, fR, fT).g + ${f(H.alto.mix[1])} * highTap(q.yx, vec2f(${f(H.alto.tileM[2])}), rd.yx, fR, fT).b
+    + ${f(H.alto.mix[2])} * highTap(q + vec2f(900.0, 5300.0), vec2f(${f(H.alto.tileM[3])}), rd, fR, fT).a;
+  return field * smoothstep(${f(H.alto.cells[0])} - e, ${f(H.alto.cells[1])} + e, cells + ${f(H.alto.cells[2])} * (field - 0.5));
 }
 fn highCirrus(q0: vec2f, rd0: vec2f, fR: f32, fT: f32, k: f32, e: f32) -> f32 {
   let wq = highTap(q0, vec2f(${f(H.cirrus.warpM[0])}), rd0, fR, fT).gb - 0.5;
   let q = ${rot} * (q0 + wq * ${f(H.cirrus.warpM[1])}); let rd = ${rot} * rd0;
   let field = smoothstep(${f(H.cirrus.lo)} - e, ${f(H.cirrus.hi)} + e, highTap(q0 + vec2f(41000.0, 9000.0), vec2f(${f(H.cirrus.tileM[0])}), rd0, fR, fT).a + 0.25 * (k - 1.0));
-  let streak = 0.6 * highTap(q, ${v2(H.cirrus.tileM)}, rd, fR, fT).r + 0.4 * highTap(q, ${v2(H.cirrus.fineM)}, rd, fR, fT).g;
-  return field * smoothstep(0.38 - e, 0.8 + e, streak);
+  let streak = 0.5 * highTap(q, ${v2(H.cirrus.tileM)}, rd, fR, fT).r + 0.3 * highTap(q, ${v2(H.cirrus.fineM)}, rd, fR, fT).g + 0.2 * highTap(q0, vec2f(${f(H.cirrus.breakM)}), rd0, fR, fT).b;
+  return field * smoothstep(${f(H.cirrus.streak[0])} - e, ${f(H.cirrus.streak[1])} + e, streak);
 }
 // one shell hKm over the lake (kind 0 the altocumulus, 1 the cirrus) along d, laid over acc
 fn highShell(d: vec3f, hKm: f32, kind: i32, tau: f32, pxK: f32, acc: vec4f) -> vec4f {
@@ -62,18 +63,23 @@ fn highShell(d: vec3f, hKm: f32, kind: i32, tau: f32, pxK: f32, acc: vec4f) -> v
   let e = select(0.0, ${f(H.mirrorEdge)}, pxK > 1.0);
   if (kind == 0) { dn = highAlto(q, hd, fR, fT, k, e); dn2 = highAlto(q + sh * ${f(H.reliefM)}, hd, fR, fT, k, e); }
   else { dn = highCirrus(q, hd, fR, fT, k, e); dn2 = highCirrus(q + sh * ${f(H.reliefM)}, hd, fR, fT, k, e); }
-  let a = (1.0 - exp(-dn * tau)) * k * exp(-t / ${f(H.farKm)});
+  let a = (1.0 - exp(-dn * tau)) * k * exp(-t / ${f(H.farKm)}) * select(1.0, ${f(H.mirrorK)}, pxK > 1.0);   // the lake's mirror: the waves mix the deck with the blue between
   if (a <= 0.001) { return acc; }
   // the sun at the shell: its sine there (the planet's curve along the sun's bearing), through the air from the shell's height
   let muS = s.y + dot(d.xz * t, sh) / rs;
   let dip = -sqrt(max(1.0 - (Rg / rs) * (Rg / rs), 0.0));
-  var sunC = max(pow(transAt(rs, max(muS, dip)), vec3f(${f(H.redden)})), vec3f(${H.arch.map(f).join(', ')})) * smoothstep(dip - ${f(H.last[0])}, dip + ${f(H.last[1])}, muS) * (F.sky.x * ${f(H.sun)} * F.storm.y);
-  sunC = mix(sunC, vec3f(dot(sunC, vec3f(0.2126, 0.7152, 0.0722))), ${f(H.soften)});
-  let under = 1.0 - smoothstep(0.02, 0.16, muS);   // the sun under the shell's own level: its underside is the lit side
-  let lit = mix(exp(-2.5 * dn), (0.25 + 0.75 * clamp(0.5 + ${f(H.relief)} * (dn - dn2), 0.0, 1.0)) * mix(1.0, ${f(H.thick[2])}, smoothstep(${f(H.thick[0])}, ${f(H.thick[1])}, dn)), under);
-  let fwd = 1.0 + ${f(H.fwd[0])} * pow(max(dot(d, s), 0.0), ${f(H.fwd[1])});
-  let body = LIGHT.sky.rgb * vec3f(${H.bodyTint.map(f).join(', ')}) * ${(H.body / Math.PI).toFixed(5)};
-  return vec4f(acc.rgb * (1.0 - a) + (sunC * (lit * fwd) + body) * a, acc.a * (1.0 - a));
+  var sunC = max(transAt(rs, max(muS, dip)), vec3f(${H.arch.map(f).join(', ')})) * smoothstep(dip - ${f(H.last[0])}, dip + ${f(H.last[1])}, muS) * (F.sky.x * ${f(H.sun)} * F.storm.y);
+  // the photos' arc by the sun's sine at the shell: gold, orange, coral, rose (the model's clean air has no dust to draw it so)
+  let hue = mix(mix(mix(${v3(H.hue.col[3])}, ${v3(H.hue.col[2])}, smoothstep(${f(H.hue.mu[3])}, ${f(H.hue.mu[2])}, muS)), ${v3(H.hue.col[1])}, smoothstep(${f(H.hue.mu[2])}, ${f(H.hue.mu[1])}, muS)), ${v3(H.hue.col[0])}, smoothstep(${f(H.hue.mu[1])}, ${f(H.hue.mu[0])}, muS));
+  sunC = hue * dot(sunC, vec3f(0.2126, 0.7152, 0.0722));
+  let under = 1.0 - smoothstep(${f(H.under[0])}, ${f(H.under[1])}, muS);   // the sun under the shell's own level: its underside is the lit side
+  // the light through the deck by its thickness: thin edges let the sun through brighter and warmer, thick cores stay darker
+  let thin = exp(-${f(H.thin[0])} * dn); let side = clamp(0.5 + ${f(H.relief)} * (dn - dn2), 0.0, 1.0);
+  let lit = mix(thin, (${f(H.thin[1])} + (1.0 - ${f(H.thin[1])}) * side) * mix(${f(H.thin[2])}, 1.0, thin) * (1.0 + ${f(H.thin[3])} * thin), under);
+  let warm = mix(vec3f(1.0), vec3f(${H.edgeWarm.map(f).join(', ')}), thin);
+  let fwd = 1.0 + ${f(H.fwd[0])} * pow(max(dot(d, s), 0.0), ${f(H.fwd[1])}) * thin;
+  let body = dot(LIGHT.sky.rgb, vec3f(0.2126, 0.7152, 0.0722)) * vec3f(${H.bodyTint.map(f).join(', ')}) * ${(H.body / Math.PI).toFixed(5)};
+  return vec4f(acc.rgb * (1.0 - a) + (sunC * warm * (lit * fwd) + body) * a, acc.a * (1.0 - a));
 }
 // pxK: the footprint's gain over a pixel's (1 the sky draw; the water's mirror reads it blurred)
 fn highDeck(d: vec3f, pxK: f32) -> vec4f {
