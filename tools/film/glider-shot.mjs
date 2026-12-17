@@ -122,10 +122,11 @@ export const flightRow = (c) => [c.x, c.y, c.z, c.heading * DEG, (c.bank ?? 0) *
 
 // The frame-match check of one flight's takes: their cut logs (glider.mjs's <name>.json) must show the same frames of the same
 // flight, the craft within MATCH.m of its place and MATCH.deg of its heading and bank at every written frame. Two renders of a
-// placed flight are a few cm apart (the air the craft had eased into before its place differs with the Launch's load): the same
-// picture on any cut; a flight flown apart (a turn begun a frame late, a guard's lift) is metres off within a second.
+// take placed with a "speed" agree to the millimetre, and to half a degree of bank (the gusts' rock of the drawn wing is not the
+// same on every run); placed without, they are up to a metre apart along the track (the speed and the air kept from before the
+// place differ with the Launch's load), and the check says so.
 // → { same, m, deg: the largest differences, why: the verdict in words }
-export const MATCH = Object.freeze({ m: 0.25, deg: 0.5 });
+export const MATCH = Object.freeze({ m: 0.25, deg: 1 });
 export function flightMatch(recs) {
   const [a, ...rest] = recs, turn = (d) => Math.abs(((d + 540) % 360) - 180);
   let m = 0, deg = 0;
