@@ -1,6 +1,6 @@
 // The film cameras of a glider take (tools/film/glider.mjs), as plain maths: a rig takes the craft's pose each frame and answers the
 // frame's { pos, target, fov }, which the page draws in the view's place (?filmcam=1, G.film(pose)). No browser here: the runner and
-// tests/film-glider.test.mjs use it. Like the sailing film's camera (shot.mjs) the aim follows the craft through a critically damped
+// tests/film-glider.test.mjs use it. The aim follows the craft through a critically damped
 // spring led by its velocity, the up is the world's and there is one lens a take: nothing shakes, rolls or zooms.
 //
 // The craft: { x, y, z, heading (rad, 0 north, clockwise), vx, vy, vz } world m (x east, y up, z south). An offset is
@@ -19,9 +19,9 @@
 //       the eye circles the craft: fromDeg clockwise from its nose at the first frame, turning rateDeg a second.
 // fov is the vertical field in degrees (20: about a 70 mm lens on a 16:9 frame); tau the aim spring's time (s); aim the point looked
 // at, off the craft (the pilot hangs under a wing: [0, -1, 0]).
-import { damp } from './shot.mjs';
-
 const DEG = Math.PI / 180;
+// a critically damped spring's step: x and its velocity v toward target over dt, with time constant tau → [x, v]
+const damp = (x, v, target, tau, dt) => { const w = 2 / tau, e = Math.exp(-w * dt), d = x - target, tmp = (v + w * d) * dt; return [target + (d + tmp) * e, (v - w * tmp) * e]; };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // a level-frame offset [right, up, ahead] at a heading, as a world vector
 const level = (h, o) => { const s = Math.sin(h), c = Math.cos(h); return [o[0] * c + o[2] * s, o[1], o[0] * s - o[2] * c]; };

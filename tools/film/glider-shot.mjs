@@ -46,10 +46,11 @@ export function frameSize(shot, height = null) {
 
 // The preroll's steps: n frames before frame 0, as [frames, single] runs. A run with single false is stepped in one call (drawn,
 // not read back; RUN_MAX frames at most); the frames an input falls due on (inputs at t < 0, s before frame 0) and the last `warm` frames under a film
-// camera (a pose a frame) are stepped one at a time.
+// camera (a pose a frame) are stepped one at a time. An input's frame is the first whose time is at or after its own (the runner's
+// due(t) fires it there, never a run later).
 const RUN_MAX = 240;   // frames a call: a long preroll never outlasts one call's time budget
 export function prerollRuns(n, fps, times = [], warm = 0) {
-  const stops = new Set([n - warm, ...times.filter((t) => t < 0).map((t) => Math.max(0, n + Math.round(t * fps)))].filter((k) => k > 0 && k < n));
+  const stops = new Set([n - warm, ...times.filter((t) => t < 0).map((t) => Math.max(0, n + Math.ceil(t * fps - 1e-9)))].filter((k) => k > 0 && k < n));
   const runs = [];
   for (let k = 0; k < n;) {
     if (k >= n - warm) { runs.push([n - k, true]); break; }

@@ -10,6 +10,7 @@ import { SHAPES } from '../render/forest.js';
 import { LAYER_SHIFT, nearKey } from '../forest/near.js';
 import { START_STAND, startStandOf, startStandW } from '../towns/format.js';
 import { startStandWgsl } from '../towns/wgsl.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 
 const NEW = ['sand-harbor', 'zephyr-cove', 'tahoe-city'], OLD = ['bay', 'tahoe-west', 'south-lake', 'incline-village'];
 const hashes = (i) => (k) => ((i * 0.6180339887 + k * 0.1372) % 1);
@@ -86,7 +87,14 @@ test('the far stand on the new starts\' hills: none at any other start, none on 
     assert.ok(Math.abs(startStandW(B, cx, cz, 300) - k) < 1e-9, `${key}: the box's weight inside`);
     assert.equal(startStandW(B, cx, cz, lowM - 1), 0, `${key}: none on the shore`);
     assert.equal(startStandW(B, x1 + 5000, cz, 300), 0, `${key}: none far past the rim`);
-    assert.match(startStandWgsl(B), /fn startStand\(xz: vec2f, h: f32\) -> f32/);
+    // the shader's weight is the same (its noise held at 0: startStandW's n)
+    for (const [x, z, h] of [[cx, cz, 300], [cx, cz, lowM - 1], [cx, cz, lowM + 7], [x0 - 40, cz, 300], [x1 + 5000, cz, 300], [x0 + 60, z0 + 20, 200]]) {
+      const S = wgslScope(startStandWgsl(B), 'fn startStand('), env = { xz: { x, y: z }, h, twN: () => 0 };
+      S.lets(['n'], env); S.expr('var w = ', env);
+      let w = 0;
+      for (let b = 0; b < B.length; b++) { const { d } = S.lets(['d'], { ...env, n: 0 }); w = S.expr('w = ', { ...env, n: 0, d, w }); }
+      assert.ok(Math.abs(w - startStandW(B, x, z, h)) < 1e-3, `${key}: the shader's ${w} vs ${startStandW(B, x, z, h)} at ${x.toFixed(0)}, ${z.toFixed(0)}, ${h} m`);
+    }
   }
 });
 

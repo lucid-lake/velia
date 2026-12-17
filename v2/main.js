@@ -7,6 +7,7 @@
 // M3: the sloop (v1's physics on src/sim, v2/sim/boat.js) floats on the readback surface and sails on the shared wind
 // (the WindField over v2's terrain heights); the follow camera is the page's unless ?cam= or ?campos= pins a viewpoint.
 import { parseV2Flags, sceneParams, cloudStills } from './engine/flags.js';
+import { LAYERS, layerFilter } from './engine/layers.js';
 import { createDevice } from './engine/device.js';
 import { fail, startStage, saveResume as saveResumeKeys } from './engine/bootFail.js';   // the one failure path: the card, load_fail and the resume
 import { lostFloor } from './engine/deviceLoss.js';
@@ -702,13 +703,12 @@ async function boot() {
   graph.addPass({ name: 'sky-lut', kind: 'compute', run(pass, ctx, c) { sky.runView(pass, c); } });
   graph.addPass({ name: 'aerial', kind: 'compute', run(pass, ctx, c) { if (!due(levers.airEvery)) return; sky.runAerial(pass, c); terrain.runReflect(pass, c); towns.runMirror(pass, c); } });   // the air's froxels and the water's mirror of the land (#41c: and of the shore)
   graph.addPass({ name: 'cloud-key', kind: 'compute', run(pass, ctx, c) { clouds.run(pass, c); } });   // M5a: this frame's rows of the next cloud key (it reads the light record)
-  let layerList = flags.layers ? flags.layers.split(',') : null;
-  const layer = (n) => !layerList || layerList.includes(n);   // ?layers= (profiling): which draws run
+  let layer = layerFilter(flags.layers ? flags.layers.split(',') : null);   // ?layers= (profiling): which draws run
   const L = {};
   const setLayers = () => { forest?.setAirParts(layer); water.setAirParts(layer); Object.assign(L, { nearclouds: layer('nearclouds'), terrain: layer('terrain'), water: layer('water'), sky: layer('sky'), boat: layer('boat') && !!boatR, forest: layer('forest') && !!forest, rocks: layer('rocks') && !!rocks, birds: layer('birds') && plugins.has('birds'), kayaks: layer('kayaks') && plugins.has('kayaks'), tessie: layer('tessie') && !!tessie, fireworks: layer('fireworks'), night: layer('night'), storm: layer('storm'), cockpit: layer('cockpit'), towns: layer('towns'), glider: layer('glider'), smoke: layer('smoke') }); };
   setLayers();
   // the in-page profile (tools/v2-perf.mjs): drop scene draws, no reload; null keeps all
-  hook.setLayers = (list) => { layerList = list ? String(list).split(',') : null; setLayers(); };
+  hook.setLayers = (list) => { layer = layerFilter(list ? String(list).split(',') : null); setLayers(); };
   // perf(v2) iOS pipelines: a deferred group runs and draws only once built (PG: the groups' state, read once a frame in fill)
   const PG = { post: !pipesDefer, rocks: !pipesDefer, forest: !pipesDefer, fireworks: !pipesDefer, night: !pipesDefer, storm: !pipesDefer, regatta: !pipesDefer, boatfx: !pipesDefer, kayaks: !pipesDefer, tessie: !pipesDefer, sweep: !pipesDefer };
   let pgAll = !pipesDefer;
@@ -1518,8 +1518,7 @@ async function boot() {
   // perf(v2) phone: ?diag=2, the sweep (engine/sweep.js): each scene draw dropped, each compute pass skipped, each phone-path
   // lever flipped in turn, the GPU's busy span with and without; the governor and the ladder wait while it runs
   function makeSweep() {
-    const ALL_LAYERS = ['terrain', 'rocks', 'forest', 'boat', 'kayaks', 'birds', 'water', 'sky', 'night', 'storm', 'fireworks', 'cockpit', 'towns', 'glider'];
-    const part = (name, drop) => ({ name, kind: 'part', flip: (on) => hook.setLayers(on ? ALL_LAYERS.filter((x) => !drop.includes(x)).join(',') : null) });
+    const part = (name, drop) => ({ name, kind: 'part', flip: (on) => hook.setLayers(on ? LAYERS.filter((x) => !drop.includes(x)).join(',') : null) });
     const pass = (name) => ({ name, kind: 'pass', flip: (on) => { if (on) graph.skip.add(name); else graph.skip.delete(name); } });
     const lever = (name, k, phone) => { const phoneOn = levers[k] === phone; return { name, kind: 'lever', phoneOn, flip: (on) => applyLevers({ [k]: on !== phoneOn ? phone : LEVER_OFF[k] }, true) }; };
     const cases = [part('water', ['water']), part('terrain', ['terrain']), part('forest', ['forest', 'rocks']), part('sky', ['sky', 'night']), part('boat', ['boat']),

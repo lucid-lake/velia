@@ -53,8 +53,8 @@ export const SHOTS = Object.freeze([
   { id: 'storm', in: 12.4, out: 16.4, place: 'The west ridge', facts: '6:15 pm · a storm builds' },
   { id: 'rainbow', in: 15.4, out: 19.9, place: 'The clearing', facts: '6:35 pm · the rainbow' },
   { id: 'golden', in: 18.9, out: 21.9, place: 'Fannette Island', facts: '6:24 pm · wind 10 kn' },
-  { id: 'night', in: 20.9, out: 26.9, place: 'The mouth of the bay', facts: '10:30 pm · the Milky Way' },   // tools/film/shots/attract-night.json
-  { id: 'clear', in: 25.9, out: 29.4, place: 'The bay head', facts: '12:30 pm · depth 3 m' },   // tools/film/shots/wow-clarity.json
+  { id: 'night', in: 20.9, out: 26.9, place: 'The mouth of the bay', facts: '10:30 pm · the Milky Way' },
+  { id: 'clear', in: 25.9, out: 29.4, place: 'The bay head', facts: '12:30 pm · depth 3 m' },
   { id: 'open', in: 28.4, out: 35.4, place: 'Emerald Bay', facts: '6:45 pm · wind 15 kn' },
 ]);
 const CAP_IN = 1.1, CAP_OUT = 1.0;   // a caption shows once the 1 s dissolve has settled and leaves before the next one starts

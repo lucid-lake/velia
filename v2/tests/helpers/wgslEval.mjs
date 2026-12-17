@@ -23,18 +23,25 @@ function statementEnd(src, i) {
   }
   throw new Error(`no ';' after ${src.slice(i, i + 40)}`);
 }
+// a source's numeric consts and a compiled expression, each kept once (a sweep reads the same lines thousands of times)
+const CONSTS = new Map(), FNS = new Map();
+const constsOf = (src) => {
+  let c = CONSTS.get(src);
+  if (!c) { c = {}; for (const m of src.matchAll(/\bconst (\w+) = (-?[\d.]+(?:e-?\d+)?);/g)) c[m[1]] = Number(m[2]); CONSTS.set(src, c); }
+  return c;
+};
+const compiled = (keys, js) => { const k = `${keys.join(',')}|${js}`; let f = FNS.get(k); if (!f) { f = Function(...keys, `return (${js});`); FNS.set(k, f); } return f; };
 const toJs = (e) => e.replace(/\(\*s\)\./g, 's.').replace(/\b(0x[0-9a-fA-F]+)u\b/g, '$1').replace(/(\d)u\b/g, '$1');
 export function wgslScope(src, start = '') {
   const from = start ? src.indexOf(start) : 0;
   if (from < 0) throw new Error(`no ${start} in the WGSL`);
-  const consts = {};
-  for (const m of src.matchAll(/\bconst (\w+) = (-?[\d.]+(?:e-?\d+)?);/g)) consts[m[1]] = Number(m[2]);
+  const consts = constsOf(src);
   let at = from;
   const scope = {};
   const run = (expr, env) => {
     const all = { ...BUILTINS, ...consts, ...scope, ...env };
     const keys = Object.keys(all).filter((k) => /^[A-Za-z_]\w*$/.test(k));
-    return Function(...keys, `return (${toJs(expr)});`)(...keys.map((k) => all[k]));
+    return compiled(keys, toJs(expr))(...keys.map((k) => all[k]));
   };
   return {
     // each named `let`, the next one after the last read, evaluated with env and the lets so far
