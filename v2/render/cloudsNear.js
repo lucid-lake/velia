@@ -125,7 +125,7 @@ fn scudLift(p: vec3f, t: f32) -> f32 {
   let q = (p.xz - vec2f(CL.c.x, CL.c.y)) / SCUD.z;
   let n = textureSampleLevel(tFine, sRep, vec3f(q.x, 0.31, q.y) / ${FINE.periods[0]}.0, 0.0);
   let v = n.r * 0.6 + n.g * 0.4;
-  return (smoothstep(${NEAR.scud.bias}, ${NEAR.scud.bias + 0.3}, v) - ${NEAR.scud.up} * smoothstep(${NEAR.scud.bias}, ${NEAR.scud.bias - 0.3}, v)) * SCUD.x * k;
+  return (smoothstep(${NEAR.scud.bias}, ${NEAR.scud.bias + 0.3}, v) - ${NEAR.scud.up} * (1.0 - smoothstep(${NEAR.scud.bias - 0.3}, ${NEAR.scud.bias}, v))) * SCUD.x * k;
 }
 // coverage under p: a thermal cloud's, the storm cell's, or the weather map's far deck (faded in past THERM_FADE); empty air takes the long step
 fn occupied(p: vec3f) -> bool {
