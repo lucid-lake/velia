@@ -18,7 +18,7 @@ export const LAYER = Object.freeze({ bay: 0, region: 1 });
 // at most a layer's size (2816 × 1920 texels); the levels, their tiles' bytes and the flights in the manifest. levels: the shader's
 // record count (render/terrain.js M5cU.drape); bytes: the ceiling on the wire (inside the air pack's 25 MB with the pack's own files);
 // albedo: the shader's gain from the tiles' photo brightness to the ground's albedo (the build's GRADE.gain)
-export const DRAPE = Object.freeze({ dir: 'photo/air/', manifest: 'photo/air/manifest.json', levels: 7, layer0: 2, bytes: 20e6, albedo: 0.36 });
+export const DRAPE = Object.freeze({ dir: 'photo/air/', manifest: 'photo/air/manifest.json', levels: 8, layer0: 2, bytes: 16e6, albedo: 0.36 });
 export const drapeTileUrl = (L, t) => `${DRAPE.dir}${L.name}/${t.tx}-${t.ty}.webp`;
 // the drape's stream order from the eye: every level's tiles by their distance, the finer level first at a tie; deterministic
 export function drapeOrder(levels, x, z, tile = TILE) {

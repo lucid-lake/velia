@@ -48,6 +48,7 @@ import { CANOPY } from '../forest/canopy.js';
 import { STAND_TONE_WGSL, startGroundWgsl } from '../forest/variety.js';   // the stand's tone (the cards' own) and granite breaking the far canopy
 import { SNOW_WGSL } from '../terrain/snow.js';   // the ground's summer snow: one rule for the bake and the draw
 import { ROCK_DETAIL_WGSL } from './rockDetail.js';
+import { DRAPE_FINE, DRAPE_FINE_WGSL } from './drapeFine.js';   // the air drape near the eye: the photo's own fine structure
 import { MEADOW_WGSL } from './meadow.js';   // the meadows' ground layer (kinds, gaps, sheen, the gusts' waves)   // feat/v2-look-ponlai: the close rock (hex-tiled CC0 rock inside 40 m)
 import { GUST_DRAW_WGSL, createGustDraw } from './gustDraw.js';
 import { fieldClearings } from '../sim/glider/airfield.js';   // Lake Tahoe Airport's field and its club's yard: mown grass to the trees   // the glider's gusts on the meadows (zero while nothing flies)
@@ -390,12 +391,38 @@ fn photoAt(xz: vec2f, fp: f32) -> Photo {
   o.rgb = mix(r.rgb, b.rgb, kb); o.forest = mix(r.forest, b.forest, kb); o.bare = mix(r.bare, b.bare, kb);
   return o;
 }
+${DRAPE_FINE_WGSL}
+// one level of the air drape at a world point: its colour (linear) and weight (landed, inside its 200 m soft edge). dx, dz: the
+// pixel's steps over the ground (m), so the read is anisotropic: a pixel that spans 0.3 m across the view and 2 m along it (a wing's
+// low, flat look at the ground) keeps the photo's sharpness across it, where one mip for the longer span blurred both. stretch: the
+// texels a steep face is read across (drapeSteep: its drawn-out texels read as their mean, at one mip). Under one read texel across
+// the pixel, the photo's fine structure (render/drapeFine.js), its octaves by the pixel's mean span
+fn drapeLevel(L: PhotoL, p: vec3f, dx: vec2f, dz: vec2f, stretch: f32) -> vec4f {
+  if (L.a.w < 0.5) { return vec4f(0.0); }
+  let px = (p.xz - L.a.xy) * L.a.z;
+  if (px.x < 0.0 || px.y < 0.0 || px.x > L.b.x || px.y > L.b.y) { return vec4f(0.0); }
+  let sz = vec2f(textureDimensions(tPhoto)); let uv = px / sz; let layer = i32(L.b.w);
+  let major = max(length(dx), length(dz)) * L.a.z; let minor = abs(dx.x * dz.y - dx.y * dz.x) * L.a.z * L.a.z / max(major, 1e-6);   // the pixel's long and short spans (texels)
+  var t: vec4f; var lod = log2(max(minor, 1.0));
+  if (stretch > 1.0) { lod = log2(max(major, stretch)); t = textureSampleLevel(tPhoto, sPhoto, uv, layer, lod); }
+  else { t = textureSampleGrad(tPhoto, sPhoto, uv, layer, dx * L.a.z / sz, dz * L.a.z / sz); }
+  let e = min(min(px.x, px.y), min(L.b.x - px.x, L.b.y - px.y)) / L.a.z;
+  let w = smoothstep(0.08, 0.2, t.a) * smoothstep(0.0, 200.0, e);
+  var rgb = srgbToLin(t.rgb);
+  let mag = drapeMag(minor / stretch);
+  if (mag > 0.0 && w > 0.0) {
+    let m = srgbToLin(textureSampleLevel(tPhoto, sPhoto, uv, layer, lod + ${DRAPE_FINE.blur.toFixed(1)}).rgb);
+    rgb = drapeFine(rgb, m, p, sqrt(minor * major) / stretch, stretch / L.a.z, mag);
+  }
+  return vec4f(rgb, w);
+}
 // the air drape (air mode: the real aerial photo, graded, its own crowns and shade): its levels finest first, each over the coarser
-// where it has landed (a level's 200 m soft edge); → rgb (linear), the weight
-fn drapeAt(xz: vec2f, fp: f32) -> vec4f {
+// where it has landed (a level's 200 m soft edge); ny: the ground's normal's y; → rgb (linear), the weight
+fn drapeAt(p: vec3f, dx: vec2f, dz: vec2f, ny: f32) -> vec4f {
   var o = vec4f(0.0);
+  let stretch = drapeSteep(1.0 / max(ny, 0.08));
   for (var l = 0u; l < ${DRAPE.levels}u; l++) {
-    let d = photoLevel(M.drape[l], xz, fp);
+    let d = drapeLevel(M.drape[l], p, dx, dz, stretch);
     if (d.w > 0.0) { let k = d.w * (1.0 - o.w); o = vec4f(o.rgb + d.rgb * k, o.w + k); if (o.w > 0.999) { break; } }
   }
   return vec4f(o.rgb / max(o.w, 1e-4), o.w);
@@ -722,7 +749,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // the air drape (air mode: render/ground.js loadDrape): where it has landed it carries the ground's colour, its crowns and their gaps
     // as flown; the air floor and the canopy's crowns stay off it (below), the detail's grain rides on it near the eye
     var dr = vec4f(0.0);
-    if (M.grid.y > 0.5) { dr = drapeAt(p.xz, fp); }
+    if (M.grid.y > 0.5) { dr = drapeAt(p, px.xz, py.xz, n.y); }
     let dw = dr.w * smoothstep(-0.5, 0.15, h) * (1.0 - snow);
     let top = ph.w * smoothstep(-0.5, 0.15, h) * (1.0 - snow) * M.detail.y;
     // the forest share here: the bake's (the cover) or the photo's class where it has landed
@@ -1506,7 +1533,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   entries.push({ binding: B.cmap, visibility: FR, buffer: { type: 'read-only-storage' } });   // air mode's canopy map
   const bgl = device.createBindGroupLayout({ label: 'terrain', entries });
   const sN = device.createSampler({ label: 'terrain-maps', magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-  const sPhoto = device.createSampler({ label: 'terrain-photo', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 4 });
+  const sPhoto = device.createSampler({ label: 'terrain-photo', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 16 });   // (the air drape's read is anisotropic: drapeLevel)
   const sDetail = device.createSampler({ label: 'terrain-detail', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 4 });
   const sSlope = device.createSampler({ label: 'terrain-slope', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
   const sShadowDflt = device.createSampler({ label: 'terrain-shadow-none', compare: 'less' });

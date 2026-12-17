@@ -15,7 +15,7 @@ dates the service reports over the bay. Idempotent: skips files present.
   tahoecity, incline 2 m  the north shore's two region boxes (the same): 1 x 1 export each
   sandharbor 2 m  the Sand Harbor region box (the same): 1 x 1 export
   zephyr 2 m   the Zephyr Cove region box (the same): 1 x 1 export
-  airbay, airwest  0.6 m  the air drape's 1 m boxes (build_drape.py); airnw, airsw, airsouth, airport, airstate  1.25 m  its 2.5 m boxes
+  airbay, airwest  0.6 m  the air drape's 1 m boxes (build_drape.py); airnw, airsw, airsouth, airport, airstate, airzephyr  1.25 m  its 2.5 m boxes
 """
 import argparse, json, math, os, sys, time, datetime, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -23,7 +23,7 @@ from naip_frame import LEVELS, utm_bbox, TO_UTM
 
 SVC = 'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer'
 PLAN = {'bay': (0.6, 2000, 60.0), 'basin': (4.0, 2000, 400.0), 'lake': (32.0, 2000, 3200.0), 'region': (16.0, 2000, 1600.0), 'south': (2.0, 2000, 200.0), 'rubicon': (2.0, 2000, 200.0), 'tahoecity': (2.0, 2000, 200.0), 'incline': (2.0, 2000, 200.0), 'sandharbor': (2.0, 2000, 200.0), 'zephyr': (2.0, 2000, 200.0),
-        **{k: (0.6, 2000, 60.0) for k in ('airbay', 'airwest')}, **{k: (1.25, 2000, 150.0) for k in ('airnw', 'airsw', 'airsouth', 'airport', 'airstate')}}
+        **{k: (0.6, 2000, 60.0) for k in ('airbay', 'airwest')}, **{k: (1.25, 2000, 150.0) for k in ('airnw', 'airsw', 'airsouth', 'airport', 'airstate', 'airzephyr')}}
 
 def get(url, out, tries=4):
     for k in range(tries):
