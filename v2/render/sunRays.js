@@ -12,6 +12,10 @@
 //               light the haze evenly, with no rays. There the deck point is held within RAYS.lowReachM of the eye along the sun's
 //               azimuth (a far cloud's shadow fans on across the deck it stands over) and read sharp (the key's level 0);
 //               the beam, dimmed by the long air path, takes RAYS.lowGain. Faded in from RAYS.low[1]° to RAYS.low[0]°.
+//   from the air  the held deck point is a view from under the deck: seen from over the lake it fans each far cloud's shade into
+//               hard wedges across the water and a bright wall toward the sun, and without it the low sun's haze has no rays at all,
+//               only an even veil. So the low sun's rays fade out with the eye's height over the lake (RAYS.airM); the sun
+//               higher than RAYS.low[1]° keeps its rays at any height.
 //   the storm   a clearing's washed air: the rays in front of land fade out between RAYS.stormLandM[0] and [1] m, so the
 //               far mountains stay clear; the sky and the near water keep them.
 //   the blur and the upsample   the underwater shafts' depth-aware 3 × 3 blur and 4-tap upsample (render/underLight.js), added
@@ -31,17 +35,21 @@ import { smooth } from '../../src/sim/core/math.js';
 // deck (m); lowGain: the low sun's beam's scale; stormLandM: in a storm the rays in front of land fade out
 // over this distance (m); farM: the scene's distance kept with the half-size rays for the depth-aware blur and upsample (m: past the
 // far shore, so a far ridge does not blend with the sky behind it; under the half float's limit, 65504)
+// airM: the eye's height over the lake (m) across which the low sun's rays fade out (whole under [0], none over [1])
 export const RAYS = Object.freeze({ steps: 32, maxM: 30000, sigma: 4e-5, scaleH: 1500, g: 0.72, gain: 1.25, lowSun: Object.freeze([-1, 2, 18, 32]), cover: Object.freeze([0.12, 0.3, 0.9, 1.0]),
-  low: Object.freeze([3, 6]), lowReachM: 10000, lowGain: 4, stormLandM: Object.freeze([1000, 5000]), farM: 60000 });
+  low: Object.freeze([3, 6]), lowReachM: 10000, lowGain: 1.1, airM: Object.freeze([30, 200]), stormLandM: Object.freeze([1000, 5000]), farM: 60000 });
 
 // the low sun's share of the deck read held near the eye (raysLow, 0 to 1 by the sun's elevation in degrees)
 export const raysLow = (elevDeg, R = RAYS) => 1 - smooth(R.low[0], R.low[1], elevDeg);
+// the low sun's rays' share kept at an eye height over the lake (m): 1 from a boat, 0 from the air
+export const raysNearWater = (eyeM, R = RAYS) => 1 - smooth(R.airM[0], R.airM[1], eyeM);
 // the rays' strength for a frame: the sun's height, the deck drawn or not and the storm (on, its rain, the clearing's gold). In a
 // storm only the clearing shows them (the gold, less while it still rains); otherwise a low sun (the deck's gaps gate it on the GPU).
-// The low sun's beam takes lowGain (raysLow)
-export function raysStrength({ elevDeg = 90, deckOn = true, storm = 0, rain = 0, gold = 0, k = 1 } = {}, R = RAYS) {
+// The low sun's beam takes lowGain (raysLow) and fades out as the eye climbs off the water (raysNearWater)
+export function raysStrength({ elevDeg = 90, deckOn = true, storm = 0, rain = 0, gold = 0, k = 1, eyeM = 0 } = {}, R = RAYS) {
   if (!deckOn || !(k > 0)) return 0;
-  const up = smooth(R.lowSun[0], R.lowSun[1], elevDeg) * (1 + (R.lowGain - 1) * raysLow(elevDeg, R));
+  const low = raysLow(elevDeg, R), near = raysNearWater(eyeM, R);
+  const up = smooth(R.lowSun[0], R.lowSun[1], elevDeg) * (1 + (R.lowGain - 1) * low) * (1 - low * (1 - near));
   if (storm > 0.5) return R.gain * k * up * Math.min(1, Math.max(0, gold)) * (1 - Math.min(1, Math.max(0, rain)));
   return R.gain * k * up * (1 - smooth(R.lowSun[2], R.lowSun[3], elevDeg));
 }

@@ -5,10 +5,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DECK, KEY, keySizeFor, dirToKeyUV, keyUVToDir, createKeySchedule, cloudDrift, fillParams, PARAM_FLOATS, createWeatherState,
-  hash3, perlin, worley, shapeRaw, detailRaw, weatherRaw, STRETCH, stretch, cloudDensity, phase, cloudLightMatch, LIGHT_MATCH } from '../sim/clouds.js';
+  hash3, perlin, worley, shapeRaw, detailRaw, weatherRaw, STRETCH, stretch, cloudDensity, phase, cloudLightMatch, LIGHT_MATCH, LOW_SUN, lowSunShare } from '../sim/clouds.js';
 import { createClouds, keyMips, KEY_WGSL, NOISE_BAKE_WGSL, WEATHER_BAKE_WGSL } from '../render/clouds.js';
 import { CLOUD_READ } from '../render/cloud-read.js';
 import { TWILIGHT } from '../render/grade.js';
+import { analyticSun } from '../../src/sim/timeOfDay.js';
 import { SKY_READ } from '../render/sky.js';
 import { createPipelineRegistry } from '../engine/pipelines.js';
 import { CLOUD_DECK } from '../../src/sim/core/params.js';
@@ -198,14 +199,34 @@ test('the WGSL carries the key\'s size and the march\'s constants; the readers b
   assert.ok(SKY_READ.includes('fn cloudAt(') && SKY_READ.includes('fn skyWithClouds(') && SKY_READ.includes('fn cloudDistKm('), 'every scene shader can read the deck');
 });
 
+test('a sunset\'s clouds on the map\'s day: a softened sun on a darker, bluer body, from the golden hour to the sunset; the afternoon and the night untouched', () => {
+  const el = (h) => Math.asin(analyticSun(h).y) * 180 / Math.PI;
+  for (const h of [13, 18.25, 18.75, 19]) { assert.equal(lowSunShare(el(h)), 0, `${h} h`); assert.equal(cloudLightMatch(el(h))[3], 0); }
+  const e = el(20.25), m = cloudLightMatch(e), day = cloudLightMatch(17.8);
+  assert.equal(lowSunShare(e), 1, '20:15, the sun 1.6° up: whole');
+  // the lit underside: the sun through the horizon's air (red far over green over blue), as the march draws it toward its grey
+  const T = [0.42, 0.17, 0.03], Y = 0.2126 * T[0] + 0.7152 * T[1] + 0.0722 * T[2], lit = T.map((x) => x + (Y - x) * m[3]);
+  assert.ok(lit[0] > lit[1] && lit[1] > lit[2], 'still warm: red over green over blue');
+  assert.ok(lit[1] / lit[0] > 0.55 && lit[1] / lit[0] < 0.8, `gold to coral, not the bare transmittance's red (green / red ${(lit[1] / lit[0]).toFixed(2)}; bare ${(T[1] / T[0]).toFixed(2)})`);
+  assert.ok(lit[2] / lit[0] > 0.3, 'some blue left: a rose, not a crimson');
+  // the body: less of the sky's light and bluer than by day, so the lit side reads against it
+  assert.ok(m[1] / m[0] < 0.6 * day[1] / day[0], `the body darker against the lit side (sky / sun ${(m[1] / m[0]).toFixed(2)}, by day ${(day[1] / day[0]).toFixed(2)})`);
+  assert.ok(m[2] > day[2] * 1.3, 'and bluer');
+  assert.ok(LOW_SUN.soften > 0.2 && LOW_SUN.soften < 0.6, 'softened, never grey');
+  let prev = cloudLightMatch(12)[3];
+  for (let x = 12; x >= -4; x -= 0.25) { const v = cloudLightMatch(x)[3]; assert.ok(Math.abs(v - prev) < 0.09, `no step at ${x}°`); prev = v; }
+  assert.equal(cloudLightMatch(-4)[3], 0, 'gone once the last sun has left the deck');
+});
+
 test('the cloud light as v1\'s camera shows it: the fitted gains at noon, less toward dusk, none at night or in a storm\'s dark', () => {
   const noon = cloudLightMatch(73.8);
+  assert.equal(noon[3], 0, 'no softening by day');
   near(noon[0], LIGHT_MATCH.sun, 1e-9); near(noon[1], LIGHT_MATCH.sky, 1e-9); near(noon[2], LIGHT_MATCH.chroma, 1e-9);
   assert.ok(LIGHT_MATCH.sky > Math.PI, 'the sky light is at least v1\'s E (π × the old E / π)');
   // fix(v2) frame look: under v1's camera both exposures follow v1's schedule, so the match holds all day and fades only under the sun's 10°
   const dusk = cloudLightMatch(17.8), late = cloudLightMatch(5);
   assert.deepEqual(dusk, noon, 'the 18:45 sun: noon\'s gains (v1\'s exposure on both)'); assert.ok(late[1] < dusk[1], 'fading under 10°');
-  for (const e of [-12, -20]) assert.deepEqual(cloudLightMatch(e), [1, 1, 1], `night (${e}°): v2's own look`);
+  for (const e of [-12, -20]) assert.deepEqual(cloudLightMatch(e), [1, 1, 1, 0], `night (${e}°): v2's own look`);
   //: the twilight lifts the deck's sky light with the drawn sky (render/grade.js TWILIGHT), the sun's and the chroma's untouched
   const tw = cloudLightMatch(-4.4);
   near(tw[1], TWILIGHT.cloudSky, 1e-9, 'the blue hour\'s deck'); assert.equal(tw[0], 1); assert.equal(tw[2], 1);

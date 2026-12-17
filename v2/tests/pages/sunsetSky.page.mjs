@@ -1,0 +1,75 @@
+// The sunset on the map's day (4 July, the sun down at 20:29) from the glider, 600 m over the open lake (living/airScene.js sunset
+// and alpenglow), at 1280 × 720:
+//   20:15 into the sun   the horizon beside the sun is orange and saturated (it was a pale cream), the sky overhead blue; from the
+//                        air the low sun draws no rays (they fanned into wedges across the lake)
+//   20:30 away from it   the last sun on the clouds: their lit sides coral (red over green over blue, never the bare crimson of the
+//                        horizon's air), their bodies darker
+//                        and behind them the Belt of Venus: pink over the east shore's ridges, the sky above it blue
+// Run by `npm run test:pages:v2 -- sunsetSky` (LAKESHORE_BASE set), or node v2/tests/pages/sunsetSky.page.mjs --base http://127.0.0.1:<port>
+import { chromium } from 'playwright-core';
+import { PNG } from 'pngjs';
+import { regionMedian } from '../../../tools/v2-storm.mjs';
+import { airQuery } from '../../living/airScene.js';
+
+const argv = process.argv.slice(2);
+const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
+if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
+let fails = 0;
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
+const W = 1280, H = 720;
+const HORIZON = [[0.1, 0.40, 0.3, 0.45]];   // into the sun: the sky just over the far shore, 20–30° left of the sun
+const OVERHEAD = [[0.1, 0.01, 0.9, 0.06]];
+const BELT = [[0.3, 0.36, 0.7, 0.41]];          // away from the sun: the sky just over the east shore's ridges
+const ABOVE = [[0.3, 0.02, 0.7, 0.08]];
+const CLOUDS = [0.0, 0.26, 1.0, 0.44];           // the band of sky the cumulus stand in
+const sat = ([r, g, b]) => (Math.max(r, g, b) - Math.min(r, g, b)) / Math.max(r, g, b, 1);
+const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+async function shot(id, hour, extra = '') {
+  const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${BASE}/?${airQuery(id).replace(/hour=[\d.]+/, `hour=${hour}`)}${extra}&birds=0&headless=1`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
+  const rays = await page.evaluate(async () => { for (let i = 0; i < 40; i++) await window.__velia.renderOnce(); return window.__velia.sunRays?.() ?? null; });
+  const png = PNG.sync.read(await page.screenshot({ type: 'png' }));
+  await page.close();
+  return { rays, png, errors };
+}
+// the median colours of the cloud pixels' brightest and darkest quarters: the pixels of a (with the deck) over 14 levels off b (without)
+function cloudQuarters(a, b, [x0, y0, x1, y1]) {
+  const px = [];
+  for (let y = Math.round(y0 * H); y < Math.round(y1 * H); y++) for (let x = Math.round(x0 * W); x < Math.round(x1 * W); x++) {
+    const i = (y * W + x) * 4, c = [a.data[i], a.data[i + 1], a.data[i + 2]];
+    if (Math.abs(c[0] - b.data[i]) + Math.abs(c[1] - b.data[i + 1]) + Math.abs(c[2] - b.data[i + 2]) > 42) px.push(c);
+  }
+  px.sort((p, q) => lum(p) - lum(q));
+  const med = (list) => [0, 1, 2].map((k) => list.map((p) => p[k]).sort((p, q) => p - q)[list.length >> 1]);
+  const n = px.length >> 2;
+  return { count: px.length, lit: n ? med(px.slice(-n)) : null, body: n ? med(px.slice(0, n)) : null };
+}
+try {
+  const west = await shot('sunset', 20.25, '&clouds=0');
+  const hz = regionMedian(west.png, HORIZON), top = regionMedian(west.png, OVERHEAD);
+  check(west.errors.length === 0, `no page errors${west.errors.length ? `: ${west.errors[0]}` : ''}`);
+  check(hz[0] > hz[1] + 25 && hz[1] > hz[2] + 20, `20:15 into the sun: the horizon is orange (red over green over blue: ${hz})`);
+  check(sat(hz) > 0.36 && hz[0] < 240, `and saturated, under the tone curve's pale shoulder (saturation ${sat(hz).toFixed(2)}, red ${hz[0]})`);
+  check(top[2] > top[1] && top[1] > top[0] + 6, `the sky overhead is blue (${top})`);
+  const rayed = await shot('sunset', 20.25);
+  check(rayed.rays == null || rayed.rays.strength === 0, `from the air the low sun draws no rays (${JSON.stringify(rayed.rays)})`);
+
+  const east = await shot('alpenglow', 20.5), bare = await shot('alpenglow', 20.5, '&clouds=0');
+  const q = cloudQuarters(east.png, bare.png, CLOUDS);
+  check(q.count > 500, `20:30 away from the sun: the cumulus are in the frame (${q.count} px)`);
+  if (q.lit) {
+    check(q.lit[0] > q.lit[1] + 12 && q.lit[0] > q.lit[2] + 12, `their lit sides are warm: red over green and blue (${q.lit})`);
+    check(q.lit[1] > q.lit[0] * 0.6, `coral, not crimson (green ${q.lit[1]} of red ${q.lit[0]})`);
+    check(lum(q.body) < lum(q.lit) * 0.9, `their bodies are darker (${q.body}: ${(lum(q.body) / lum(q.lit)).toFixed(2)} of the lit sides)`);
+  }
+  const belt = regionMedian(bare.png, BELT), above = regionMedian(bare.png, ABOVE);
+  check(belt[0] > belt[2] + 4 && belt[2] > belt[1] + 4, `the Belt of Venus over the ridges is pink (red over blue over green: ${belt})`);
+  check(above[2] > above[0] + 20 && above[2] > above[1], `the sky above it is blue (${above})`);
+} finally {
+  await browser.close();
+}
+console.log(fails ? `\n${fails} FAILED` : '\nsunsetSky: ok');
+process.exit(fails ? 1 : 0);

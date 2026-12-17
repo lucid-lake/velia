@@ -70,6 +70,8 @@ test('no land gives the lake launch; a dark sky glides the hour to 17:30; the se
   assert.equal(L.ok, true); assert.equal(L.site.source, 'lake'); assert.equal(L.at.p.y, 400);   // over water: the ground is the lake at 0
   const b = births.find((x) => x.id === 'zephyr-cove');
   assert.equal(launch(b, 22).hourTo, 17.5);
+  for (const h of [20, 20.25, 20.5, 20.75]) assert.equal(launch(b, h).hourTo, null, `the sunset is flown at its own hour (${h} h)`);
+  assert.equal(launch(b, 21).hourTo, 17.5, 'past the civil dusk');
   assert.equal(launch(b, 13).hourTo, null);
   const ms = [];
   for (let i = 0; i < 20; i++) { const t0 = performance.now(); findLaunch({ from: b, hour: 18.75, height: heightAt, sunAt, cover, towns }); ms.push(performance.now() - t0); }

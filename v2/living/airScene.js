@@ -24,6 +24,12 @@ export const AIR_SCENES = Object.freeze({
     why: 'South Lake Tahoe and Stateline from 600 m in the afternoon, toward the casinos and Heavenly' }),
   meadow: Object.freeze({ birth: 'ski-run', hour: 15, at: Object.freeze([9300, 2300]), headingDeg: 0, aglM: 150, pitchDeg: 25, speedMs: 14, fovDeg: 55,
     why: 'the Upper Truckee marsh from 150 m in the afternoon, north over the meadow to the lake: the meadows\' ground layer' }),
+  // the sunset's two views from 450 m over the lake off Emerald Bay, a quarter of an hour before the sun sets (azimuth 298 deg): into the
+  // sun over the bay and the Sierra crest, and away from it over the open lake to the east shore's peaks
+  sunset: Object.freeze({ birth: 'fannette', hour: 20.25, from: Object.freeze([12500, 600, -8500]), headingDeg: 298, pitchDeg: 2, speedMs: 14, fovDeg: 55,
+    why: 'the low sun over Emerald Bay and the Sierra crest: the horizon\'s colour, the lit cloud bases, the glitter path' }),
+  alpenglow: Object.freeze({ birth: 'fannette', hour: 20.25, from: Object.freeze([9000, 450, -9000]), headingDeg: 80, pitchDeg: 2, speedMs: 14, fovDeg: 55,
+    why: 'away from the low sun, over the open lake: the last light on the east shore\'s peaks and the sky over them' }),
 });
 export const AIR_CRAFT = Object.freeze({ aheadM: 30, underDeg: 8 });   // the craft in the view: 30 m ahead, 8° under the view's axis
 

@@ -171,6 +171,18 @@ test('the declination and equation of time are computed (NOAA solar equations) a
   assert.ok(worst < 0.04, `June vs the old constants: worst ${worst}°`);
 });
 
+test('the highlight day\'s sun sets 30° north of west: its bearing at the horizon is the almanac\'s closed form, and the evening hours\' sun is where the film plans it', () => {
+  // at the horizon cos(azimuth) = sin(declination) / cos(latitude) (Meeus, "Astronomical Algorithms", ch. 15): 38.954° N on 4 July,
+  // declination +22.87°: 60.0° from north, on the western side: 300.0°
+  const el = (h) => Math.asin(analyticSun(h).y) * 180 / Math.PI;
+  const az = (h) => { const s = analyticSun(h); return ((Math.atan2(s.x, -s.z) * 180 / Math.PI) + 360) % 360; };
+  const DEG = Math.PI / 180; let a = 19, b = 22; for (let i = 0; i < 50; i++) { const m = (a + b) / 2; if (el(m) > 0) a = m; else b = m; }
+  const { declDeg } = solarDeclEqTime(Date.parse('2026-07-05T03:00:00Z')), want = 360 - Math.acos(Math.sin(declDeg * DEG) / Math.cos(38.954 * DEG)) / DEG;
+  near(az(a), want, 0.2, 'the bearing at the horizon'); near(az(a), 300.0, 0.3, 'about 300°: a midsummer sunset, north of west');
+  assert.ok(az(a) > 270 + 25, 'never the winter\'s south-of-west sunset (240° in December)');
+  for (const [h, e, z] of [[19.5, 9.5, 291.7], [20, 4.2, 296.1], [20.25, 1.6, 298.4], [20.5, -0.9, 300.8], [20.75, -3.4, 303.2]]) { near(el(h), e, 0.15, `elevation at ${h} h`); near(az(h), z, 0.3, `azimuth at ${h} h`); }
+});
+
 test('the highlight day (2026-07-04, PDT): sunrise, solar noon, sunset and civil dusk match the USNO almanac within 2 min', () => {
   // USNO Astronomical Applications, one-day data, 38.954159 N 120.100464 W, UTC−7 (read 2026-11-07,
   // https://aa.usno.navy.mil/api/rstt/oneday?date=2026-07-04&coords=38.954159,-120.100464&tz=-7&dst=false):
