@@ -28,7 +28,9 @@
 //   800 m straight down at noon: the stand closes (the fill reaches that far, the crowns widen, the floor between them is the stand's
 //     shade): the pale bare floor is under PALE_MAX of the frame, where it was a third;
 //     and no lime or yellow patches among the dark conifer greens: the lime share of the frame is under LIME_MAX (it was 4 %; the orthomosaic of Emerald Point, its sunlit tops, 3.2 %);
-//   100 m, 32 deg down, at 19:00: the forest is not near black under a low sun: the crowns' (the green pixels') mean brightness is over GOLD_MIN.
+//   100 m, 32 deg down, at 19:00: the forest is not near black under a low sun: the crowns' (the green pixels') mean brightness is over
+//     GOLD_MIN (no aerial photo is flown that late, so the limit is the game's own: 36 with the cards' lighter crowns; the near pines
+//     now carry the photo's dark needles, 2.8 levels less in this frame, so 33. The drape too dark read 30).
 // Run by `npm run test:pages:v2 -- forestBoughs` (LAKESHORE_BASE set), or node v2/tests/pages/forestBoughs.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -41,7 +43,7 @@ const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : nul
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const W = 1280, H = 720, LATTICE_MAX = 2.3, RING = 1.25, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_MATCH = [0.85, 1.1], LIT_R = 250, BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 36, LIME_MAX = 0.03, SPREAD_OVER = 1.5, PALE_NEAR = 0.06;
+const W = 1280, H = 720, LATTICE_MAX = 2.3, RING = 1.25, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_MATCH = [0.85, 1.1], LIT_R = 250, BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 33, LIME_MAX = 0.03, SPREAD_OVER = 1.5, PALE_NEAR = 0.06;
 const S = AIR_SCENES.forest;
 const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
 // the crowns' detail: the mean step of the brightness between horizontal neighbours, over the pixels of the crowns (dark and green)
