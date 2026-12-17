@@ -96,8 +96,8 @@ fn highShell(d: vec3f, hKm: f32, kind: i32, tau: f32, pxK: f32, acc: vec4f) -> v
   // its body: the zenith's slate blue grey, darker into a thick core; the lit parts the sun's colour, not the sun's and the blue's (a salmon)
   let body = dot(LIGHT.sky.rgb, vec3f(0.2126, 0.7152, 0.0722)) * vec3f(${H.bodyTint.map(f).join(', ')}) * (${(H.body / Math.PI).toFixed(5)} * mix(1.0, ${f(H.coreDim)}, depth) * (1.0 + ${f(H.afterK)} * (1.0 - smoothstep(-0.03, 0.0, s.y))) * (1.0 - min(${f(H.bodyOut)} * lit, 1.0)));
   // a lit edge hides the sky behind it (its light, not the blue's: a gold rim, not a salmon one); it tapers with the density, no cut
-  let ac = a + (1.0 - a) * min(${f(H.litCover)} * lit, 1.0) * smoothstep(0.0, 0.22, dn) * k * select(1.0, ${f(H.mirrorK)}, pxK > 1.0);
-  return vec4f(acc.rgb * (1.0 - ac) + (sunC * warm * (pow(lit, ${f(H.litPow)}) * fwd * ${f(H.thin[1])}) + body) * ac, acc.a * (1.0 - ac));
+  let cov = a + (1.0 - a) * min(${f(H.litCover)} * lit, 1.0) * smoothstep(0.0, 0.22, dn) * k * select(1.0, ${f(H.mirrorK)}, pxK > 1.0);
+  return vec4f(acc.rgb * (1.0 - cov) + (sunC * warm * (pow(lit, ${f(H.litPow)}) * fwd * ${f(H.thin[1])}) + body) * cov, acc.a * (1.0 - cov));
 }
 // pxK: the footprint's gain over a pixel's (1 the sky draw; the water's mirror reads it blurred)
 fn highDeck(d: vec3f, pxK: f32) -> vec4f {
