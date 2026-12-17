@@ -1195,11 +1195,13 @@ export function createGliderPlayer(ctx) {
     // the page's beds: the wind at the ear is the airspeed, the boat's sounds far off, the glider's own adjust on the wind
     beds() { return S.active ? { earWind: sound.airspeed, camDistMin: PLAY.boatFarM, windAdjust: (o) => gliderWind(o, sound) } : null; },
     // a fixed pose for captures and tests: the craft at (x, y, z) heading h (rad), bank b (rad), climbing at climb m/s (its speed kept),
-    // stepping on from there; a cut: the flight's kept seconds start again here
-    place({ x, y, z, heading = 0, bank = 0, climb = 0 } = {}) {
+    // stepping on from there; a cut: the flight's kept seconds start again here. With speed (m/s) nothing of the flight before is
+    // kept: that airspeed, still air to ease from, no flow, a whole tick to the next frame (a film take flown the same every run)
+    place({ x, y, z, heading = 0, bank = 0, climb = 0, speed = null } = {}) {
       if (!S.craft) return false;
       S.run = null; S.winch = null;   // flying from the pose: off any ramp or runway
-      const c = S.craft, V = FM.airspeed(c), h = Math.sqrt(Math.max(0, V * V - climb * climb)); c.p.x = x; c.p.y = y; c.p.z = z; c.heading = heading; c.bank = bank; c.held = null; if (!S.pro) c.drop = 0;
+      if (speed != null) { const k = S.craft; k.w.x = 0; k.w.y = 0; k.w.z = 0; if (!S.pro) k.flow = 0; S.acc = 0; }
+      const c = S.craft, V = speed ?? FM.airspeed(c), h = Math.sqrt(Math.max(0, V * V - climb * climb)); c.p.x = x; c.p.y = y; c.p.z = z; c.heading = heading; c.bank = bank; c.held = null; if (!S.pro) c.drop = 0;
       c.v.x = Math.sin(heading) * h; c.v.y = climb; c.v.z = -Math.cos(heading) * h;
       FM.poseOf(c, prev); FM.poseOf(c, cur); Object.assign(drawn, cur); fillDrawPose(); cam.reset(); land.reset(); S.endShown = false; watch.reset();
       show.end(); endCard?.hide(); sound.cut = 0; dials?.show(S.active); poses.clear(); retries.clear(); S.tFlight = 0; retries.push(c, 0);

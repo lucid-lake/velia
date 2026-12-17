@@ -17,6 +17,9 @@
 //     "place": { "x", "y" | "agl", "z", "headingDeg", "bankDeg" } | { "ahead", "right", "agl", "turnDeg" },   the craft put at a world pose, or off its own
 //              | { "column": m, "y", … } | { "cloud": m, "y", … }   or that far east of the launch's thermal column at height y, or of
 //                                               the nearest full cumulus's centre (the air's places are not the same on every run)
+//                                               "speed": m/s with any of them: the craft starts at that airspeed with nothing kept of
+//                                               its flight before the place, so every render of the take flies the same (a take
+//                                               with "cameras" gives it; without, renders part by a metre in 8 s at 60 m/s)
 //     "pin": s,                                 the take's clocks pinned: the sim clock stepped to s (past any load), then the day's hour set
 //                                               to the URL's and the flight begun again there (a course from 2.5 s before its go, a winch from
 //                                               its line-up; a ramp's pilot stands; a free flight needs "place"), so the wind, the water
