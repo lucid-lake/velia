@@ -96,7 +96,7 @@ fn meadowGround(p: vec3f, Vf: vec3f, fp: f32, dist: f32, w: f32, cav: f32, seaso
   if (k < 0.01) { return; }
   let xz = p.xz;
   // the kinds by the wetness: the low ground at the lake, the hollows, a 90 m noise
-  let wet = saturate(${f(MEADOW.wet.low)} * (1.0 - smoothstep(${f(MEADOW.wet.lowM[0])}, ${f(MEADOW.wet.lowM[1])}, p.y)) + ${f(MEADOW.wet.cav)} * smoothstep(0.0, -0.4, cav)
+  let wet = saturate(${f(MEADOW.wet.low)} * (1.0 - smoothstep(${f(MEADOW.wet.lowM[0])}, ${f(MEADOW.wet.lowM[1])}, p.y)) + ${f(MEADOW.wet.cav)} * (1.0 - smoothstep(-0.4, 0.0, cav))
     + ${f(MEADOW.wet.noiseK)} * (vnoise(xz / ${f(MEADOW.wet.noise)} + vec2f(5.3, 1.9)) - 0.5) + ${f(MEADOW.wet.patchK)} * (vnoise(xz / ${f(MEADOW.wet.patch)} + vec2f(8.1, 3.7)) - 0.5)
     + ${f(MEADOW.wet.ragK)} * (vnoise(xz / ${f(MEADOW.wet.rag)} + vec2f(2.6, 5.4)) - 0.5) + 0.25);
   let ws = smoothstep(0.58, 0.68, wet); let dr = 1.0 - smoothstep(0.32, 0.42, wet); let mo = max(0.0, 1.0 - ws - dr);
