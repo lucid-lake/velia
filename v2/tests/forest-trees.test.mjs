@@ -134,7 +134,8 @@ test('a pine\'s needle cluster is lit on top and in shade underneath: a sheet\'s
       n++; i += 3;
     }
     assert.ok(n > 50, `${id}: ${n} standing cluster sheets`);
-    assert.ok(up > 1.15 * down && upSky > 1.15 * downSky, `${id}: the upper corners' light ${(up / n).toFixed(2)} over the lower ones' ${(down / n).toFixed(2)}, the sky ${(upSky / n).toFixed(2)} over ${(downSky / n).toFixed(2)}`);
+    const f = (x) => (x / n).toFixed(2);
+    assert.ok(up > 1.15 * down && upSky > 1.15 * downSky, `${id}: the upper corners' light ${f(up)} over the lower ones' ${f(down)}, the sky ${f(upSky)} over ${f(downSky)}`);
   }
 });
 

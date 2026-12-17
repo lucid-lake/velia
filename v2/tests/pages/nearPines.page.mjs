@@ -26,7 +26,8 @@ function shares(p) {
   }
   return { fol: fol / (W * H), pale: pale / (W * H), teal: teal / (W * H) };
 }
-const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
+const CHROME = process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
@@ -47,7 +48,8 @@ try {
     G.camera = (dt, c, orbit) => {
       const out = cam0(dt, c, orbit), v = window.__views[window.__view], h = v.hd * D, pt = v.pitch * D, f = [Math.sin(h), 0, -Math.cos(h)];
       G.place({ x: v.pos[0] - 40, y: v.pos[1] + 60, z: v.pos[2] - 40, heading: 0 });   // the craft out of the frame
-      return { ...out, pos: v.pos, target: [v.pos[0] + f[0] * Math.cos(pt) * 100, v.pos[1] - Math.sin(pt) * 100, v.pos[2] + f[2] * Math.cos(pt) * 100], up: v.pitch > 85 ? f : [0, 1, 0], fov: 55, near: 0.5 };
+      const target = [v.pos[0] + f[0] * Math.cos(pt) * 100, v.pos[1] - Math.sin(pt) * 100, v.pos[2] + f[2] * Math.cos(pt) * 100];
+      return { ...out, pos: v.pos, target, up: v.pitch > 85 ? f : [0, 1, 0], fov: 55, near: 0.5 };
     };
   }, AT);
   await page.addStyleTag({ content: '* { visibility: hidden !important } canvas { visibility: visible !important }' });
