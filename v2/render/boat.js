@@ -12,7 +12,7 @@
 import { wgslStruct } from '../engine/uniforms.js';
 import { LOD_CUT_WGSL } from './lodCut.js';
 import { mat4, multiply, invert } from '../engine/math.js';
-import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY } from './sky.js';
+import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY } from './sky.js'; import { DUSK_RIM_WGSL } from './duskRim.js';   // + the low sun's rim and fill
 import { WATER_WGSL } from './terrain.js';
 import { UNDERWATER_WGSL } from './underwater.js';
 import { UNDER_SIDES } from './underMedium.js';   // play as Tessie: the passes of the twins seen from under the water
@@ -221,8 +221,8 @@ fn ambientAt(n: vec3f) -> vec3f {
   // its light down as sky light (the storm water's own reasoning: render/water.js STORM_WATER); the boat lacked it and read
   // dark grey where v1's sail and hull stay a light grey in the rain. × STORM_BOAT_SKY at the storm's full dark
   let amb = max(sky, vec3f(0.0)) + lake;   // the overcast's light is grey (the storm's steel, render/shaders.js stormGrade): its share neutral
-  return amb + vec3f(0.86, 0.92, 1.0) * dot(amb, vec3f(0.2126, 0.7152, 0.0722)) * ((STORM_BOAT_SKY - 1.0) * F.storm.x * F.storm.z) + nightLightAt(n) + ownNightLight(n);
-}
+  return amb + vec3f(0.86, 0.92, 1.0) * dot(amb, vec3f(0.2126, 0.7152, 0.0722)) * ((STORM_BOAT_SKY - 1.0) * F.storm.x * F.storm.z) + nightLightAt(n) + ownNightLight(n) + duskRim(n);
+}${DUSK_RIM_WGSL}
 // the sky a glossy face mirrors: the water's (render/sky.js skyRadianceMirror)
 fn skyMirror(d: vec3f) -> vec3f { return skyRadianceMirror(d); }
 // the moon's highlight on a glossy face of normal n seen along v (BOAT_LIGHT.moon.spec): GGX, Schlick, a Kelemen visibility; 0 by

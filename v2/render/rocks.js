@@ -496,10 +496,6 @@ ${AIR_GRANITE_WGSL}
   let tone = rockWorld(p, n, vis[ii], &wp, &wn);
   var o: RV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.tone = tone; return o;
 }
-fn sunAt(h: f32, s: vec3f) -> vec3f {
-  let r = Rg + F.sky.z + h * 0.001 - F.cam.y * 0.001;
-  return F.sky.x * transAt(r, s.y) * step(0.0, raySphere(vec3f(0.0, r, 0.0), s, Rg) * -1.0) * F.storm.y;   // × the storm cell's shade (1 fair): the land under the deck, as the water and the boat (v1's sunShade)
-}
 @fragment fn fs(v: RV) -> @location(0) vec4f {
   let p = v.world; let n = normalize(v.n); let s = normalize(F.sun.xyz);
   // v1's granite: two tones by a 1.3 /m noise, a per-rock tone, lichen-dark on about one in five; wet and dark in the wash
@@ -521,7 +517,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let lit = A * (0.35 + 0.65 * (0.75 * nl + 0.25 * (0.5 + 0.5 * n.y)));
     col = WUP * E / PI * (lit * T + RINF * (1.0 - T));
   } else {
-    let E = sunAt(p.y, s) * nl * shadow + landSky(n, ${LAND_SKY.terrain.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)});   // fix(v2) terrain shadow: the terrain's sky (render/sky.js landSky), so a boulder in shade reads as the ground round it
+    let E = sunLand(p, s) * nl * shadow + landSky(n, ${LAND_SKY.terrain.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)});   // fix(v2) terrain shadow: the terrain's sky (render/sky.js landSky), so a boulder in shade reads as the ground round it
     col = depthTint(airGranite(A, p, F.skyNoon.y), p, vec3f(${LAND_LOOK.slate.join(", ")})) * E / PI;   // v1's depth tint on the ground's boulders; from the air the photo's granite
   }
   var out = select(aerialLand(col, v.pos.xy, p), aerial(col, v.pos.xy, p), p.y < 0.0);   // the land's air (v1's far look)
@@ -629,10 +625,6 @@ fn blockFace(v: BV) -> vec3f {
   if (wp.y < 0.0) { o.drawn = uwApparent(wp).p; }
   o.pos = F.viewProj * vec4f(o.drawn, 1.0); return o;
 }
-fn sunAt(h: f32, s: vec3f) -> vec3f {
-  let r = Rg + F.sky.z + h * 0.001 - F.cam.y * 0.001;
-  return F.sky.x * transAt(r, s.y) * step(0.0, raySphere(vec3f(0.0, r, 0.0), s, Rg) * -1.0) * F.storm.y;
-}
 @fragment fn fs(v: BV) -> @location(0) vec4f {
   let p = v.world; var n = normalize(v.n); let s = normalize(F.sun.xyz);
   let tone = v.k.y;
@@ -680,8 +672,8 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     A = mix(A, PL_MOSSD * 0.45, (1.0 - smoothstep(0.0, 0.2, p.y)) * 0.75);
     if (block) { A = shelfRock(p, face, v.lp, u32(v.blk.y), tone, shelfNear(p, v.blk.z)); }
     A = airGranite(A, p, F.skyNoon.y);
-    var E = sunAt(p.y, s) * nl * shadow + landSky(n, ${LAND_SKY.terrain.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)});
-    if (block) { E += sunAt(p.y, s) * (0.1 * (1.0 - 0.6 * n.y) * smoothstep(0.0, 0.3, s.y)); }   // the light the water and the pale rock round it throw back into a block's shaded faces
+    var E = sunLand(p, s) * nl * shadow + landSky(n, ${LAND_SKY.terrain.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)});
+    if (block) { E += sunLand(p, s) * (0.1 * (1.0 - 0.6 * n.y) * smoothstep(0.0, 0.3, s.y)); }   // the light the water and the pale rock round it throw back into a block's shaded faces
     col = depthTint(A, p, vec3f(${LAND_LOOK.slate.join(", ")})) * E / PI;
   }
   var out = select(aerialLand(col, v.pos.xy, p), aerial(col, v.pos.xy, v.drawn), p.y < 0.0);
