@@ -41,7 +41,7 @@ export const COURSES = freeze([
     birth: 'fannette', crafts: ['hang', 'para'],
     start: { p: [-640, 330, -610], heading: 140 },
     air: { hour: 12, fromDeg: 200, ms: 2 },
-    ring: { at: [-471, 94, -184], heading: 150, join: 2 },
+    ring: { at: [-482, 108, -184], heading: 150, join: 2 },
     gates: [
       { at: [-430, 215, -420], r: 15, heading: 150 },
       { at: [-330, 70, -170], r: 15, heading: 165 },
@@ -68,7 +68,7 @@ export const COURSES = freeze([
     birth: 'fannette', crafts: ['hang', 'para'],
     start: { p: [-200, 420, -620], heading: 160 },
     air: { hour: 9, fromDeg: 0, ms: 0 },
-    ring: { at: [-80, 60, -330], heading: 135 },
+    ring: { at: [-220, 45, -160], heading: 130 },
     target: { at: [-42, 18], rings: [3, 7, 12], approach: 180 },
   },
   {

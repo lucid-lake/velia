@@ -14,6 +14,7 @@ import { createGame, GAME } from '../sim/glider/game.js';
 import { flyCourse, stillWorld } from '../sim/glider/coursePilot.js';
 import { easedAir } from '../sim/glider/courseAir.js';
 import { arcadeSpeeds } from '../sim/glider/arcade.js';
+import { POLARS } from '../sim/glider/polars.js';
 import { startSegments, createGates, GATES, MAX_GATE_SEGMENTS } from '../render/gates.js';
 import { SEG_FLOATS, LINE_METRIC } from '../render/raceLines.js';
 import { nameAt, RING_NAMES } from '../ui/startRings.js';
@@ -54,6 +55,17 @@ test('The Narrows\' and Tea time\'s rings are within a glide of the Emerald Bay 
   }
   const g = startRingOf(courseOf('narrows')), off = Math.atan2(g.at[0] - lip.feet.x, -(g.at[2] - lip.feet.z)) / DEG - ramp.facingDeg;
   assert.ok(Math.abs(off) < 30, `The Narrows' ring ${off.toFixed(0)}° off the ramp's line`);
+});
+
+test('the scripted pilot reaches The Narrows\' and Tea time\'s rings from the Emerald Bay launch\'s lip, straight at them, in both crafts, with no crash', () => {
+  const ramp = gliderSitesOf(CURRENT_WATERS).hills.find((h) => h.region === 'emerald-bay').ramps.find((r) => r.id === 'north'), lip = releaseOf(ramp, heightAt);
+  for (const id of ['narrows', 'tea-time']) for (const craft of ['hang', 'para']) {
+    const g = startRingOf(courseOf(id)), foot = POLARS[craft].footM;
+    const to = { id: `to-${id}`, type: 'ring', crafts: [craft], joins: {}, air: { hour: 12, fromDeg: 0, ms: 0 }, start: { p: [lip.feet.x, lip.feet.y + foot, lip.feet.z], heading: ramp.facingDeg }, gates: [{ at: g.at, r: g.r, heading: g.heading }] };
+    const r = fly(to, craft, { maxS: 60 });
+    assert.deepEqual([r.view.ended, r.crashes], ['finish', 0], `${id} ${craft}: ${r.view.ended ?? 'not there'} after ${r.s.toFixed(0)} s, ${r.crashes} crashes, last at ${r.track.at(-1)}`);
+    assert.ok(r.s < 40, `${id} ${craft}: ${r.s.toFixed(0)} s from the lip`);
+  }
 });
 
 test('a course begun at its start ring is the same course: the pilot\'s result from the ring is its par (a joined ring run\'s clock starts at the course\'s joins)', () => {

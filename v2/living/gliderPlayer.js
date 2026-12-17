@@ -540,10 +540,12 @@ export function createGliderPlayer(ctx) {
     startGame(course, { next: ring.join, clock: course.joins[polar.id] ?? 0, from: ring });
   }
   // that course over (its card's Next, or the craft flown on past it): free flight again where the craft is, the lake's air and the
-  // hour it was joined at eased back in, the start rings back; down or crashed, a fresh launch
+  // hour it was joined at eased back in, the start rings back; down or crashed, a fresh launch at that hour (the clock back at once,
+  // as the veil comes down: the launch search under it reads the lake's wind at the hour flown, so the ramp is the flight's own again)
   function flyOn() {
-    endCard?.hide(); ctx.glideHour?.(S.hourBack, PLAY.course.easeS);
-    if (land.state !== 'aloft' && land.state !== 'flare') { self.again(); return; }
+    endCard?.hide();
+    if (land.state !== 'aloft' && land.state !== 'flare') { if (S.hourBack != null) ctx.glideHour?.(S.hourBack, 0); self.again(); return; }
+    ctx.glideHour?.(S.hourBack, PLAY.course.easeS);
     dropCourse(); S.endShown = false;
     easeTo(S.pro ? airs.pro : airs.arcade); S.launch = { ...S.launch, airs: null };
   }
@@ -799,7 +801,7 @@ export function createGliderPlayer(ctx) {
   }
   // on the ramp: a camera behind the pilot and over the wing, looking down the deck and out over the slope it falls to
   // back: within the ground kept clear behind the deck's top (HILL.backM: no car park there)
-  const RUN_CAM = Object.freeze({ back: 9, up: 3.6, ahead: 14, down: 4, fov: 55, clearM: 3 }), runCamRec = { pos: [0, 0, 0], target: [0, 0, 0], up: [0, 1, 0], fov: RUN_CAM.fov, near: 0.3 };
+  const RUN_CAM = Object.freeze({ back: 9, up: 3.6, ahead: 14, down: 1, fov: 60, clearM: 3 }), runCamRec = { pos: [0, 0, 0], target: [0, 0, 0], up: [0, 1, 0], fov: RUN_CAM.fov, near: 0.3 };
   function runCam() {
     const fx = Math.sin(drawn.heading), fz = -Math.cos(drawn.heading), C = RUN_CAM, R = runCamRec;
     R.pos[0] = drawn.x - fx * C.back; R.pos[2] = drawn.z - fz * C.back;

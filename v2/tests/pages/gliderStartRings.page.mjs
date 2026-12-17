@@ -1,19 +1,24 @@
 // Free flight's start rings on the real page at Emerald Bay (live, not a capture; sim/glider/startRings.js, render/gates.js,
 // ui/startRings.js): the hang glider launched from the hill launch with no course picked.
 //   the launch   standing on the ramp and in the first 5 s of flight The Narrows' start ring is in the view: its centre on screen, 60 px
-//                or more across, amber on both its sides, its name under it in the game's type at 15 px or more; the course HUD unseen
-//   the join     the scripted pilot flies the craft through the ring: The Narrows' countdown at once, no veil and no move of the craft,
+//                or more across, amber on both its sides, its name under it in the game's type at 15 px or more; the course HUD unseen;
+//                on the ramp the ring is whole in the frame, its top under the top bar
+//   the join     hands off after the run, the craft glides through the ring within 15 m of its centre: The Narrows' countdown at once
+//                (the scripted pilot's hands from there), no veil and no move of the craft,
 //                the gate it joins at next and ahead in the view, the start rings and their names gone, the HUD shown;
 //                at the go the air is the course's own steady wind and the clock its hour
-//   the medal    the pilot finishes: its time within 2 % of its par from the course's own start (the join's clock is the par less the
-//                pilot's time from the ring at its cruise; on the page it comes to the ring off the launch at its own pace and line,
-//                about a second over the 390 m to the join; gold's line is 10 % over the par), the gold medal, the best saved, the
+//   the medal    the pilot finishes: its time within 3 % of its par from the course's own start (the join's clock is the par less the
+//                pilot's time from the ring's centre on its heading; on the page the craft comes off the launch hands off, on its own
+//                line; gold's line is 10 % over the par), the gold medal, the best saved, the
 //                menu card's pick still free flight
 //   the card     the menu card up over the stand: no name on the page (the ring stays in the world); the card gone: the name back
 //   Next         the end card's Next: free flight again where the craft is, the rings back, the HUD gone, the hour eased back to the
 //                hour the ring was flown through at
 //   the crafts   the sailplane launched: Pine skim's ring alone (The Narrows and Tea time do not allow it)
-//   the boat     the hang glider on the ramp again, the name shown, then back to the boat: no name left on the page
+//   Tea time     the hang glider on the ramp again: the scripted pilot flies it from the ramp to Tea time's ring within 40 s (no crown
+//                on the way), then the course to its landing; Next from the ground: standing on the ramp the flight began from, at the
+//                hour it began at, The Narrows' name shown (the relaunch does not read the course's morning for its ramp)
+//   the boat     the name shown on the ramp, then back to the boat: no name left on the page
 // Run by `npm run test:pages:v2 -- gliderStartRings` (LAKESHORE_BASE set), or node v2/tests/pages/gliderStartRings.page.mjs --base http://127.0.0.1:<port>
 import { PNG } from 'pngjs';
 import { harness } from './lib/harness.mjs';
@@ -54,6 +59,9 @@ try {
   const st = await seen();
   check(st.s.course === null && st.s.starts.join() === 'narrows,pine-skim,tea-time' && st.s.gates.starts === 3, `free flight: the start rings of the bay's three courses (${st.s.starts}; drawn ${st.s.gates.starts})`);
   check(inView(st) && st.wide >= 60 && st.amber.every(Boolean), `standing on the ramp: The Narrows' ring in view at (${st.c.x.toFixed(0)}, ${st.c.y.toFixed(0)}), ${st.wide.toFixed(0)} px across, amber on its sides ${st.amber}`);
+  const bar = await t.eval(() => document.querySelector('.nb[data-bar=new]').getBoundingClientRect().bottom, null, 'the top bar\'s foot');
+  const rim = [0, 90, 180, 270].map((a) => project(st.s.eye, [ring.at[0] + Math.cos(hd) * ring.r * Math.cos(a * Math.PI / 180), ring.at[1] + ring.r * Math.sin(a * Math.PI / 180), ring.at[2] + Math.sin(hd) * ring.r * Math.cos(a * Math.PI / 180)]));
+  check(bar > 20 && rim.every((q) => q.zf > 0 && q.x > 8 && q.x < 1272 && q.y > bar + 8 && q.y < 712), `standing on the ramp the ring is whole in the frame, its top ${(Math.min(...rim.map((q) => q.y)) - bar).toFixed(0)} px under the top bar (${bar.toFixed(0)} px)`);
   check(named(st), `its name under it: ${JSON.stringify(st.name)}, the ring's foot at (${st.foot.x.toFixed(0)}, ${st.foot.y.toFixed(0)})`);
   check(await t.eval(() => document.getElementById('lk-ghud').hidden, null, 'the HUD'), 'free flight: no course HUD');
   // the menu card over the stand: the names are words on the page and go under it; the rings are the world's and stay
@@ -64,7 +72,7 @@ try {
   await t.page.keyboard.press('Escape'); await t.pause(800);
   check(named(await seen()), 'the card gone: the name back under its ring');
   // the run, then the first 5 s of flight: the ring in view at each second
-  await t.eval(() => { const P = window.__velia.played.get('glider'); P.runNow(); P.autopilot(true, 'narrows'); }, null, 'the run, the pilot to the ring');
+  await t.eval(() => window.__velia.played.get('glider').runNow(), null, 'the run, then hands off');
   await t.until(() => window.__velia.played.get('glider').stats().state === 'aloft', null, { what: 'off the lip', within: 4, step: 1 / 30 });
   const firsts = [];
   for (let i = 0; i < 5; i++) { await t.pause(1000); const v = await seen(); if (v.s.course) break; firsts.push(v); }
@@ -75,8 +83,11 @@ try {
   let before = (await G(t)).craft;
   await t.until(() => { const s = window.__velia.played.get('glider').stats(); if (!s.course) { window.__last = s.craft; window.__hour = s.hour; } return !!s.course; }, null, { what: 'through the ring', within: 20, step: 1 / 30 });
   before = await t.eval(() => window.__last, null, 'the craft before the ring') ?? before;
+  await t.eval(() => window.__velia.played.get('glider').autopilot(true), null, 'the pilot\'s hands for the course');
   const j = await G(t), hourAt = await t.eval(() => window.__hour, null, 'the hour before the ring');
-  check(j.course.id === 'narrows' && j.course.state === 'countdown' && j.course.next === ring.join && j.course.joined, `through the ring: The Narrows' countdown, gate ${j.course.next + 1} next`);
+  check(j.course.id === 'narrows' && j.course.state === 'countdown' && j.course.next === ring.join && j.course.joined, `hands off through the ring: The Narrows' countdown, gate ${j.course.next + 1} next`);
+  const un = [Math.sin(hd), -Math.cos(hd)], along = (before.x - ring.at[0]) * un[0] + (before.z - ring.at[2]) * un[1], miss = Math.hypot(before.x - along * un[0] - ring.at[0], before.y - ring.at[1], before.z - along * un[1] - ring.at[2]);
+  check(miss <= 15, `the hands-off glide passes ${miss.toFixed(1)} m from the ring's centre (r ${ring.r} m)`);
   check(Math.hypot(j.craft.x - before.x, j.craft.y - before.y, j.craft.z - before.z) < 3 && Math.hypot(j.craft.x - ring.at[0], j.craft.y - ring.at[1], j.craft.z - ring.at[2]) < ring.r + 3 && !(await veil()), `no cut: the craft flies on from the ring (${JSON.stringify(j.craft)})`);
   const gate = await t.eval((k) => import('/sim/flightCourses.js').then((c) => c.courseOf('narrows').gates[k].at), ring.join, 'the gate joined at'), gp = project(j.eye, gate);
   check(gp.zf > 0 && gp.x > 160 && gp.x < 1120 && gp.y > 90 && gp.y < 630, `the gate it joins at is ahead in the view, at (${gp.x.toFixed(0)}, ${gp.y.toFixed(0)})`);
@@ -90,7 +101,7 @@ try {
   // the finish: the pilot's time against its par
   await t.until(() => window.__velia.played.get('glider').stats().course?.state === 'end', null, { what: 'the finish', within: 120, step: 0.5 });
   const e = await G(t);
-  check(e.course.ended === 'finish' && Math.abs(e.course.result - par) <= 0.02 * par && e.course.medal === 'gold', `finished in ${e.course.result} s, the par ${par} s (within 2 %), ${e.course.medal}`);
+  check(e.course.ended === 'finish' && Math.abs(e.course.result - par) <= 0.03 * par && e.course.medal === 'gold', `finished in ${e.course.result} s, the par ${par} s (within 3 %), ${e.course.medal}`);
   await t.until(() => document.getElementById('lk-end')?.dataset.on != null, null, { what: 'the end card', within: 3, step: 1 / 30, alsoWall: true });
   const saved = await t.eval(() => { const s = JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}'); return { best: s.gliderBests?.['narrows:hang:arcade'], pick: s.gliderCourse ?? '' }; }, null, 'the settings');
   check(saved.best === e.course.result && saved.pick === '', `the best saved (${saved.best}), the card's pick still free flight ('${saved.pick}')`);
@@ -114,6 +125,23 @@ try {
   await t.eval(() => window.__velia.played.get('glider').again('hang'), null, 'the hang glider launched');
   await t.until(() => { const s = window.__velia.played.get('glider').stats(), r = document.querySelector('#lk-gstart .r[data-course=narrows]'); return s.craftId === 'hang' && s.state === 'stand' && !!r && !r.hidden; }, null,
     { what: 'the hang glider on the ramp, The Narrows\' name shown', within: 20, step: 0.25, alsoWall: true });
+  // Tea time from its ring, down on the rock, then Next: the ramp the flight began from, The Narrows' name ahead
+  const r0 = await G(t);
+  await t.eval(() => { const P = window.__velia.played.get('glider'); P.runNow(); P.autopilot(true, 'tea-time'); }, null, 'the run, the pilot to Tea time\'s ring');
+  const reached = await h.maybe(t.until(() => { const s = window.__velia.played.get('glider').stats(); return s.course?.id === 'tea-time' || s.state === 'crash'; }, null, { what: 'Tea time\'s ring', within: 40, step: 0.25 }), 'the pilot to Tea time\'s ring');
+  const tj = await G(t);
+  check(!!reached && tj.course?.id === 'tea-time' && tj.state === 'aloft', `the scripted pilot flies from the ramp through Tea time's ring within 40 s (${tj.course?.id ?? tj.state} after ${tj.tFlight} s at ${JSON.stringify(tj.craft)})`);
+  await t.until(() => window.__velia.played.get('glider').stats().course?.state === 'end', null, { what: 'Tea time\'s landing', within: 150, step: 0.5 });
+  await t.until(() => document.getElementById('lk-end')?.dataset.on != null, null, { what: 'Tea time\'s end card', within: 6, step: 1 / 30, alsoWall: true });
+  const te = await G(t);
+  check(te.state !== 'aloft' && te.state !== 'flare' && Math.abs(te.hour - 9) < 0.5, `Tea time ended on the ground in its morning (${te.state}, ${te.course.ended}, ${te.course.result} points, ${te.hour} h, at ${JSON.stringify(te.craft)} after ${te.tFlight} s)`);
+  await t.eval(() => window.__velia.played.get('glider').autopilot(false), null, 'hands off');
+  await t.page.click('#lk-end [data-other=next]');
+  await t.until(() => { const s = window.__velia.played.get('glider').stats(); return s.state === 'stand' && !s.course; }, null, { what: 'standing on a ramp after Next', within: 20, step: 0.25, alsoWall: true });
+  await t.pause(1500);
+  const nx = await seen();
+  check(r0.launch.ramp === 'north' && nx.s.launch.ramp === r0.launch.ramp && nx.s.hour >= r0.hour && nx.s.hour - r0.hour < 0.3, `Next from the ground: the ramp the flight began from, at its hour (the afternoon's clock ran on to the ring; ${nx.s.launch.ramp} at ${nx.s.hour} h; ${r0.launch.ramp} at ${r0.hour} h then)`);
+  check(named(nx) && inView(nx) && nx.s.starts.length === 3, `The Narrows' name shows under its ring from there (${JSON.stringify(nx.name)}; ${nx.s.starts})`);
   const onRamp = await namesUp();
   await t.eval(() => window.__velia.played.get('glider').back(), null, 'back to the boat');
   await t.pause(1500);
