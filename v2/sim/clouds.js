@@ -166,7 +166,8 @@ export function cloudLightMatch(sunElevDeg, weather = null, M = LIGHT_MATCH, L =
 //            cells' levels raised by field, cells; the depth × 1 − depth): broken golden cells at 20:00, not heavy masses
 //   rim      the sun's way through the deck: three taps toward it rim.m m apart (wider with the distance: × 1 + t / rim.km), the light
 //            left e^(−rim.k × (the way's density + thin[0] × the depth)), cut under rim.floor (no dim orange: brown); away from the
-//            sun's bearing × rim.away (the side the sun lights faces the eye): the sun-facing edge of every mass a gold rim
+//            sun's bearing × rim.away (the side the sun lights faces the eye): the sun-facing edge of every mass a gold rim; once the
+//            sun has left the lake × rim.after (the afterglow lights the deck through: rose cells, not slate with a rim)
 //   thin     thin[1] the lit parts' gain; litPow the light's falloff into the shade; edgeWarm the lit edges' warmth; litCover how far a
 //            lit edge hides the sky behind it (its gold, not a salmon of gold and blue); bodyOut how fast the body's slate leaves the
 //            lit parts; the sun's colour fades to a grey into the shade
@@ -182,8 +183,8 @@ export const HIGH_DECK = Object.freeze({ deg: [11, 5, -6.5, -9], cover: [0.02, 0
   alto: Object.freeze({ km: 4.6, tileM: [64000, 6000, 2100, 900], mix: [0.45, 0.35, 0.2], cells: [0.36, 0.74, 0.35], depthW: 0.45, warpM: [30000, 900], tau: 5.0, lo: 0.46, hi: 0.96 }),
   cirrus: Object.freeze({ km: 8.2, tileM: [60000, 26000], fineM: [20000, 6000], breakM: 3500, streak: [0.42, 0.78], warpM: [70000, 3500], turn: 0.5, tau: 0.4, lo: 0.52, hi: 0.92 }),
   gap: Object.freeze({ tint: [0.58, 0.7, 1.0], mu: [0.02, 0.35] }), open: Object.freeze({ mu: [0.03, 0.08], field: 0.07, cells: 0.09, depth: 0.6 }), edgePow: 1.1,
-  sun: 0.035, last: [0.06, 0.012], arch: [0.03, 0.009, 0.014], body: 1.7, bodyTint: [0.7, 0.79, 0.97], coreDim: 0.72, bodyOut: 2.0, litCover: 2.0, litPow: 1.6, away: 0.5, awayTint: [2.0, 1.0, 0.8], awaySoft: 0.6, afterK: 0.6,
-  rim: Object.freeze({ m: 260, km: 12, k: 0.8, floor: 0.1, away: 0.3 }),
+  sun: 0.035, last: [0.06, 0.012], arch: [0.03, 0.009, 0.014], body: 1.7, bodyTint: [0.7, 0.79, 0.97], coreDim: 0.72, bodyOut: 2.0, litCover: 2.0, litPow: 1.6, away: 0.5, awayTint: [2.0, 1.0, 0.8], awaySoft: 0.6, afterK: 0.3,
+  rim: Object.freeze({ m: 260, km: 12, k: 0.8, floor: 0.1, away: 0.3, after: 0.3 }),
   thin: [2.0, 2.3], edgeWarm: [1.12, 0.94, 0.6],
   hue: Object.freeze({ mu: [0.06, 0.02, 0.0, -0.025], col: [[2.3, 0.85, 0.02], [2.4, 0.66, 0.0], [2.5, 0.5, 0.02], [1.9, 0.6, 0.9]] }), fwd: [1.0, 4], farKm: 170, px: 0.0012, mirrorPx: 60, mirrorEdge: 0.12, mirrorK: 0.15 });
 // the deck's share (0–1) for a sun elevation (degrees), the cumulus deck's coverage and the storm

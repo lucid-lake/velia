@@ -1039,7 +1039,10 @@ orange to cream. Against the same three altocumulus photos (above):
 - **Gold, not salmon** (`litCover`, `hue`, `sun` 0.035, `thin[1]` 2.3): a lit edge hides the sky behind it; the lit level held under
   AgX's shoulder; the arc gold (sine 0.06), orange (0.02), a deep orange at the sunset (0), rose only after it (−0.025).
 - **The deep blue between** (`gap`): the sky overhead under the deck × (0.58, 0.7, 1.0), the photos' exposure for the lit cells; the
-  whole sky, never per cell (applied only where a cell stood, it drew stair-stepped outlines).
+  whole sky, never per cell (applied only where a cell stood, it drew stair-stepped outlines); the sky draw only, the lake's mirror
+  keeps its own (`sunsetSky`'s lake lock).
+- **The afterglow** (`rim.after` 0.3, `afterK` 0.3): once the sun has left the lake the deck is lit through, rose cells over the dark
+  land at 20:35 and 20:45, not slate masses with a thin rim.
 - **20:00 broken** (`open`): with the sun over sine 0.03–0.08 the field and the cells' levels rise (0.07, 0.09) and the depth × 0.4:
   broken golden cells over blue at the film's opening light, the masses back by 20:15.
 - **Away from the sun** (`rim.away`, `away`, `awayTint`, `awaySoft`): the side the sun lights faces the eye, so the east's cells glow

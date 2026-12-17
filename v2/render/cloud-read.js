@@ -88,13 +88,14 @@ fn highShell(d: vec3f, hKm: f32, kind: i32, tau: f32, pxK: f32, acc: vec4f) -> v
   // sun (no dim orange: brown) and keeps the zenith's slate, a thin cell is lit through
   // toward the sun the eye sees a cell's shaded underside, lit at its sun-facing edge; away from it, the side the sun lights faces the
   // eye (the way's share there: rim.away): the east's cells glow through, never an orange outline round a dark core
-  let lit = smoothstep(${f(H.rim.floor)}, 1.0, exp(-${f(H.rim.k)} * (way + ${f(H.thin[0])} * depth) * mix(${f(H.rim.away)}, 1.0, toward)));   // under rim.floor: the shade's blue, no dim orange
+  let gone = 1.0 - smoothstep(-0.03, 0.0, s.y);   // the sun gone from the lake: the afterglow lights the deck through, from the arch too
+  let lit = smoothstep(${f(H.rim.floor)}, 1.0, exp(-${f(H.rim.k)} * mix(1.0, ${f(H.rim.after)}, gone) * (way + ${f(H.thin[0])} * depth) * mix(${f(H.rim.away)}, 1.0, toward)));   // under rim.floor: the shade's blue, no dim orange
   // the sun's colour fades with its share into the shade (a dim gold reads brown): the deep parts take its light as a grey on the slate
   let warm = mix(vec3f(dot(sunC, vec3f(0.2126, 0.7152, 0.0722))) / max(sunC, vec3f(1e-4)), mix(vec3f(1.0), vec3f(${H.edgeWarm.map(f).join(', ')}), lit), sqrt(lit));
   // the sun's side of the sky the lit edges brightest; away from it they read softer (away: the share left at the sun's back)
   let fwd = (1.0 + ${f(H.fwd[0])} * pow(max(dot(d, s), 0.0), ${f(H.fwd[1])}) * lit) * mix(${f(H.away)}, 1.0, toward);
   // its body: the zenith's slate blue grey, darker into a thick core; the lit parts the sun's colour, not the sun's and the blue's (a salmon)
-  let body = dot(LIGHT.sky.rgb, vec3f(0.2126, 0.7152, 0.0722)) * vec3f(${H.bodyTint.map(f).join(', ')}) * (${(H.body / Math.PI).toFixed(5)} * mix(1.0, ${f(H.coreDim)}, depth) * (1.0 + ${f(H.afterK)} * (1.0 - smoothstep(-0.03, 0.0, s.y))) * (1.0 - min(${f(H.bodyOut)} * lit, 1.0)));
+  let body = dot(LIGHT.sky.rgb, vec3f(0.2126, 0.7152, 0.0722)) * vec3f(${H.bodyTint.map(f).join(', ')}) * (${(H.body / Math.PI).toFixed(5)} * mix(1.0, ${f(H.coreDim)}, depth) * (1.0 + ${f(H.afterK)} * gone) * (1.0 - min(${f(H.bodyOut)} * lit, 1.0)));
   // a lit edge hides the sky behind it (its light, not the blue's: a gold rim, not a salmon one); it tapers with the density, no cut
   let cov = a + (1.0 - a) * min(${f(H.litCover)} * lit, 1.0) * smoothstep(0.0, 0.22, dn) * k * select(1.0, ${f(H.mirrorK)}, pxK > 1.0);
   return vec4f(acc.rgb * (1.0 - cov) + (sunC * warm * (pow(lit, ${f(H.litPow)}) * fwd * ${f(H.thin[1])}) + body) * cov, acc.a * (1.0 - cov));
@@ -111,7 +112,7 @@ fn highDeck(d: vec3f, pxK: f32) -> vec4f {
 // view's sine over gap.mu), the evening's deck only
 fn skyUnderHigh(d: vec3f, c: vec3f, pxK: f32) -> vec3f {
   let h = highDeck(d, pxK);
-  let g = mix(vec3f(1.0), vec3f(${H.gap.tint.map(f).join(', ')}), highShare() * smoothstep(${f(H.gap.mu[0])}, ${f(H.gap.mu[1])}, d.y));
+  let g = mix(vec3f(1.0), vec3f(${H.gap.tint.map(f).join(', ')}), highShare() * smoothstep(${f(H.gap.mu[0])}, ${f(H.gap.mu[1])}, d.y) * step(pxK, 1.0));   // the sky draw only: the lake's mirror keeps its own
   return c * g * h.a + h.rgb;
 }`;
 };
