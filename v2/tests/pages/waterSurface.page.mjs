@@ -1,6 +1,7 @@
 // #56 M1, the water's surface (render/water-surface.js): Ultra's foam reaches the wind-4 whitecaps (bright foam pixels), with
 // no page errors; the glint's glitter draws no tiles in the broad morning glint by the marina; no white slabs on the water (the
-// whitecaps at Sand Harbor, the dusk path Off Fannette). (The colour check against the water before went with its flag.)
+// whitecaps at Sand Harbor, the dusk path Off Fannette); in the afterglow the near wave crests take the rose sky's hue, not the
+// day's teal (blue flecks). (The colour check against the water before went with its flag.)
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/waterSurface.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -115,6 +116,14 @@ try {
     check(d.blobs.max < 25000, `18:45 Off Fannette ${name}: the dusk path is no flat white sheet (largest white piece ${d.blobs.max} px)`);
     check(d.blobs.small >= 250, `18:45 Off Fannette ${name}: the dusk path sparkles (${d.blobs.small} sparks of 2-60 px)`);
   }
+  // the afterglow, 20:35, 15 m over the open lake off Ski Run, toward the set sun: the crests' blend (render/water-surface.js SURF.jelly)
+  // goes to the sky's hue through the thin water at a low sun; in the day's teal under the rose sky it read as blue flecks over the near
+  // water (7.1 % of its pixels cyan-blue: blue over red by 30 levels and green over red; the navy troughs are not)
+  const glow = await shot('birth=ski-run&hour=20.58&cloudcov=0.3&quality=high&campos=7257,15,-2095&camlook=7170,8,-2145');
+  let cyan = 0, nw = 0;
+  for (let y = Math.floor(0.6 * H); y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, [r, gg, b] = [glow.png.data[i], glow.png.data[i + 1], glow.png.data[i + 2]]; nw++; if (b - r > 30 && gg > r) cyan++; }
+  check(!glow.errors.length, `20:35 afterglow low over the lake: no page errors (${glow.errors.slice(0, 2).join(' | ')})`);
+  check(cyan / nw < 0.02, `20:35 afterglow low over the lake: no blue flecks on the rose water (${(100 * cyan / nw).toFixed(2)} % of the near water cyan-blue, under 2 %)`);
 } finally { await browser.close(); }
 if (fails) { console.log(`${fails} FAIL`); process.exit(1); }
 console.log('all PASS');
