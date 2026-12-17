@@ -21,6 +21,7 @@
 //                  foam at her waterline and round young rings, the slick (the calmed ripples) on her track. The water reads
 //                  it as it reads the boat's wake (the mirror bends, the foam's look, the slick).
 // Nothing is drawn, dispatched or written while she is not in the water.
+import { SPEC_AA_WGSL } from './specAA.js';
 import { ATMO_WGSL, SKY_READ, AP_READ } from './sky.js';
 import { WATER_WGSL } from './terrain.js';
 import { UNDERWATER_WGSL } from './underwater.js';
@@ -74,15 +75,7 @@ ${SHADOW_STRUCT}
 @group(2) @binding(3) var<uniform> SH: Shadow;
 ${SHADOW_READ('tShadowK', 'sShadowK')}
 fn sunPerp() -> vec3f { let rC = Rg + F.sky.z; let s = normalize(F.sun.xyz); return F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0); }
-fn ggxSpec(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
-  let a2 = max(rough * rough * rough * rough, 1e-4);
-  let h = normalize(v + l);
-  let nh = max(dot(n, h), 0.0); let nv = max(dot(n, v), 1e-3); let nl = max(dot(n, l), 0.0); let vh = max(dot(v, h), 0.0);
-  let d = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
-  let f = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
-  let vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2) + 1e-5);
-  return d * f * vis * nl;
-}
+${SPEC_AA_WGSL}
 fn ambientAt(n: vec3f) -> vec3f {
   let up = clamp(n.y, -1.0, 1.0);
   let side = 1.0 - abs(up);

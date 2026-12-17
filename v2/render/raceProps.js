@@ -16,6 +16,7 @@
 //   RP.putBoat('sloop' | 'far', pose, colour, label, dither, tint)   a sailboat with her own trim and her crossfade's screen door
 //   RP.lakeBegin(); RP.lakePutBoat(kind, pose, colour, art, dither, tint); RP.lakeEnd()   the lake's layer
 //   RP.draw(pass, c)
+import { SPEC_AA_WGSL } from './specAA.js';
 import { ATMO_WGSL, SKY_READ, AP_READ } from './sky.js';
 import { LOD_CUT_WGSL } from './lodCut.js';
 import { sailArtAtlas, SAIL_ART_WGSL, CLOTH_LIN } from './sailArt.js';
@@ -174,15 +175,7 @@ ${AP_READ}
 @group(2) @binding(3) var<storage, read> SN: array<vec4f>;
 ${SAIL_ART_WGSL}
 fn sunPerp() -> vec3f { let rC = Rg + F.sky.z; let s = normalize(F.sun.xyz); return F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0) * F.storm.y; }
-fn ggxSpec(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
-  let a2 = max(rough * rough * rough * rough, 1e-4);
-  let h = normalize(v + l);
-  let nh = max(dot(n, h), 0.0); let nv = max(dot(n, v), 1e-3); let nl = max(dot(n, l), 0.0); let vh = max(dot(v, h), 0.0);
-  let d = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
-  let f = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
-  let vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2) + 1e-5);
-  return d * f * vis * nl;
-}
+${SPEC_AA_WGSL}
 ${BOAT_LIGHT_WGSL}
 const CLOTHS = array<vec3f, 6>(${CLOTH_LIN.map((c) => `vec3f(${c.join(', ')})`).join(', ')});
 const CLOTH_T = array<f32, 6>(${CLOTH_TAU.join(', ')});
@@ -347,7 +340,7 @@ fn boatCol(v: PV, n: vec3f, alb0: vec3f, tau: f32) -> vec3f {
     else if (v.boat.w > 5.5 && v.boat.w < 6.5) { rough = 0.85; }      // canvas: the dodger, the lazy bag
     else if (v.boat.w > 6.5 && v.boat.w < 7.5) { rough = 0.08; }      // the dodger's windows
     else { rough = 0.6; }                                             // the deck, the well
-    col = alb / PI * (eSun * nl + amb) + ggxSpec(n, V, s, rough, F0) * eSun + skyMirror(R) * fres * (1.0 - 0.7 * rough);
+    col = alb / PI * (eSun * nl + amb) + ggxSpec(n, V, s, rough, F0) * eSun + skyMirror(R) * fres * (1.0 - 0.7 * specRough(rough, n));
   }
   var Tair = vec3f(1.0);
   let inS = aerialParts(v.pos.xy, v.wp, &Tair);

@@ -129,7 +129,7 @@ fn shadeK(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sunK: f3
   let diff = alb * (1.0 - metal) / PI * (eSun * nl + eSky);
   var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-  return diff + (skyMirror(R) * fres * (1.0 - 0.8 * rough) * mix(0.35, 1.0, skyK) + ggxSpec(n, V, s, rough, f0) * eSun) * spK;
+  return diff + (skyMirror(R) * fres * (1.0 - 0.8 * specRough(rough, n)) * mix(0.35, 1.0, skyK) + ggxSpec(n, V, s, rough, f0) * eSun) * spK;
 }
 fn segD(p: vec2f, s: vec4f) -> f32 { let a = s.xy; let b = s.zw; let ab = b - a; let t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0); return length(p - a - ab * t); }
 // the name's ink (0..1) at (u, v) in letter units from the name's centre (a cap 7 tall; the advance ${PONTOON.text.adv}); aa: a pixel in units

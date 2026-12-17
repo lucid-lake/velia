@@ -14,10 +14,9 @@
 //      sees most of) and a deeper cobalt over the basin. The bed's own column (render/bed.js: the shelf's teal turning to v2's navy by
 //      19 m) is lifted to the cobalt wherever it is darker (render/water.js colLift, over the light's path down and up as the bed's),
 //      so the shelf turns into the cobalt with no dark band at the drop-off; the body is laid over the bed there (cover).
-//   3. The sun's glitter from above: its facets are millimetres to centimetres and a pixel is half a metre, so the facet gathering
-//      (made for an eye near the water) reads a smooth disc there. A pixel's share of the lobe is drawn instead from the few wave
-//      faces its cell holds: a cell a little over the pixel (glitCell), lit by a heavy-tailed hash (its mean a little over 1, so the path's
-//      mean light on screen holds) that twinkles (glitRate), so the sun's footprint reads as a field of small sparks over the blue body.
+//   3. The sun's glitter from above is the resolved waves' own: its facets are millimetres to centimetres and a pixel is half a
+//      metre, so render/water.js turns the facet gathering off there and the 12 and 2.1 m tiles' slopes at the pixel, with what the
+//      pixel cannot resolve in the lobe's width (render/water-aa.js), draw the path; nothing here.
 // Every noise runs on the pixel (a value noise on a short integer hash): the water's far vertex cells are hundreds of metres, too
 // coarse to carry a kilometre noise without facets.
 //   AIR_WATER          the numbers
@@ -51,9 +50,6 @@ export const AIR_WATER = Object.freeze({
   tone: 0.2,                                      // the water's brightness from above at full roughness swing (±; rough water darker)
   sheen: 0.3,                                     // rough water's mirror toward the sky's mean, glassy water's away from it (at full swing)
   gustEdgeM: 60,                                  // m: a gust patch's edge from above eases over this (a pixel's contour at a boat's eye)
-  // the glitter: its cell (× the footprint, at least m), its rows' turn off the world's axes (rad), its tail and floor (gain f + (1 − f)(k + 1) u^k), its twinkles a second
-  glitCell: Object.freeze([1.0, 0.3]), glitTurn: 0.47, glitK: 3, glitFloor: 0.5, glitRate: 2.5,
-  glitLift: 1.2,                                  // the sparks' mean over the lobe's: the frame's tone curve clips the brightest, so the path's mean on screen holds
 });
 const A = AIR_WATER, BIN = SPUME.binDeg * Math.PI / 180;
 const NOISE_K = 0.85;   // the value noise's spread (as wide a field as a Perlin's)
@@ -95,17 +91,6 @@ export const airSheen = (sky, eSky, m, k) => { const t = (m - 1) / (m + 1) * k *
 export const airTint = (d) => mix3(A.dropTint, A.deepTint, smooth(A.deep[0], A.deep[1], d));
 // the gust contour's widening from above (× the pixel's) at a footprint fp m (the WGSL's awGustSoft)
 export const airGustSoft = (fp) => Math.max(A.gustEdgeM / Math.max(fp, 0.05), 1);
-// the glint's gain from above at a rest point for a footprint fp m at time t s: a cell's hash u, f + (1 − f)(k + 1) u^k (mean 1) × glitLift, redrawn at
-// glitRate a second at each cell's own phase; the cells laid in rows turned glitTurn rad off the world's axes, each row slid along by
-// its own hash, so no square grid lines up across the sparks at 2x
-const GL_C = Math.cos(A.glitTurn), GL_S = Math.sin(A.glitTurn);
-export function airGlitter(x, z, fp, t) {
-  const c = Math.max(A.glitCell[0] * fp, A.glitCell[1]), Y = Math.floor((-x * GL_S + z * GL_C) / c);
-  const X = Math.floor((x * GL_C + z * GL_S) / c + 0.5 * (hash(Y, 7919) + 1));
-  const it = Math.floor(t * A.glitRate + 32 * (hash(X, Y) + 1));
-  const u = 0.5 + 0.5 * hash(X ^ Math.imul(it, 0x3c6ef372), Y + it);
-  return A.glitLift * (A.glitFloor + (1 - A.glitFloor) * (A.glitK + 1) * u ** A.glitK);
-}
 export const airToneOf = (m) => 1 - A.tone * Math.min(1, Math.max(-1, Math.log2(m) / A.gain));
 // the bed's own column tint at a depth (render/bed.js: the shelf's teal × the column, turning to the body by its deepM), keep the frame's
 export const airBedTint = (d, keep = 1) => mix3(TINT_SHELF.map((c) => c / keep), [1, 1, 1], smooth(PHOTO_LOOK.shelfM, PHOTO_LOOK.deepM, d));
@@ -160,14 +145,6 @@ fn awToneOf(m: f32) -> f32 { return 1.0 - ${f(A.tone)} * clamp(log2(m) / ${f(A.g
 fn awSheen(sky: vec3f, eSky: vec3f, m: f32, k: f32) -> vec3f { let f = (m - 1.0) / (m + 1.0) * k * ${f(A.sheen)}; return max(sky + (eSky / 3.14159265 - sky) * f, sky * 0.5); }
 // the gust contour's widening from above (× the pixel's) at a footprint fp m: the edge eases over gustEdgeM m (airGustSoft)
 fn awGustSoft(fp: f32) -> f32 { return max(${f(A.gustEdgeM)} / max(fp, 0.05), 1.0); }
-// the glint's gain from above (airGlitter): a cell's spark, mean glitLift
-fn awGlitter(xz: vec2f, fp: f32, t: f32) -> f32 {
-  let c = max(${f(A.glitCell[0])} * fp, ${f(A.glitCell[1])}); let Y = i32(floor(dot(xz, vec2f(${f(-+Math.sin(A.glitTurn).toFixed(6))}, ${f(+Math.cos(A.glitTurn).toFixed(6))})) / c));
-  let X = i32(floor(dot(xz, vec2f(${f(+Math.cos(A.glitTurn).toFixed(6))}, ${f(+Math.sin(A.glitTurn).toFixed(6))})) / c + 0.5 * (awHash(Y, 7919) + 1.0)));
-  let it = i32(floor(t * ${f(A.glitRate)} + 32.0 * (awHash(X, Y) + 1.0)));
-  let u = 0.5 + 0.5 * awHash(X ^ (it * 0x3c6ef372), Y + it);
-  return ${f(A.glitLift * A.glitFloor)} + ${f(+(A.glitLift * (1 - A.glitFloor) * (A.glitK + 1)).toFixed(6))} * pow(u, ${f(A.glitK)});
-}
 // the bed's own column tint at a depth (airBedTint), in the water's units (the bed's column takes the frame's keep past the shelf,
 // the water's colour takes it at the end)
 fn awBedTint(d: f32, keep: f32) -> vec3f { return mix(${v3(TINT_SHELF.map((c) => +c.toFixed(4)))} / keep, vec3f(1.0), smoothstep(${f(PHOTO_LOOK.shelfM)}, ${f(PHOTO_LOOK.deepM)}, d)); }

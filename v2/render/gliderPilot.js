@@ -151,8 +151,8 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
     if (INS[I + 11u].w > 0.5) { skyAdd += sunPerp() * ${v3(COCKPIT_BOUNCE.warm)} * ${COCKPIT_BOUNCE.k.toFixed(3)} * (0.5 - 0.5 * dot(c1, nF)); sunVis *= cockpitSun(v.lp, vec3f(dot(c0, s), dot(c1, s), dot(c2, s))); skyMul *= ${COCKPIT_SUN.glass.toFixed(3)}; seatUp = c1; } }`],
   // the seated pilot's gloss mirrors the sky only where it looks up out of the cockpit (seatUp: the airframe's up; a downward look sees
   // the tub, not the sky: the sky's pale blue had ringed the gloves and the sleeves)
-  ['  let env = skyMirror(R) * fres * (1.0 - 0.8 * rough) * (1.0 - 0.92 * fabric) * (1.0 - 0.5 * skin);',
-    `  let env = skyMirror(R) * fres * (1.0 - 0.8 * rough) * (1.0 - 0.92 * fabric) * (1.0 - 0.5 * skin) * select(1.0, smoothstep(${SEAT_ENV[0].toFixed(3)}, ${SEAT_ENV[1].toFixed(3)}, dot(reflect(-V, n), seatUp)), dot(seatUp, seatUp) > 0.5);`],
+  ['  let env = skyMirror(R) * fres * (1.0 - 0.8 * specRough(rough, n)) * (1.0 - 0.92 * fabric) * (1.0 - 0.5 * skin);',
+    `  let env = skyMirror(R) * fres * (1.0 - 0.8 * specRough(rough, n)) * (1.0 - 0.92 * fabric) * (1.0 - 0.5 * skin) * select(1.0, smoothstep(${SEAT_ENV[0].toFixed(3)}, ${SEAT_ENV[1].toFixed(3)}, dot(reflect(-V, n), seatUp)), dot(seatUp, seatUp) > 0.5);`],
   ['      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;',
     `      alb = b; rough = mix(mix(0.55, 0.9, clothK), 0.85, tights); fabric = clothK; skinK = 1.0 - max(cloth, col.z); sheen = 0.55 * cloth;
       // the free-flight pilot's jacket and trousers: a dull wind-proof nylon (SUIT.finish: its roughness and its grazing sheen), never a satin's pale rim

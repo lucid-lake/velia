@@ -9,6 +9,7 @@
 //   each frame: boat.update(pose, { t, focalPx, sun })  → the model matrices, the sails' shape (when the trim moved), the lines
 //   graph: boat.shadow(enc, c, ts) as the first pass; boat.draw(pass, c) in the scene after the terrain
 // M4: the compass card and the pedestal pod (render/boatInstruments.js) ride three more slots, drawn after v1's models.
+import { SPEC_AA_WGSL } from './specAA.js';
 import { wgslStruct } from '../engine/uniforms.js';
 import { LOD_CUT_WGSL } from './lodCut.js';
 import { mat4, multiply, invert } from '../engine/math.js';
@@ -282,15 +283,7 @@ fn shadowAt(p: vec3f, nl: f32) -> f32 {
   s += textureSampleCompare(tShadow, sShadow, uv + vec2f(0.5, 0.5) * d, lp.z - bias);
   return s * 0.25;
 }${navLightWgsl('SH')}
-fn ggxSpec(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
-  let a2 = max(rough * rough * rough * rough, 1e-4);
-  let h = normalize(v + l);
-  let nh = max(dot(n, h), 0.0); let nv = max(dot(n, v), 1e-3); let nl = max(dot(n, l), 0.0); let vh = max(dot(v, h), 0.0);
-  let d = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
-  let f = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
-  let vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2) + 1e-5);
-  return d * f * vis * nl;
-}
+${SPEC_AA_WGSL}
 ${BOAT_OWN_LIGHT_WGSL}
 // Under the water (fix/v2-keel-visible, 2026-11-18: the keel unseen in a knockdown; a dark fin through clear water is right as
 // long as the physics holds, each water clarity its own). Below the drawn
@@ -431,7 +424,7 @@ fn solidCol(v: V) -> vec3f {
   let diff = alb * (1.0 - metal) / PI * (eSun * nl + eSky + navLightAt(v.world, n));
   var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-  let env = skyMirror(R) * fres * (1.0 - 0.7 * rough);   // the sky's mirror, dull on a rough surface
+  let env = skyMirror(R) * fres * (1.0 - 0.7 * specRough(rough, n));   // the sky's mirror, dull on a rough surface (or one bending faster than a pixel)
   let spec = ggxSpec(n, V, s, rough, f0) * eSun + moonSpecAt(n, V, rough, f0);   // the moon's sheen with the sun's
   var col = diff + env * envK * (1.0 - 0.88 * cloth) + spec * specK * (1.0 - 0.6 * cloth);   // (envK: a rope's grazing Fresnel off loose fibres is no mirror: it outlined each tube in sky blue in the shaded well)
   // the rope's fibre fuzz: loose filaments at the silhouette catch the light (a soft rim, the cover's own colour, a little lighter)

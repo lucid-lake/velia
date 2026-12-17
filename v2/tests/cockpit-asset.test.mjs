@@ -135,3 +135,14 @@ test('#46: the wide bake: a desktop wider than 2.05:1 loads it; its shell is v1\
   assert.ok(Math.abs(w.json.hw - 4.95) < 1e-6 && Math.abs(d.json.hw - 3.3) < 1e-6, `hw ${d.json.hw} → ${w.json.hw}`);
   assert.equal(w.json.meshes.length, d.json.meshes.length, 'the same parts');
 });
+
+import { ATLAS, ATLAS_SAMPLER, atlasMipLevels } from '../render/cockpit.js';
+test('the atlas reads through a full mip chain in linear light: down to one texel, an sRGB view, trilinear with 8 × anisotropy', async () => {
+  const { json } = await load('desktop');
+  const n = atlasMipLevels(json.atlas.w, json.atlas.h);
+  assert.equal(Math.max(json.atlas.w, json.atlas.h) >> (n - 1), 1, `${n} levels end at one texel`);
+  assert.equal(atlasMipLevels(1, 1), 1); assert.equal(atlasMipLevels(1024, 512), 11);
+  assert.equal(ATLAS.view, `${ATLAS.format}-srgb`, 'the view decodes sRGB before the filter');
+  assert.equal(ATLAS_SAMPLER.mipmapFilter, 'linear'); assert.equal(ATLAS_SAMPLER.minFilter, 'linear'); assert.equal(ATLAS_SAMPLER.magFilter, 'linear');
+  assert.equal(ATLAS_SAMPLER.maxAnisotropy, 8);
+});
