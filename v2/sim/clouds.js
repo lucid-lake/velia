@@ -36,6 +36,11 @@ export function startSky({ flag = null, card = null, explicit = false, storm = f
   return explicit || storm ? 'fair' : 'clear';
 }
 export const DECK = Object.freeze({ coverage: DEFAULT_COVER, type: 0.35, base: 700, thickness: 900, density: 0.04 });
+// air mode's deck cloud dome: its top over a column falls with the column's strength (the shape over the coverage's cut, 0 at the
+// outline, 1 at a core), to DOME.edge of the type's top at the outline; one top over the whole footprint drew every far cumulus seen
+// side-on from a wing as a box with a flat top and straight sides (the opaque cloud is its footprint stood up). The storm cell's towers
+// keep their flat-topped column; Sail, under the deck, keeps its lumpy outlines
+export const DOME = Object.freeze({ edge: 0.35 });
 export const KEY = Object.freeze({
   desktop: [2048, 512], phone: [1024, 256],   // azimuth × elevation texels; phone under PHONE_PX backing pixels
   phonePx: 0.6e6, layers: 3, cycleFrames: 60,   // a full key per second at 60 Hz (the live loop; captures step the same)
@@ -327,15 +332,16 @@ import { smooth } from '../../src/sim/core/math.js';
 // the density algebra at one sample (the WGSL's `baseDensity` + `erode`), from the noise values already fetched:
 // shape, detail in 0..1 (stretched), the weather map's coverage and type variations in 0..1, h the height fraction in
 // the slab, the deck's coverage and type; cell: the storm cell's weight here (0 fair); fade: the detail's share taken by its mean
-// (air mode's key: a texel wider than the detail's cells, KEY.detailFadeM). Returns the eroded density 0..1.
-export function cloudDensity({ shape, detail, wR, wG, h, coverage, type, cell = 0, cellCover = 0, fade = 0 }) {
+// (air mode's key: a texel wider than the detail's cells, KEY.detailFadeM); air: air mode (the deck's dome, DOME). Returns the eroded density 0..1.
+export function cloudDensity({ shape, detail, wR, wG, h, coverage, type, cell = 0, cellCover = 0, fade = 0, air = false }) {
   if (h <= 0 || h >= 1) return 0;
   // M5e: in the storm cell (v1's hooks): the type toward towers, a flat base, the coverage held under 1
   const mc = cell * (cellCover > 0.001 ? 1 : 0) * sat(cellCover);
   const t = lerp(sat(type + (wG - 0.5) * 0.5), 0.97, mc);
-  const hTop = lerp(0.3, 1.0, t);
-  const grad = smooth(0, lerp(lerp(0.35, 0.1, t), 0.015, mc), h) * (1 - smooth(hTop * 0.55, hTop, h));
   const cov = Math.max(sat(coverage + (wR - 0.5) * 0.7 + cell * cellCover), mc * 0.82);
+  const core = sat((shape - (1 - cov)) / Math.max(cov, 0.05));
+  const hTop = lerp(0.3, 1.0, t) * lerp(lerp(DOME.edge, 1, Math.sqrt(core)), 1, air ? mc : 1);
+  const grad = smooth(0, lerp(lerp(0.35, 0.1, t), 0.015, mc), h) * (1 - smooth(hTop * 0.55, hTop, h));
   const d = sat((shape * grad - (1 - cov)) / Math.max(cov, 0.05)) * sat(cov * 1.5);
   if (d <= 0) return 0;
   const dm = lerp(lerp(detail, 1 - detail, sat(h * 4)), 0.5, fade);   // wispy under, billowy above; far, the mean

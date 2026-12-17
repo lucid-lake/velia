@@ -13,7 +13,7 @@
 import { ATMO_WGSL, TRANS_READ, NIGHT_SKY_WGSL } from './sky.js';
 import { NIGHT } from '../sim/night.js';   // look/v2-night-look: the clouds' share of the airglow
 import { CLOUD_STRUCT } from './cloud-read.js';
-import { KEY, DECK, PARAM_FLOATS, keySizeFor, createKeySchedule, cloudDrift, fillParams, STRETCH, cloudLightMatch, highDeckShare, highDeckTile, highDeckLevel, tileHalf } from '../sim/clouds.js';
+import { KEY, DECK, DOME, PARAM_FLOATS, keySizeFor, createKeySchedule, cloudDrift, fillParams, STRETCH, cloudLightMatch, highDeckShare, highDeckTile, highDeckLevel, tileHalf } from '../sim/clouds.js';
 import { THERMAL_CLOUDS, rasterClouds, mapCentre, skyWeight } from '../sim/thermalClouds.js';
 import { NEAR } from '../sim/cloudsNear.js';
 
@@ -157,7 +157,7 @@ fn baseDensity(p: vec3f) -> Base {
   var hTop = mix(0.3, 1.0, t);
   var ramp = mix(mix(0.35, 0.1, t), 0.015, mc);
   var covDeck = CL.b.x + (wthr.x - 0.5) * 0.7;
-  var therm = 0.0;
+  var therm = 0.0; var thermK = 0.0;
   if (CL.i.x > 0.5) {
     // air mode: a cumulus over each strong thermal (the map's coverage and crown), its base flat on the slab's (the ceiling: a 30 m
     // ramp, not the deck's soft one); round the eye only these, the weather map's own clouds fading in toward the far sky
@@ -174,12 +174,16 @@ fn baseDensity(p: vec3f) -> Base {
     }
     let far = smoothstep(THERM_FADE.x, THERM_FADE.y, length(p.xz - CL.i.yz));
     let k = max(clamp(therm * 4.0, 0.0, 1.0), 1.0 - far);   // the thermal cloud's dome and flat base wherever the deck's own are faded out
-    hTop = mix(hTop, tc.g, k); ramp = mix(ramp, THERM_RAMP, k);
+    hTop = mix(hTop, tc.g, k); ramp = mix(ramp, THERM_RAMP, k); thermK = k;
     covDeck *= far;
   }
-  let grad = smoothstep(0.0, ramp, h) * (1.0 - smoothstep(hTop * 0.55, hTop, h));
   let cov = max(max(clamp(covDeck + m * CL.d.w, 0.0, 1.0), mc * 0.82), therm);
   let shape = textureSampleLevel(tNoise, sRep, q / SHAPE_M, 0.0).r;
+  // air mode: a deck cloud's dome (sim/clouds.js DOME), its top falling toward the outline with the column's strength; a thermal cloud
+  // keeps its map's crown, the storm cell its towers, Sail its deck as seen from the water
+  let core = clamp((shape - (1.0 - cov)) / max(cov, 0.05), 0.0, 1.0);
+  hTop *= mix(mix(${DOME.edge}, 1.0, sqrt(core)), 1.0, max(max(mc, thermK), 1.0 - CL.i.x));
+  let grad = smoothstep(0.0, ramp, h) * (1.0 - smoothstep(hTop * 0.55, hTop, h));
   var d = clamp((shape * grad - (1.0 - cov)) / max(cov, 0.05), 0.0, 1.0) * clamp(cov * 1.5, 0.0, 1.0);
   let inside = step(CL.b.z, p.y) * step(p.y, CL.b.z + th);
   o.d = d * inside; o.h = h; o.q = q;
