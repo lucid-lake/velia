@@ -10,7 +10,8 @@
 // Round 4 (the deck's cores read as brown smoke, its lit edges salmon, the 20:00 deck heavy, the pilot a dark figure):
 //   20:00 and 20:20      the upper sky's brown share (dark pixels, red over blue) small: the cores a slate, never a brown smoke; its
 //                        lit pixels gold-orange (blue well under red), not a salmon; at 20:00 the blue between the cells a deep blue
-//   20:00 the pilot      into the sun the hang pilot's suit keeps a warm read (its darkest eighth), not a black cut-out
+//   20:00 the pilot      into the sun the hang pilot and the harness a near silhouette with a warm edge, as in photos of a pilot
+//                        against a low sun (its darkest eighth): dark, never a lit beige figure, never a flat black cut-out
 //   20:15, 25° up        the deck over the glider (airscene=deck): its lit edges gold-orange
 // Run by `npm run test:pages:v2 -- sunsetFilm` (LAKESHORE_BASE set), or node v2/tests/pages/sunsetFilm.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -82,7 +83,7 @@ try {
   check(k0.warm[2] < 0.55 * k0.warm[0], `20:00: its lit pixels gold, not a salmon (${k0.warm})`);
   check(k0.coolShare > 0.3 && k0.cool[2] > k0.cool[0] + 35, `20:00: broken cells over a deep blue (${(k0.coolShare * 100).toFixed(0)} % of the upper sky blue, ${k0.cool})`);
   const pilot = darkEighth(open.png, PILOT);
-  check(lum(pilot) > 92, `20:00: the hang pilot into the sun keeps a warm read, not a dark figure (darkest eighth ${pilot}: ${lum(pilot).toFixed(0)})`);
+  check(lum(pilot) > 40 && lum(pilot) < 92 && pilot[0] > pilot[2], `20:00: the hang pilot into the sun a near silhouette with a warm edge, never lit beige nor a black cut-out (darkest eighth ${pilot}: ${lum(pilot).toFixed(0)})`);
 
   const mid = await shot(WEST, 20.33), midBare = await shot(WEST, 20.33, '&clouds=0');
   const k1 = skyClasses(mid.png, 0.24);
