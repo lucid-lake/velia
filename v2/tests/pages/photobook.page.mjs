@@ -1,7 +1,7 @@
 // The Photobook on the real v2 page: the menu card's row, the book over the menu, the full-screen view, the downloads, the phone's list.
 //   desktop 1280 x 720   the row reads SETUP KEYS PHOTOBOOK LOGBOOK; PHOTOBOOK opens the book in Setup's place, on the left, using the height, with the
 //                        live lake on the right (the chart out, the Menu card aside) and the boat framed beside it; tabs Emerald Bay, South
-//                        Lake, Zephyr Cove, Sand Harbor, Tahoe City, After dark (a place with no still has none); a place's three pictures on one full page: a large print on top, a pair
+//                        Lake, Zephyr Cove, Sand Harbor, Tahoe City, After dark (a place with no still has none); a place's three pictures on one full page (Zephyr Cove; Emerald Bay's four go two to a page): a large print on top, a pair
 //                        beneath, each tilted a little with its caption beneath; no header (the tab names the place); only the visible
 //                        prints are requested; Enter opens a picture full screen, the arrow keys walk the pictures, Esc steps
 //                        back to the book, Esc closes it to the menu (still open, the chart back); the Desktop pill saves a file named with its size
@@ -55,17 +55,22 @@ try {
     const [bl, bt, br, bb] = s.book ?? [0, 0, 1280, 0];
     check(bl > 20 && bl < 90 && br <= 1280 * 0.58 && bt < 60 && bb > 690, `desktop: the book sits in Setup's place, left, the whole height, the right ${Math.round(100 - br / 12.8)} % of the screen left to the lake (${s.book?.map(Math.round)})`);
     const loaded = await page.evaluate(() => [...document.querySelectorAll('.lk-photobook .pb-print img')].map((i) => i.complete && i.naturalWidth > 0));
-    const others = thumbs.filter((f) => !/thumb-(emerald|tessie|rainbow)\./.test(f));
-    check(s.mounts.join() === 'emerald,tessie,rainbow' && loaded.length === 3 && loaded.every(Boolean) && others.length === 0, `desktop: Emerald Bay's three pictures on one page, all loaded, and no other picture's print requested (${s.mounts}; ${loaded}; ${others})`);
-    const [hero, pa, pb] = s.prints;
-    check(s.prints.length === 3 && hero.w >= 420 && pa.w >= 250 && pb.w >= 250 && hero.w > pa.w && hero.y < pa.y - 150 && Math.abs(pa.y - pb.y) < 12 && pb.x - pa.x > 200 && s.prints.every((p) => Math.abs(p.rot) > 0.05 && Math.abs(p.rot) <= 1.5), `desktop: a large print on top, a pair beneath it, each tilted at most 1.5° (${JSON.stringify(s.prints.map((p) => [p.w, Math.round(p.x), Math.round(p.y), +p.rot.toFixed(2)]))})`);
-    const fill = await page.evaluate(() => { const b = document.querySelector('.lk-photobook .lb-body').getBoundingClientRect(), last = [...document.querySelectorAll('.lk-photobook .pb-words')].reduce((m, w) => Math.max(m, w.getBoundingClientRect().bottom), 0), first = document.querySelector('.lk-photobook .pb-print').getBoundingClientRect().top; return { gap: Math.round(b.bottom - last + first - b.top), head: document.querySelectorAll('.lk-photobook .lb-ph').length, pager: document.querySelectorAll('.lk-photobook .lb-pg').length }; });
-    check(fill.gap <= 60 && fill.head === 0 && fill.pager === 0, `desktop: the page is full, with no header and no pager on a one-page place (${JSON.stringify(fill)} px of bare paper above and below)`);
+    const others = thumbs.filter((f) => !/thumb-(emerald|tessie)\./.test(f));
+    const pager = await page.evaluate(() => document.querySelectorAll('.lk-photobook .lb-pg').length);
+    check(s.mounts.join() === 'emerald,tessie' && loaded.length === 2 && loaded.every(Boolean) && others.length === 0 && pager > 0, `desktop: Emerald Bay's four pictures over two pages of two, the first page's two loaded with a pager, and no other picture's print requested (${s.mounts}; ${loaded}; ${others}; pager ${pager})`);
     if (SHOT) await page.screenshot({ path: `${SHOT}/photobook-open.png` });
     await page.keyboard.press('ArrowDown'); await wait(250);
     s = await st(page);
     check(s.section === 'south' && s.mounts.join() === 'skirun,lakeside', `desktop: ↓ walks to South Lake, Off Ski Run's signature first (${s.section}; ${s.mounts})`);
-    await page.keyboard.press('ArrowUp'); await wait(250);
+    await page.keyboard.press('ArrowDown'); await wait(400);
+    s = await st(page);
+    check(s.section === 'zephyr' && s.mounts.join() === 'zephyr,glidecove,glidepilot', `desktop: ↓ again walks to Zephyr Cove, its three pictures on one page (${s.section}; ${s.mounts})`);
+    const [hero, pa, pb] = s.prints;
+    check(s.prints.length === 3 && hero.w >= 420 && pa.w >= 250 && pb.w >= 250 && hero.w > pa.w && hero.y < pa.y - 150 && Math.abs(pa.y - pb.y) < 12 && pb.x - pa.x > 200 && s.prints.every((p) => Math.abs(p.rot) > 0.05 && Math.abs(p.rot) <= 1.5), `desktop: a large print on top, a pair beneath it, each tilted at most 1.5° (${JSON.stringify(s.prints.map((p) => [p.w, Math.round(p.x), Math.round(p.y), +p.rot.toFixed(2)]))})`);
+    const fill = await page.evaluate(() => { const b = document.querySelector('.lk-photobook .lb-body').getBoundingClientRect(), last = [...document.querySelectorAll('.lk-photobook .pb-words')].reduce((m, w) => Math.max(m, w.getBoundingClientRect().bottom), 0), first = document.querySelector('.lk-photobook .pb-print').getBoundingClientRect().top; return { gap: Math.round(b.bottom - last + first - b.top), head: document.querySelectorAll('.lk-photobook .lb-ph').length, pager: document.querySelectorAll('.lk-photobook .lb-pg').length }; });
+    check(fill.gap <= 60 && fill.head === 0 && fill.pager === 0, `desktop: the page is full, with no header and no pager on a one-page place (${JSON.stringify(fill)} px of bare paper above and below)`);
+    if (SHOT) await page.screenshot({ path: `${SHOT}/photobook-zephyr.png` });
+    await page.keyboard.press('ArrowUp'); await wait(250); await page.keyboard.press('ArrowUp'); await wait(250);
     await page.focus('.lk-photobook [data-pic=emerald]'); await page.keyboard.press('Enter'); await wait(500);
     s = await st(page);
     check(s.full && /emerald/.test(s.shown) && /EMERALD BAY/i.test(s.geo) && /38°57′ N 120°06′ W/.test(s.geo), `desktop: Enter opens Emerald Bay full screen with its place and coordinates (${s.shown}; ${s.geo.replace(/\s+/g, ' ')})`);

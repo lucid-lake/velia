@@ -29,6 +29,7 @@ test('each tab shows its signature stills first; every still is in exactly one t
   assert.deepEqual(flatten(t).map((p) => p.row.id).sort(), [...LOAD_STILLS].sort());
   assert.equal(t.find((x) => x.id === 'dark').stills[0].id, 'fireworks');
   assert.equal(t.find((x) => x.id === 'emerald').stills[0].id, 'emerald');
+  assert.deepEqual(t.find((x) => x.id === 'emerald').stills.map((r) => r.id), ['emerald', 'tessie', 'rainbow', 'kayakers'], 'Emerald Bay: the slope, Tessie, the rainbow, then the kayakers off Fannette Island');
   assert.deepEqual(t.find((x) => x.id === 'south').stills.map((r) => r.id), ['skirun', 'lakeside'], 'South Lake: Off Ski Run, then Lakeside Marina');
   for (const [tab, id] of [['zephyr', 'zephyr'], ['sand', 'sandharbor'], ['tahoe', 'tahoecity']]) assert.equal(t.find((x) => x.id === tab).stills[0].id, id);
   assert.deepEqual(t.find((x) => x.id === 'zephyr').stills.map((r) => [r.id, r.photobook.title]), [['zephyr', 'The paddle-wheeler at Zephyr Cove\'s pier'], ['glidecove', 'Over Zephyr Cove'], ['glidepilot', 'On the bar, above the pines']], 'Zephyr Cove: the pier, then the two glider pictures');
