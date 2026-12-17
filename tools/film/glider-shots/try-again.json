@@ -5,7 +5,7 @@
   "duration": 3,
   "fps": 60,
   "size": [1920, 1080],
-  "url": { "birth": "fannette", "hour": 10.75, "seed": 1 },
+  "url": { "birth": "fannette", "hour": 20, "cloudcov": 0.3, "seed": 1 },
   "craft": "hang",
   "flight": "arcade",
   "start": "ready",
