@@ -11,20 +11,21 @@ import { LOAD_STILLS, PHONE_STILLS, SIGNATURE, STILL_ALIAS, FIRST_STILL, FIRST_S
 import { BIRTH_ALIAS, BIRTH } from '../sim/birthplace.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const ROWS = JSON.parse(readFileSync(resolve(ROOT, 'src/waters/tahoe-emerald.json'), 'utf8')).stillRows;
+const ALL_ROWS = JSON.parse(readFileSync(resolve(ROOT, 'src/waters/tahoe-emerald.json'), 'utf8')).stillRows;
+const ROWS = ALL_ROWS.filter((r) => r.load !== false);   // the loading turn's rows; load: false is a Photobook print only
 const SHELL = readFileSync(resolve(ROOT, 'v2/index.html'), 'utf8');
 
 const SIGS = ['skirun', 'lakeside', 'zephyr', 'sandharbor', 'tahoecity'];   // the five starts' signatures, after the Emerald Bay six
-const DESK_ONLY = ['glidecove', 'glidepilot', 'kayakers'];   // the two glider pictures over Zephyr Cove and the kayakers off Fannette Island (desktop only, no start's signature)
+const GLIDE = ['glidecove', 'glidepilot'];   // the two glider pictures over Zephyr Cove (desktop only, no start's signature)
 test('the turn: the stills at the bar, a signature for every start; a phone may show the glass boat and the day and dusk signatures', () => {
   const desk = stillsFor({ fireworks: true }), phone = stillsFor({ fireworks: false });
-  assert.deepEqual(desk, ['glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...DESK_ONLY]);
+  assert.deepEqual(desk, ['glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...GLIDE]);
   assert.deepEqual(desk, LOAD_STILLS);
   assert.equal(FIRST_STILL, 'glassboat');
   assert.deepEqual(phone, ['glassboat', 'emerald', ...SIGS]);
-  assert.deepEqual(rotationFrom('glassboat', desk), ['emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...DESK_ONLY]);
-  assert.deepEqual(rotationFrom('emerald', desk), ['fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...DESK_ONLY, 'glassboat']);
-  for (const gone of ['marina', 'kayak', 'teahouse']) assert.ok(!desk.includes(gone), `${gone} is out of the turn`);
+  assert.deepEqual(rotationFrom('glassboat', desk), ['emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...GLIDE]);
+  assert.deepEqual(rotationFrom('emerald', desk), ['fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...GLIDE, 'glassboat']);
+  for (const gone of ['marina', 'kayak', 'kayakers', 'teahouse']) assert.ok(!desk.includes(gone), `${gone} is out of the turn`);
 });
 
 test('pickStill: a start carried by the load shows its signature, with no session key, with site data blocked or not', () => {
@@ -45,7 +46,7 @@ test('pickStill: a start carried by the load shows its signature, with no sessio
 
 test('pickStill: the first load of a session is random over the device\'s set, a later one is the saved start\'s signature', () => {
   const seen = new Set();
-  for (let k = 0; k < 28; k++) seen.add(pickStill({ firstOfSession: true, rand: () => k / 28 }).id);
+  for (let k = 0; k < 26; k++) seen.add(pickStill({ firstOfSession: true, rand: () => k / 26 }).id);
   assert.deepEqual([...seen].sort(), [...LOAD_STILLS].sort(), 'every still comes up on some first load');
   assert.equal(pickStill({ firstOfSession: true, rand: () => 0.9999 }).why, 'first');
   const ph = new Set();
@@ -202,7 +203,7 @@ test('install: a slow first load on a desktop brings the others in after 6 s and
   P.run(ROTATE.afterMs - 1);
   assert.equal(P.bg.children.length, 1);
   P.run(1);
-  assert.deepEqual(P.bg.children.slice(1).map((i) => i.src), ['emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...DESK_ONLY].map((id) => `/brand/stills/load-${id}-1920.webp`), 'the others, in turn');
+  assert.deepEqual(P.bg.children.slice(1).map((i) => i.src), ['emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...GLIDE].map((id) => `/brand/stills/load-${id}-1920.webp`), 'the others, in turn');
   P.run(ROTATE.everyMs - ROTATE.afterMs);
   assert.ok(P.bg.children[1].classList.contains('on'), 'the first cross-fade at 8 s');
   assert.equal(P.b.textContent, 'Test Cove \u00b7 Lake Tahoe', 'the caption follows the picture');
@@ -229,7 +230,7 @@ test('install: a phone never rotates, Save-Data and a slow link keep one still',
 
 test('the rows: a name, a camera lat/lon inside the lake, three webp files on disk, one signature per start, the ids the module and the shell know', () => {
   assert.deepEqual(ROWS.map((r) => r.id), [...LOAD_STILLS]);
-  for (const r of ROWS) {
+  for (const r of ALL_ROWS) {   // a print only needs its files too: the Photobook shows them
     assert.ok(r.name && !/\s$/.test(r.name), `${r.id} has a name`);
     assert.ok(r.lat > 38.85 && r.lat < 39.3 && r.lon > -120.25 && r.lon < -119.85, `${r.id} lat/lon ${r.lat},${r.lon} is on Lake Tahoe`);
     for (const w of [960, 1280, 1920]) { const n = statSync(resolve(ROOT, `brand/stills/load-${r.id}-${w}.webp`)).size; assert.ok(n > 5_000 && n < 260_000, `load-${r.id}-${w}.webp is ${n} B`); }
@@ -239,11 +240,13 @@ test('the rows: a name, a camera lat/lon inside the lake, three webp files on di
   assert.deepEqual(ROWS.filter((r) => r.phone).map((r) => r.id), [...PHONE_STILLS]);
   const py = readFileSync(resolve(ROOT, 'tools/loading_shell.py'), 'utf8');
   assert.match(py, /STILL_IDS = tuple\(r\["id"\] for r in STILL_ROWS\)/, 'the shell\'s ids come from the rows');
+  assert.deepEqual(ALL_ROWS.filter((r) => r.load === false).map((r) => r.id), ['kayakers'], 'the kayakers are a Photobook print only, out of the turn');
 });
 
 test('the captions: every still has its own place over its own camera coordinates, whole minutes', () => {
   const places = JSON.parse(/data-places="([^"]*)"/.exec(SHELL)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
   const dm = (v, p, n) => { const a = Math.abs(v); let d = Math.floor(a), m = Math.round((a - d) * 60); if (m === 60) { d += 1; m = 0; } return `${d}\u00b0${String(m).padStart(2, '0')}\u2032 ${v >= 0 ? p : n}`; };
+  assert.deepEqual(Object.keys(places), ROWS.map((r) => r.id), 'a caption for each still in the turn, none for a print only');
   for (const r of ROWS) assert.deepEqual(places[r.id], [`${r.name} \u00b7 Lake Tahoe`, `${dm(r.lat, 'N', 'S')} ${dm(r.lon, 'E', 'W')}`], r.id);
   assert.equal(places.tessie[0], 'Off Baldwin Beach \u00b7 Lake Tahoe');
   assert.equal(places.fireworks[0], 'The narrows \u00b7 Lake Tahoe');

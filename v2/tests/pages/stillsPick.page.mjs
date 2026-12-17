@@ -18,7 +18,7 @@ const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : proces
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const ROWS = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../src/waters/tahoe-emerald.json'), 'utf8')).stillRows;
+const ROWS = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../src/waters/tahoe-emerald.json'), 'utf8')).stillRows.filter((r) => r.load !== false);   // the loading turn's rows (load: false is a Photobook print only)
 const ALL = ROWS.map((r) => r.id), PHONE = ROWS.filter((r) => r.phone).map((r) => r.id);
 const SHOT = process.env.STILLS_SHOT_DIR ?? null;   // evidence: the first paint of a reload into Off Fannette
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });

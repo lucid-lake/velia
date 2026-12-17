@@ -26,7 +26,8 @@ test('the tabs: only places with a picture, in the book\'s order; Boats waits fo
 test('each tab shows its signature stills first; every still is in exactly one tab', () => {
   const t = photobookTabs(ROWS);
   for (const tab of t) { const sig = tab.stills.map((r) => r.signature); assert.deepEqual(sig, [...sig].sort((a, b) => b - a), `${tab.id}: signatures first`); }
-  assert.deepEqual(flatten(t).map((p) => p.row.id).sort(), [...LOAD_STILLS].sort());
+  assert.deepEqual(flatten(t).map((p) => p.row.id).sort(), ROWS.map((r) => r.id).sort());
+  for (const id of LOAD_STILLS) assert.ok(ROWS.some((r) => r.id === id), `${id}: every loading still is a print`);
   assert.equal(t.find((x) => x.id === 'dark').stills[0].id, 'fireworks');
   assert.equal(t.find((x) => x.id === 'emerald').stills[0].id, 'emerald');
   assert.deepEqual(t.find((x) => x.id === 'emerald').stills.map((r) => r.id), ['emerald', 'tessie', 'rainbow', 'kayakers'], 'Emerald Bay: the slope, Tessie, the rainbow, then the kayakers off Fannette Island');
