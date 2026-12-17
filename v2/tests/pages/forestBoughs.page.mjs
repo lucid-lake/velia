@@ -1,7 +1,8 @@
 // The forest from above reads as a forest (render/forest.js ABOVE, TOP_CROWN_WGSL; scatter.js AIR_FILL; render/terrain.js the stand's floor):
 // over the dense pines above South Lake Tahoe (living/airScene.js forest) in air mode,
 //   100 m straight down at noon: a crown carries its needle tufts, lit on their tops and dark between, not a smooth blur: the mean step
-//     of the brightness between neighbouring pixels inside the crowns (dark green) is over BOUGH_MIN;
+//     of the brightness between neighbouring pixels inside the crowns (the trees' own dark green pixels: where the frame differs from
+//     the same frame without the forest) is over BOUGH_MIN (the photo under them 1.6: the whole frame's dark greens are the photo's);
 //     and each crown has a sun side and a shade side: the trees' own pixels (where the frame differs from the same frame drawn without
 //     the forest, ?layers) spread in brightness (a standard deviation) over SPREAD_OVER of that frame's dark greens (the aerial photo as
 //     the game draws it: its soft crowns; flat crowns or pale ghosts over them would not add their lit and shaded sides);
@@ -50,10 +51,11 @@ const W = 1280, H = 720, LATTICE_MAX = 2.3, RING = 1.25, CALM_MAX = 2.0, CARDS_3
 const S = AIR_SCENES.forest;
 const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
 // the crowns' detail: the mean step of the brightness between horizontal neighbours, over the pixels of the crowns (dark and green)
-function boughs(p) {
+function boughs(p, only = null) {
   let sum = 0, n = 0;
   for (let y = 0; y < H; y++) for (let x = 0; x < W - 1; x++) {
     const i = (y * W + x) * 4, j = i + 4;
+    if (only && !(only[i >> 2] && only[j >> 2])) continue;
     if (luma(p.data, i) > 90 || luma(p.data, j) > 90 || p.data[i + 1] < p.data[i]) continue;
     sum += Math.abs(luma(p.data, i) - luma(p.data, j)); n++;
   }
@@ -76,6 +78,12 @@ function paleStems(p) {
   let n = 0;
   for (let i = 0; i < p.data.length; i += 4) { const r = p.data[i], g = p.data[i + 1], b = p.data[i + 2]; if (luma(p.data, i) > 140 && Math.max(r, g, b) - Math.min(r, g, b) < 70) n++; }
   return n / (H * W);
+}
+// the trees' own pixels: where the frame differs from the same frame without the forest by 24 levels or more (a flag a pixel)
+function treeMask(a, b) {
+  const m = new Uint8Array(W * H);
+  for (let i = 0; i < a.data.length; i += 4) m[i >> 2] = Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) >= 24 ? 1 : 0;
+  return m;
 }
 // the trees' own pixels' spread: where the frame differs from the same frame without the forest, the standard deviation of their brightness
 function treeSpread(a, b) {
@@ -235,13 +243,14 @@ try {
   // (the factor is on linear light: on the tiles' sRGB brightness its 1 / 2.2 power)
   const lit = canopy(d300, LIT_R).mean, flown = canopy(photos.d300, LIT_R).mean * photos.d300.flown ** (1 / 2.2);
   check(lit > LIT_MATCH[0] * flown && lit < LIT_MATCH[1] * flown, `300 m straight down: the canopy's mean brightness ${lit.toFixed(1)}, the aerial photo's as flown ${flown.toFixed(1)} (${LIT_MATCH[0]} to ${LIT_MATCH[1]} of it)`);
-  const b = boughs(d100), pl = pale(d800);
-  check(b.n > 20000 && b.step > BOUGH_MIN, `100 m straight down: the crowns' boughs step ${b.step.toFixed(2)} levels between pixels over ${b.n} crown pixels (over ${BOUGH_MIN})`);
+  const pl = pale(d800);
   check(pl < PALE_MAX, `800 m straight down: the bare pale floor is ${(100 * pl).toFixed(1)} % of the frame (under ${100 * PALE_MAX} %)`);
   const pn = pale(d100);
   check(pn < PALE_NEAR, `100 m straight down: the pale floor is ${(100 * pn).toFixed(1)} % of the frame (under ${100 * PALE_NEAR} %)`);
   // the same frames without the forest: the aerial photo as the game draws it
   const [n100, n800] = await views(12, [[100, 90, 'n100'], [800, 90, 'n800']], { layers: 'terrain,sky,water' });
+  const crowns = treeMask(d100, n100), b = boughs(d100, crowns);
+  check(b.n > 20000 && b.step > BOUGH_MIN, `100 m straight down: the crowns' boughs step ${b.step.toFixed(2)} levels between pixels over ${b.n} crown pixels (over ${BOUGH_MIN})`);
   const sp = treeSpread(d100, n100), sp0 = spread(n100);
   check(sp > SPREAD_OVER * sp0, `100 m straight down: the crowns' brightness spreads ${sp.toFixed(1)} levels, the aerial photo's ${sp0.toFixed(1)} (over ${SPREAD_OVER} of it): a sun side and a shade side`);
   const li = lime(d800), li0 = lime(n800);
