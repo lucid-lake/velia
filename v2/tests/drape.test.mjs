@@ -47,6 +47,7 @@ test('every tile exists with the manifest\'s bytes; the set is inside its ceilin
   }
   assert.equal(total, man.bytes);
   assert.ok(total <= DRAPE.bytes && DRAPE.bytes < AIR_PACK.ceilingBytes, `${(total / 1e6).toFixed(2)} MB of ${DRAPE.bytes / 1e6} MB`);
+  assert.ok(DRAPE.bytes <= 16e6, 'the drape stays a 16 MB download at most');
 });
 
 test('neighbouring levels overlap past their soft edges: the drape is whole between them', () => {
@@ -73,7 +74,8 @@ test('the glider\'s places lie whole inside the drape', () => {
     ...(r.glider?.launches ?? []).map((l) => [l.id, ...l.slope]), ...(r.glider?.hills ?? []).flatMap((h) => h.ramps.map((p) => [`${h.id}-${p.id}`, ...p.at]))]);
   const places = [['Fannette Island', 0, 0], ['the bay\'s mouth', 1000, -930], ['the west shore forest', 100, -1900], ['Camp Richardson', 5420, 2065],
     ['South Lake Tahoe', 11580, 490], ['the runway', (RUNWAY.a[0] + RUNWAY.b[0]) / 2, (RUNWAY.a[1] + RUNWAY.b[1]) / 2], ['the runway\'s south end', ...RUNWAY.a],
-    ['the slope above South Lake Tahoe', 14826, 1707], ...sites.filter(([id]) => id !== 'zephyr-slope')];
+    ['the slope above South Lake Tahoe', 14826, 1707], ['Zephyr Cove\'s beach', 13125, -6100], ...sites];
+  assert.ok(sites.some(([id]) => id === 'zephyr-slope'), 'the launch above Zephyr Cove is among them');
   for (const [what, x, z] of places) assert.ok(weight(x, z) > 0.99, `${what} (${x}, ${z}): ${weight(x, z).toFixed(3)}`);
 });
 
@@ -85,6 +87,32 @@ test('the stream order: nearest the eye first, the finer level first at a tie, e
   for (let i = 1; i < o.length; i++) assert.ok(o[i - 1].d2 <= o[i].d2);
   assert.equal(o[0].d2, 0); assert.equal(o[0].texel, levels[0].texel, 'the eye\'s own tile from the finest level');
   assert.ok(o.every((t) => t.layer === DRAPE.layer0 + levels.findIndex((L) => L.name === t.level)));
+});
+
+test('the photo is laid on the height map and its flights are matched: the shift and each zone\'s map are recorded', () => {
+  // the photo's waterline lay about 5 m south-east of the height map's shore; the build moves it back
+  assert.equal(man.shift.length, 2);
+  const d = Math.hypot(...man.shift);
+  assert.ok(man.shift[0] > 0 && man.shift[1] > 0 && d > 3 && d < 8, `the shift ${man.shift} (${d.toFixed(1)} m)`);
+  // every zone of another flight has its map onto the bay's; Nevada's side of the state line is one of them (Zephyr Cove, Stateline)
+  const zones = Object.entries(man.matched);
+  assert.ok(zones.length >= 4 && zones.some(([k]) => k.endsWith(',nv')) && zones.some(([k]) => k.endsWith(',ca')));
+  for (const [k, z] of zones) {
+    assert.ok(man.flights.includes(z.flight) && z.flight !== man.flights[1], `${k}: a flight other than the bay's`);
+    assert.ok([...z.gain, ...z.gainPast].every((g) => g >= 0.3 && g <= 1.8), `${k}: gains ${z.gain}, ${z.gainPast}`);
+    assert.ok(z.offset.every((o) => o <= 0 && o > -0.15), `${k}: the haze taken out, ${z.offset}`);
+    // the curve's first part takes the zone's haze to nearly nothing and its crowns (the knee) to the bay's forest green
+    const crown = z.knee.map((x, c) => z.gain[c] * x + z.offset[c]);
+    assert.ok(crown[1] > crown[0] && crown[1] > crown[2] && crown[1] > 0.03 && crown[1] < 0.09, `${k}: the crowns land green, ${crown.map((v) => v.toFixed(3))}`);
+    for (const [kk, zz] of zones) for (let c = 0; c < 3; c++) assert.ok(Math.abs(crown[c] - (zz.gain[c] * zz.knee[c] + zz.offset[c])) < 0.004, `${k} and ${kk}: one crown colour`);
+    // past the knee the curve turns toward the paving's grey
+    assert.ok(z.gainPast[1] > 0.4 * z.gain[1] && z.gainPast[1] < 2 * z.gain[1]);
+  }
+  // the state line as the mosaic draws it: through Stateline, south-east (x grows 1.0 to 1.3 m per metre south)
+  const [x0, z0, k] = man.stateLine;
+  assert.ok(k > 1.0 && k < 1.3, `the line's slope ${k}`);
+  const xAt = (z) => x0 + k * (z - z0);
+  assert.ok(xAt(-1100) > 12600 && xAt(-1100) < 13600, `the line meets the shore at Stateline: x ${xAt(-1100).toFixed(0)} at z -1100`);
 });
 
 test('the source is recorded: NAIP 2022, public domain, the service, its flights and the fetch date', () => {
