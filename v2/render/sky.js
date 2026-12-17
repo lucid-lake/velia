@@ -36,11 +36,12 @@ export const STORM_DECK = Object.freeze({ zen: 0.4, hor: 1.0, cover: 0.9, cloudK
 export const STORM_FOG = Object.freeze({ a: 0.00015, b: 20, gain: 22, mistK: 0.35 });
 const FOG_A = STORM_FOG.a, FOG_B = STORM_FOG.b;
 import { CLOUD_READ, KEY_ANISO } from './cloud-read.js';
-import { DECK } from '../sim/clouds.js';
+import { DECK, HIGH_DECK } from '../sim/clouds.js';
 import { NIGHT, LIGHT_DOMES } from '../sim/night.js';
 import { NIGHT_READ } from './night-read.js';
 import { POLAR_WGSL } from './grade.js';
 import { TWILIGHT_SKY, unitLum } from '../sim/twilight.js';
+import { CREST, crestAxes, ALPENGLOW } from '../sim/crestShade.js';
 
 export const ATMO = Object.freeze({ Rg: 6360, Rt: 6460, rayleigh: [5.802e-3, 13.558e-3, 33.1e-3], rayleighH: 8, mie: 3.996e-3, mieAbs: 4.4e-3, mieH: 1.2, mieG: 0.8,
   ozone: [0.650e-3, 1.881e-3, 0.085e-3], ozoneCentre: 25, ozoneWidth: 15, albedo: 0.1 });
@@ -623,6 +624,12 @@ fn aerialParts(px: vec2f, p: vec3f, Tout: ptr<function, vec3f>) -> vec3f {
 //                    zenith and the tone curve draws anything that bright as a pale cream, whatever its colour; the aureole round the sun (`aureole` tight, `halo` wide, `glow` along the
 //                    horizon under it) in the colour of the sun's own light through the air (the transmittance along its ray, `sunTint`
 //                    of the way from `warm`; on the sky as drawn under it, so the rolled-off band is not lit pale again): pale gold at 6°, orange at the horizon
+//                    The band's horizon colour follows the sun: `gold` while it stands over `goldDeg`°, `orange` as it meets the
+//                    horizon, `ember` once it is `emberDeg`° under (the afterglow's red line)
+//   over the band    the purple light: after the sunset the sky over the warm band glows `rose` into `violet` with the height (by
+//                    `roseMix`, sine), `roseK` of the colour and brighter by `roseLift`, between the heights `roseH` (in over the
+//                    first two, out over the last two), toward the sun's bearing (`roseLobe`); in as the sun falls from
+//                    `roseDeg[0]`° to `roseDeg[1]`°, out from `roseDeg[2]`° to `roseDeg[3]`°: gold, coral, rose, violet, blue up the sky
 //   overhead         the clear blue of a sunset's upper sky (`zenith`, `zenithK` of the colour from `zenithH[0]` up to `zenithH[1]`, sine):
 //                    the model's is a steel grey there (the low sun's reddened light, scattered once), the real one blue by ozone
 //   away from it     the Belt of Venus (`pink`, `belt` of the colour, e-folding `beltH` over the shadow's edge), in as the sun
@@ -630,7 +637,9 @@ fn aerialParts(px: vec2f, p: vec3f, Tout: ptr<function, vec3f>) -> vec3f {
 //                    of the colour and darker by `shadowDim`): its edge stands as high over the horizon as the sun is under it
 // In the sky draw (after v1's polariser, under the clouds), the water's mirror and far sky tint and the far land's haze.
 export const DUSK = Object.freeze({ deg: [-6, -1.5, 6, 12], low: [10, 2.5],
-  orange: [1.0, 0.36, 0.07], peach: [1.0, 0.76, 0.44], warmH: 0.1, warmReach: 0.45, warmK: 0.9, warmLobe: 2, warmKnee: 0.42,
+  orange: [1.0, 0.36, 0.07], gold: [1.0, 0.6, 0.16], goldDeg: [1, 5], ember: [1.0, 0.25, 0.07], emberDeg: [-3.5, -0.5],
+  peach: [1.0, 0.76, 0.44], warmH: 0.1, warmReach: 0.45, warmK: 0.9, warmLobe: 2, warmKnee: 0.42,
+  rose: [1.0, 0.5, 0.6], violet: [0.6, 0.47, 1.0], roseDeg: [3, -1, -4.5, -6], roseH: [0.05, 0.2, 0.34, 0.75], roseMix: [0.18, 0.5], roseK: 0.7, roseLift: 1.15, roseLobe: 1.5,
   zenith: [0.22, 0.42, 1.0], zenithK: 0.85, zenithH: [0.03, 0.3],
   warm: [1.0, 0.62, 0.36], sunTint: 0.75, aureole: 2.0, aureoleK: 900, halo: 0.3, haloK: 140, glow: 0.4, glowPow: 4, glowH: 0.1,
   pink: [1.0, 0.50, 0.62], belt: 0.75, beltDeg: [4, 0, -3.5, -6], beltH: 0.11, beltLift: 1.1,
@@ -651,8 +660,12 @@ export function duskSky(d, sun, c, sunT, exposure, D = DUSK) {
   const low = 1 - ss01(sn(D.low[1]), sn(D.low[0]), sun[1]);
   const kb = w * low * (0.5 + 0.5 * ca) ** D.warmLobe * Math.exp(-h / D.warmReach) * D.warmK;
   const roll = 1 / (1 + kb * Y * exposure / D.warmKnee);
-  const band = mixv(unit(D.orange), unit(D.peach), ss01(0, 2.5 * D.warmH, h)).map((x) => x * Y);
+  const hot = mixv(mixv(unit(D.ember), unit(D.orange), ss01(sn(D.emberDeg[0]), sn(D.emberDeg[1]), sun[1])), unit(D.gold), ss01(sn(D.goldDeg[0]), sn(D.goldDeg[1]), sun[1]));
+  const band = mixv(hot, unit(D.peach), ss01(0, 2.5 * D.warmH, h)).map((x) => x * Y);
   let o = mixv(mixv(c, unit(D.zenith).map((x) => x * Y), w * low * D.zenithK * ss01(D.zenithH[0], D.zenithH[1], h)), band, kb).map((x) => x * roll);
+  const wr = (1 - ss01(sn(D.roseDeg[1]), sn(D.roseDeg[0]), sun[1])) * ss01(sn(D.roseDeg[3]), sn(D.roseDeg[2]), sun[1]);
+  const kr = wr * Math.max(0.5 + 0.5 * ca, 0) ** D.roseLobe * ss01(D.roseH[0], D.roseH[1], h) * (1 - ss01(D.roseH[2], D.roseH[3], h)) * D.roseK;
+  o = mixv(o, mixv(unit(D.rose), unit(D.violet), ss01(D.roseMix[0], D.roseMix[1], h)).map((x) => x * lumOf(o) * D.roseLift), kr);
   const hs = Math.max(-sun[1], 0) + D.shadowMin, anti = (0.5 - 0.5 * ca) ** 2;
   const wb = (1 - ss01(sn(D.beltDeg[1]), sn(D.beltDeg[0]), sun[1])) * ss01(sn(D.beltDeg[3]), sn(D.beltDeg[2]), sun[1]);
   const kv = wb * anti * Math.exp(-Math.max(h - hs, 0) / D.beltH) * D.belt;
@@ -681,8 +694,12 @@ fn duskGlow(d: vec3f, c: vec3f) -> vec3f {
   let low = 1.0 - smoothstep(${sn(D.low[1])}, ${sn(D.low[0])}, s.y);
   let kb = w * low * pow(0.5 + 0.5 * ca, ${D.warmLobe.toFixed(1)}) * exp(-h / ${D.warmReach.toFixed(4)}) * ${D.warmK.toFixed(3)};
   let roll = 1.0 / (1.0 + kb * Y * F.params.x / ${D.warmKnee.toFixed(3)});
-  let band = mix(${u(D.orange)}, ${u(D.peach)}, smoothstep(0.0, ${(2.5 * D.warmH).toFixed(4)}, h)) * Y;
+  let hot = mix(mix(${u(D.ember)}, ${u(D.orange)}, smoothstep(${sn(D.emberDeg[0])}, ${sn(D.emberDeg[1])}, s.y)), ${u(D.gold)}, smoothstep(${sn(D.goldDeg[0])}, ${sn(D.goldDeg[1])}, s.y));
+  let band = mix(hot, ${u(D.peach)}, smoothstep(0.0, ${(2.5 * D.warmH).toFixed(4)}, h)) * Y;
   var o = mix(mix(c, ${u(D.zenith)} * Y, w * low * ${D.zenithK.toFixed(3)} * smoothstep(${D.zenithH[0].toFixed(3)}, ${D.zenithH[1].toFixed(3)}, h)), band, kb) * roll;
+  let wr = (1.0 - smoothstep(${sn(D.roseDeg[1])}, ${sn(D.roseDeg[0])}, s.y)) * smoothstep(${sn(D.roseDeg[3])}, ${sn(D.roseDeg[2])}, s.y);
+  let kr = wr * pow(max(0.5 + 0.5 * ca, 0.0), ${D.roseLobe.toFixed(2)}) * smoothstep(${D.roseH[0].toFixed(3)}, ${D.roseH[1].toFixed(3)}, h) * (1.0 - smoothstep(${D.roseH[2].toFixed(3)}, ${D.roseH[3].toFixed(3)}, h)) * ${D.roseK.toFixed(3)};
+  o = mix(o, mix(${u(D.rose)}, ${u(D.violet)}, smoothstep(${D.roseMix[0].toFixed(3)}, ${D.roseMix[1].toFixed(3)}, h)) * (dot(o, vec3f(0.2126, 0.7152, 0.0722)) * ${D.roseLift.toFixed(3)}), kr);
   let hs = max(-s.y, 0.0) + ${D.shadowMin.toFixed(4)}; let anti = (0.5 - 0.5 * ca) * (0.5 - 0.5 * ca);
   let wb = (1.0 - smoothstep(${sn(D.beltDeg[1])}, ${sn(D.beltDeg[0])}, s.y)) * smoothstep(${sn(D.beltDeg[3])}, ${sn(D.beltDeg[2])}, s.y);
   let kv = wb * anti * exp(-max(h - hs, 0.0) / ${D.beltH.toFixed(4)}) * ${D.belt.toFixed(3)};
@@ -694,6 +711,34 @@ fn duskGlow(d: vec3f, c: vec3f) -> vec3f {
   let glow = pow(max(ca, 0.0), ${D.glowPow.toFixed(1)}) * exp(-h / ${D.glowH.toFixed(3)}) * ${D.glow.toFixed(3)} + ${D.aureole.toFixed(3)} / (1.0 + ${D.aureoleK.toFixed(1)} * max(1.0 - mu, 0.0)) + ${D.halo.toFixed(3)} / (1.0 + ${D.haloK.toFixed(1)} * max(1.0 - mu, 0.0));
   o += tint * (dot(o, vec3f(0.2126, 0.7152, 0.0722)) * glow * w);
   return o;
+}`;
+};
+// the west crest's shadow at sunset (sim/crestShade.js CREST; crestLit there is the JS twin): the sun's share on a world point p,
+// 1 by day, at dawn and wherever the crest does not reach
+const CREST_WGSL = (C = CREST) => {
+  const { sun, across } = crestAxes(C), f = (x) => x.toFixed(5), sn = (d) => Math.sin(d * Math.PI / 180).toFixed(5), cs = (d) => Math.cos(d * Math.PI / 180).toFixed(5), n = C.strips.length;
+  return `
+const CREST_N = ${n};
+const CREST_T = array<vec2f, ${n}>(${C.strips.map(([h, a]) => `vec2f(${h.toFixed(1)}, ${a.toFixed(1)})`).join(', ')});
+fn crestEdge(k: i32, a: f32, y: f32, tanE: f32) -> f32 {
+  let c = CREST_T[clamp(k, 0, CREST_N - 1)]; let d = a - c.y;
+  if (d <= 0.0) { return 1.0; }
+  let top = c.x - d * tanE - d * d / ${(2 * C.earthM).toFixed(1)}; let sw = ${C.soft[0].toFixed(1)} + ${C.soft[1]} * d;
+  return smoothstep(top - sw, top + sw, y);
+}
+fn crestLit(p: vec3f, s: vec3f) -> f32 {
+  let sl = max(length(s.xz), 1e-4); let sunB = vec2f(${f(sun[0])}, ${f(sun[1])});
+  let w = (1.0 - smoothstep(${sn(C.lowDeg[0])}, ${sn(C.lowDeg[1])}, s.y)) * smoothstep(${cs(C.nearDeg[1])}, ${cs(C.nearDeg[0])}, dot(s.xz, sunB) / sl);
+  if (w <= 0.0) { return 1.0; }
+  let a = -dot(p.xz, sunB); let fk = (dot(p.xz, vec2f(${f(across[0])}, ${f(across[1])})) - ${C.b0.toFixed(1)}) / ${C.stripM.toFixed(1)}; let k = i32(floor(fk));
+  let tanE = s.y / sl;
+  return 1.0 - w * (1.0 - mix(crestEdge(k, a, p.y, tanE), crestEdge(k + 1, a, p.y, tanE), fk - floor(fk)));
+}
+// the land's sun light c with the alpenglow on it (sim/crestShade.js ALPENGLOW; lowSunLand there is the JS twin)
+fn lowSunLand(c: vec3f, s: vec3f) -> vec3f {
+  let w = 1.0 - smoothstep(${sn(ALPENGLOW.deg[0])}, ${sn(ALPENGLOW.deg[1])}, s.y);
+  let g = mix(${ALPENGLOW.last.toFixed(3)}, ${ALPENGLOW.gain.toFixed(3)}, smoothstep(${sn(ALPENGLOW.lastDeg[1])}, ${sn(ALPENGLOW.lastDeg[0])}, s.y));
+  return mix(c, vec3f(dot(c, vec3f(0.2126, 0.7152, 0.0722))), ${ALPENGLOW.soften.toFixed(3)} * w) * (1.0 + (g - 1.0) * w);
 }`;
 };
 export const SKY_READ = `
@@ -741,6 +786,7 @@ fn landSky(n: vec3f, k: f32, desat: f32) -> vec3f {
 ${TRANS_READ}
 ${NIGHT_SKY_WGSL}
 ${DUSK_WGSL()}
+${CREST_WGSL()}
 // the sky's radiance along d, in the scene's HDR scale (no sun disc)
 fn skyRadiance(d: vec3f) -> vec3f {
   let eh = horizonElev(Rg + F.sky.z);
@@ -759,7 +805,7 @@ fn skyRadianceShown(d: vec3f) -> vec3f {
 // too: without them the golden hour's water mirrored a colder, darker sky than the one drawn above it (0 by day and by night)
 fn skyRadianceMirror(d: vec3f) -> vec3f {
   let eh = horizonElev(Rg + F.sky.z);
-  return duskGlow(d, twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x)) + nightSkyK(d, ${NIGHT.airMirror.toFixed(3)});
+  return skyUnderHigh(d, duskGlow(d, twilightSky(d, textureSampleLevel(tV, sView, skyViewUV(d, eh), 0.0).rgb * F.sky.x)) + nightSkyK(d, ${NIGHT.airMirror.toFixed(3)}), ${HIGH_DECK.mirrorPx.toFixed(1)});
 }
 // the sun's radiance seen from the camera along s (the disc's own brightness × the air's transmittance), HDR scale
 fn sunRadiance() -> vec3f {
@@ -820,7 +866,7 @@ ${STORM_FOG_WGSL}
   // where v2's keeps clear gaps; under the storm's dark the clear sky between takes the storm's steel mist (STORM_SKY of it)
   if (F.storm.x > 0.5) { c = mix(c, stormFogColour(), F.storm.z * ${STORM_SKY.toFixed(2)}); }
   c = polarSky(c);   // fix(v2) frame look: v1's sky-only polariser (render/grade.js), on the true sky before the deck, as v1's post
-  c = duskGlow(d, c);   // feat/v2-look-ponlai: the low sun's pink-lavender band and warm glow over the horizon (DUSK; 0 by day and by night)
+  c = skyUnderHigh(d, duskGlow(d, c), 1.0);   // the low sun's band and glow (DUSK), then the evening's high deck over the sky and the discs; both 0 by day and by night
   // fix(v2) frame look: the deck stands above the horizon; under it the key's clamped bottom row (a storm's thick, dark base)
   // was laid over the hole in the water (above): the black band across the bay's mouth from cam E
   var k = cloudAt(d);

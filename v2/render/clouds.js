@@ -13,7 +13,7 @@
 import { ATMO_WGSL, TRANS_READ, NIGHT_SKY_WGSL } from './sky.js';
 import { NIGHT } from '../sim/night.js';   // look/v2-night-look: the clouds' share of the airglow
 import { CLOUD_STRUCT } from './cloud-read.js';
-import { KEY, DECK, PARAM_FLOATS, keySizeFor, createKeySchedule, cloudDrift, fillParams, STRETCH, cloudLightMatch } from '../sim/clouds.js';
+import { KEY, DECK, PARAM_FLOATS, keySizeFor, createKeySchedule, cloudDrift, fillParams, STRETCH, cloudLightMatch, highDeckShare, highDeckTile, highDeckLevel, tileHalf } from '../sim/clouds.js';
 import { THERMAL_CLOUDS, rasterClouds, mapCentre, skyWeight } from '../sim/thermalClouds.js';
 import { NEAR } from '../sim/cloudsNear.js';
 
@@ -321,6 +321,7 @@ fn marchSeg(ro: vec3f, dir: vec3f, s: vec3f, t0: f32, t1: f32, n: i32, jit: f32,
 // (BLEND_LAYER), so every reader fetches one layer, not two (the water's mirror reads the key at 5 taps: 10 fetches were
 // a quarter of the Sail start's frame at 2560 x 1600). Run after the march, on this frame's params ---
 export const BLEND_LAYER = KEY.layers;
+const HIGH_LAYER = KEY.layers + 1;   // the evening's high deck's noise tile (cloud-read.js highDeck)
 export const BLEND_WGSL = `${CLOUD_STRUCT}
 @group(0) @binding(0) var<uniform> CL: CloudU;
 @group(0) @binding(1) var src: texture_2d_array<f32>;
@@ -352,7 +353,7 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
   const off = mode === 'off';
   const size = off ? [1, 1] : (keySize ?? keySizeFor(pixels)), [W, H] = size;   // keySize: ?cloudkey= (stills only)
   const mips = keyMips(H);   // the far water's shimmer fix: the blended layer's mip chain (KEY_MIP_WGSL)
-  const key = device.createTexture({ label: 'cloud-key', size: [W, H, KEY.layers + 1], format: 'rgba16float', mipLevelCount: mips, usage: TEX.STORAGE_BINDING | TEX.TEXTURE_BINDING });
+  const key = device.createTexture({ label: 'cloud-key', size: [W, H, KEY.layers + 2], format: 'rgba16float', mipLevelCount: mips, usage: TEX.STORAGE_BINDING | TEX.TEXTURE_BINDING | TEX.COPY_DST });
   const dist = device.createTexture({ label: 'cloud-key-dist', size: off ? [1, 1, KEY.layers] : [W, H, KEY.layers], format: 'r32float', usage: TEX.STORAGE_BINDING | TEX.TEXTURE_BINDING });
   const noise = device.createTexture({ label: 'cloud-noise', size: off ? [1, 1, 1] : [SIDE, SIDE, SIDE], dimension: '3d', format: 'rgba8unorm', usage: TEX.STORAGE_BINDING | TEX.TEXTURE_BINDING });
   const weather = device.createTexture({ label: 'cloud-weather', size: off ? [1, 1] : [WSIDE, WSIDE], format: 'rgba8unorm', usage: TEX.STORAGE_BINDING | TEX.TEXTURE_BINDING });
@@ -370,6 +371,18 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
     layout: [{ binding: 7, visibility: FR, buffer: { type: 'uniform' } }, { binding: 8, visibility: FR, texture: { viewDimension: '2d-array' } }, { binding: 9, visibility: FR, texture: { viewDimension: '2d-array', sampleType: 'unfilterable-float' } }],
     entries: [{ binding: 7, resource: { buffer: paramsBuf } }, { binding: 8, resource: keyView }, { binding: 9, resource: distView }],
   };
+  // the evening's high deck (cloud-read.js highDeck): its noise tile in the key's last layer with the whole mip chain, written the
+  // first time the deck shows (an evening's first frame; a page that never sees one pays nothing)
+  let highMade = false;
+  function makeHigh() {
+    highMade = true;
+    let side = H >> 1, tile = highDeckTile(side, seed);
+    for (let l = 0; l < mips; l++) {
+      const w = Math.max(W >> l, 1), h = Math.max(H >> l, 1);
+      device.queue.writeTexture({ texture: key, mipLevel: l, origin: [0, 0, HIGH_LAYER] }, highDeckLevel(tile, side, w, h), { bytesPerRow: w * 8 }, [w, h]);
+      if (side > 1) { tile = tileHalf(tile, side); side >>= 1; }
+    }
+  }
   const sched = createKeySchedule({ rows: H });
   const deckNow = { ...DECK, ...deck };
   const state = { on: off ? false : !!on, drift: [0, 0], t: 0, cur: 0, prev: 0, fade: 1, row0: 0, rows: 0, layer: 0, seed, night: 0, weather: null, eyeAt: null, full: 0, bakes: 0,
@@ -454,6 +467,7 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
     // holds the full sphere and the slab sits on the ceiling, so a switch re-bakes the whole key; the eye's 100 m re-bake is off (a wing
     // moves that in 3 s: the whole key's 5 ms each time), the key keeps its band a frame, and only a jump of KEY.jumpM in one frame (a
     // launch, a retry) re-bakes it
+    // deck: { coverage: the cumulus deck drawn this frame, day: the weather's own (before the clear night thins it: the high deck's) }
     update({ wind, t = 0, eye, night = 0, weather = null, deck: deckIn = null, drift = null, sunElevDeg = 90, cut = 0, air = null, near = 0 }) {
       if (deckIn) Object.assign(deckNow, deckIn);
       if (off) { state.t = t; state.rows = 0; return null; }   // the params stay as made at load: on = 0, the readers see T = 1
@@ -478,7 +492,9 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
       if (st) { state.cur = st.cur; state.prev = st.prev; state.fade = st.fade; state.row0 = st.row0; state.rows = st.rows; state.layer = st.layer; if (all) stats.full++; }
       else { state.rows = 0; }
       pending = state.rows;
-      fillParams(params, { ...state, deck: deckNow, weather: state.weather, match: cloudLightMatch(sunElevDeg, state.weather), air: state.air, near: state.near });
+      const high = highDeckShare(sunElevDeg, deckNow.day ?? deckNow.coverage, !!state.weather?.on);
+      if (high > 0 && state.on && !highMade) makeHigh();
+      fillParams(params, { ...state, deck: deckNow, weather: state.weather, match: cloudLightMatch(sunElevDeg, state.weather), air: state.air, near: state.near, high });
       params[22] = state.rows;
       device.queue.writeBuffer(paramsBuf, 0, params);
       stats.cycles = sched.state.cycles; stats.on = state.on;

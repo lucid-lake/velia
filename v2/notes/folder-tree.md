@@ -53,6 +53,7 @@ v2/index.html ─ main.js (boot: flags → device → manifests → targets → 
   sim/crestSpray.js    its numbers and the JS twins of its weight, source, throws and flight (pure)
   render/water-aa.js   M5c: the specular anti-aliasing maths (JS, tested) and the same formulas as WGSL
   render/shaders.js    the shared WGSL head, the fullscreen triangle (reversed z), the tonemap
+  sim/crestShade.js    the west crest's shadow at sunset (the alpenglow's line: CREST, crestLit) and the alpenglow's light (lowSunLand)
   sim/clouds.js        M5a: the deck's numbers (v1's CLOUD_DECK), the key's direction mapping, the amortised bake schedule,
                        the drift from the shared wind, the params record, the JS twins of the WGSL noise and density (pure)
   render/forest.js     M5b: the cards' bake (T5: the trees' meshes drawn → a 12 × 3-frame atlas a layer and its top view, its mips), the place and scatter, the needle light

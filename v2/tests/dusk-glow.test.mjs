@@ -80,7 +80,27 @@ test('away from the sun: no warm band; at the sunset the Belt of Venus, and afte
 
 test('the sky draw lays it on after the polariser; the shared sky read carries it for the water', () => {
   const draw = SKY_DRAW_WGSL(wgslStruct(), FULLSCREEN);
-  assert.ok(draw.indexOf('c = duskGlow(d, c);') > draw.indexOf('c = polarSky(c);'));
+  assert.ok(draw.indexOf('duskGlow(d, c)') > draw.indexOf('c = polarSky(c);'));
   assert.match(SKY_READ, /fn duskGlow\(d: vec3f, c: vec3f\) -> vec3f/);
   assert.match(SKY_READ, /if \(w <= 0\.0\) \{ return c; \}/);
+});
+
+test('the arc of a July sunset: gold, then orange, then an ember line at the horizon; rose into violet over the band once the sun is down', () => {
+  const band = (h) => hsv(at(h, 25, 0.5, h > 20.48 ? T_HORIZON : T_LOW));
+  const gold = band(20), orange = band(20.33), ember = band(20.75);
+  assert.ok(gold.h > orange.h + 4 && orange.h > ember.h + 2, `the horizon's hue falls from gold to ember (${gold.h.toFixed(0)}° → ${orange.h.toFixed(0)}° → ${ember.h.toFixed(0)}°)`);
+  assert.ok(gold.h < 50 && ember.h > 8, 'gold, never yellow-green; ember, never crimson');
+  const noRose = { ...DUSK, roseK: 0 }, s = sunAt(20.6), e = exposureFactor(6, elev(s));
+  const over = (up, D) => duskSky(view(s, 10, up), s, SKY(up), T_HORIZON, e, D);
+  const rose = over(14, DUSK), plain = over(14, noRose), vio = over(26, DUSK);
+  assert.ok(rose[0] / rose[1] > plain[0] / plain[1] * 1.15, `20:36, 14° up over the sun: rose (red over green ${(rose[0] / rose[1]).toFixed(2)}, without it ${(plain[0] / plain[1]).toFixed(2)})`);
+  assert.ok(rose[0] > rose[2] && vio[2] > vio[0], `rose low (${rose.map((x) => x.toFixed(2))}), violet higher (${vio.map((x) => x.toFixed(2))})`);
+  assert.ok(lum(rose) > lum(plain), 'the purple light is a glow: brighter than the sky without it');
+  const back = duskSky(view(s, 180, 14), s, SKY(14), T_HORIZON, e), backPlain = duskSky(view(s, 180, 14), s, SKY(14), T_HORIZON, e, noRose);
+  for (let k = 0; k < 3; k++) assert.ok(Math.abs(back[k] - backPlain[k]) < 1e-9, 'toward the sun only: none opposite it');
+  for (const h of [19.5, 20]) { const s2 = sunAt(h), a = duskSky(view(s2, 10, 14), s2, SKY(14), T_LOW, 1), b = duskSky(view(s2, 10, 14), s2, SKY(14), T_LOW, 1, noRose); assert.ok(Math.abs(a[0] - b[0]) < 1e-9, `no rose with the sun well up (${h} h)`); }
+  const s3 = sunAt(21.1); assert.deepEqual(duskSky(view(s3, 10, 14), s3, [1, 1, 1], T_HORIZON, 1), [1, 1, 1], 'gone with the dusk (21:06)');
+  // a view a rounding error past the bearing opposite the sun: the lobe's base is never negative
+  const opp = duskSky([-s[0] * 1.0000001, 0.05, -s[2] * 1.0000001], s, [1, 1, 1], T_HORIZON, 1);
+  assert.ok(opp.every(Number.isFinite), 'finite opposite the sun');
 });

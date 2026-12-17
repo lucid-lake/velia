@@ -137,18 +137,93 @@ export function cloudLightMatch(sunElevDeg, weather = null, M = LIGHT_MATCH, L =
     (1 + w * (M.chroma - 1)) * (1 + low * (L.chroma - 1)), low * L.soften];
 }
 
+// --- the evening's high deck: altocumulus and cirrus far over the cumulus (render/cloud-read.js highDeck holds the WGSL) ---
+// A July evening over the Sierra keeps the day's convection as a thin field of altocumulus and streaks of cirrus, kilometres over the
+// lake's cumulus. They are what a sunset is made of: high enough to stand in the sun's light after the lake has lost it (a shell
+// `km` over the lake sees the sun until it is about 2.5° under the lake's horizon), lit from below through the whole depth of the
+// air, gold, then coral, then magenta, then a blue grey as the earth's shadow reaches them, the far ones toward the sun last.
+// Drawn as two thin shells from one tile of soft noise (highDeckTile: the key's extra layer, two periods down its height so the
+// tile's own wrap is filtered under a sampler that clamps there), no march: in the sky draw and the water's mirror.
+//   deg      the sun's heights the deck forms over (none over deg[0]°, whole under deg[1]°) and leaves over (deg[2]° to deg[3]°: the
+//            night's sky is the stars'); the day's sky has none of it
+//   cover    the cumulus deck's coverage it comes with: none on a Clear sky (cover[0]), whole from Fair's (cover[1])
+//   alto, cirrus   each shell: km over the lake, tileM the tile's size on it (m: the fields' patches, the cells, the fine grain; the
+//            cirrus's along and across its streaks, turned `turn` rad off north and bent by warpM: a field of that size moves them that far), tau its optical depth where full, lo/hi the noise's
+//            levels between which it forms
+//   sun      the sun's light on it (× the air's transmittance from the shell's own height, to the power redden: the evening's dust
+//            and haze on that long path, which the model's clean upper air lacks), soften of its colour's way to grey
+//   last     the shell's last light: the sun's falls over last[0] (sine) under the shell's own horizon and last[1] over it (the
+//            twilight arch still lights a cloud the sun has just left: no hard edge of the earth's shadow across the deck)
+//   arch     the least of the sun's transmittance there (r, g, b): past the direct sun the twilight arch's dim magenta, to the last light's end
+//   body     the sky's light on its body (× the level sky's irradiance / π), drawn `bodyTint`
+//   relief   the lit side's share by the density's fall toward the sun (over reliefM m): cells with a lit edge and a blue-grey body;
+//   thick    the sun's share left in a thick core (thick[2], between densities thick[0] and thick[1]): thin veils glow, the bodies stay cool
+//   fwd      the forward lobe toward the sun (gain, power): the silver lining
+//   farKm    the e-folding distance of its fade into the horizon's air
+//   px       a pixel's angle (rad), for the tile's filtering by the shell's footprint (× mirrorPx in the water's mirror: the waves' blur, and the
+//            fields' edges wider by mirrorEdge of the noise's range there); lakeKm the lake over the sea (render/sky.js SUN.lakeAltKm)
+export const HIGH_DECK = Object.freeze({ deg: [11, 5, -6.5, -9], cover: [0.02, 0.24], drift: 2.5, lakeKm: 1.897,
+  alto: Object.freeze({ km: 4.6, tileM: [64000, 9500, 2600], warpM: [30000, 2600], tau: 1.4, lo: 0.57, hi: 0.84 }),
+  cirrus: Object.freeze({ km: 8.2, tileM: [90000, 22000], fineM: [36000, 7000], warpM: [70000, 9000], turn: 0.5, tau: 0.5, lo: 0.5, hi: 0.9 }),
+  sun: 0.3, redden: 1.5, soften: 0.2, last: [0.06, 0.012], arch: [0.03, 0.009, 0.014], body: 0.4, bodyTint: [0.8, 0.9, 1.15], relief: 3, reliefM: 500, thick: [0.35, 0.95, 0.3], fwd: [2.5, 4], farKm: 170, px: 0.0012, mirrorPx: 60, mirrorEdge: 0.12 });
+// the deck's share (0–1) for a sun elevation (degrees), the cumulus deck's coverage and the storm
+export function highDeckShare(sunElevDeg, coverage, storm = false, H = HIGH_DECK) {
+  if (storm) return 0;
+  return (1 - smooth01(H.deg[1], H.deg[0], sunElevDeg)) * smooth01(H.deg[3], H.deg[2], sunElevDeg) * smooth01(H.cover[0], H.cover[1], coverage);
+}
+// The deck's noise tile: side × side RGBA values in 0..1 (Float32Array), four fields of soft value noise (five octaves from 4
+// cells, each tileable: a lattice of seeded values under a quintic), each stretched to the whole range. Deterministic by the seed.
+export function highDeckTile(side, seed = 1) {
+  const out = new Float32Array(side * side * 4), f = new Float32Array(side * side);
+  for (let ch = 0; ch < 4; ch++) {
+    f.fill(0);
+    for (let o = 0, a = 0.5; o < 5; o++, a *= 0.5) {
+      const p = 4 << o, lat = new Float32Array(p * p), wx = new Float32Array(side), ix = new Int32Array(side);
+      for (let j = 0; j < p; j++) for (let i = 0; i < p; i++) lat[j * p + i] = hash3(i, j, 7, seed * 32 + ch * 8 + o);
+      for (let x = 0; x < side; x++) { const u = x / side * p; ix[x] = Math.floor(u); wx[x] = fade(u - ix[x]); }
+      for (let y = 0; y < side; y++) {
+        const j0 = ix[y] * p, j1 = wrap(ix[y] + 1, p) * p, fy = wx[y];
+        for (let x = 0; x < side; x++) { const i0 = ix[x], i1 = wrap(i0 + 1, p); f[y * side + x] += a * lerp(lerp(lat[j0 + i0], lat[j0 + i1], wx[x]), lerp(lat[j1 + i0], lat[j1 + i1], wx[x]), fy); }
+      }
+    }
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < f.length; i++) { lo = Math.min(lo, f[i]); hi = Math.max(hi, f[i]); }
+    for (let i = 0; i < f.length; i++) out[i * 4 + ch] = (f[i] - lo) / (hi - lo);
+  }
+  return out;
+}
+// a float as IEEE half-float bits (the key's texel format), for a value in 0..1
+const F32 = new Float32Array(1), U32 = new Uint32Array(F32.buffer);
+export function halfBits(v) {
+  F32[0] = v; const x = U32[0], e = ((x >> 23) & 0xff) - 112;
+  return e <= 0 ? 0 : ((x >> 16) & 0x8000) | (e << 10) | ((x >> 13) & 0x3ff);
+}
+// The tile as the key's extra layer, one level of its mip chain: w × h texels (rgba16float bits) holding the tile's level (side
+// `side`, values 0..1) repeated across and down; a level smaller than the tile's last takes the tile's mean. → Uint16Array
+export function highDeckLevel(tile, side, w, h) {
+  const out = new Uint16Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((y % side) * side + (x % side)) * 4, o = (y * w + x) * 4; for (let c = 0; c < 4; c++) out[o + c] = halfBits(tile[i + c]); }
+  return out;
+}
+// the tile one level down: the 2 × 2 box mean (side even)
+export function tileHalf(tile, side) {
+  const h = side >> 1, n = new Float32Array(h * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) for (let c = 0; c < 4; c++) { const i = (2 * y * side + 2 * x) * 4 + c; n[(y * h + x) * 4 + c] = 0.25 * (tile[i] + tile[i + 4] + tile[i + side * 4] + tile[i + side * 4 + 4]); }
+  return n;
+}
+
 // --- the params record (9 × vec4, 144 B), the uniform every reader and the bake share ---
 // air: air mode's sky ({ cx, cz, weight, baseM, thickM }: the thermal map's centre, the thermal clouds' weight, the slab on the
 // ceiling: sim/thermalClouds.js), or null (Sail: the deck as it is, the key over the upper half)
 export const PARAM_FLOATS = 36;
-export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DECK, drift = [0, 0], t = 0, row0 = 0, layer = 0, weather = null, seed = 1, night = 0, match = [1, 1, 1, 0], air = null, near = 0 }) {
+export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DECK, drift = [0, 0], t = 0, row0 = 0, layer = 0, weather = null, seed = 1, night = 0, match = [1, 1, 1, 0], air = null, near = 0, high = 0 }) {
   const w = weather ?? NO_WEATHER;
   out[0] = cur; out[1] = prev; out[2] = fade; out[3] = on;
   out[4] = deck.coverage; out[5] = deck.type; out[6] = air ? air.baseM : deck.base; out[7] = air ? air.thickM : deck.thickness;
   out[8] = drift[0]; out[9] = drift[1]; out[10] = t; out[11] = row0;
   out[12] = w.cell[0]; out[13] = w.cell[1]; out[14] = Math.max(w.cell[2], 1); out[15] = w.on ? w.cover : 0;
   out[16] = w.on ? w.slab : 0; out[17] = w.on ? w.shade : 0; out[18] = deck.density; out[19] = layer;
-  out[20] = seed; out[21] = night; out[22] = 0; out[23] = 0;
+  out[20] = seed; out[21] = night; out[22] = 0; out[23] = on ? high : 0;
   out[24] = match[0]; out[25] = match[1]; out[26] = match[2]; out[27] = match[3] ?? 0;
   // #18: the towers' growth (v1's cellMask spreads the anvil with it); storm round 2: the cell's drift (unit x, z: the one wind's
   // steering flow, v2/sim/storm.js); 30 the near march's hand-over distance in air mode (m; 0: the key holds the whole ray)

@@ -917,6 +917,56 @@ the clouds' lit sides and bodies and the belt at 20:30; five of its checks fail 
 (the twin: the band, the roll-off, the aureole, the belt and the shadow's edge), `camera-exposure.test.mjs` (the hold, the
 metering), `clouds.test.mjs` (the softened sun), `sunRays.test.mjs` (from the air), `glider-launch.test.mjs` (the sunset is flown).
 
+### The sunset's arc: the high deck, the purple light, the alpenglow's line (round 2, 2026-12-16: sim/clouds.js HIGH_DECK, render/cloud-read.js highDeck, render/sky.js DUSK and crestLit, sim/crestShade.js)
+
+Round 1 left a clean sunset that was not yet a July one: a tan band under a plain blue, one line of cumulus at the horizon, the
+east shore a flat brown, a lake that mirrored little. What a real one has, and what draws it now:
+
+- **A deck to catch the light** (`HIGH_DECK`, `highDeck`). Altocumulus 4.6 km and cirrus 8.2 km over the lake, two thin shells
+  read from one tile of soft noise where the view's ray meets the shell (the planet's curve kept: the far deck lowers into the
+  horizon as thin bars). No march and no new texture: the tile is the cloud key's last layer (`HIGH_LAYER`, two periods down its
+  height, the whole mip chain, written the first evening frame), read through the key's sampler by the analytic footprint (soft,
+  no stipple at a grazing look). The terrain's shader is at the 16 sampled textures a stage may bind, so a texture of its own was
+  not possible. Its light is the sun's through the air **from the shell's own height and place**: a shell 6.5 km over the sea sees
+  the sun until it is 2.6° under the lake's horizon, and a cloud 100 km toward the sun sees it 0.9° longer than the one overhead.
+  So the deck is cream-gold at 20:00, coral at 20:20, rose and magenta from the sunset to about 20:40, and the earth's shadow
+  crosses it from the east; past the direct sun a dim arch light (`arch`) holds a mauve to the end. The lit side is where the
+  density falls toward the sun (cells with a lit edge); thick cores keep 0.3 of it and the sky's blue (`body`).
+- **When it stands** (`highDeckShare`): with the sun under 11° (whole under 5°) to −6.5° (gone by −9°: the night is the stars'), on
+  Fair's deck or more (none on Clear, none in a storm), and only with the sun in the west (`highShare`: the dawn keeps its sky).
+  It reads the weather's own cover (`deck.day`), not the one the clear night thins from the sunset.
+- **In the water.** `skyRadianceMirror` lays the deck on the mirrored sky, blurred (`mirrorPx`, `mirrorEdge`): away from the
+  sun's path the lake takes the deck's rose and violet, with long soft reflections of the lit clouds. The glitter path is unchanged
+  in code; over a lake that now mirrors a lit sky it reads as a warm ribbon, not a bar on navy.
+- **The sky's own arc** (`DUSK`). The band's horizon colour follows the sun: `gold` over 5°, `orange` at the horizon, an `ember`
+  line once it is 3.5° under. Over the band, after the sunset, the purple light: `rose` into `violet` with the height, toward the
+  sun's bearing, from the sun's +3° to −6°. Gold, coral, rose, violet, blue up the sky.
+- **The alpenglow's line** (`sim/crestShade.js`). The shadow map covers the ground near the eye; the thing that shades the east
+  shore at sunset is the Sierra crest 20 to 35 km west of it. `CREST` is that crest as the sun sees it on the map's day: 23 strips
+  along azimuth 299°, in each the one point that shades farthest (made from the terrain; `v2/tests/crest-shade.test.mjs` marches
+  the terrain against it). `crestLit` (ground and trees): the shadow's edge reaches the east shore's foot at 20:20, stands 650 m
+  up its slopes at 20:25 and leaves the peaks by 20:31; soft by the sun's own width. Only with the sun under 9° and within 25° of
+  that bearing. `ALPENGLOW` (`lowSunLand`): the land's last sun drawn 0.3 toward its grey and × 3.2 under 2°, × 9 as it meets the
+  horizon (the model's sun through the horizon's air is a deep red a hundredth of noon's: a dull brown on needles and soil).
+
+**After** (1280 × 720, `v2/tests/pages/sunsetSky.page.mjs`): 20:35 into the sun the deck's lit undersides 228, 174, 180 over bodies
+166, 117, 133; the lake left of the sun's path red over blue 1.43 (0.99 under a bare sky); 20:22 away from the sun the east
+shore's upper slopes 167, 120, 102 over a foot 97, 71, 67. Unchanged to the pixel (a 1 % fuzz): 13:00, 18:45, the night's 21:36 and
+the storm's 18:15, from the boat and from the air. The dawn moves by a few pixels (the band's gold; the alpenglow's gain on the
+land's first sun). Cost, the sunset view at 720p on the M5 Pro Mac under other jobs' load: the scene pass 4.6 to 4.9 ms before,
+5.2 ms after (the deck's 16 filtered reads a sky pixel and a mirror pixel); nothing outside the deck's hours.
+
+**Left.** The east shore's light at 20:25 to 20:30 is weak (the model's sun at −0.1° is near nothing even × 9): the line is drawn,
+the glow under it fades early. The shade under the line is a plum brown, not a clear blue (the far land's haze is the horizon
+sky's warm colour there). The towns, the boulders and the props keep their own sun (no crest shadow, no alpenglow gain): ten
+shaders each carry their own `sunAt`. The crafts' rim and fill light are as round 1 left them. The deck is two flat shells: no
+parallax inside a cloud, and a glider cannot climb to it.
+
+**Locks:** `sunsetSky.page.mjs` (the deck in the upper sky, coral over cooler bodies, never neon, the lake's colour, none at 13:00,
+the east shore's upper slopes over its foot), `high-deck.test.mjs` (the hours, the weather, the tile, the key's layer),
+`crest-shade.test.mjs` (the table against the terrain, the line's climb, none by day or at dawn, the alpenglow's gain),
+`dusk-glow.test.mjs` (gold to ember, rose into violet, toward the sun only).
+
 ### The storm's water, deck, haze and rain (#18, 2026-11-14: render/water.js, clouds.js, sky.js, storm.js; sim/clouds.js)
 
 v1 against v2 at four storm poses, measured (`tools/v2-storm.mjs`: each pose in both apps, 147 s into the arc, between two
