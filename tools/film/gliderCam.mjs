@@ -180,3 +180,42 @@ export class GliderRig {
 
 // the craft one frame on at its velocity: the pose a take's camera is asked for before the page steps that frame
 export const ahead = (c, dt) => ({ ...c, x: c.x + c.vx * dt, y: c.y + c.vy * dt, z: c.z + c.vz * dt });
+
+// A pilot's head on the game's own eye (the cockpit's view; a shot's "head", with no "camera"): the pose { head: { yaw, pitch, roll
+// (deg), right, up, fwd (m) } } the page lays on its eye (v2/living/gliderPlayer.js filmHead). Never shaky: every part is slow.
+//   "lead": [ { "t": 6, "yaw": 0, "stop": true }, { "t": 6.6, "yaw": -4, "stop": true }, … ]   keyed looks on the take's clock (s, as
+//       a ship's keys; yaw + right, pitch + up): the head turns into a turn before the wing rolls, and back after
+//   "follow": 0.2    the share of the bank the head holds back toward the horizon, on an under-damped spring (about 0.7 Hz): it
+//       lags the roll in, then settles a little past it on the roll out
+//   "sway": 1        the scale of a slow drift of the head (about 0.5 deg and 1.5 cm, 0.05 to 0.3 Hz)
+//   "bob": 1         the scale of the head's heave: its lag behind a change in the craft's climb (a gust's lift or sink; up to 3 cm) and a
+//       light bob (0.6 cm); a steady climb or sink moves it not at all
+const wave = (t, parts) => parts.reduce((s, [a, hz, ph]) => s + a * Math.sin(2 * Math.PI * hz * t + ph), 0);
+export class HeadRig {
+  constructor(h = {}, t0 = 0) {
+    this.h = h; this.t0 = t0; this.t = 0; this.first = true;
+    this.yaw = keyed(h.lead, 'yaw'); this.pitch = keyed(h.lead, 'pitch');
+    this.roll = 0; this.rollV = 0; this.vy = 0; this.vyV = 0;
+  }
+  pose(c, dt) {
+    const h = this.h, follow = h.follow ?? 0.2, sway = h.sway ?? 1, bob = h.bob ?? 1, aim = -follow * (c.bank ?? 0) / DEG;
+    if (this.first) { this.first = false; this.roll = aim; this.vy = c.vy ?? 0; }
+    else {
+      this.t += dt;
+      const w = 2 * Math.PI * 0.7, zeta = 0.55, a = w * w * (aim - this.roll) - 2 * zeta * w * this.rollV;
+      this.rollV += a * dt; this.roll += this.rollV * dt;
+      [this.vy, this.vyV] = damp(this.vy, this.vyV, c.vy ?? 0, 0.4, dt);
+    }
+    const t = this.t0 + this.t, lag = Math.max(-0.03, Math.min(0.03, 0.02 * (this.vy - (c.vy ?? 0))));
+    const head = {
+      yaw: (this.yaw?.(t) ?? 0) + sway * wave(t, [[0.32, 0.11, 1.3], [0.18, 0.23, 0.4], [0.08, 0.31, 2.7]]),
+      pitch: (this.pitch?.(t) ?? 0) + sway * wave(t, [[0.22, 0.13, 2.1], [0.1, 0.29, 0.9]]) + bob * wave(t, [[0.08, 0.9, 0.2], [0.05, 1.4, 1.9]]),
+      roll: this.roll + sway * wave(t, [[0.25, 0.09, 0.7], [0.1, 0.21, 2.2]]),
+      right: sway * wave(t, [[0.012, 0.07, 0.3], [0.004, 0.19, 1.6]]),
+      up: bob * (lag + wave(t, [[0.004, 0.9, 0.5], [0.002, 1.4, 2.4]])) + sway * wave(t, [[0.006, 0.17, 1.1]]),
+      fwd: sway * wave(t, [[0.01, 0.05, 2.0]]),
+    };
+    for (const k in head) head[k] = +head[k].toFixed(5);
+    return { head };
+  }
+}
