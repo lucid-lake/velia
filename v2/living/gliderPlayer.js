@@ -207,7 +207,7 @@ export function createGliderPlayer(ctx) {
   const S = { winch: null, active: false, pro: false, down: 0, gear: 1, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, diveTip: true, veilT: null, lift: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null, startTo: null, start: null, carried: true,
     tFlight: 0, retryT: -Infinity, retries: 0, showing: false,
     said: null, game: null, tones: [], course: null, picked: '', beat: null, landed: null, endAt: null, auto: false, pilot: null, run: null, shown: null,
-    starts: [], marks: true, ease: null, toRing: null, ringTip: false };
+    starts: [], marks: true, ease: null, toRing: null, ringTip: false, hourBack: null };
   const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0, gw: 0, near: Infinity }, ctl = { pitch: 0, roll: 0, flare: 0, brake: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0, pitch: 0, airspeed: 0, vTrim: 12, vTop: 0 };
   const sound = { airspeed: 0, vTrim: 12, vTop: 0, flow: 0, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false, craft: 'hang', brake: 0, hOver: Infinity, shots: [], hiss: 0, cut: 0 };
   // the trees' top under a point (NaN where none stand), the crown swishes it gives a low pass, the feet's place for them
@@ -237,9 +237,11 @@ export function createGliderPlayer(ctx) {
   // the game: the course flown (sim/flightCourses.js, game.js), its HUD (ui/gliderGame.js), its world cues (render/gates.js) and the
   // scripted pilot's hands (sim/glider/coursePilot.js: autopilot, the page test's and the captures')
   // free flight's start rings (sim/glider/startRings.js): the courses flown here in the craft flown, their names (ui/startRings.js),
-  // and the watch for the craft flying through one; none during a course, nor with the marks off (self.marks)
+  // and the watch for the craft flying through one; none during a course, nor with the marks off (self.marks). The names are words on
+  // the page, so they show only over the flight itself: not under the menu card, nor over a crash's show, a landing or its end card
   const names = doc ? createRingNames({ doc }) : null, watch = createRingWatch(), NO_RINGS = Object.freeze([]), RING_VIEW = Object.freeze({ next: 0 });
   const rings = () => (S.game || !S.marks ? NO_RINGS : S.starts);
+  const named = (starts) => ((land.state === 'aloft' || land.state === 'flare') && !ctx.card?.() ? starts : NO_RINGS);
   const hud = doc ? createCourseHud({ doc }) : null, courseIn = { x: 0, y: 0, z: 0, near: Infinity, hOver: 0, landed: null }, autoCtl = { pitch: 0, roll: 0, brake: 0 };
 
   // ---- the keys: a base layer of the focus stack while you fly ----
@@ -527,19 +529,20 @@ export function createGliderPlayer(ctx) {
   }
   // a course begun through its start ring in free flight: flown on from where the craft is, no cut: the game's countdown from the gate
   // the ring joins it at, the lake's air eased into the course's own and the clock turned to its hour within the countdown, so from the
-  // go the air and the light are the course's, as from its own start; the menu card's pick stays free flight
+  // go the air and the light are the course's, as from its own start; the menu card's pick stays free flight. The hour it was is kept
+  // for the free flight after it (flyOn)
   function joinCourse(ring) {
     const course = courseOf(ring.id), A = airsOf(course);
     endCard?.hide(); S.endShown = false;
     for (const t of Object.values(TIPS)) svc()?.get?.('hint')?.drop?.(t.kind);   // a flight tip up or waiting goes: the HUD has the top centre
-    ctx.glideHour?.(course.air.hour, PLAY.course.easeS);
+    S.hourBack = ctx.hour(); ctx.glideHour?.(course.air.hour, PLAY.course.easeS);
     easeTo(S.pro ? A.pro : A.arcade); S.launch = { ...S.launch, airs: A };
     startGame(course, { next: ring.join, clock: course.joins[polar.id] ?? 0, from: ring });
   }
-  // that course over (its card's Next, or the craft flown on past it): free flight again where the craft is, the lake's air eased
-  // back in, the start rings back; down or crashed, a fresh launch
+  // that course over (its card's Next, or the craft flown on past it): free flight again where the craft is, the lake's air and the
+  // hour it was joined at eased back in, the start rings back; down or crashed, a fresh launch
   function flyOn() {
-    endCard?.hide();
+    endCard?.hide(); ctx.glideHour?.(S.hourBack, PLAY.course.easeS);
     if (land.state !== 'aloft' && land.state !== 'flare') { self.again(); return; }
     dropCourse(); S.endShown = false;
     easeTo(S.pro ? airs.pro : airs.arcade); S.launch = { ...S.launch, airs: null };
@@ -636,6 +639,7 @@ export function createGliderPlayer(ctx) {
     doc?.documentElement?.toggleAttribute('data-glider-play', on);
     markShow();
     dials?.show(on);
+    if (!on) names?.paint(NO_RINGS);   // the frame paints them only while she flies
     svc()?.get?.('hint')?.away?.(on, (kind) => /(^|\.)glider(\.|$)/.test(kind ?? ''));
     svc()?.get?.('vesselPick')?.set?.(on ? 'glider' : 'halcyon', { quiet: true });
     if (!on) svc()?.get?.('calm')?.wake?.('all');
@@ -1095,7 +1099,7 @@ export function createGliderPlayer(ctx) {
       // free flight's start rings and their names, from this frame's eye
       const starts = rings();
       ctx.gates?.()?.setStarts(starts);
-      names?.paint(starts, lastCam, ctx.aspect?.() ?? 16 / 9, globalThis.innerWidth ?? 1280, globalThis.innerHeight ?? 720,
+      names?.paint(named(starts), lastCam, ctx.aspect?.() ?? 16 / 9, globalThis.innerWidth ?? 1280, globalThis.innerHeight ?? 720,
         (id) => medalOf(courseOf(id), polar.id, (ctx.bests?.() ?? {})[bestKey(id, polar.id, flightOf(S.pro))] ?? null));
       // the gusts the wing feels, drawn on the lake and the meadows from this frame's eye (render/gustDraw.js)
       const gd = ctx.gusts?.();
