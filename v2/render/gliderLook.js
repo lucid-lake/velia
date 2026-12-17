@@ -17,6 +17,10 @@
 export const LOOK = Object.freeze({ lake: Object.freeze([0.010, 0.026, 0.060]), slope: 0.18, land: Object.freeze([0.020, 0.030, 0.016]),
   gelcoat: Object.freeze([0.64, 0.64, 0.62]), waveM: 0.0018, peelM: 0.0003,
   anodised: Object.freeze([0.34, 0.345, 0.36]), steel: Object.freeze([0.46, 0.46, 0.47]), podBack: Object.freeze([0.036, 0.038, 0.046]) });
+// the share of the low sun's glow (render/duskRim.js rimGlow; render/glider.js and render/gliderPilot.js set it) the crafts and their pilots take: the glow lights a face from the
+// bright band round the sun's bearing only, a small part of its sky, so at the full share the dark Cordura, the navy Dacron and the
+// grey tubes all lit to one warm beige (a painted toy's single tone); at this share each keeps its own colour into a low sun
+export const CRAFT_RIM = 0.15;
 // the crafts' dyes and paints (linear), the game's own palette held as real cloth and paint (muted, never a toy's bright): navy the
 // brand's navy (#1C2340); cream an undyed sailcloth in the brand's cream (#EFE6D2); chart the chart's water blue (#2E6CB2, its 14 m
 // depth tone). The navy is the lake's own: a craft reads against the lake and the forest by its cream or white, the navy and the blue

@@ -30,6 +30,7 @@ import { COCKPIT_SUN_WGSL, COCKPIT_SUN } from './sailplaneMesh.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
 import { NECK_CUT } from './pilotHead.js';
 import { craftBytes } from './craftModels.js';
+import { CRAFT_RIM } from './gliderLook.js';
 
 // the look: one fixed seed (the same pilot every flight); no red or green (they mean port and starboard here); the kit a faded blue
 // jacket over khaki trousers, two colours apart, so the pilot reads as a person in clothes from any light, never a grey mannequin
@@ -144,6 +145,7 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
   if (INS[I + 11u].w > 0.5 && v.bp.y > ${NECK_CUT.y.toFixed(3)} + ${NECK_CUT.rise.toFixed(3)} * max(abs(v.bp.x) - ${NECK_CUT.x0.toFixed(3)}, 0.0)) { discard; }
   if (INS[I + 12u].w >= 0.0 && INS[I + 12u].w < ${IN_POD.k.toFixed(3)} && v.bp.y < ${IN_POD.y.toFixed(3)}) { discard; }
   sunVis = shadowAt(v.world, max(dot(nF, normalize(F.sun.xyz)), 0.0));
+  rimGlow = ${CRAFT_RIM.toFixed(4)};
   { let c0 = vec3f(INS[I].x, INS[I + 1u].x, INS[I + 2u].x); let c1 = vec3f(INS[I].y, INS[I + 1u].y, INS[I + 2u].y); let c2 = vec3f(INS[I].z, INS[I + 1u].z, INS[I + 2u].z);
     let s = normalize(F.sun.xyz); let w = INS[I + 12u].w; pilotLight(v.lp, vec3f(dot(c0, nF), dot(c1, nF), dot(c2, nF)), vec3f(dot(c0, s), dot(c1, s), dot(c2, s)), clamp(w, 0.0, 1.0), select(-1.0, -w, w < 0.0));
     // the sailplane's pilot: the white cockpit's warm bounce from below, then the sills' shade on the sun (render/sailplaneMesh.js cockpitSun)

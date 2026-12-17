@@ -107,7 +107,7 @@ test('the gliders\' glass and film mirror the world: the canopy\'s outer face an
   assert.equal(g.env, env, 'the canopy\'s mirror is the world along R');
   const refl = wgslScope(W, 'let ci = clamp(abs(dot(n, V))').expr('refl = ', { env, fr2: 0.5, ggxSpec: () => 0, sunPerp: () => 0, n: 0, V: 0, s: 0, vec3f: (...a) => a[0] });
   assert.ok(Math.abs(refl - env * 0.5) < 1e-9, 'its reflection carries that mirror by Fresnel');
-  const film = wgslScope(W, '// the Mylar film over the scrim').expr('col = ', { col: 0, fF: 0.5, envSkyline: () => env, reflect: () => 0, V: 0, n: 0, ggxSpec: () => 0, sun: 0, sunPerp: () => 0, vec3f: (...a) => a[0] });
+  const film = wgslScope(W, '// the film over the scrim').expr('col = ', { col: 0, fF: 0.5, envSkyline: () => env, reflect: () => 0, V: 0, n: 0, ggxSpec: () => 0, sun: 0, sunPerp: () => 0, vec3f: (...a) => a[0] });
   assert.ok(Math.abs(film - env * 0.5) < 1e-9, `the Mylar's gloss is the world along R: ${film}`);
 });
 

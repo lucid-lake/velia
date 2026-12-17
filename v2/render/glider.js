@@ -71,7 +71,7 @@ import { lodDither, lodDraws, lodFade, lodFadeState, LOD_CUT_WGSL } from './lodC
 import { CRAFT_FILE, craftBytes } from './craftModels.js';
 import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HANG_PT, CURTAIN, POD, CROSSBAR, chordAt, leZ } from './gliderMesh.js';
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
-import { GLIDER_LOOK_WGSL, LOOK, HZ_N, DYE, throughTint } from './gliderLook.js';
+import { GLIDER_LOOK_WGSL, LOOK, HZ_N, DYE, CRAFT_RIM, throughTint } from './gliderLook.js';
 import { buildParaMesh, PARA_DYE, LINE, LINE_LOOK, LINE_ROW, RISER_MAILLON, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
 import { SAIL_SHED } from '../sim/glider/tumble.js';   // the sailplane's shed panel's joint and tip as built
 import { FX } from '../sim/glider/crashFx.js';   // the crash's mote kinds
@@ -157,7 +157,7 @@ export const POD_SIDE = Object.freeze({ side: Object.freeze([0.045, 0.047, 0.052
 // behind the knees against the waist's; spiral: how far a fold turns round the body along its length (rad per rad: diagonal folds, never
 // rings); long: the taut cloth's long creases (their height, m; how many per radian round the body; their rate along it, per m); cinch: how far each leg strap pulls the cloth in under it (against the gathers' ridges: a light cinch, never a
 // caterpillar's waist between segments)
-export const POD_FOLD = Object.freeze({ m: 0.026, waveM: 0.14, waistZ: 0.10, kneeZ: 0.62, waistW: 0.18, knee: 0.25, spiral: 2.4, cavity: 0.6, lumpM: 0.03, lumpK: 2.6, uneven: 0.85, sheen: 0.06, crease: 0.007,
+export const POD_FOLD = Object.freeze({ m: 0.026, waveM: 0.14, waistZ: 0.10, kneeZ: 0.62, waistW: 0.18, knee: 0.25, spiral: 2.4, cavity: 0.25, lumpM: 0.03, lumpK: 2.6, uneven: 0.85, sheen: 0.06, crease: 0.007,
   end: Object.freeze([1.26, 1.38]), long: Object.freeze([0.009, 1.3, 1.1]), cinch: 0.3,
   pull: Object.freeze([0.004, 0.06, 0.45]), gather: Object.freeze([0.007, 0.045, 0.025]) });
 // the chest strap's quick-release buckle, on the strap (m: half sizes across and along it): its body and corner radius, the black
@@ -196,6 +196,12 @@ export const XPLY = Object.freeze({ pitchM: 0.08, wM: 0.0025, dark: 0.6 });
 // always does, by PANELS.transmit), the share the frame inside the sail (the keel, the crossbar: CROSSBAR) takes of it, and the share
 // a batten takes (its tube's half width battenM, m)
 export const SAIL_THROUGH = Object.freeze({ sky: 1.0, frame: 0.6, batten: 0.8, battenM: 0.010 });
+// the film laminate's gloss: a crinkled, scrim-backed sheet, not a pane. Its mirror a share (sheen) of the Fresnel's, blurred over
+// blur rad of the world (the sky and the shore soft in it, never a sharp streak), the sun's highlight a broad lobe (rough)
+export const FILM = Object.freeze({ sheen: 0.3, blur: 0.25, rough: 0.5 });
+// the anodised tubes' roughness: a satin that spreads the sky's mirror to a dull grey sheen (at 0.6 a low sun's sky tinted the
+// downtubes beige, a painted part's colour)
+export const TUBE_ROUGH = 0.8;
 // the camber's slope added once more to the top surface's shading normal (1: twice the true slope's tilt)
 const FILM_CAMBER = 1.0;
 // the hang glider's broken wing after a hard crash (the pose's fold: its side, the amount 0 … 1, living/gliderCrash.js): outboard of
@@ -663,6 +669,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
   if (lodCut(floor(v.pos.xy), v.cut)) { discard; }
   var n = normalize(v.n); if (!ff) { n = -n; }
   let sun = normalize(F.sun.xyz);
+  rimGlow = ${f(CRAFT_RIM)};
   // the terrain's shadow (either face: the sail lit from behind is lit by the same sun); the sunlit ground's light on the faces
   // turned down (the sail's lower surface, the tubes' undersides)
   sunVis = shadowAt(v.world, abs(dot(n, sun)));
@@ -785,15 +792,15 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let frameShade = ${f(SAIL_THROUGH.frame)} * max(xbar, gline(lp.x, ${f(CROSSBAR.r)}, aa));
       back *= 1.0 - frameShade;
       col = cloth(v.world, n, alb, rough, fabric, tr, back, ${f(SAIL_THROUGH.sky)});
-      // the Mylar film over the scrim: a clear gloss mirroring the sky and the shore's skyline (envSkyline), the sun's glint on it
+      // the film over the scrim: a soft sheen (FILM) mirroring the sky and the shore's skyline blurred, the sun's broad highlight on it
       if (kind == ${SLOT.film}u) {
-        let V = normalize(F.cam.xyz - v.world); let fF = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-        col = col * (1.0 - fF) + envSkyline(reflect(-V, n), 0.0) * fF + ggxSpec(n, V, sun, 0.2, vec3f(0.04)) * sunPerp();
+        let V = normalize(F.cam.xyz - v.world); let fF = (0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0)) * ${f(FILM.sheen)};
+        col = col * (1.0 - fF) + envSkyline(reflect(-V, n), ${f(FILM.blur)}) * fF + ggxSpec(n, V, sun, ${f(FILM.rough)}, vec3f(0.04)) * sunPerp() * ${f(FILM.sheen)};
       }
     }
     case ${SLOT.tube}u: {   // 7075 aluminium, satin anodised in a dull grey (never chrome); scuffed, a fine grain along the tube
       let scr = gn(vec2f(lp.y * 40.0, lp.x * 40.0 + lp.z * 40.0));
-      col = metalShade(v.world, n, ${v3(LOOK.anodised)} * (0.9 + 0.15 * scr), 0.6, 1.0, 1.0);
+      col = metalShade(v.world, n, ${v3(LOOK.anodised)} * (0.9 + 0.15 * scr), ${f(TUBE_ROUGH)}, 1.0, 1.0);
     }
     case ${SLOT.carbon}u: {   // the carbon basetube under a clear coat; lighter matte grip tape at the hands
       let grip = smoothstep(0.30, 0.34, abs(lp.x)) * (1.0 - smoothstep(0.5, 0.54, abs(lp.x)));
@@ -917,7 +924,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       alb = mix(alb, ${v3(WEB.thread)}, max(stitch, legStitch) * 0.7);
       alb = mix(alb, vec3f(0.03, 0.031, 0.034), bind);
       alb = mix(alb, vec3f(0.012), zip * 0.9);
-      alb *= 1.0 + clamp(fold / ${f(POD_FOLD.m)}, -1.0, 1.0) * ${f(POD_FOLD.cavity)};   // the folds' troughs in their own shade
+      alb *= 1.0 - clamp(-fold / ${f(POD_FOLD.m)}, 0.0, 1.0) * ${f(POD_FOLD.cavity)};   // the folds' deep troughs in their own shade (the crowns keep the cloth's colour: shaped by the light, never painted stripes)
       let legEdge = legDz - ${f(POD_STRAP.webM / 2)};
       alb *= 1.0 - ${f(WEB.shade)} * (1.0 - smoothstep(0.0, ${f(WEB.shadeM)}, legEdge)) * step(0.0, legEdge) * smoothstep(-0.35, -0.15, nw.y);   // the strap's shade on the bag
       let metalA = mix(mix(vec3f(0.58, 0.585, 0.6), vec3f(0.30, 0.305, 0.31), rib), mix(vec3f(0.035, 0.036, 0.04), vec3f(0.006), bkSlot), tongue);
