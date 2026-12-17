@@ -1,0 +1,22 @@
+{
+  "name": "hook",
+  "shot": 1,
+  "about": "The hook: the hang glider skims the west wall's pines at full speed on the Pine skim line, the lens wide, and comes out over the bay with Fannette below. The scripted pilot flies the course with its banners not drawn; the window is the last 4 s before the end banner, the crowns 4 to 18 m under the feet.",
+  "duration": 4,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "fannette", "hour": 10.5, "seed": 1 },
+  "craft": "hang",
+  "flight": "arcade",
+  "course": "pine-skim",
+  "start": "course",
+  "pin": 30,
+  "view": "chase",
+  "marks": false,
+  "clean": true,
+  "preroll": 29.4,
+  "inputs": [
+    { "t": -999, "auto": true }
+  ],
+  "stills": [0.5, 2, 3.5]
+}

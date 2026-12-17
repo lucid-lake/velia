@@ -1,0 +1,21 @@
+{
+  "name": "lake-out",
+  "shot": 12,
+  "about": "Out through the Narrows low over the lake: the eye rides beside the wing, on the side away from the noon sun, as it runs to the last ring over open water. No smoke.",
+  "duration": 5,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "fannette", "hour": 12, "seed": 1 },
+  "craft": "hang",
+  "flight": "arcade",
+  "course": "narrows",
+  "start": "course",
+  "pin": 30,
+  "camera": { "kind": "track", "off": [-22, -2, 6], "fov": 30, "tau": 1.2, "aim": [0, -1, 0] },
+  "clean": true,
+  "preroll": 70,
+  "inputs": [
+    { "t": -999, "auto": true }
+  ],
+  "stills": [1, 2.5, 4.5]
+}

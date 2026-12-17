@@ -9,5 +9,6 @@
     { "name": "caption-6-chase-the-rings", "text": "Chase the rings" },
     { "name": "caption-7-find-the-lift", "text": "Find the lift" }
   ],
-  "title": { "name": "title", "word": "Velia", "sub": "Lake Tahoe Sim", "line": "Fly it free in your browser", "url": "velia.lucidlakelabs.com" }
+  "title": { "name": "title", "word": "Velia", "sub": "Lake Tahoe Sim", "line": "Fly it free in your browser", "url": "velia.lucidlakelabs.com" },
+  "watermark": { "name": "watermark", "mark": "brand/lucidlake/lucidlake-lockup-plush.svg" }
 }

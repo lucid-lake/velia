@@ -1,0 +1,17 @@
+{
+  "name": "winch-climb",
+  "shot": 4,
+  "about": "The winch launch at Lake Tahoe Airport: the cable taken up, the ground run, the rotation and the steep climb. A long-lens tripod on the grass east of the runway, 55 m down the run, the morning sun behind it; the club's hangar and the tied-down sailplanes behind the climb.",
+  "duration": 5,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "ski-run", "hour": 8, "windspeed": 5, "winddir": 200, "seed": 1 },
+  "craft": "sailplane",
+  "flight": "arcade",
+  "start": "winch",
+  "pin": 30,
+  "camera": { "kind": "tripod", "off": [-40, 0, 55], "agl": 1.4, "fov": 18, "tau": 0.5, "aim": [0, 0.6, 0] },
+  "clean": true,
+  "preroll": 2.4,
+  "stills": [0.5, 2.8, 4.5]
+}
