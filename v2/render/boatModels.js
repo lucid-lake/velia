@@ -320,22 +320,6 @@ fn surfaceOf(v: GV, mt: Mat, ff: bool, dpx: vec3f, dpy: vec3f, duvx: vec2f, duvy
 // lighting a surface (the M3 solid's terms + the clear coat as a second lobe): sun through the shadow map, the sky and
 // the lake, the sky's mirror, the GGX highlight; below the waterline the column, then the air
 const SHADE_FN = `
-// the hull's GGX on a2 directly: floored at the sun's disc (0.53 deg: a2 2e-5), not the shared 1e-4 (render/boat.js ggxSpec), so a
-// polished gelcoat's glint stays compact; widened by the normal's change across the pixel (Tokuyoshi & Kaplanyan 2019) so a
-// curved face cannot sparkle
-const HULL_A2_SUN = 2e-5; const HULL_A2_AA = 0.002;   // AA: capped low, the GLB's packed normals step across a face
-fn hullA2(rough: f32, nW: vec3f) -> f32 {
-  let dx = dpdx(nW); let dy = dpdy(nW);
-  return max(rough * rough * rough * rough, HULL_A2_SUN) + min(0.5 * (dot(dx, dx) + dot(dy, dy)), HULL_A2_AA);
-}
-fn ggxA2(n: vec3f, v: vec3f, l: vec3f, a2: f32, f0: vec3f) -> vec3f {
-  let h = normalize(v + l);
-  let nh = max(dot(n, h), 0.0); let nv = max(dot(n, v), 1e-3); let nl = max(dot(n, l), 0.0); let vh = max(dot(v, h), 0.0);
-  let d = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
-  let f = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
-  let vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2) + 1e-5);
-  return d * f * vis * nl;
-}
 // the sunlit water's light on the hull (fix/hull-gloss): the sun mirrored up off the lake (its Fresnel at the sun's height: strong at a
 // low sun, near nothing at noon) onto the faces that look toward it, focused by the moving waves into rippled caustic bands that blur
 // out within about a metre of the waterline. h: the face's height over the drawn water (m)
@@ -402,8 +386,8 @@ fn shadeSurf(s: Surf, nW0: vec3f, cW0: vec3f, world: vec3f, yl: f32, px: vec2f, 
   var envL = skyMirror(R);
   if (kdK > 0.0) { fres = mix(fres, f0 + (max(vec3f(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0), kdK); }   // a rough face's Fresnel (Fdez-Agüera 2019)
   if (lk > 0.0) { envL = mix(envL, lakeR, below); }
-  let env = envL * fres * (1.0 - 0.7 * rough);
-  let spec = ggxA2(nW, V, sd, hullA2(rough, nW), f0) * eSun + moonSpecAt(nW, V, rough, f0);   // the moon's sheen on the gloss
+  let env = envL * fres * (1.0 - 0.7 * specRough(rough, nW));
+  let spec = ggxSpec(nW, V, sd, rough, f0) * eSun + moonSpecAt(nW, V, rough, f0);   // the moon's sheen on the gloss
   var col = diff + env + spec;
   if (s.coat > 0.0 && kdK <= 0.0) {   // the gelcoat near the water: the lake's light in moving bands (upright; a knockdown keeps its look)
     let h = world.y - select(M.q.y, waterAt(world.xz), wpOn());
@@ -414,7 +398,7 @@ fn shadeSurf(s: Surf, nW0: vec3f, cW0: vec3f, world: vec3f, yl: f32, px: vec2f, 
     var Rc = reflect(-V, cW); Rc = normalize(vec3f(Rc.x, max(Rc.y, 0.02), Rc.z));
     var skyC = skyMirror(Rc);
     if (lk > 0.0) { skyC = mix(skyC, lakeC, lk); }
-    let coatL = skyC * fc * (1.0 - 0.7 * coatRough) + ggxA2(cW, V, sd, hullA2(coatRough, cW), vec3f(0.04)) * eSun + moonSpecAt(cW, V, coatRough, vec3f(0.04));
+    let coatL = skyC * fc * (1.0 - 0.7 * specRough(coatRough, cW)) + ggxSpec(cW, V, sd, coatRough, vec3f(0.04)) * eSun + moonSpecAt(cW, V, coatRough, vec3f(0.04));
     col = col * (1.0 - coat * fc) + coatL * coat;
   }
   if (s.film > 0.0) {   // the live waterline: the lake's own colour up to it (the sky at the water's Fresnel over the deep's light, in her shade)
@@ -462,7 +446,7 @@ ${SHADE_FN}
   var R = reflect(-V, nW); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let nl = abs(dot(nW, sd));
   let lit = s.alb / PI * (sunPerp() * shadowAt(v.world, nl) * nl + ambientAt(nW)) * a;
-  let refl = skyMirror(R) * fres * (1.0 - 0.7 * s.rough) + ggxSpec(nW, V, sd, max(s.rough, 0.04), vec3f(0.04)) * sunPerp() + moonSpecAt(nW, V, s.rough, vec3f(0.04));
+  let refl = skyMirror(R) * fres * (1.0 - 0.7 * specRough(s.rough, nW)) + ggxSpec(nW, V, sd, max(s.rough, 0.04), vec3f(0.04)) * sunPerp() + moonSpecAt(nW, V, s.rough, vec3f(0.04));
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   let alpha = clamp(a + fres * (1.0 - a), 0.0, 1.0);
   return vec4f((lit + refl) * Tair + inS * alpha, alpha);`

@@ -77,6 +77,24 @@ Measured on an M5 Pro, Safari 27.2 against Chrome 158, one production build, 144
   One lane or four: the same total; four keeps it as it was.
 - The instruments' canvas uploads cost 1.6 ms a call in Safari while its GPU was saturated at 4x; at 1x they cost 0.45 ms a call.
 
+## The post anti-aliasing (2026-12-17: render/resolve.js, render/smaa.js, engine/frame.js; main.js, src/core/features.js)
+
+- **The tone resolve** (`hdrResolve`): where the scene draws at 4x (L0-L1, a desktop or a tablet, not the msaa-per-sample path) and
+  the frame is at most 3.4 Mpx, the scene pass stores its 4 samples (storeOp 'store', no hardware resolve) and the `resolve` pass
+  averages them weighted by 1 / (1 + max channel x exposure) into the resolve target every later pass reads. A larger desk frame
+  (DESK_MAXPX) keeps the hardware resolve. ?hdrresolve=0 is the A/B.
+- **SMAA 1x** (`postAA`): where the scene draws at one sample (an iPad at Battery, the msaa-per-sample desk, any L2-L3) the composite
+  writes the 'ldr' target (the swap chain's format) and the `smaa` pass (edges, weights, blend) writes the swap chain. Luma edges at
+  0.1, 16 search steps, corner rounding 25 %, no diagonal search. The tables: the 1x orthogonal 80 x 80 part of the area table and
+  the 66 x 33 search table (render/smaaTex.js, 20 KB of base64). A phone only with ?postaa=1; ?postaa=0 is the A/B.
+- **Cost**, own-share GPU medians (headless Chrome, M5 Pro, ski-run 13:00, 240 frames a run, ABBA; load average 10-15 from other
+  work): the resolve pass 0.09 ms at 1280 x 720 and 0.22-0.31 ms at 1920 x 1080; the scene pass's stored samples add about
+  0.35 ms at 1080p (9.56 against 9.91 ms, 8 runs, inside the noise). SMAA 0.08 ms at 1280 x 720, 0.12 ms at 1920 x 1080. The
+  composite unchanged (0.05 and 0.10 ms). A phone's frame graph has neither pass.
+- **The grade LUT at 16-bit float** was measured and not taken: a clear dusk sky (ski-run 20:12, 1920 x 1080, ?dither=0) has the
+  same plateaus with the 17^3 LUT at rgba8unorm and at rgba16float (mean run 4.21 against 4.23 px, 22 steps a column in both,
+  sky pixels at most 1 level apart); the steps are the 8-bit output's, which the dither breaks.
+
 ## The chart following the boat (2026-12-04: ui/chart/chartFollow.js, liveChart.js, windStreaks.js, engine/frameDriver.js)
 
 The in-play chart used to redraw and lay its names out on every frame while it followed her, and the Wind row's grid sampled

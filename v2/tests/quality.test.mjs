@@ -3,8 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELS, pinnedLevel, readSignals, guessLevel, gpuKey, readStored, writeStored, startLevel, levelParams, cloudPixels, forestAt,
-  pendingRows, levelPixels, createLadder, createBusyProbe, STORE_KEY, LEVER_ROWS, LEVER_OFF, leverRows, createMsaaSwitch, msaaOf } from '../engine/quality.js';
+  pendingRows, levelPixels, createLadder, createBusyProbe, STORE_KEY, LEVER_ROWS, LEVER_OFF, leverRows, createMsaaSwitch, msaaOf, levelCaps } from '../engine/quality.js';
 import { keySizeFor, KEY } from '../sim/clouds.js';
+import { toneResolveAt } from '../render/resolve.js';
 import { FOREST } from '../forest/lod.js';
 
 const UA = {
@@ -286,6 +287,16 @@ test('#31: the count a level draws at; a URL ?msaa= and a single declared count 
   assert.equal(msaaOf(2, 4), 4, '?msaa=4 wins over L2');
   const sw = createMsaaSwitch({ start: 4, counts: [4], ready: () => true, build: () => assert.fail('no build') });
   assert.equal(sw.want(1), false); assert.equal(sw.due(), null); assert.equal(sw.wanted, 4);
+});
+
+test('the tone resolve by level: L0 and L1 (MSAA 4) at their own pixel caps and a tablet\'s; a desk\'s L0 over 3.4 Mpx keeps the hardware resolve; never at L2-L3 (MSAA 1) or ?msaa=1', () => {
+  const at = (k, px, url) => toneResolveAt(msaaOf(k, url), px, 1);
+  for (const k of [0, 1]) assert.equal(at(k, levelCaps(k).maxPx), true, `L${k} at its cap`);
+  for (const k of [2, 3]) assert.equal(at(k, levelCaps(k, { raise: true }).maxPx), false, `L${k}: one sample`);
+  assert.equal(at(0, 1920 * 1080), true, 'a desk at 1080p');
+  assert.equal(at(0, levelCaps(0, { desk: true }).maxPx), false, 'a desk at its 8.3 Mpx cap: the hardware resolve');
+  assert.equal(at(0, 3.4e6 + 1), false, 'just over 3.4 Mpx');
+  assert.equal(at(0, 1280 * 720, 1), false, '?msaa=1');
 });
 
 test('perf(v2) iOS pipelines: a slow compiler (its last load built the first frame\'s pipelines in over 4 s) is not sent on a retry', () => {

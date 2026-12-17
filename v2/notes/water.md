@@ -27,15 +27,13 @@ rounding). The phone's lite water has none of it.
   a metre from 300 m, so the patches' edges in the sun's glitter read as hard cut-out shapes. From above the contour eases over 60 m
   (`AIR_WATER.gustEdgeM`) and the weight is one read of the ratio (no downwind read for the fresh front, no 9 m rag: near-eye details),
   which costs less than the near one it replaces.
-- **The sun's glitter from above** (water.js, the glint; `airGlitter`): the facet gathering (render/water-surface.js `sunSpark`) is for
-  an eye near the water; from 300 m a pixel is 0.4 m and the facets millimetres, so it reads the lobe's mean: main's coarse speckle,
-  and the first cut's smooth lobe a grey-white disc that read as plastic sheen. Real noon water from above is a field of small sparks
-  over the blue the size of the sun's footprint. From above the glint keeps the wave faces' sharpening (`sparkWave`) and lays a cell
-  hash on it (a cell the pixel's footprint, at least 0.3 m; gain 0.5 + 0.5 × 4 u³, so a few cells in ten bright and none black;
-  redrawn 2.5 times a second at each cell's own phase) after the roll-off, so the bright sparks are not flattened; only over the
-  lobe's core (its D over its peak, 0.02 to 0.15), so the open water away from the sun keeps no speckle. The tone curve clips the
-  brightest sparks, so the gain's mean is 1.2 (`glitLift`): 300 m straight down at noon the path's linear mean reads 0.268 → 0.28
-  against the smooth lobe's 0.28.
+- **The sun's glitter from above** (water.js, the glint): the facet gathering (render/water-surface.js `sunSpark`) is for an eye near
+  the water; from 300 m a pixel is 0.4 m and the facets millimetres, so from above it is off (`awK` 1, a uniform branch). The path's
+  texture is the resolved waves' own: the 12 and 2.1 m tiles' slopes at the pixel, sharpened over the lobe's core by `sparkWave`
+  (its D over its peak, 0.02 to 0.15), with the slope variance the pixel cannot resolve in the lobe's width (LEAN, `water-aa.js`). It
+  moves only with the waves. A cell hash on the lobe (a spark per pixel-sized cell, redrawn 2.5 times a second) read as pixel specks
+  with a diagonal moiré from 300 m and was removed; a sparkle term from above, if one comes back, must converge with the footprint
+  (N facets in the footprint, variance about 1/N, seeded in world space, no clock but the waves).
 - **Slicks and lanes** (`airField`, `airRough`, `airSheen`): low in contrast so the lake stays calm. Irregular slicks and cat's paws (a
   1.1 km noise warped ± 600 m by a 2.6 km one) carry 70 % of the field; faint lanes along the local wind (one octave, 170 m across, 650
   m along, cross-faded between fixed directions 10° apart as `render/spume.js` does) the rest, faded toward a grazing view (where

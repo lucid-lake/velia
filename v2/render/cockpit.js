@@ -88,6 +88,19 @@ fn noise3(p: vec3f) -> f32 {
 fn srgbToLinear(c: vec3f) -> vec3f { return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045)); }
 // an atlas rect's sample (rect: u0 v0 u1 v1; flip: canvas textures' v runs up)
 fn atlasUv(r: vec4f, uv: vec2f, flip: f32) -> vec2f { let v = select(uv.y, 1.0 - uv.y, flip > 0.5); return vec2f(mix(r.x, r.z, fract(uv.x - 1e-6 * 0.0)), mix(r.y, r.w, clamp(v, 0.0, 1.0))); }
+// an atlas rect's read: its gradients from the unwrapped uv (a repeating tile's fract would jump a seam's pixels to the smallest
+// level), shortened where they would pick a level whose texel spans over 1 / ATLAS.tileTexels of the rect (its neighbours' texels
+// would bleed in: the per-tile clamp in place of a gutter)
+fn atlasRead(r: vec4f, uv: vec2f, flip: f32) -> vec4f {
+  let span = r.zw - r.xy; let dims = vec2f(textureDimensions(tAtlas));
+  let cont = vec2f(uv.x, select(uv.y, 1.0 - uv.y, flip > 0.5)) * span;
+  let gx = dpdx(cont); let gy = dpdy(cont);
+  let rho = max(length(gx * dims), length(gy * dims));
+  let most = max(min(abs(span.x) * dims.x, abs(span.y) * dims.y) / ${ATLAS.tileTexels}.0, 1.0);
+  let k = min(1.0, most / max(rho, 1e-6));
+  return textureSampleGrad(tAtlas, sAtlas, atlasUv(r, uv, flip), gx * k, gy * k);
+}
+fn linearToSrgb(x: f32) -> f32 { return select(1.055 * pow(x, 1.0 / 2.4) - 0.055, x * 12.92, x <= 0.0031308); }
 // the cockpit frame → the world's orientation (v1: root.rotation.y = −heading)
 fn toWorld(v: vec3f) -> vec3f { let c = cos(-CKU.cam.w); let s = sin(-CKU.cam.w); return vec3f(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
 struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f32, alpha: f32, emit: vec3f, unlit: bool }
@@ -105,10 +118,10 @@ struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f3
   let corner = inside * ((1.0 - smoothstep(0.0, 0.05, edge)) * 0.6 + clamp(su / 0.04, 0.0, 1.0) * 0.35);
   let shellAo = clamp(1.0 - lip * 0.42 - foot * 0.38 - corner * 0.55, 0.25, 1.0);
   if (mt.map.x >= 0.0) {
-    let t = textureSample(tAtlas, sAtlas, atlasUv(mt.map, v.uv, mt.kind.y));
-    s.alb *= srgbToLinear(t.rgb) * mt.kind.w; s.alpha *= t.a;
+    let t = atlasRead(mt.map, v.uv, mt.kind.y);   // the sRGB view: linear already
+    s.alb *= t.rgb * mt.kind.w; s.alpha *= t.a;
   }
-  if (mt.emap.x >= 0.0) { s.emit *= srgbToLinear(textureSample(tAtlas, sAtlas, atlasUv(mt.emap, v.uv, mt.kind.z)).rgb); }
+  if (mt.emap.x >= 0.0) { s.emit *= atlasRead(mt.emap, v.uv, mt.kind.z).rgb; }
   if (kind == ${CK_KIND.basic}) { s.unlit = true; }
   else if (kind == ${CK_KIND.peek}) {
     // an eyepiece seen from behind: the water ahead, magnified (the peek texture holds the frame's centre at PEEK.zoom), darker to
@@ -155,7 +168,8 @@ struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f3
       let seam = (1.0 - smoothstep(0.02, 0.035, min(fx, 1.0 - fx)));
       c = mix(c, vec3f(0.02, 0.02, 0.02), seam);
       let suv = vec2f((p.x - CKU.sole.x) / (CKU.sole.y - CKU.sole.x), (p.z - CKU.sole.z) / (CKU.sole.w - CKU.sole.z));
-      let ao = textureSample(tAtlas, sAtlas, vec2f(mix(mt.ex.y, mt.ex.w, clamp(suv.x, 0.0, 1.0)), mix(mt.ex.z, mt.pad.x, clamp(suv.y, 0.0, 1.0)))).r;
+      var ao = textureSample(tAtlas, sAtlas, vec2f(mix(mt.ex.y, mt.ex.w, clamp(suv.x, 0.0, 1.0)), mix(mt.ex.z, mt.pad.x, clamp(suv.y, 0.0, 1.0)))).r;
+      ao = linearToSrgb(ao);   // the AO's stored value (the sRGB view decoded it)
       s.ao = ao; c *= ao;
     } else { let capAo = mix(0.55, 1.0, smoothstep(0.35, 0.39, sy)); s.ao = capAo; c *= capAo; }
     s.alb = c; s.rough = 0.82; s.metal = 0.0; s.coat = 0.0;
@@ -201,10 +215,10 @@ struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f3
   let f0 = mix(vec3f(0.04), s.alb, metal);
   var R = reflect(-Vw, nW); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(nW, Vw), 0.0), 5.0);
-  var col = s.alb * (1.0 - metal) / PI * (eSun * ndl + eSky) + skyMirror(R) * fres * (1.0 - 0.7 * rough) * mix(1.0, s.ao, 0.5) + ggxSpec(nW, Vw, sd, rough, f0) * eSun + moonSpecAt(nW, Vw, rough, f0);
+  var col = s.alb * (1.0 - metal) / PI * (eSun * ndl + eSky) + skyMirror(R) * fres * (1.0 - 0.7 * specRough(rough, nW)) * mix(1.0, s.ao, 0.5) + ggxSpec(nW, Vw, sd, rough, f0) * eSun + moonSpecAt(nW, Vw, rough, f0);
   if (s.coat > 0.0) {
     let fc = 0.04 + 0.96 * pow(1.0 - max(dot(nW, Vw), 0.0), 5.0);
-    let coatL = skyMirror(R) * fc * (1.0 - 0.7 * s.coatRough) * s.ao + ggxSpec(nW, Vw, sd, max(s.coatRough, 0.04), vec3f(0.04)) * eSun + moonSpecAt(nW, Vw, s.coatRough, vec3f(0.04));
+    let coatL = skyMirror(R) * fc * (1.0 - 0.7 * specRough(s.coatRough, nW)) * s.ao + ggxSpec(nW, Vw, sd, max(s.coatRough, 0.04), vec3f(0.04)) * eSun + moonSpecAt(nW, Vw, s.coatRough, vec3f(0.04));
     col = col * (1.0 - s.coat * fc) + coatL * s.coat;
   }
   col += s.emit * ex;   // a backlight or the lit amber: screen terms (÷ the exposure)
@@ -234,6 +248,19 @@ export function editCockpit(a, { trim = true } = {}) {
 // helm's whole frame), centred at the boat ahead (cy of the height), filtered down into a PEEK.px square by its own small pass after
 // the scene; the cockpit draws it a frame later (no second render of the scene; its cost: one 96 x 96 pass of 4 taps)
 export const PEEK = Object.freeze({ px: 96, zoom: 3.5, cy: 0.6, rim: 0.3, sheen: 0.22 });
+// the baked atlas (the engraved words, the placards, the teak's AO, the blob shadows): a full mip chain built at load in linear light
+// (each level drawn from the one above through an sRGB view: decoded, averaged, encoded), read through the sRGB view (the hardware
+// decodes before it filters, so the shader reads linear values) by a trilinear sampler with 8 × anisotropy, so a placard's words
+// and the teak's seams seen at an angle neither shimmer nor blur to mush
+export const ATLAS = Object.freeze({ format: 'rgba8unorm', view: 'rgba8unorm-srgb', aniso: 8, tileTexels: 8 });
+export const atlasMipLevels = (w, h) => Math.floor(Math.log2(Math.max(w, h, 1))) + 1;
+export const ATLAS_SAMPLER = Object.freeze({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: ATLAS.aniso });
+const ATLAS_MIP_WGSL = /* wgsl */`
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var smp: sampler;
+struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f }
+@vertex fn vs(@builtin(vertex_index) i: u32) -> O { var o: O; let x = f32((i << 1u) & 2u); let y = f32(i & 2u); o.p = vec4f(x * 2.0 - 1.0, 1.0 - y * 2.0, 0.0, 1.0); o.uv = vec2f(x, y); return o; }
+@fragment fn fs(o: O) -> @location(0) vec4f { return textureSampleLevel(src, smp, o.uv, 0.0); }`;
 const PEEK_WGSL = /* wgsl */`
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var smp: sampler;
@@ -265,6 +292,8 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
   const layout = device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, mbgl, cbgl] });
   const peekMod = device.createShaderModule({ label: 'ck-peek', code: PEEK_WGSL });
   reg.add('ck-peek', { layout: 'auto', vertex: { module: peekMod, entryPoint: 'vs' }, fragment: { module: peekMod, entryPoint: 'fs', targets: [{ format: hdrTarget.format }] }, primitive: { topology: 'triangle-list' } });   // async with the cockpit's others (engine/pipelines.js): no blocking compile at load
+  const mipMod = device.createShaderModule({ label: 'ck-atlas-mip', code: ATLAS_MIP_WGSL });
+  reg.add('ck-atlas-mip', { layout: 'auto', vertex: { module: mipMod, entryPoint: 'vs' }, fragment: { module: mipMod, entryPoint: 'fs', targets: [{ format: ATLAS.view }] }, primitive: { topology: 'triangle-list' } });
   const peekSamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
   const peekU = device.createBuffer({ label: 'ck-peek-rect', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   let peekSrc = null, peekBG = null;
@@ -311,7 +340,8 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     const sbuf = device.createBuffer({ label: 'ck-shadow-none', size: SHADOW_U_FLOATS * 4, usage: U.UNIFORM | U.COPY_DST });
     const cbuf = device.createBuffer({ label: 'ck-uniform', size: 112, usage: U.UNIFORM | U.COPY_DST });
     const matBuf = device.createBuffer({ label: 'ck-mats', size: 16 * MAT_VEC4 * json.materials.length, usage: U.STORAGE | U.COPY_DST });
-    const atlas = device.createTexture({ label: 'ck-atlas', size: [bmp.width, bmp.height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    const atlasMips = atlasMipLevels(bmp.width, bmp.height);
+    const atlas = device.createTexture({ label: 'ck-atlas', size: [bmp.width, bmp.height], format: ATLAS.format, viewFormats: [ATLAS.view], mipLevelCount: atlasMips, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
     device.queue.copyExternalImageToTexture({ source: bmp, flipY: false }, { texture: atlas, premultipliedAlpha: false }, [bmp.width, bmp.height]);
     bmp.close?.();
     const fpx = 384;
@@ -321,14 +351,14 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
       try { const cv = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(fpx, fpx) : Object.assign(document.createElement('canvas'), { width: fpx, height: fpx }); drawPlate(cv);
         device.queue.copyExternalImageToTexture({ source: cv, flipY: false }, { texture: faceTex.chart, premultipliedAlpha: false }, [fpx, fpx]); } catch (e) { errors.push(`cockpit plate: ${e?.message ?? e}`); }
     }
-    const samp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 1 });
+    const samp = device.createSampler({ label: 'ck-atlas', ...ATLAS_SAMPLER });
     const dummyDepth = device.createTexture({ label: 'ck-depth-none', size: [1, 1], format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING });
     const sCmp = device.createSampler({ compare: 'less' });
     const mbg = device.createBindGroup({ layout: mbgl, entries: [{ binding: 0, resource: { buffer: mbuf, size: STRIDE } }, { binding: 1, resource: dummyDepth.createView() }, { binding: 2, resource: sCmp }, { binding: 3, resource: { buffer: sbuf } }] });
-    const cbg = device.createBindGroup({ layout: cbgl, entries: [{ binding: 0, resource: { buffer: cbuf } }, { binding: 1, resource: { buffer: matBuf } }, { binding: 2, resource: atlas.createView() }, { binding: 3, resource: samp },
+    const cbg = device.createBindGroup({ layout: cbgl, entries: [{ binding: 0, resource: { buffer: cbuf } }, { binding: 1, resource: { buffer: matBuf } }, { binding: 2, resource: atlas.createView({ format: ATLAS.view }) }, { binding: 3, resource: samp },
       { binding: 4, resource: faceTex.chart.createView() }, { binding: 5, resource: faceTex.wind.createView() }, { binding: 6, resource: peekView }] });
     const off = Object.fromEntries(json.layout.streams.map((s) => [s.name, s]));
-    gpu = { vb, ib, mbuf, cbuf, matBuf, mbg, cbg, faceTex, off, models: new Float32Array(STRIDE / 4 * nM), mats: new Float32Array(4 * MAT_VEC4 * json.materials.length), cu: new Float32Array(28) };
+    gpu = { vb, ib, mbuf, cbuf, matBuf, mbg, cbg, faceTex, off, atlas, atlasMips, mipped: false, models: new Float32Array(STRIDE / 4 * nM), mats: new Float32Array(4 * MAT_VEC4 * json.materials.length), cu: new Float32Array(28) };
     // the face materials and the kinds
     const R = json.roles;
     gpu.kind = json.materials.map((m) => kindOf(m));
@@ -374,6 +404,19 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     });
     rig.dirty.cover = false;
   }
+  // the atlas's mips (ATLAS), once, on the first frame the cockpit draws (its pipelines are built by then): each level from the one above
+  function bakeAtlasMips() {
+    gpu.mipped = true;
+    const pipe = reg.get('ck-atlas-mip'), enc = device.createCommandEncoder({ label: 'ck-atlas-mip' });
+    const lv = (l) => gpu.atlas.createView({ format: ATLAS.view, baseMipLevel: l, mipLevelCount: 1 });
+    for (let l = 1; l < gpu.atlasMips; l++) {
+      const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: lv(l - 1) }, { binding: 1, resource: peekSamp }] });
+      const p = enc.beginRenderPass({ label: 'ck-atlas-mip', colorAttachments: [{ view: lv(l), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] });
+      p.setPipeline(pipe); p.setBindGroup(0, bg); p.draw(3); p.end();
+    }
+    device.queue.submit([enc.finish()]);
+    stats.atlasMips = gpu.atlasMips;
+  }
   const ck = {
     ready, stats, get rig() { return rig; },
     load() { kick?.(); return ready; },   // a deferred asset: its fetch starts now (once; no-op otherwise)
@@ -400,6 +443,7 @@ export function createCockpit({ device, reg, frameBGL, frameStruct, sky, hdrTarg
     // the frame's uniforms and whatever the rig changed (one writeBuffer each, only on a change)
     fill({ exposure = 1 }) {
       if (!rig || !rig.view) return;
+      if (!gpu.mipped) bakeAtlasMips();
       const matsMoved = rig.dirty.mats;   // a switched material (a toggle's lamp) is the mesh's index in the models buffer: writeMats clears the flag
       if (matsMoved) writeMats();
       if (rig.dirty.nodes || matsMoved) writeModels();

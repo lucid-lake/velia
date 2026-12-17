@@ -810,7 +810,6 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // #56 M1: Ultra's GGX lobe and Smith term over the same slope variance (render/water-surface.js); m1 off: v1's Beckmann lobe
   let fwv = fwidth(v.uv0); let fwUV = max(fwv.x, fwv.y); let fgx = dpdx(v.uv0); let fgy = dpdy(v.uv0);   // outside the branches below
   var glintL = 0.0;
-  ${lite ? '' : 'var glG = 1.0;   // the sparks from above (render/waterAir.js awGlitter)'}
   if (suOn(${SURF_BITS.glint}u)) {
     let ga2 = glintSigma2(sigma2, F.wind.x) * clamp(awM, 0.5, 2.0); let gg = glintGGX(n, V, s, ga2); glintL = gg.x;
     // the sun's facets (render/water-surface.js sunSpark): the lobe's light gathered into the facets the pixel holds, so the
@@ -820,16 +819,17 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     if (glintL > 0.002 && suOn(${SURF_BITS.glitter}u)) {
       let wv = sparkWave(gg.z, normalize(s + V).y, max(ga2, SU_GFLOOR * SU_GFLOOR), sigma2, F.wind.x);
       let vh2 = V.xz / max(length(V.xz), 1e-4);
-      // from above (render/waterAir.js) the facets are far under a pixel: the sparks of the wave faces a cell holds (glG, laid on after
-      // the roll-off so the path's mean light holds) over the sun's footprint (the lobe's core: its D over its peak), all of them once
-      // the eye is high (awK 1: a uniform branch, no facets gathered)
+      // from above (render/waterAir.js) the facets are far under a pixel and the facet gathering is off (awK 1: a uniform branch):
+      // the texture is the resolved waves' own (the 12 and 2.1 m tiles' slopes at the pixel, sharpened by sparkWave over the lobe's
+      // core: its D over its peak), with what the pixel cannot resolve in the lobe's width (LEAN, render/water-aa.js), so the path
+      // moves only with the waves and away from the sun the open water keeps no speckle
       var gk = 1.0;
       if (awK < 1.0) { gk = wv * sunSpark(v.uv0, fwUV, suFacetsPer(gg.y, gg.z, gg.w) * wv, F.cam.w, vh2, 1.0 - smoothstep(0.05, 0.5, V.y)); }
-      ${lite ? 'glintL *= gk;' : 'glintL *= mix(gk, 1.0, awK); glG = mix(1.0, wv * awGlitter(v.uv0, fp, F.cam.w), awK * smoothstep(0.02, 0.15, gg.y * PI * max(ga2, SU_GFLOOR * SU_GFLOOR)));'}
+      ${lite ? 'glintL *= gk;' : 'glintL *= mix(gk, mix(1.0, wv, smoothstep(0.02, 0.15, gg.y * PI * max(ga2, SU_GFLOOR * SU_GFLOOR))), awK);'}
     }
   } else { glintL = glintOf(n, V, s, glintSigma2(sigma2, F.wind.x)); }
   // #18: sealed by the deck; W1: a patch's rough facets scatter the glitter
-  var glint = rollOff(sunPerp * glintL, AA_CAP_MUL * dot(skyRadiance(s), LUMA))${lite ? '' : ' * glG'} * stormGlint(s) * (1.0 - gustW * ${GUST_FX.glint});
+  var glint = rollOff(sunPerp * glintL, AA_CAP_MUL * dot(skyRadiance(s), LUMA)) * stormGlint(s) * (1.0 - gustW * ${GUST_FX.glint});
   // the moon's glitter path (look/v2-night-look): the sun's lobe off the moon, each facet cell on its own clock (the glint's
   // glitter, weighted MOON_GLINT.glitter: a broken path of sparkles, not a stripe); only with the moon up at night (a uniform
   // branch: no cost by day); its light the moon's share × MOON_GLINT.k, sealed by the deck and the storm as the sun's

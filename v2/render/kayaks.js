@@ -9,6 +9,7 @@
 // the lake's upwelling, the boat's night light, the aerial perspective, the clouds; no terrain shadow); nothing under the kayak's own waterline
 // is drawn (v1's opaque water: the water's blend covers it, as the boat's hull: render/boat.js).
 // The asset streams after the first frame (a capture: before it); until then the full tier draws as mid (v1's rule).
+import { SPEC_AA_WGSL } from './specAA.js';
 import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY } from './sky.js';
 import { WATER_WGSL } from './terrain.js';
 import { UNDER_WGSL } from './underMedium.js';   // play as Tessie, phase 2a
@@ -60,15 +61,7 @@ var<private> skyMul: f32 = 1.0;
 var<private> skyAdd: vec3f = vec3f(0.0);
 var<private> skyDesat: f32 = 1.0;
 fn sunPerp() -> vec3f { let rC = Rg + F.sky.z; let s = normalize(F.sun.xyz); return F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0) * F.storm.y * sunVis * sunTint; }
-fn ggxSpec(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
-  let a2 = max(rough * rough * rough * rough, 1e-4);
-  let h = normalize(v + l);
-  let nh = max(dot(n, h), 0.0); let nv = max(dot(n, v), 1e-3); let nl = max(dot(n, l), 0.0); let vh = max(dot(v, h), 0.0);
-  let d = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
-  let f = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
-  let vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2) + 1e-5);
-  return d * f * vis * nl;
-}
+${SPEC_AA_WGSL}
 ${aboard ? `struct BoatLights { vp: mat4x4f, dir: vec4f, nav: array<vec4f, 4> }
 @group(2) @binding(5) var<uniform> BL: BoatLights;
 ${navLightWgsl('BL')}
@@ -101,7 +94,7 @@ fn shadeM(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f
   let diff = alb * (1.0 - metal) / PI * (eSun * sunD + eSky + aboardLightAt(world, n));   // + the boat's lenses on a figure aboard (as her hull: render/boat.js)
   var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-  let env = skyMirror(R) * fres * (1.0 - 0.8 * rough) * (1.0 - 0.92 * fabric) * (1.0 - 0.5 * skin);
+  let env = skyMirror(R) * fres * (1.0 - 0.8 * specRough(rough, n)) * (1.0 - 0.92 * fabric) * (1.0 - 0.5 * skin);
   let spec = ggxSpec(n, V, s, rough, f0) * eSun * (1.0 - 0.85 * fabric) * (1.0 - 0.4 * skin);
   // fabric's soft sheen at grazing view (v1's sheen on the knits and the PFD), lit by the sun and the sky; on cloth its colour
   // drawn toward a pale grey (the fibres' own scatter, not the dye's)
