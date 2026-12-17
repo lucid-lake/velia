@@ -246,7 +246,7 @@ test('round 2: the drawn sky lifted through the blue hour, darker past it, the n
 });
 
 test('the high deck: the sun\'s way through the altocumulus is two cone-filtered reads (no point taps of the thresholded field), the rim\'s cut kept', () => {
-  const r = CLOUD_READ(1), way = r.split('\n').find((l) => l.includes('if (kind == 0)'));
+  const r = CLOUD_READ(1), way = r.slice(r.indexOf('if (kind == 0)'), r.indexOf('} else {', r.indexOf('if (kind == 0)')));
   const reads = way.slice(way.indexOf('way =')).match(/highAlto\(([^)]*)\)/g) ?? [];
   assert.ok(reads.length >= 1 && reads.length <= 2, `${reads.length} reads on the way`);
   for (const c of reads) assert.ok(/fRw, fTw/.test(c), `each read over the widened footprint: ${c}`);

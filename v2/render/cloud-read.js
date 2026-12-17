@@ -73,8 +73,10 @@ fn highShell(d: vec3f, hKm: f32, kind: i32, tau: f32, pxK: f32, acc: vec4f) -> v
   let cone = length(rq) * ${f(H.rim.cone)}; let fRw = max(fR, cone); let fTw = max(fT, cone);
   var dd = vec2f(0.0); var way = 0.0;
   let e = select(0.0, ${f(H.mirrorEdge)}, pxK > 1.0);
-  if (kind == 0) { dd = highAlto(q, hd, fR, fT, k, e, op); way = ${f(H.rim.gain)} * (highAlto(q + rq * ${f(H.rim.at[0])}, hd, fRw, fTw, k, e, op).x + highAlto(q + rq * ${f(H.rim.at[1])}, hd, fRw, fTw, k, e, op).x); }
-  else { dd = highCirrus(q, hd, fR, fT, k, e); way = 3.0 * highCirrus(q + rq, hd, fRw, fTw, k, e).x; }
+  if (kind == 0) {
+    dd = highAlto(q, hd, fR, fT, k, e, op);
+    way = ${f(H.rim.gain)} * (highAlto(q + rq * ${f(H.rim.at[0])}, hd, fRw, fTw, k, e, op).x + highAlto(q + rq * ${f(H.rim.at[1])}, hd, fRw, fTw, k, e, op).x);
+  } else { dd = highCirrus(q, hd, fR, fT, k, e); way = 3.0 * highCirrus(q + rq, hd, fRw, fTw, k, e).x; }
   let dn = dd.x; let depth = dd.y * (1.0 - ${f(H.open.depth)} * op);
   // its cover: the optical depth's own soft rise (no stencil cut), the thin edges and the gaps between see through to the blue
   let a = (1.0 - exp(-pow(dn, ${f(H.edgePow)}) * tau)) * k * exp(-t / ${f(H.farKm)}) * select(1.0, ${f(H.mirrorK)}, pxK > 1.0);   // the lake's mirror: the waves mix the deck with the blue between
