@@ -1,5 +1,5 @@
 // The menu card's Glider page on the real page (v2/ui/chart/panelPlan.js, the tiles' markup v2/ui/chart/panelPlates.js coursesHtml):
-//   first    a first visit to the glider: Hang glider lit, then Sailplane, then Paraglider; Arcade lit in the courses' flight switch; the
+//   first    a first visit to the glider: Hang glider lit, then Sailplane, then Paraglider, each its icon over its name in equal columns; Arcade lit in the courses' flight switch; the
 //            courses as tiles (The Narrows, Pine skim, Tea time, Runway 18, then Free flight), The Narrows lit, each its kind and shore;
 //            no Start row (a course is its place); the go button reads Fly The Narrows; nothing scrolls sideways and the go button is on
 //            screen at 1280 x 720
@@ -20,7 +20,11 @@ const Q = 'seed=1&wind=3&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=of
 const read = (t) => t.eval(() => {
   const q = (s) => document.querySelector(`#lk-load ${s}`), all = (s) => [...document.querySelectorAll(`#lk-load ${s}`)];
   const place = q('.lk-ledger [data-lr=place]'), go = q('.lk-links .lk-go'), card = q('.lk-card'), bp = window.__velia.m4.ui.services.get('birthplace');
+  const box = (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; };
   return { crafts: all('.lk-craft').filter((b) => b.getClientRects().length).map((b) => `${b.dataset.craft}:${b.getAttribute('aria-checked')}`),
+    craftBoxes: all('.lk-craft').filter((b) => b.getClientRects().length).map((b) => ({ box: box(b), icon: b.querySelector('svg.vg') ? box(b.querySelector('svg.vg')) : null,
+      name: box(b.querySelector('span')), cut: b.querySelector('span').scrollWidth > b.querySelector('span').clientWidth + 1,
+      lit: b.querySelector('.vg .cart') ? getComputedStyle(b.querySelector('.vg .cart')).fill : '' })),
     flight: all('.cl .lk-fm[aria-checked=true]').map((b) => b.dataset.fm).join(),
     tiles: all('.cl [data-cs]').filter((b) => b.getClientRects().length).map((b) => [b.dataset.cs, b.getAttribute('aria-checked') === 'true', b.querySelector('.nm i').textContent, b.hasAttribute('data-off')]),
     place: place && !place.hidden && place.getClientRects().length ? { sub: place.hasAttribute('data-sub'), text: place.textContent.trim() } : null,
@@ -39,6 +43,10 @@ try {
   await glider(t);
   let G = await read(t);
   check(G.crafts.join() === 'hang:true,sailplane:false,para:false' && G.flight === 'arcade', `first visit: Hang glider lit, then Sailplane, Paraglider; Arcade lit (${G.crafts.join()}; ${G.flight})`);
+  const C = G.craftBoxes, amber = (f) => /^rgb\(24[0-9], 1[89][0-9], 9[0-9]\)$/.test(f);
+  check(C.length === 3 && C.every((c) => c.icon && c.icon[1] + c.icon[3] <= c.name[1] + 1 && c.box[3] >= 44 && !c.cut) && C.every((c) => Math.abs(c.box[2] - C[0].box[2]) <= 1 && c.box[1] === C[0].box[1]),
+    `the crafts: three equal columns, each its icon over its name, 44 px or more, no name cut (${JSON.stringify(C.map((c) => [c.box, c.icon]))})`);
+  check(amber(C[0].lit) && !amber(C[1].lit) && !amber(C[2].lit), `the chosen craft's cartouche amber, the others paper (${C.map((c) => c.lit).join(' | ')})`);
   check(G.tiles.map((r) => r[0]).join() === 'narrows,pine-skim,tea-time,runway-18,free' && lit(G) === 'narrows', `the courses up front, Free flight last, The Narrows lit (${JSON.stringify(G.tiles)})`);
   check(G.tiles[0][2] === 'Ring run · Emerald Bay' && G.tiles[3][2] === 'Spot landing · South Lake' && G.tiles[4][2] === 'Fly anywhere', `each tile its kind and shore (${G.tiles.map((r) => r[2]).join(' | ')})`);
   check(!G.place && /^Fly The Narrows$/i.test(G.go), `no Start row for a course; the go button reads ${G.go}`);

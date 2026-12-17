@@ -83,9 +83,10 @@ try {
     check(s.card === 'arcade:Arcade:false,pro:Sim:true' && s.saved === true && s.boatPro, `after a reload: Sim still lit, the boat's PRO on (${JSON.stringify(s)})`);
     // the card's switch follows on its paint tick (1 s): wait for its Arcade to light, not a fixed time
     await page.evaluate(() => window.__velia.m4.ui.services.get('dock').run('pro'));
-    await page.waitForFunction(() => document.querySelector('#lk-load .lk-fm[data-fm=arcade]')?.getAttribute('aria-checked') === 'true', null, { timeout: 5000 }).catch(() => {});
+    const lit = await page.waitForFunction(() => document.querySelector('#lk-load .lk-fm[data-fm=arcade]')?.getAttribute('aria-checked') === 'true', null, { timeout: 5000 })
+      .then(() => true, () => false);   // a miss is the check's to report
     s = await state(page);
-    check(s.saved === false && !s.boatPro && s.card === 'arcade:Arcade:true,pro:Sim:false', `the boat's PRO off: saved, Arcade lit on the card (${JSON.stringify(s)})`);
+    check(lit && s.saved === false && !s.boatPro && s.card === 'arcade:Arcade:true,pro:Sim:false', `the boat's PRO off: saved, Arcade lit on the card within 5 s (${lit}; ${JSON.stringify(s)})`);
     await tap('#lk-load .lk-links .lk-go'); await flying(page); await page.waitForTimeout(800);
     check((await state(page)).flown === 'arcade', 'the next Launch flies the arcade');
     check(errors.length === 0, `desktop: no page errors (${errors[0] ?? 'none'})`);

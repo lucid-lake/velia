@@ -40,7 +40,7 @@ import { shipClock } from '../../../src/ui/shipClock.js';
 import { plateHtml, KIND_OF, COURSE_KINDS, SHORES, coursesHtml } from './panelPlates.js';
 import { drawSky, drawRose, sunDrag, MARK_HOURS } from './condChart.js';
 import { MARKS as ACT } from '../activityMarks.js';
-import { vignette, craftArt } from '../activityArt.js';
+import { vignette, craftArt, CRAFT_ICONS } from '../activityArt.js';
 import { activityRows, activityRow, homeActivity } from '../../engine/activities.js';
 import { PANEL_ON } from './panelCss.js';
 import { pageSettings } from '../settingsStore.js';
@@ -64,9 +64,11 @@ const STRIP_H = 36;   // a sub-mode's line (44 px on touch)
 // the pick's id for a row: Sail's is the boat's, 'halcyon' (the 'vesselPick' service and its readers carry it); an id back to its row
 export const pickId = (r) => (r.home ? 'halcyon' : r.id);
 export const pickRow = (id) => (id === 'halcyon' ? homeActivity() : activityRow(id));
-// the glider's crafts' strip (ui/crafts.js CRAFTS): its radio buttons, the chosen one lit and the tab stop
+// the glider's crafts' strip (ui/crafts.js CRAFTS): its radio buttons, each its icon in a small cartouche over its name (activityArt.js
+// CRAFT_ICONS), the chosen one lit and the tab stop
+const craftIcon = (id, word) => vignette({ id: `craft-${id}`, label: word, art: CRAFT_ICONS[id] ?? craftArt(id) });
 export const craftsHtml = (on) => CRAFTS.map(([id, word]) => `<button type="button" class="lk-craft" role="radio" data-craft="${id}"`
-  + ` aria-checked="${id === on}" tabindex="${id === on ? 0 : -1}">${esc(word)}</button>`).join('');
+  + ` aria-checked="${id === on}" tabindex="${id === on ? 0 : -1}">${craftIcon(id, word)}<span>${esc(word)}</span></button>`).join('');
 export const gliderStripHtml = (craft) => `<div class="crs" role="radiogroup" data-own-keys="arrows" aria-label="Craft">${craftsHtml(craft)}</div>`;
 export const DEEP_M = 10;            // m: the pins Tessie may start from (her behaviours' depth)
 
@@ -258,10 +260,10 @@ ${P} .lk-ledger .vg .m{fill:none;stroke:#1c2340;stroke-width:1.6;overflow:visibl
 ${P} .lk-ledger .vg .ini{fill:#1c2340;font:500 15px var(--lk-font);font-variant:small-caps;letter-spacing:0}
 /* the chosen: the cartouche filled amber with its ring at full ink; the scene's paper turns amber with it and its gold turns navy, so
    no line drowns in the fill */
-${P} .lk-ledger .vb[aria-checked=true] .vg .cart{fill:rgb(var(--lk-amber));stroke:#1c2340;stroke-width:1.2}
-${P} .lk-ledger .vb[aria-checked=true] .vg .cart2{stroke:rgb(28 35 64 / .45)}
-${P} .lk-ledger .vb[aria-checked=true] .vg .s{fill:rgb(var(--lk-amber))}
-${P} .lk-ledger .vb[aria-checked=true] .vg .g{stroke:#1c2340;stroke-width:1.2}
+${P} .lk-ledger :is(.vb,.lk-craft)[aria-checked=true] .vg .cart{fill:rgb(var(--lk-amber));stroke:#1c2340;stroke-width:1.2}
+${P} .lk-ledger :is(.vb,.lk-craft)[aria-checked=true] .vg .cart2{stroke:rgb(28 35 64 / .45)}
+${P} .lk-ledger :is(.vb,.lk-craft)[aria-checked=true] .vg .s{fill:rgb(var(--lk-amber))}
+${P} .lk-ledger :is(.vb,.lk-craft)[aria-checked=true] .vg .g{stroke:#1c2340;stroke-width:1.2}
 ${T} .lk-ledger .lr.vs .vb{min-height:44px}
 /* the strip's slot: the sub-modes' 36 px (44 on touch), or the tallest caption an offered row may show plus its air (--lk-cap-h, measured
    by paint), so a wrapped caption never meets the next rule and place, time and the go button stay put whichever row is picked; the
@@ -310,19 +312,19 @@ ${P}[data-vessel-own] .lk-sheet .lk-row.plan > :not(.tcap){visibility:hidden}
 ${P} .lk-sheet .lk-row.plan > .tcap{display:none;position:absolute;left:0;right:0;top:0;margin:0;padding:5px 0 0;box-sizing:border-box;
   font:italic 400 15px/18px var(--lk-font);letter-spacing:.01em;color:var(--navy);opacity:.7;text-wrap:balance}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap{display:block}
-/* the glider's crafts: the sub-modes' strip (small caps on the next row's hairline, spread across its width, the chosen one's amber pip), one
-   line while the crafts fit, wrapped onto a second where they do not; the slot is measured (fitCaption), so nothing moves */
+/* the glider's crafts: three equal columns like the activity row's, smaller: each its icon in a cartouche over its name, the chosen one's
+   cartouche amber; the slot is measured (fitCaption), so nothing moves */
 ${P} .lk-sheet .lk-row.plan > .tcap.craft{left:0;right:0;padding:0;pointer-events:auto;flex-wrap:wrap;justify-content:space-between;align-items:stretch;
   column-gap:8px;row-gap:0;font:500 14px/1 var(--lk-font);opacity:1}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap.craft{display:flex}
-${P} .lk-sheet .lk-row.plan > .tcap.craft > div{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:8px;width:100%}
-${P} .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:none;display:flex;align-items:center;gap:7px;height:var(--lk-strip0);
-  cursor:pointer;white-space:nowrap;
+${P} .lk-sheet .lk-row.plan > .tcap.craft > div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:4px;min-width:0;height:58px;padding:2px 0;cursor:pointer;white-space:nowrap;border-radius:6px;
   color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.06em}
-${P} .lk-sheet .lk-row.plan > .tcap .lk-craft:hover,
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft svg.vg{display:block;flex:none;width:40px;height:27px;overflow:visible;fill:none;stroke:none}
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft > span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+${P} .lk-sheet .lk-row.plan > .tcap .lk-craft:hover{color:rgb(28 35 64);background:rgb(var(--ink3) / .1)}
 ${P} .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]{color:rgb(28 35 64)}
-${P} .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]::before{content:'';display:block;flex:none;width:6px;height:6px;border-radius:50%;
-  background:rgb(var(--lk-amber));box-shadow:0 0 0 1px rgb(28 35 64 / .55)}
 ${P} .lk-sheet .lk-row.plan > .tcap .lk-craft:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
 /* the header (2026-12-02): one lockup, VELIA over LAKE TAHOE SIM, both in Jost's
    tracked capitals on one left edge; the script hero and its wave leave the card (they stay on the loading screen, the share card and
