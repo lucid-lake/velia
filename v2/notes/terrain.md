@@ -463,7 +463,7 @@ what it drew before, byte for byte.
   quarter quads, each of one flight, and it is flown state by state: Nevada's flight meets California's along the state line,
   across the quads (`state_line` finds the line in the mosaic by the step in the blue's share). Each zone (a quad's side of that
   line) of a flight other than the bay's gets a tone curve per channel from three things every zone holds (`anchors`, gathered over
-  the whole basin at 5 m): the land's dark end and the forest's crowns land on the bay flight's (a straight part: the forest keeps
+  the 2.5 m tier's boxes; a zone past them takes its flight's pooled curve): the land's dark end and the forest's crowns land on the bay flight's (a straight part: the forest keeps
   its depth and its green), and past the crowns red and blue turn toward the paving, which keeps the bay flight's grey; a matched
   texel under twice the reference's dark end eases to it. Feathered over 8 m across a seam between flights, 120 m between two zones
   of one. It then grades once for all tiers: a white balance a little warmer (toward the game's photo), the chroma × 1.08 (the
