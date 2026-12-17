@@ -6,6 +6,9 @@
 //            column by column over the shore's band, less its own 64-px running mean: its RMS), not one even veil
 //   storm    the clearing at sunset: the far mountains stay clear (their median all but unchanged), with no bright rim along their
 //            ridges from the sky's rays behind them (the added light's 98th percentile on the land in the ridges' band)
+//   air      20:12 from 150 m over the open lake into the sun, the far shore's lights on: the rays' added light has no columns over
+//            the water under them (column by column, less its running mean: its RMS, as at dawn). The lights' quads added 1 each to
+//            the frame's alpha, which scales the rays' light: blocks over the lights and cones over their streaks on the water
 //   midday   built, but no pass drawn (a high sun)
 //   phone    ?profile=form:phone builds none
 // Run by `npm run test:pages:v2 -- sunRays` (LAKESHORE_BASE set), or node v2/tests/pages/sunRays.page.mjs --base http://127.0.0.1:<port>
@@ -22,11 +25,13 @@ const W = 1280, H = 720;
 const DUSK = 'hour=19.7&birth=ski-run&heading=290&weather=fair&cloudcov=0.55';
 const DAWN = 'hour=6.0&birth=ski-run&heading=55&weather=fair&cloudcov=0.55';
 const STORM = 'hour=19.5&birth=ski-run&heading=312&weather=storm&stormt=228';
+const AIR = 'hour=20.2&birth=ski-run&cloudcov=0.3&campos=7945,150,-1581&camlook=7857,125,-1628';
 const FAR = [[0.02, 0.35, 0.45, 0.41]];        // dusk: the far shore under the deck, toward the sun
 const NEAR = [[0.02, 0.80, 0.30, 0.95]];       // dusk: the open water by the boat
 const SHORE = [0.02, 0.28, 0.48, 0.38];        // dawn: the far shore's band left of the mast, toward the sun
 const PEAKS = [[0.0, 0.365, 0.22, 0.41]];      // storm: the far mountains on the left
 const RIDGES = [0.0, 0.30, 0.5, 0.42];         // storm: the ridges' band left of the mast (land: under 100 levels without the rays)
+const LIT = [0.7, 0.25, 0.98, 0.32];           // air: the far water under the far shore's lights, right of the sun's path
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 async function shot(q) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
@@ -86,6 +91,10 @@ try {
   const rim = landP98(stormOn.png, stormOff.png, RIDGES);
   check(rim <= 50, `storm clearing: no bright rim along the ridges: the land's 98th percentile +${rim.toFixed(1)} levels (at most 50)`);
   check(stormOn.rays?.frames > 0 && peaks <= 6, `storm clearing: the far mountains stay clear: +${peaks.toFixed(1)} levels (at most 6; the pass drew ${stormOn.rays?.frames} frames)`);
+  const airOff = await shot(`${AIR}&rays=0`), airOn = await shot(AIR);
+  all.push(airOff, airOn);
+  const cones = streakRms(airOn.png, airOff.png, LIT);
+  check(airOn.rays?.frames > 0 && cones <= 0.5, `air: no cones of light on the water under the far shore's lights: the added light's columns ${cones.toFixed(2)} levels RMS (at most 0.5; the pass drew ${airOn.rays?.frames} frames)`);
   const phone = await shot(`${DUSK}&profile=form:phone`);
   all.push(phone);
   check(phone.rays === null, 'a phone builds none');
