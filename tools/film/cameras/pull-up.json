@@ -1,0 +1,26 @@
+{
+  "name": "pull-up",
+  "about": "The low pass into the pull-up, at half speed: the sailplane runs 4 m over the lake at its top speed, then S pulls it up and the wing bends. Two cameras on the one flight: a long lens on a low tripod off its front quarter, whipped onto the craft as the take opens, and a rolling chase off its tail.",
+  "duration": 3,
+  "speed": 0.5,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "ski-run", "hour": 19.6, "cloudcov": 0.3, "seed": 1 },
+  "craft": "sailplane",
+  "flight": "arcade",
+  "start": "ready",
+  "pin": 30,
+  "place": { "x": 8000, "z": -1500, "agl": 5, "headingDeg": 300, "speed": 55 },
+  "lowPass": 4,
+  "cameras": {
+    "quarter": { "kind": "tripod", "off": [34, 0, 250], "agl": 1.5, "fov": 8, "tau": 0.4, "aim": [0, 0.5, 0], "pan": [{ "t": 0, "yaw": 9, "pitch": 2 }, { "t": 0.3, "yaw": 0, "pitch": 0, "stop": true }] },
+    "tail": { "kind": "chase", "off": [3, 2, -22], "aim": [0, 0.5, 0], "lag": 0.5, "tau": 0.9, "roll": 0.8, "fov": 40 }
+  },
+  "clean": true,
+  "preroll": 8,
+  "inputs": [
+    { "t": 0.7, "hold": ["KeyS"] },
+    { "t": 2.4, "hold": [] }
+  ],
+  "stills": [0.5, 1.3, 2.2]
+}

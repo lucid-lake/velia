@@ -1,0 +1,22 @@
+{
+  "name": "dive-in",
+  "about": "The dive-in hook: a camera ship starts high above and behind the hang glider, half-rolled, dives and rolls level, and settles two spans behind as the wing banks gently; the craft is small, then grows.",
+  "duration": 4,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "ski-run", "hour": 19.6, "cloudcov": 0.3, "seed": 1 },
+  "craft": "hang",
+  "flight": "arcade",
+  "start": "ready",
+  "pin": 30,
+  "place": { "x": 8000, "z": -1500, "agl": 45, "headingDeg": 300 },
+  "camera": { "kind": "ship", "frame": "craft", "lag": 0.25, "bank": 0.5,
+    "keys": [{ "t": 0, "pos": [10, 42, -46], "look": [0, 0, 0], "roll": 150, "fov": 40 }, { "t": 1.2, "pos": [5, 20, -34], "roll": 55 }, { "t": 2.6, "pos": [0, 4, -20], "look": [0, 0, 4], "roll": 0, "fov": 40, "stop": true }] },
+  "clean": true,
+  "preroll": 4,
+  "inputs": [
+    { "t": 1.8, "hold": ["KeyD"] },
+    { "t": 3.2, "hold": [] }
+  ],
+  "stills": [0.5, 2, 3.5]
+}

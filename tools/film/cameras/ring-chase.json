@@ -1,0 +1,20 @@
+{
+  "name": "ring-chase",
+  "about": "The rolling chase through a ring: close behind the hang glider on the Narrows as the scripted pilot dives for the first amber ring and through it. The chase rolls with the wing and lags the turn, so the horizon tilts and the craft slides off the centre.",
+  "duration": 4,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "fannette", "hour": 20.05, "cloudcov": 0.3, "seed": 1 },
+  "craft": "hang",
+  "flight": "arcade",
+  "course": "narrows",
+  "start": "course",
+  "pin": 30,
+  "camera": { "kind": "chase", "off": [0, 2.2, -9], "aim": [0, 0, 3], "lag": 0.6, "tau": 1, "roll": 0.8, "rollTau": 0.3, "fov": 58 },
+  "clean": true,
+  "preroll": 7.4,
+  "inputs": [
+    { "t": -999, "auto": true }
+  ],
+  "stills": [1, 2, 3]
+}
