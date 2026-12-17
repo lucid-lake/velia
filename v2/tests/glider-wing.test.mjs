@@ -238,7 +238,7 @@ test('the sail is cloth millimetres thick: the tip under a centimetre, the doubl
   }
   assert.ok(deep > 0.01 && deep <= 0.02, `the double surface ${(deep * 100).toFixed(1)} % of the chord deep`);
   const L = HANG.lower;
-  assert.ok(L.closeAt >= 0.5 && L.closeAt <= 0.6 && L.spanShare <= 0.85, `the lower surface to ${L.closeAt} of the chord, ${L.spanShare} of the half span`);
+  assert.ok(L.closeAt >= 0.5 && L.closeAt <= 0.6 && L.spanShare <= PANELS.tipS, `the lower surface to ${L.closeAt} of the chord, ${L.spanShare} of the half span`);
   assert.ok(HANG.leR * 2 >= 0.06 && HANG.leR * 2 <= 0.08, `the leading edge's tube ${HANG.leR * 2} m`);
 });
 

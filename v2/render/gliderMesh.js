@@ -7,7 +7,7 @@
 // Not published, estimated here: the tip chord 0.75 m (so the root chord is 1.96 m from the area), the keel 2.45 m, the camber (7 %
 // inboard, 4 % at the tip, at 35 % chord), 11° of washout, 1.5° of anhedral, the control frame (1.70 m downtubes, a 1.40 m
 // basetube raked 12° forward), 13 top battens a side, the double surface a shallow pocket under 2 % of the chord deep
-// closing at 55 % of the chord and inboard of the tips (a modern topless wing's lower surface ends at about 50 to 65 % of the chord). The sail is cloth millimetres
+// closing at 55 % of the chord and at the tip panel (a modern topless wing's lower surface ends at about 50 to 65 % of the chord). The sail is cloth millimetres
 // thick: a single sheet aft of the lower surface (a crisp trailing edge), the tip closed over tipM (m) by the tip wand's thin cloth;
 // only the leading edge's tube (leR) is round. The batten pockets are the model's; the seams and the scrim the shader's.
 // A vertex: position (3), normal (3), material slot (1), span u (−1 left tip … 1 right tip; 0 off the sail), chord c (0 the leading
@@ -25,7 +25,7 @@ export const HANG = Object.freeze({
   spanM: 9.9, areaM2: 13.4, noseDeg: 130,
   tipChordM: 0.75, keelM: 2.45, keelY: 1.3, noseZ: -1.30,
   camber: Object.freeze({ root: 0.07, tip: 0.04, at: 0.35 }), washoutDeg: 11, anhedralDeg: 1.5,
-  lower: Object.freeze({ spanShare: 0.80, closeAt: 0.55, depth: 0.018 }),
+  lower: Object.freeze({ spanShare: 0.86, closeAt: 0.55, depth: 0.018 }),
   leR: 0.032, battens: 13, tipM: 0.008,
   frame: Object.freeze({ top: Object.freeze([0.05, 1.27, -0.05]), base: Object.freeze([0.70, -0.27, -0.38]), dt: Object.freeze([0.035, 0.013]), bt: Object.freeze([0.030, 0.012]) }),
   wireR: 0.0015,
