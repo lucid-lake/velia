@@ -25,13 +25,14 @@ import { createSimClock, sailSchedule } from './engine/clock.js';
 import { DEFAULT_TIMERATE } from '../src/sim/timeOfDay.js';
 import { createFrameUniforms } from './engine/uniforms.js';
 import { createPipelineRegistry, createReleaseQueue } from './engine/pipelines.js';
-import { createFrameGraph } from './engine/frame.js';
+import { createFrameGraph, PIXEL_PASSES } from './engine/frame.js';
+import { createToneResolve, toneResolveAt } from './render/resolve.js'; import { createSmaa } from './render/smaa.js';   // the 4x scene resolved by tone; SMAA 1x at one sample
 import { createGovernor, createRefreshProbe, idleBudget, GOV_WORK, GOV_SETTLE_MS, frameBudget } from './engine/governor.js';
 import { createPacer } from './engine/pacer.js'; import { createFrameDriver, useDisplay } from './engine/frameDriver.js';   // perf(v2) phone 30 fps: the frame limiter
 import { createHook } from './engine/hook.js';
 import { cameraPose } from './engine/camera.js';
 import { frameExposure, waterKeep, stormExposure } from './sim/exposure.js';
-import { lutBaker, gradeStrength, skyStrength, skyMatchStrength, skyNoonShare, GRADE } from './render/grade.js';   // fix(v2) frame look: v1's camera
+import { createGradeLut, gradeStrength, skyStrength, skyMatchStrength, skyNoonShare } from './render/grade.js';   // fix(v2) frame look: v1's camera
 import { mat4, perspectiveReversed, lookDir, multiply, invert, DEG } from './engine/math.js';
 import { createSun } from './sim/sun.js';
 import { windFor, travelRadOf, sailWindOptions, sailShiftProfile, relayGust } from './sim/wind.js';
@@ -348,14 +349,12 @@ async function boot() {
   const msaaCounts = P.headless || qExplicit.has('msaa') || msaaOne ? [P.msaa] : [...new Set([P.msaa, ...LEVELS.map((l) => l.msaa)])];
   const hdrBGLs = new Map(msaaCounts.map((n) => [n, device.createBindGroupLayout({ label: `hdr@${n}x`, entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } }, { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', multisampled: n > 1 } }] })]));   // M5e: the scene's depth for the storm's grade
   // fix(v2) frame look: v1's noon grade as a 17³ 3D texture (render/grade.js gradeLutData: computed here, ≈ 1 ms, no fetch), group 2 of the composite
-  const lutTex = device.createTexture({ label: 'grade-lut', size: [GRADE.size, GRADE.size, GRADE.size], dimension: '3d', format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-  const bakeLut = lutBaker(device, lutTex);   // re-baked by the noon share
+  const lut = createGradeLut(device), bakeLut = lut.bake;   // re-baked by the noon share
   // the post chain (2026-11-18, render/bloom.js): the bloom's mip 0 (binding 2) and the post uniform (binding 3) ride the same group
   const lutBGL = device.createBindGroupLayout({ label: 'grade-lut', entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '3d' } }, { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
     { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } }, { binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
     { binding: 4, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }] });   // the weather's look and the lens (render/weatherLook.js)
   const wlookBuf = createWeatherLookBuffer(device);
-  const lutView = lutTex.createView({ dimension: '3d' }), lutSampler = device.createSampler({ label: 'grade-lut', magFilter: 'linear', minFilter: 'linear' });
   let lutBG = null;   // made with the post chain below, again on each target change (the bloom's texture is sized with the frame)
   const compositeLayouts = new Map(msaaCounts.map((n) => [n, device.createPipelineLayout({ bindGroupLayouts: [frameBGL, hdrBGLs.get(n), lutBGL] })]));
   // perf(v2) phone round 2: the plain and storm tonemaps bind the scene's colour alone (no depth: render/shaders.js TONEMAP)
@@ -363,7 +362,7 @@ async function boot() {
   const compositeLiteLayout = device.createPipelineLayout({ bindGroupLayouts: [frameBGL, hdrOnlyBGL, lutBGL] });
 
   // --- targets and passes ---
-  const graph = createFrameGraph({ device, context, format, msaa: P.msaa, timestamps: gpu.hasTimestamps, errors });
+  const postAA = feature('postAA').on, graph = createFrameGraph({ device, context, format, msaa: P.msaa, timestamps: gpu.hasTimestamps, errors, toneResolve: feature('hdrResolve').on && toneResolveAt, ldr: (n) => postAA && n === 1 });
   const sizer = createCanvasSizer(canvas, { dprCap: P.dprCap, maxPx: P.maxPx, fixed: P.fixed, pixelRatio: P.pixelRatio });
   let hdrBG = null, hdrOnlyBG = null;
   graph.onResize((t) => { hdrBG = device.createBindGroup({ layout: hdrBGLs.get(graph.msaa), entries: [{ binding: 0, resource: t.resolveView }, { binding: 1, resource: t.depthView }] }); hdrOnlyBG = device.createBindGroup({ layout: hdrOnlyBGL, entries: [{ binding: 0, resource: t.resolveView }] }); });
@@ -391,7 +390,7 @@ async function boot() {
   const bloomOn = feature('bloom').on;
   const post = createPost({ device, reg, on: bloomOn });
   const postState = { bloom: true, k: Number.isFinite(flags.bloomk) && flags.bloomk >= 0 ? flags.bloomk : 1, dither: flags.dither !== false, ramp: pipesDefer ? 0 : 1, threshold: BLOOM.threshold, knee: BLOOM.knee };
-  const makeLutBG = () => device.createBindGroup({ layout: lutBGL, entries: [{ binding: 0, resource: lutView }, { binding: 1, resource: lutSampler }, { binding: 2, resource: post.view }, { binding: 3, resource: { buffer: post.buffer } }, { binding: 4, resource: { buffer: wlookBuf.buffer } }] });
+  const makeLutBG = () => device.createBindGroup({ layout: lutBGL, entries: [{ binding: 0, resource: lut.view }, { binding: 1, resource: lut.sampler }, { binding: 2, resource: post.view }, { binding: 3, resource: { buffer: post.buffer } }, { binding: 4, resource: { buffer: wlookBuf.buffer } }] });
   lutBG = makeLutBG();
   graph.onResize((t) => { post.resize(t); lutBG = makeLutBG(); });
   if (graph.targets.hdr) { post.resize(graph.targets); lutBG = makeLutBG(); }
@@ -715,6 +714,7 @@ async function boot() {
   const readPG = () => { if (pgAll) return; let all = true; for (const g of Object.keys(PG)) { PG[g] = PG[g] || reg.ready(g); all &&= PG[g]; } pgAll = all; };
   graph.addPass({ name: 'forest', kind: 'compute', run(pass, ctx, c) { if (PG.forest) forest?.run(pass, c); if (rocksOn()) rocks.run(pass, c); plugins.run('compute.forest', pass, c); if (L.towns && !regatta?.on) buildings?.run(pass, c); } });   // the fireworks: v1's star step   // M5b: its one-offs, then the cull; M5c: the boulders' scatter and cull
   graph.addPass({ name: 'scene', target: 'hdr', clear: [0, 0, 0, 1], depth: true, depthStore: () => ((storm.weather.on > 0.5 && bowNow() > 0) || plugins.some('scene.depth') || cloudsNear?.active || (UNDER_STATE.on && underLight?.wantsDepth()) ? 'store' : 'discard'), draw: sceneDraw });   // phase 2b: the shafts read the depth (only while the eye is under)
+  if (feature('hdrResolve').on) createToneResolve({ device, reg, graph, frameBGL, frameBG, offset: () => U.byteOffset });
   const cloudsNear = feature('nearClouds').on && cloudMode !== 'off' ? createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruct, sky, clouds, graph, counts: msaaCounts }) : null;   // air mode's near cloud march
   if (cockpit?.peek) { graph.addPass({ name: 'ck-peek', kind: 'custom', encode(enc, ctx, c, ts) { const r = cockpit.peek.encode(enc, ts); if (r) c.calls += 1; return r; } }); graph.onResize((t) => cockpit.peek.source(t.resolveView, t.w, t.h)); if (graph.targets.resolveView) cockpit.peek.source(graph.targets.resolveView, graph.targets.w, graph.targets.h); }   // the binoculars' eyepieces: the frame's centre for the next frame's cockpit (render/cockpit.js PEEK)
   const S = { race: false, uw: false };   // the plug-ins' draw slots: this pass's race and eye-under (living/lakePlugins.js)
@@ -782,13 +782,14 @@ async function boot() {
   // the post chain's bloom (render/bloom.js): its downs and ups on its own mip texture, after the scene, before the composite reads
   // its mip 0; no pass where the bloom is off, before its group is built, or while its strength is 0 (the timer reads 0 ms)
   if (bloomOn) graph.addPass({ name: 'bloom', kind: 'custom', encode(enc, ctx, c, ts) { if (!PG.post) return false; const r = post.encode(enc, ts); if (r) c.calls += post.passes; return r; } });
-  graph.addPass({ name: 'composite', target: 'swap', clear: [0, 0, 0, 1], depth: false,   // perf(v2) phone: cleared, not loaded: its triangle covers every pixel, and a tile GPU reads a loaded swap chain image into tile memory first
+  graph.addPass({ name: 'composite', target: () => smaa?.target() ?? 'swap', clear: [0, 0, 0, 1], depth: false,   // perf(v2) phone: cleared, not loaded: its triangle covers every pixel, and a tile GPU reads a loaded swap chain image into tile memory first
    draw(pass, ctx, c) {
     if (compositeOff && PG.sweep) { pass.setBindGroup(0, frameBG, [U.byteOffset]); pass.setBindGroup(1, hdrOnlyBG); pass.setBindGroup(2, lutBG); pass.setPipeline(reg.get('tonemap-none')); pass.draw(3); c.calls++; return; }   // perf(v2) phone round 2: the sweep's composite case
     const mode = PG.storm && stormOn ? tonemapMode(storm.weather.on, bowNow()) : 'plain';   // perf(v2) phone round 2: the frame's own storm rows pick the variant (iOS pipelines: plain until the storm's group is built)
     pass.setBindGroup(0, frameBG, [U.byteOffset]); pass.setBindGroup(1, mode === 'bow' ? hdrBG : hdrOnlyBG); pass.setBindGroup(2, lutBG);
     pass.setPipeline(reg.get(mode === 'bow' ? 'tonemap' : `tonemap-${mode}`)); pass.draw(3); c.calls++; c.triangles += 1;
   } });
+  const smaa = postAA ? createSmaa({ device, reg, graph, context, format }) : null;
 
   const tBuild0 = performance.now();
   // the pipelines build while the terrain's first stage downloads and decodes (a worker)
@@ -1409,10 +1410,10 @@ async function boot() {
   if (B && !P.headless) { lmSpan('controls', m4.uiReady); markCardLive(Promise.all([m4.frontReady, m4.uiReady])); }   // the load report: Sail's controls in, the home card live
   // fix(v2) governor (the owner's iPhone, 2026-11-14: 60 fps held at scale 0.60 and L3, the busy span 22.5 ms with 11.7 ms
   // idle in it): with the GPU timer the cost is the GPU's work (the passes' own shares), the frames' interval says whether
-  // the page holds the refresh (frames on vsync are never cut), and the scene and composite's own ms are the pixel-bound
+  // the page holds the refresh (frames on vsync are never cut), and the pixel passes' own ms (engine/frame.js PIXEL_PASSES) are the pixel-bound
   // part a step projects (engine/governor.js GOV_WORK)
   const gov = createGovernor({ budgetMs: 1000 / 60, start: P.scale, enabled: P.gov, ...GOV_WORK });   // #32: the no-timer path too (its cost: the work-done probe)
-  const pixPasses = graph.passes.filter((p) => p.name === 'scene' || p.name === 'composite').map((p) => p.index);
+  const pixPasses = graph.passes.filter((p) => PIXEL_PASSES.has(p.name)).map((p) => p.index);
   // the phone pass: the ladder above the governor (engine/quality.js): it settles the level from the first seconds' frame
   // cost and steps it when the governor is at its floor; off when pinned (?quality=), under ?gov=0 and in captures
   // #32: without a GPU timer the cost is the rAF interval (the vsync's floor on a 60 Hz phone): the work-done probe's busy span
@@ -1523,7 +1524,7 @@ async function boot() {
     const lever = (name, k, phone) => { const phoneOn = levers[k] === phone; return { name, kind: 'lever', phoneOn, flip: (on) => applyLevers({ [k]: on !== phoneOn ? phone : LEVER_OFF[k] }, true) }; };
     const cases = [part('water', ['water']), part('terrain', ['terrain']), part('forest', ['forest', 'rocks']), part('sky', ['sky', 'night']), part('boat', ['boat']),
       part('towns', ['towns']), part('kayaks+birds', ['kayaks', 'birds']), part('cockpit', ['cockpit']),
-      ...graph.passes.filter((p) => p.name !== 'scene' && p.name !== 'composite').map((p) => pass(p.name)),
+      ...graph.passes.filter((p) => !PIXEL_PASSES.has(p.name)).map((p) => pass(p.name)),
       lever('grid', 'waterGrid', 'coarse'), lever('aniso', 'waterAniso', 2), lever('lite', 'waterLite', true), lever('clouds', 'cloudEvery', 2), lever('sim', 'simEvery', 2), lever('air', 'airEvery', 2),
       lever('split', 'simSplit', true), lever('cascades', 'waterCascades', 3), lever('fused', 'waterFused', true), lever('bshadow', 'boatShadowEvery', 2),
       { name: 'composite', kind: 'part', flip: (on) => { compositeOff = on; } }];   // round 2: the composite drawn with no tonemap (its own cost: the shader against the pass's fixed time)
@@ -2186,7 +2187,7 @@ async function boot() {
     const work = g ? g.work ?? g.span ?? g.total : null;
     probe.sample(now, work);   // perf(v2) phone round 2: a GPU-bound frame's interval is not the display's
     const cost = g ? work : dt * 1000;
-    let pixMs = null; if (g?.own) { pixMs = 0; for (const i of pixPasses) pixMs += g.own[i] ?? 0; }   // the pixel-bound part (the scene, the composite)
+    let pixMs = null; if (g?.own) { pixMs = 0; for (const i of pixPasses) pixMs += g.own[i] ?? 0; }   // the pixel-bound part (PIXEL_PASSES)
     if (flags.diag === '2' && !sweep && now - t0 > 10000 && ladder.phase !== 'warm' && ladder.phase !== 'settling') { sweep = makeSweep(); sweep.start(now); }
     if (sweep?.running) { if (g && g.seq !== sweepSeq) { sweepSeq = g.seq; sweep.feed(g.tag, cost); } return; }   // perf(v2) phone: the governor and the ladder wait
     // fix(v2) governor + #32: without a GPU timer the governor's cost is the work-done probe's span (an upper bound on the GPU's

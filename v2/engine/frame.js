@@ -7,13 +7,19 @@
 // with a 0.5 m near plane resolved ≈ 3 m at 5 km, where the water meets the shore (it z-fought); reversed float keeps
 // millimetres there.
 //   bloom     → own: the post chain's half-size mip chain from the scene's colour (render/bloom.js; where its row is on)
-//   composite → the swap chain (tonemap + bloom + sRGB + dither)                             [tonemap]
+//   resolve   → own: the scene's 4 samples averaged by tone into 'resolve' where toneResolve(n, w, h) says (render/resolve.js);
+//               elsewhere the scene pass resolves in hardware
+//   composite → the swap chain (tonemap + bloom + sRGB + dither), or the 'ldr' target when its pass target says so  [tonemap]
+//   smaa      → own: SMAA 1x from 'ldr' to the swap chain where ldr(n) says (render/smaa.js)
 // Targets are made on resize only. GPU timestamps (when the device has the feature) bracket every pass; the frame
 // resolves them into a ring of 3 readback buffers, so a mapping never waits on this frame's GPU work, and the stats
 // read the newest resolved pair. Nothing is created in the frame (#31: a live MSAA change remakes the targets between frames).
-export function createFrameGraph({ device, context, format, msaa = 1, timestamps = false, errors = [] }) {
+// the passes whose cost scales with the frame's pixels: the governor reads their own share, and the diag sweep never skips one
+// (a frame without its resolve, composite or SMAA would show stale or no pixels)
+export const PIXEL_PASSES = new Set(['scene', 'resolve', 'composite', 'smaa']);
+export function createFrameGraph({ device, context, format, msaa = 1, timestamps = false, errors = [], toneResolve = null, ldr = null }) {
   const passes = [];
-  const targets = { hdr: null, hdrView: null, resolve: null, resolveView: null, depth: null, depthView: null, w: 0, h: 0 };
+  const targets = { hdr: null, hdrView: null, resolve: null, resolveView: null, depth: null, depthView: null, ldr: null, ldrView: null, toneResolve: false, w: 0, h: 0 };
   const hdrFormat = 'rgba16float', depthFormat = 'depth32float';
   const onResize = [];
 
@@ -38,10 +44,12 @@ export function createFrameGraph({ device, context, format, msaa = 1, timestamps
     return performance.now() - t;
   }
   function alloc(w, h) {
-    for (const k of ['hdr', 'resolve', 'depth']) targets[k]?.destroy();
+    for (const k of ['hdr', 'resolve', 'depth', 'ldr']) targets[k]?.destroy();
     targets.w = w; targets.h = h;
     const usage = GPUTextureUsage.RENDER_ATTACHMENT;
-    targets.hdr = device.createTexture({ label: 'hdr', size: [w, h], format: hdrFormat, sampleCount: msaa, usage: usage | (msaa === 1 ? GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC : 0) });   // COPY_SRC: the fireworks' post copies the picture it composites over
+    // toneResolve: the samples are stored and read by the resolve pass (render/resolve.js), not resolved by the hardware
+    targets.toneResolve = msaa > 1 && !!toneResolve && !!toneResolve(msaa, w, h);
+    targets.hdr = device.createTexture({ label: 'hdr', size: [w, h], format: hdrFormat, sampleCount: msaa, usage: usage | (msaa === 1 ? GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC : targets.toneResolve ? GPUTextureUsage.TEXTURE_BINDING : 0) });   // COPY_SRC: the fireworks' post copies the picture it composites over
     targets.hdrView = targets.hdr.createView();
     if (msaa > 1) {
       targets.resolve = device.createTexture({ label: 'hdr-resolve', size: [w, h], format: hdrFormat, usage: usage | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
@@ -49,19 +57,23 @@ export function createFrameGraph({ device, context, format, msaa = 1, timestamps
     } else { targets.resolve = null; targets.resolveView = targets.hdrView; }
     targets.depth = device.createTexture({ label: 'depth', size: [w, h], format: depthFormat, sampleCount: msaa, usage: usage | GPUTextureUsage.TEXTURE_BINDING });   // M5e: the composite reads it (the rainbow's distance)
     targets.depthView = targets.depth.createView();
+    // the composite's 8-bit picture for the post anti-aliasing (render/smaa.js), in the swap chain's format (the same pipelines)
+    targets.ldr = ldr?.(msaa) ? device.createTexture({ label: 'ldr', size: [w, h], format, usage: usage | GPUTextureUsage.TEXTURE_BINDING }) : null;
+    targets.ldrView = targets.ldr?.createView() ?? null;
     for (const f of onResize) f(targets);
   }
 
-  // a render pass: { name, target: 'hdr' | 'swap', clear: [r,g,b,a] | null, depth: bool, draw(pass, ctx, counters) }
+  // a render pass: { name, target: 'hdr' | 'swap' | 'ldr' | () => one of them, clear: [r,g,b,a] | null, depth: bool, draw(pass, ctx, counters) }
   // a compute pass: { name, kind: 'compute', run(pass, ctx, counters) }  (counters.dispatches counts its dispatches)
   // an own pass (M3: the boat's shadow map): { name, kind: 'custom', encode(encoder, ctx, counters, timestampWrites) }
   // records its own render pass on the frame's encoder (its own attachments), with the frame's timestamps if it uses them
   const addPass = (p) => { passes.push({ ...p, index: passes.length }); return p; };
 
   function descriptorOf(p) {
-    const color = p.target === 'swap'
-      ? { view: context.getCurrentTexture().createView(), loadOp: p.clear ? 'clear' : 'load', storeOp: 'store', clearValue: p.clear ? { r: p.clear[0], g: p.clear[1], b: p.clear[2], a: p.clear[3] } : undefined }
-      : { view: targets.hdrView, resolveTarget: msaa > 1 ? targets.resolveView : undefined, loadOp: p.clear ? 'clear' : 'load', storeOp: msaa > 1 ? 'discard' : 'store', clearValue: p.clear ? { r: p.clear[0], g: p.clear[1], b: p.clear[2], a: p.clear[3] } : undefined };
+    const target = typeof p.target === 'function' ? p.target() : p.target, hw = msaa > 1 && !targets.toneResolve;
+    const color = target !== 'hdr'
+      ? { view: target === 'ldr' ? targets.ldrView : context.getCurrentTexture().createView(), loadOp: p.clear ? 'clear' : 'load', storeOp: 'store', clearValue: p.clear ? { r: p.clear[0], g: p.clear[1], b: p.clear[2], a: p.clear[3] } : undefined }
+      : { view: targets.hdrView, resolveTarget: hw ? targets.resolveView : undefined, loadOp: p.clear ? 'clear' : 'load', storeOp: hw ? 'discard' : 'store', clearValue: p.clear ? { r: p.clear[0], g: p.clear[1], b: p.clear[2], a: p.clear[3] } : undefined };
     const d = { label: p.name, colorAttachments: [color] };
     // p.depthStore() → 'store' | 'discard' (the speed pass: the scene's depth is read after the pass only by the storm's
     // grade; a tile GPU writes the multisampled depth out to memory only when a reader needs it)

@@ -4,6 +4,9 @@
 //     undithered frame where no bloom is drawn, and it breaks the dusk sky's 8-bit steps (more distinct colours in a crop)
 //   - the bloom: the night pose's stern light gains a glow (pixels round it brighter), a dim frame's mean moves under 0.5 level
 //   - the device policy: a page forced to a phone builds no bloom pipeline (0 passes); ?bloom=1 on that phone builds its 3
+//   - the anti-aliasing (render/resolve.js, render/smaa.js): a desktop capture has the tone resolve and SMAA passes, a phone neither
+//     (SMAA only with ?postaa=1); at MSAA 4 the tone resolve moves only edge pixels against ?hdrresolve=0 (the hardware resolve), and
+//     at ?msaa=1 SMAA moves only pixels beside a luma edge against ?postaa=0, the frame's mean unmoved (no blur, no haze)
 // Run by `npm run test:pages:v2 -- postChain`, or node v2/tests/pages/postChain.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -31,6 +34,19 @@ const shot = async (q) => {
 const colours = (png, [x0, y0, w, h]) => { const s = new Set(); for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const i = 4 * (y * W + x); s.add((png.data[i] << 16) | (png.data[i + 1] << 8) | png.data[i + 2]); } return s.size; };
 const maxDiff = (a, b) => { let m = 0; for (let i = 0; i < a.data.length; i += 4) for (let c = 0; c < 3; c++) m = Math.max(m, Math.abs(a.data[i + c] - b.data[i + c])); return m; };
 const same = (a, b) => maxDiff(a, b) === 0;
+const luma = (png, x, y) => { const i = 4 * (y * W + x); return 0.2126 * png.data[i] + 0.7152 * png.data[i + 1] + 0.0722 * png.data[i + 2]; };
+// the pixels more than 2 levels apart, and the share of them beside a luma edge of over 20 levels in the reference (a 3 x 3 window)
+const edgeMoves = (ref, b) => {
+  let moved = 0, edge = 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = 4 * (y * W + x);
+    if (Math.max(Math.abs(ref.data[i] - b.data[i]), Math.abs(ref.data[i + 1] - b.data[i + 1]), Math.abs(ref.data[i + 2] - b.data[i + 2])) <= 2) continue;
+    moved++; let lo = 255, hi = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const l = luma(ref, x + dx, y + dy); lo = Math.min(lo, l); hi = Math.max(hi, l); }
+    if (hi - lo > 20) edge++;
+  }
+  return { share: moved / (W * H), edge: moved ? edge / moved : 1 };
+};
 const mean = (png) => { let s = 0; for (let i = 0; i < png.data.length; i += 4) s += (png.data[i] + png.data[i + 1] + png.data[i + 2]) / 3; return s / (W * H); };
 try {
   const off = await shot(`${DUSK}&bloom=0&dither=0`), ditherOnly = await shot(`${DUSK}&bloom=0`), on = await shot(DUSK), on2 = await shot(DUSK);
@@ -50,6 +66,16 @@ try {
   // the device policy: a phone builds none; ?bloom=1 builds the 3
   const phone = await shot(`${NIGHT}&profile=form:phone`), phoneOn = await shot(`${NIGHT}&profile=form:phone&bloom=1`);
   check(!phone.post.bloomBuilt && !phone.names.includes('bloom'), `a phone (forced): no bloom, ${phone.pipes} pipelines`);
+  check(!phone.names.includes('resolve') && !phone.names.includes('smaa'), `a phone (forced): no tone resolve and no SMAA pass (${phone.names.join(' ')})`);
+  check(on.names.includes('resolve') && on.names.includes('smaa'), 'a desktop capture: the tone resolve and SMAA passes in the graph');
+  const hw = await shot(`${DUSK}&hdrresolve=0`), m1 = await shot(`${DUSK}&msaa=1`), m1off = await shot(`${DUSK}&msaa=1&postaa=0`);
+  const tr = edgeMoves(hw.png, on.png), sm = edgeMoves(m1off.png, m1.png);
+  check(!hw.names.includes('resolve') && !m1off.names.includes('smaa'), '?hdrresolve=0 and ?postaa=0: no pass');
+  check(tr.share > 0 && tr.share < 0.05 && tr.edge > 0.9, `the tone resolve moves ${(100 * tr.share).toFixed(2)} % of the pixels, ${(100 * tr.edge).toFixed(1)} % of them on an edge`);
+  check(sm.share > 0 && sm.share < 0.08 && sm.edge > 0.95, `SMAA at MSAA 1 moves ${(100 * sm.share).toFixed(2)} % of the pixels, ${(100 * sm.edge).toFixed(1)} % of them on an edge`);
+  check(Math.abs(mean(m1.png) - mean(m1off.png)) < 0.3 && Math.abs(mean(on.png) - mean(hw.png)) < 0.3, `the means move ${(mean(m1.png) - mean(m1off.png)).toFixed(2)} (SMAA) and ${(mean(on.png) - mean(hw.png)).toFixed(2)} levels (the tone resolve)`);
+  const phoneAA = await shot(`${NIGHT}&profile=form:phone&postaa=1`);
+  check(phoneAA.names.includes('smaa') && !phoneAA.names.includes('resolve'), '?postaa=1 on that phone: the SMAA pass, no tone resolve');
   check(phoneOn.post.bloomBuilt && phoneOn.pipes - phone.pipes === 3, `?bloom=1 on that phone: the bloom built, ${phoneOn.pipes - phone.pipes} more pipelines (3)`);
 } finally { await browser.close(); }
 console.log(fails ? `\n${fails} failed` : '\nall passed');
