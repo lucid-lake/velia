@@ -1003,10 +1003,12 @@ edges, the thin edges lit gold or orange, the thick cores a slate grey under the
   sky round the sun's bearing wrapped round a figure (rim 2.5) and the sky's light added (fill 1.0): into the sun a wing's
   underside and a crew's shirts keep their colour.
 
-**After** (1280 × 720, `v2/tests/pages/sunsetFilm.page.mjs`; before on main in brackets): 20:00 the deck's lit undersides 232, 182,
-150 (216, 192, 181); 20:20 247, 190, 168 (240, 199, 182) over cores at 0.46 of them (0.73); the lake left of the sun's path 52,
-36, 47 (105, 65, 57); the east shore's foot 80, 73, 83 (106, 79, 69); the west shore at 20:45 106, 83, 94 under a sky 219, 172,
-146 (174, 118, 88); the helmsman's shirt at 20:45 45, 7, 16 (21, 2, 6). Unchanged: every frame with the sun over 8° and the night.
+**After** (1280 × 720, `v2/tests/pages/sunsetFilm.page.mjs`; before on main in brackets): 20:00 the deck's lit undersides 224, 176,
+150 (216, 192, 181); 20:20 242, 184, 165 (240, 199, 182) over cores at 0.33 of them (0.73); the lake left of the sun's path 46,
+34, 47 (105, 65, 57); the east shore's foot 80, 73, 83 (106, 79, 69); the west shore at 20:45 106, 83, 94 under a sky 219, 172,
+146 (174, 118, 88); the helmsman's shirt at 20:45 45, 7, 16 (21, 2, 6). At 20:35 the lake left of the path is red over blue 0.89
+(0.81 under a bare sky; round 2 asked it redder than 1.08 times that, so `sunsetSky` now asks a little redder and still blue).
+Unchanged: every frame with the sun over 8° and the night.
 
 **Left.** The pilot seen from behind into the sun stays a dark navy figure (his suit is dark; the rim is a pixel wide at 30 m).
 The deck is still two flat shells: its parallax is the shells' heights only.

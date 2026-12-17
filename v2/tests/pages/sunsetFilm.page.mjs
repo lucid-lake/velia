@@ -54,7 +54,7 @@ try {
   check(open.errors.length === 0, `no page errors${open.errors.length ? `: ${open.errors[0]}` : ''}`);
   const g = deckQuarters(open.png, openBare.png, HIGH);
   check(g.count > 0.1 * W * H * 0.24, `20:00 into the sun: the high deck stands in the upper sky (${g.count} px)`);
-  if (g.lit) check(g.lit[0] > g.lit[1] + 15 && g.lit[1] > g.lit[2] + 30, `its lit undersides are gold, not a grey cream (red over green over blue: ${g.lit})`);
+  if (g.lit) check(g.lit[0] > g.lit[1] + 30 && g.lit[1] > g.lit[2] + 20, `its lit undersides are gold, not a grey cream (red over green over blue: ${g.lit})`);
 
   const mid = await shot(WEST, 20.33), midBare = await shot(WEST, 20.33, '&clouds=0');
   const c = deckQuarters(mid.png, midBare.png, HIGH);

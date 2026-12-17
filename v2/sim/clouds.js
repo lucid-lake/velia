@@ -172,7 +172,7 @@ export const HIGH_DECK = Object.freeze({ deg: [11, 5, -6.5, -9], cover: [0.02, 0
   alto: Object.freeze({ km: 4.6, tileM: [64000, 6000, 2100, 900], mix: [0.45, 0.35, 0.2], cells: [0.4, 0.74, 0.35], warpM: [30000, 900], tau: 4.0, lo: 0.46, hi: 0.96 }),
   cirrus: Object.freeze({ km: 8.2, tileM: [60000, 26000], fineM: [20000, 6000], breakM: 3500, streak: [0.42, 0.78], warpM: [70000, 3500], turn: 0.5, tau: 0.4, lo: 0.52, hi: 0.92 }),
   sun: 0.24, last: [0.06, 0.012], arch: [0.03, 0.009, 0.014], body: 0.4, bodyTint: [0.7, 0.8, 1.05], relief: 3, reliefM: 300,
-  under: [0.04, 0.2], thin: [4.0, 0.25, 0.0, 1.2], edgeWarm: [1.12, 0.96, 0.78],
+  under: [0.04, 0.2], thin: [4.0, 0.25, 0.0, 1.4], edgeWarm: [1.12, 0.94, 0.6],
   hue: Object.freeze({ mu: [0.12, 0.05, 0.01, -0.02], col: [[1.8, 0.88, 0.0], [2.3, 0.62, 0.0], [2.5, 0.5, 0.1], [1.9, 0.6, 0.9]] }), fwd: [2.5, 4], farKm: 170, px: 0.0012, mirrorPx: 60, mirrorEdge: 0.12, mirrorK: 0.15 });
 // the deck's share (0–1) for a sun elevation (degrees), the cumulus deck's coverage and the storm
 export function highDeckShare(sunElevDeg, coverage, storm = false, H = HIGH_DECK) {
