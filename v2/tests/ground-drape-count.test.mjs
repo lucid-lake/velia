@@ -12,7 +12,7 @@ test('the drape\'s copies of the base tiles do not count as detail layers', asyn
   const globals = {
     GPUTextureUsage: { TEXTURE_BINDING: 4, COPY_DST: 2, STORAGE_BINDING: 8, COPY_SRC: 1 }, GPUShaderStage: { COMPUTE: 4 }, GPUBufferUsage: { UNIFORM: 64, COPY_DST: 8 },
     document: { baseURI: BASE },
-    fetch: async () => ({ ok: true, json: async () => ({ levels: [] }) }),   // the drape's manifest: its array and the base's copies, no tile of its own
+    fetch: async () => ({ ok: true, json: async () => ({ tile: 512, x0: 0, z0: 0, tiers: [] }) }),   // the drape's manifest: its array and the base's copies, no tile of its own
   };
   const set = PHOTO_SETS.full, tiles = new Map(streamOrder(set, 0, 0).map((q) => [new URL(tileUrl('full', set[q.level], q), BASE).href, q]));
   const asked = { strips: 0 };
@@ -34,7 +34,7 @@ test('the drape\'s copies of the base tiles do not count as detail layers', asyn
     queue: { writeTexture: (dst) => writes.push(dst.texture.label), writeBuffer() {}, submit() {}, onSubmittedWorkDone: async () => {} },
   };
   const looks = [];
-  const terrain = { setPhotoLevel() {}, setLook: (o) => looks.push({ ...o }), attach() {} };
+  const terrain = { setPhotoLevel() {}, setDrapeTier() {}, setLook: (o) => looks.push({ ...o }), attach() {} };
   const errors = [];
   const g = createGround({ device, reg: { shader: () => ({}), add() {}, get: () => ({}) }, terrain, errors });
   await g.loadDrape([0, 0, 0]);

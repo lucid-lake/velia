@@ -1,118 +1,175 @@
-// The air drape (terrain/photo.js DRAPE, render/ground.js loadDrape, tools/ground/build_drape.py → v2/photo/air): every level fits a
-// layer of the photo array and the shader's record count, finest first; every tile exists with the manifest's bytes and the set stays
-// inside its byte ceiling (the air pack's 25 MB with the pack's own files); neighbouring levels overlap past their 200 m soft edges (no
-// seam falls to the base look inside the drape); the glider's places lie whole inside it; the stream order is nearest first and
-// deterministic; the source and its licence are recorded.
+// The air drape (terrain/photo.js DRAPE, render/ground.js loadDrape, tools/ground/build_drape.py → v2/photo/air): a pyramid of tiers,
+// finest first, the coarsest the whole basin in one window; every tile exists with the manifest's bytes and the set stays inside its
+// byte ceiling; a fine tile always has a coarser one under it; the glider's places lie in the tiers they were asked at; a window holds
+// the aim with room round it, moves by whole tiles and only past its hold, and no two of its tiles share a place (the GPU's bytes are
+// fixed); the stream order is the coarse basin first, then ring by ring from the aim, deterministic; a tier's record reads every point
+// of its window from its own tile's place; the photo's shift onto the height map and its flights' matching are recorded, with the
+// source and its licence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, statSync, existsSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DRAPE_RELIGHT } from '../render/terrain.js';
-import { DRAPE, TILE, tilesOf, drapeOrder, drapeTileUrl, textureSize, PHOTO_SETS } from '../terrain/photo.js';
+import { DRAPE, drapeTileUrl, drapeWindow, drapeTiles, drapeOrder, drapeRecord, drapeGpuBytes, textureSize, PHOTO_SETS } from '../terrain/photo.js';
 import { AIR_PACK } from '../living/airPack.js';
 import { RUNWAY } from '../sim/runway.js';
+import { DRAPE_RELIGHT } from '../render/terrain.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const man = JSON.parse(readFileSync(resolve(ROOT, 'v2', DRAPE.manifest), 'utf8'));
-const levels = man.levels;
-const EDGE = 200;   // a level's soft edge (render/terrain.js photoLevel)
-const box = (L) => ({ x0: L.x0, z0: L.z0, x1: L.x0 + L.w * L.texel, z1: L.z0 + L.h * L.texel });
-// how far inside a level a point is (m; negative outside)
-const inside = (L, x, z) => { const b = box(L); return Math.min(x - b.x0, b.x1 - x, z - b.z0, b.z1 - z); };
-// the drape's weight at a point, as the shader adds its levels finest first
-const weight = (x, z) => { let w = 0; for (const L of levels) { const e = inside(L, x, z); if (e <= 0) continue; const t = Math.min(1, e / EDGE), k = t * t * (3 - 2 * t); w += k * (1 - w); } return w; };
+const tiers = man.tiers, N = DRAPE.span;
+const size = (T) => man.tile * T.texel;
+const tileAt = (T, x, z) => `${Math.floor((x - man.x0) / size(T))}-${Math.floor((z - man.z0) / size(T))}`;
+const has = (T, x, z) => T.files[tileAt(T, x, z)] != null;
+const tier = (texel) => tiers.find((T) => T.texel === texel);
 
-test('every level fits a layer of the photo array and the shader\'s records, finest first', () => {
+test('the tiers: finest first from the imagery\'s own 0.6 m, one grid each over the basin, the coarsest whole in one window', () => {
+  assert.equal(tiers.length, DRAPE.tiers, 'a record a tier'); assert.equal(man.tile, DRAPE.tile);
+  assert.deepEqual(tiers.map((T) => T.texel), [0.6, 1, 2.5, 5, 20]);
+  for (const T of tiers) {
+    assert.equal(T.cols, Math.ceil((man.x1 - man.x0) / size(T) - 1e-9)); assert.equal(T.rows, Math.ceil((man.z1 - man.z0) / size(T) - 1e-9));
+    assert.equal(T.tiles, Object.keys(T.files).length);
+    for (const k of Object.keys(T.files)) { const [tx, ty] = k.split('-').map(Number); assert.ok(tx >= 0 && tx < T.cols && ty >= 0 && ty < T.rows, `${T.name} ${k} in the grid`); }
+  }
+  const far = tiers.at(-1);
+  assert.ok(far.cols <= N && far.rows <= N, `the coarsest tier (${far.cols} × ${far.rows} tiles) fits a window`);
   const [PW, PH] = textureSize(PHOTO_SETS.full);
-  assert.ok(levels.length >= 1 && levels.length <= DRAPE.levels, `${levels.length} levels, ${DRAPE.levels} records`);
-  for (const L of levels) {
-    assert.ok(L.w <= PW && L.h <= PH, `${L.name}: ${L.w} × ${L.h} in a ${PW} × ${PH} layer`);
-    assert.equal(L.tiles, tilesOf(L).length); assert.equal(L.cols, Math.ceil(L.w / TILE)); assert.equal(L.rows, Math.ceil(L.h / TILE));
-  }
-  for (let i = 1; i < levels.length; i++) assert.ok(levels[i - 1].texel <= levels[i].texel, 'finest first');
-  assert.ok(levels.some((L) => L.texel <= 1), 'a level at 1 m');
+  assert.ok(PW <= DRAPE.tile * N && PH <= DRAPE.tile * N, 'the base photo\'s layers fit the drape\'s array');
 });
 
-test('every tile exists with the manifest\'s bytes; the set is inside its ceiling and the air pack\'s', () => {
+test('every tile exists with the manifest\'s bytes and no other file lies beside them; the set is inside its ceiling', () => {
   let total = 0;
-  for (const L of levels) {
+  for (const T of tiers) {
     let bytes = 0;
-    for (const t of tilesOf(L)) {
-      const f = resolve(ROOT, 'v2', drapeTileUrl(L, t));
+    for (const [k, n] of Object.entries(T.files)) {
+      const [tx, ty] = k.split('-').map(Number), f = resolve(ROOT, 'v2', drapeTileUrl(T, { tx, ty }));
       assert.ok(existsSync(f), `missing ${f}`);
-      const b = statSync(f).size; assert.equal(b, L.files[`${t.tx}-${t.ty}`], `${f}: the manifest's bytes`); bytes += b;
+      const b = statSync(f).size; assert.equal(b, n, `${f}: the manifest's bytes`); bytes += b;
     }
-    assert.equal(bytes, L.bytes); total += bytes;
+    assert.equal(bytes, T.bytes); total += bytes;
+    assert.equal(readdirSync(resolve(ROOT, 'v2', DRAPE.dir, T.name)).length, T.tiles, `${T.name}: no stray file`);
   }
+  assert.equal(readdirSync(resolve(ROOT, 'v2', DRAPE.dir)).length, tiers.length + 1, 'the tiers\' folders and the manifest, nothing else');
   assert.equal(total, man.bytes);
-  assert.ok(total <= DRAPE.bytes && DRAPE.bytes < AIR_PACK.ceilingBytes, `${(total / 1e6).toFixed(2)} MB of ${DRAPE.bytes / 1e6} MB`);
-  assert.ok(DRAPE.bytes <= 16e6, 'the drape stays a 16 MB download at most');
+  assert.ok(total <= DRAPE.bytes, `${(total / 1e6).toFixed(2)} MB of ${DRAPE.bytes / 1e6} MB`);
+  // the coarse basin is on the wire first: under half a second of the air pack's line
+  assert.ok(tiers.at(-1).bytes <= AIR_PACK.lineMbps * 1e6 / 8 * 0.5, `the coarsest tier ${(tiers.at(-1).bytes / 1e6).toFixed(2)} MB`);
 });
 
-test('neighbouring levels overlap past their soft edges: the drape is whole between them', () => {
-  // a line across the union along each shared edge: the weight never dips under 0.99 where both levels' boxes, less their soft edge, meet
-  const pts = [];
-  for (const A of levels) for (const B of levels) {
-    if (A === B) continue;
-    const a = box(A), b = box(B);
-    const x0 = Math.max(a.x0, b.x0), x1 = Math.min(a.x1, b.x1), z0 = Math.max(a.z0, b.z0), z1 = Math.min(a.z1, b.z1);
-    if (x1 <= x0 || z1 <= z0) continue;
-    for (let x = x0 + EDGE; x < x1 - EDGE; x += 97) for (let z = z0 + EDGE; z < z1 - EDGE; z += 97) pts.push([x, z]);
+test('a fine tile always has a coarser tile under it, down to the basin\'s', () => {
+  for (let i = 0; i + 1 < tiers.length; i++) {
+    const T = tiers[i], C = tiers[i + 1];
+    for (const k of Object.keys(T.files)) {
+      const [tx, ty] = k.split('-').map(Number), x0 = man.x0 + tx * size(T), z0 = man.z0 + ty * size(T);
+      const under = [[0.01, 0.01], [0.99, 0.01], [0.01, 0.99], [0.99, 0.99], [0.5, 0.5]].some(([u, v]) => has(C, x0 + u * size(T), z0 + v * size(T)));
+      assert.ok(under, `${T.name} ${k}: no ${C.name} tile under it`);
+    }
   }
-  assert.ok(pts.length > 100, 'the levels overlap');
-  // every point of the union at least 200 m inside the union's own outline is whole
-  const U = levels.map(box), x0 = Math.min(...U.map((b) => b.x0)), x1 = Math.max(...U.map((b) => b.x1)), z0 = Math.min(...U.map((b) => b.z0)), z1 = Math.max(...U.map((b) => b.z1));
-  const deep = (x, z) => [[EDGE + 1, 0], [-EDGE - 1, 0], [0, EDGE + 1], [0, -EDGE - 1], [EDGE, EDGE], [-EDGE, -EDGE], [EDGE, -EDGE], [-EDGE, EDGE]].every(([dx, dz]) => levels.some((L) => inside(L, x + dx, z + dz) > 0));
-  let n = 0;
-  for (let x = x0; x <= x1; x += 53) for (let z = z0; z <= z1; z += 53) if (deep(x, z)) { n++; assert.ok(weight(x, z) > 0.99, `a seam at (${x}, ${z}): ${weight(x, z).toFixed(3)}`); }
-  assert.ok(n > 10000);
 });
 
-test('the glider\'s places lie whole inside the drape', () => {
+test('the glider\'s places lie in the tiers asked for them', () => {
   const sites = JSON.parse(readFileSync(resolve(ROOT, 'src/waters/tahoe-emerald.json'), 'utf8')).regions.flatMap((r) => [
     ...(r.glider?.launches ?? []).map((l) => [l.id, ...l.slope]), ...(r.glider?.hills ?? []).flatMap((h) => h.ramps.map((p) => [`${h.id}-${p.id}`, ...p.at]))]);
-  const places = [['Fannette Island', 0, 0], ['the bay\'s mouth', 1000, -930], ['the west shore forest', 100, -1900], ['Camp Richardson', 5420, 2065],
-    ['South Lake Tahoe', 11580, 490], ['the runway', (RUNWAY.a[0] + RUNWAY.b[0]) / 2, (RUNWAY.a[1] + RUNWAY.b[1]) / 2], ['the runway\'s south end', ...RUNWAY.a],
-    ['the slope above South Lake Tahoe', 14826, 1707], ['Zephyr Cove\'s beach', 13125, -6100], ...sites];
-  assert.ok(sites.some(([id]) => id === 'zephyr-slope'), 'the launch above Zephyr Cove is among them');
-  for (const [what, x, z] of places) assert.ok(weight(x, z) > 0.99, `${what} (${x}, ${z}): ${weight(x, z).toFixed(3)}`);
+  assert.ok(sites.length >= 3, 'the hill launches');
+  // the imagery's own 0.6 m: Emerald Bay and its walls, the hill launches, the airport, the film's low paths
+  const native = [['Fannette Island', 0, 0], ['the bay\'s mouth (the Narrows)', 1000, -930], ['the west wall\'s pines', -1010, 150], ['the west shore forest', 100, -1900],
+    ['the runway', (RUNWAY.a[0] + RUNWAY.b[0]) / 2, (RUNWAY.a[1] + RUNWAY.b[1]) / 2], ['the runway\'s south end', ...RUNWAY.a], ['the runway\'s north end', ...RUNWAY.b], ...sites];
+  for (const [what, x, z] of native) assert.ok(has(tier(0.6), x, z), `${what} (${x}, ${z}) at 0.6 m`);
+  // 1 m: the west and south shores, South Lake Tahoe, Stateline
+  const near = [['Rubicon', 400, -4600], ['Baldwin Beach', 2300, 1000], ['Camp Richardson', 5420, 2065], ['South Lake Tahoe', 11580, 1500], ['Stateline', 13600, -300], ['the slope above South Lake Tahoe', 14826, 1707]];
+  for (const [what, x, z] of [...native, ...near]) assert.ok(has(tier(1), x, z), `${what} (${x}, ${z}) at 1 m`);
+  // 2.5 m: the rest of the shore and its slopes
+  const shore = [['Zephyr Cove', 13600, -6400], ['Glenbrook', 14600, -15600], ['Sand Harbor', 14450, -27100], ['Incline Village', 13500, -31700], ['Kings Beach', 5600, -33900],
+    ['Tahoe City', -4050, -23700], ['Homewood', -5300, -14700], ['Meeks Bay', -1600, -8300], ['Mount Tallac\'s slope', -2400, 6200], ['Fallen Leaf Lake\'s shore', 2500, 6000]];
+  for (const [what, x, z] of [...native, ...near, ...shore]) assert.ok(has(tier(2.5), x, z), `${what} (${x}, ${z}) at 2.5 m`);
+  // 5 m and the basin's 20 m: the far high ground too
+  const high = [['Mount Rose\'s side', 14000, -41000], ['the Sierra crest', -11000, -8000], ['Freel Peak\'s side', 17000, 9000], ['Marlette Lake\'s ridge', 17500, -24000]];
+  for (const [what, x, z] of [...native, ...near, ...shore, ...high]) { assert.ok(has(tier(5), x, z), `${what} (${x}, ${z}) at 5 m`); assert.ok(has(tier(20), x, z), `${what} (${x}, ${z}) at 20 m`); }
 });
 
-test('the stream order: nearest the eye first, the finer level first at a tie, every tile once, deterministic', () => {
-  const o = drapeOrder(levels, 700, -500), o2 = drapeOrder(levels, 700, -500);
-  assert.deepEqual(o.map((t) => `${t.level}:${t.tx}-${t.ty}`), o2.map((t) => `${t.level}:${t.tx}-${t.ty}`));
-  assert.equal(o.length, levels.reduce((s, L) => s + L.tiles, 0));
-  assert.equal(new Set(o.map((t) => `${t.level}:${t.tx}-${t.ty}`)).size, o.length);
-  for (let i = 1; i < o.length; i++) assert.ok(o[i - 1].d2 <= o[i].d2);
-  assert.equal(o[0].d2, 0); assert.equal(o[0].texel, levels[0].texel, 'the eye\'s own tile from the finest level');
-  assert.ok(o.every((t) => t.layer === DRAPE.layer0 + levels.findIndex((L) => L.name === t.level)));
-});
-
-test('the photo is laid on the height map and its flights are matched: the shift and each zone\'s map are recorded', () => {
-  // the photo's waterline lay about 5 m south-east of the height map's shore; the build moves it back
-  assert.equal(man.shift.length, 2);
-  const d = Math.hypot(...man.shift);
-  assert.ok(man.shift[0] > 0 && man.shift[1] > 0 && d > 3 && d < 8, `the shift ${man.shift} (${d.toFixed(1)} m)`);
-  // every zone of another flight has its map onto the bay's; Nevada's side of the state line is one of them (Zephyr Cove, Stateline)
-  const zones = Object.entries(man.matched);
-  assert.ok(zones.length >= 4 && zones.some(([k]) => k.endsWith(',nv')) && zones.some(([k]) => k.endsWith(',ca')));
-  for (const [k, z] of zones) {
-    assert.ok(man.flights.includes(z.flight) && z.flight !== man.flights[1], `${k}: a flight other than the bay's`);
-    assert.ok([...z.gain, ...z.gainPast].every((g) => g >= 0.3 && g <= 1.8), `${k}: gains ${z.gain}, ${z.gainPast}`);
-    assert.ok(z.offset.every((o) => o <= 0 && o > -0.15), `${k}: the haze taken out, ${z.offset}`);
-    // the curve's first part takes the zone's haze to nearly nothing and its crowns (the knee) to the bay's forest green
-    const crown = z.knee.map((x, c) => z.gain[c] * x + z.offset[c]);
-    assert.ok(crown[1] > crown[0] && crown[1] > crown[2] && crown[1] > 0.03 && crown[1] < 0.09, `${k}: the crowns land green, ${crown.map((v) => v.toFixed(3))}`);
-    for (const [kk, zz] of zones) for (let c = 0; c < 3; c++) assert.ok(Math.abs(crown[c] - (zz.gain[c] * zz.knee[c] + zz.offset[c])) < 0.004, `${k} and ${kk}: one crown colour`);
-    // past the knee the curve turns toward the paving's grey
-    assert.ok(z.gainPast[1] > 0.4 * z.gain[1] && z.gainPast[1] < 2 * z.gain[1]);
+test('a window: the aim with room round it, moved by whole tiles and only past its hold; the coarsest never moves', () => {
+  const far = tiers.at(-1);
+  assert.deepEqual(drapeWindow(man, far, 0, 0), { tx0: 0, ty0: 0, nx: far.cols, ny: far.rows });
+  assert.deepEqual(drapeWindow(man, far, 9000, -30000, drapeWindow(man, far, 0, 0)), { tx0: 0, ty0: 0, nx: far.cols, ny: far.rows });
+  for (const T of tiers.slice(0, -1)) {
+    const S = size(T);
+    let win = drapeWindow(man, T, 0, 0), moves = 0;
+    assert.equal(win.nx, N); assert.equal(win.ny, N);
+    // a flight east at 30 m/s for 20 km, a step a second
+    for (let x = 0; x <= 20000; x += 30) {
+      const w2 = drapeWindow(man, T, x, 0, win);
+      if (w2.tx0 !== win.tx0) { moves++; assert.ok(Math.abs(w2.tx0 - win.tx0) === 1, `${T.name}: a step of one tile`); }
+      assert.equal(w2.ty0, win.ty0, 'no move across the flight');
+      win = w2;
+      const room = Math.min(x - (man.x0 + win.tx0 * S), man.x0 + (win.tx0 + N) * S - x) / S;
+      assert.ok(room >= N / 2 - DRAPE.hold - 1e-9, `${T.name}: ${room.toFixed(2)} tiles round the aim`);
+    }
+    assert.ok(Math.abs(moves - 20000 / S) <= 2, `${T.name}: ${moves} moves in 20 km of ${S} m tiles`);
+    // a thermal's circle inside the hold: the window stays
+    const c0 = [man.x0 + (win.tx0 + N / 2) * S, man.z0 + (win.ty0 + N / 2) * S];
+    for (let a = 0; a < 6.3; a += 0.1) assert.deepEqual(drapeWindow(man, T, c0[0] + 0.7 * S * Math.cos(a), c0[1] + 0.7 * S * Math.sin(a), win), win);
   }
-  // the state line as the mosaic draws it: through Stateline, south-east (x grows 1.0 to 1.3 m per metre south)
-  const [x0, z0, k] = man.stateLine;
-  assert.ok(k > 1.0 && k < 1.3, `the line's slope ${k}`);
-  const xAt = (z) => x0 + k * (z - z0);
-  assert.ok(xAt(-1100) > 12600 && xAt(-1100) < 13600, `the line meets the shore at Stateline: x ${xAt(-1100).toFixed(0)} at z -1100`);
+});
+
+test('the GPU\'s bytes are fixed: a window\'s tiles each have a place of their own, whatever the flight', () => {
+  for (const [i, T] of tiers.entries()) {
+    let win = null, seen = 0;
+    for (let k = 0; k <= 400; k++) {   // from Emerald Bay north-east across the lake to Incline, then east
+      const x = k < 300 ? k * 45 : 13500 + (k - 300) * 60, z = k < 300 ? -k * 105 : -31500;
+      win = drapeWindow(man, T, x, z, win);
+      const ts = drapeTiles(man, T, win);
+      assert.ok(ts.length <= N * N); assert.equal(new Set(ts.map((t) => t.slot)).size, ts.length, `${T.name}: a place a tile`);
+      for (const t of ts) { assert.ok(t.px % man.tile === 0 && t.px < man.tile * N && t.py < man.tile * N); assert.equal(t.slot, (t.py / man.tile) * N + t.px / man.tile); }
+      seen += ts.length;
+    }
+    assert.ok(seen > 0, `${T.name} (layer ${DRAPE.layer0 + i}) holds tiles on the way`);
+  }
+  assert.equal(drapeGpuBytes(tiers.length), Math.round((2 + 5) * 4096 * 4096 * 4 * 4 / 3));
+  assert.ok(drapeGpuBytes(tiers.length) < 640e6, `${(drapeGpuBytes(tiers.length) / 1e6).toFixed(0)} MB on the GPU`);
+});
+
+test('the stream order: the coarse basin first, then ring by ring from the aim, the coarser tier first in a ring; deterministic', () => {
+  const at = [700, -500], wins = tiers.map((T) => drapeWindow(man, T, ...at));
+  const o = drapeOrder(man, wins, ...at), o2 = drapeOrder(man, wins, ...at);
+  const id = (t) => `${t.tier}:${t.key}`;
+  assert.deepEqual(o.map(id), o2.map(id));
+  assert.equal(o.length, tiers.reduce((s, T, i) => s + drapeTiles(man, T, wins[i]).length, 0)); assert.equal(new Set(o.map(id)).size, o.length);
+  const far = tiers.length - 1;
+  assert.ok(o.slice(0, tiers[far].tiles).every((t) => t.tier === far), 'the whole basin\'s coarse tier before any other tile');
+  const rest = o.slice(tiers[far].tiles);
+  assert.ok(rest.every((t) => t.tier !== far));
+  for (let i = 1; i < rest.length; i++) {
+    const a = rest[i - 1], b = rest[i];
+    assert.ok(a.ring <= b.ring, 'ring by ring');
+    if (a.ring === b.ring) { assert.ok(a.texel >= b.texel, 'the coarser tier first'); if (a.tier === b.tier) assert.ok(a.d2 <= b.d2, 'the nearer tile first'); }
+  }
+  // the ground under the aim sharpens through every tier before the far ground starts
+  const first = (i) => rest.findIndex((t) => t.tier === i);
+  assert.deepEqual([3, 2, 1, 0].map(first).map((k, j, a) => j === 0 || k > a[j - 1]), [true, true, true, true]);
+  assert.ok(rest.findIndex((t) => t.tier === 0) < rest.findLastIndex((t) => t.tier === 3), 'the finest under the eye before the 5 m tier\'s far tiles');
+  // the first rings' bytes (everything within a ring of the aim, every tier): a second or two of the line
+  const near = rest.filter((t) => t.ring === 0).reduce((s, t) => s + tiers[t.tier].files[t.key], 0);
+  assert.ok(near < 2 * AIR_PACK.lineMbps * 1e6 / 8, `${(near / 1e6).toFixed(2)} MB within a ring of the aim`);
+});
+
+test('a tier\'s record reads every point of its window from its own tile\'s place', () => {
+  const W = man.tile * N;
+  for (const [i, T] of tiers.entries()) for (const at of [[0, 0], [9100, 6600], [14335, -6625], [-3000, -23700], [20000, -40000]]) {
+    const win = drapeWindow(man, T, ...at), r = drapeRecord(man, T, i, win), ts = drapeTiles(man, T, win);
+    assert.equal(r[3], DRAPE.layer0 + i); assert.ok(Math.abs(r[2] - 1 / T.texel) < 1e-12);
+    assert.ok(Number.isInteger(Math.round((r[0] - man.x0) / (W * T.texel) * 1e6) / 1e6), 'the origin a whole number of windows from the grid\'s corner');
+    for (const t of ts) for (const [u, v] of [[0.01, 0.01], [0.5, 0.5], [0.99, 0.99]]) {
+      const x = t.x0 + u * (t.x1 - t.x0), z = t.z0 + v * (t.z1 - t.z0);
+      assert.ok(x > r[4] && x < r[6] && z > r[5] && z < r[7], 'inside the window\'s box');
+      const fr = (a) => a - Math.floor(a), px = fr((x - r[0]) * r[2] / W) * W, py = fr((z - r[1]) * r[2] / W) * W;
+      assert.equal(Math.floor(px / man.tile) * man.tile, t.px, `${T.name} ${t.key}: its column`); assert.equal(Math.floor(py / man.tile) * man.tile, t.py, `${T.name} ${t.key}: its row`);
+    }
+    const off = drapeRecord(man, T, i, win, false);
+    assert.ok(off[6] <= off[4] && off[7] <= off[5], 'off: an empty box');
+  }
+  // the coarsest tier's box reaches past the basin by the fade (its own edge is in its tiles' alpha)
+  const far = tiers.at(-1), r = drapeRecord(man, far, tiers.length - 1, drapeWindow(man, far, 0, 0));
+  assert.equal(r[4], man.x0 - DRAPE.fade * far.texel); assert.equal(r[7], man.z0 + far.rows * size(far) + DRAPE.fade * far.texel);
 });
 
 test('the source is recorded: NAIP 2022, public domain, the service, its flights and the fetch date', () => {

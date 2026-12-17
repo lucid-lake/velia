@@ -74,7 +74,7 @@ test('the terrain\'s draw reads the drape anisotropically and through the fine s
   const src = TERRAIN_DRAW_WGSL('', {});
   const len = (v) => Math.hypot(...v);
   const env = (dx, dz, stretch, texel = 1) => ({ dx: { x: dx[0], y: dx[1] }, dz: { x: dz[0], y: dz[1] }, stretch, L: { a: { z: 1 / texel } }, log2: Math.log2, length: (v) => len([v.x, v.y]) });
-  const read = (...a) => wgslScope(src, 'fn drapeLevel(').lets(['major', 'minor'], env(...a));
+  const read = (...a) => wgslScope(src, 'fn drapeTier(').lets(['major', 'minor'], env(...a));
   // a wing's low look at the ground: a pixel 0.3 m across the view and 2 m along it. The short span is the mip and the share of the
   // fine structure; the old single mip was the long span's (log2 2 = 1: a blur of two texels both ways)
   const low = read([0.3, 0], [0, 2], 1);

@@ -20,6 +20,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { harness, SEEN } from './lib/harness.mjs';
 import { AIR_PACK } from '../../living/airPack.js';
+import { DRAPE, drapeGpuBytes } from '../../terrain/photo.js';
 
 const h = await harness();
 const { check } = h;
@@ -120,7 +121,7 @@ try {
     check(inPack(fetched).length > 0, `the pick fetched the pack (${inPack(fetched).length} of its ${PACK.length} files)`);
     await t.sailFor(3);
     const air = await t.eval(() => ({ glider: window.__gpuBytes('glider'), all: window.__gpuBytes() - window.__gpuBytes('towns-mask'), drape: window.__gpuBytes('ground-photo-drape'), dstats: window.__velia.ground.stats.drape }), null, 'the GPU bytes in the glider');
-    check(air.dstats?.on && air.dstats.levels >= 1 && air.drape > 0, `the air drape bound in flight: ${air.dstats?.levels} levels, ${air.dstats?.tiles}/${air.dstats?.tilesTotal} tiles so far, ${(air.drape / MB).toFixed(1)} MB on the GPU`);
+    check(air.dstats?.on && air.dstats.tiers === DRAPE.tiers && air.drape > 0 && air.drape <= 1.01 * drapeGpuBytes() + DRAPE.tile ** 2 * 4, `the air drape bound in flight: ${air.dstats?.tiers} tiers, ${air.dstats?.tiles}/${air.dstats?.tilesTotal} tiles so far, ${(air.drape / MB).toFixed(1)} MB on the GPU (its fixed size)`);
     await t.page.keyboard.press('KeyT');
     await t.until(() => window.__velia.played.as === 'boat', null, { what: 'back on the boat', within: 5, alsoWall: true });
     await t.until(veilUp, null, { what: 'the veil up again', within: 5, alsoWall: true });
@@ -151,10 +152,10 @@ try {
     await t.cdp.send('Network.setCacheDisabled', { cacheDisabled: true }); await line(t.cdp);
     const first = await time('the first pick on a 50 Mbit/s line');
     h.budget(first, AIR_PACK.firstS * 1000, `the air pack's first load on a ${AIR_PACK.lineMbps} Mbit/s line, the pick to the glider ready`);
-    // the air drape streams in after the glider is ready (the base ground shows until a tile lands): its whole set on the same line
+    // the air drape streams in after the glider is ready (the base ground shows until a tile lands): the windows round the eye whole on the same line
     await t.until(() => window.__velia.ground.stats.drape?.loadMs != null && !window.__velia.ground.queued, null, { what: 'the air drape landed', within: 120, timeout: 180000, step: 1 / 30, alsoWall: true });
     const dl = await t.eval(() => window.__velia.ground.stats.drape, null, 'the drape on the slow line');
-    check(dl.tiles === dl.tilesTotal, `the air drape whole on a ${AIR_PACK.lineMbps} Mbit/s line: ${dl.tiles} tiles, ${(dl.bytes / MB).toFixed(2)} MB in ${(dl.loadMs / 1000).toFixed(1)} s from the entry`);
+    check(dl.tiles === dl.tilesTotal && dl.tiles > 0, `the air drape's windows whole on a ${AIR_PACK.lineMbps} Mbit/s line: ${dl.tiles} tiles, ${(dl.bytes / MB).toFixed(2)} MB in ${(dl.loadMs / 1000).toFixed(1)} s from the entry`);
     await t.cdp.send('Network.setCacheDisabled', { cacheDisabled: false });
     await t.reload();
     const cached = await time('a pick again from the cache');
