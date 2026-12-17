@@ -15,5 +15,11 @@
   "runway-18": {
     "hang": 849,
     "para": 966
+  },
+  "$join": {
+    "narrows": {
+      "hang": 10.81,
+      "para": 10.09
+    }
   }
 }
