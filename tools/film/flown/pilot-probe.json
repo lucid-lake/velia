@@ -1,0 +1,26 @@
+{
+  "name": "pilot-probe",
+  "about": "A flown take, with the game's UI: the hang glider pulls out of a dive onto the lake, skims it at 5 m, carves right at 50° of bank and pulls up, all on A, D, W and S; into the low sun off Ski Run.",
+  "duration": 6,
+  "fps": 60,
+  "size": [1920, 1080],
+  "page": [1536, 864],
+  "dpr": 2,
+  "url": { "birth": "ski-run", "hour": 20.2, "cloudcov": 0.3, "seed": 1 },
+  "craft": "hang",
+  "flight": "arcade",
+  "start": "ready",
+  "pin": 30,
+  "view": "chase",
+  "place": { "x": 8000, "z": -1500, "agl": 45, "headingDeg": 285 },
+  "clean": false,
+  "panel": true,
+  "preroll": 2.6,
+  "pilot": [
+    { "do": "dive", "toAgl": 11, "pullDeg": 2, "pullS": 0.4 },
+    { "do": "skim", "agl": 5, "s": 1.6 },
+    { "do": "carve", "side": "right", "bankDeg": 50, "holdS": 1.4, "agl": 6 },
+    { "do": "climb", "gammaDeg": 22, "s": 3 }
+  ],
+  "stills": [0.5, 2.5, 4, 5.5]
+}
