@@ -58,7 +58,7 @@ test('the dyes: each in its source\'s family in the game\'s palette, the navy th
 
 test('the hang glider\'s sail as the shader dyes it: cream with a navy leading edge and navy tips, navy trim under; no orange, the sail off the lake', () => {
   const S = () => wgslScope(W, `case ${SLOT.film}u, ${SLOT.dacronLE}u`);
-  const env = { crinkle: 0, scrim: 0, wearN: 0, c: 0.5, pocket: 0, outer: 0, band: 0, keelP: 0, uSeam: 0 };
+  const env = { crinkle: 0, scrim: 0, wearN: 0, c: 0.5, pocket: 0, hemK: 0, outer: 0, band: 0, keelP: 0, uSeam: 0 };
   const top = (k) => rgb((v) => { const s = S(); let x; for (let i = 0; i <= k; i++) x = s.expr('{ alb = ', { ...env, vec3f: v }); return x; });
   const film = top(0), le = top(1);
   const te = rgb((v) => S().expr('\n        alb = ', { ...env, vec3f: v }));

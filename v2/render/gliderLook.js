@@ -3,7 +3,7 @@
 // (render/pilotLight.js). Pure: no GPU.
 //   gh, gn                  a hash and a value noise
 //   gline, gband, rbox      a thin line kept to its energy under a pixel, a flat band, a rounded rectangle's distance
-//   cloth                   shadeM's fabric terms plus the sun through the cloth
+//   cloth                   shadeM's fabric terms plus the light through the cloth (a thin sheet)
 //   envSkyline, skylineAt   what a large gloss surface mirrors along R: the sky, the shore round the craft (its skyline gHz
 //                           and waterline gSh, RIDGE, SHORE), the lake and the land under it (gEnvLand); envAt the same
 //                           without the shore, for small parts
@@ -73,11 +73,13 @@ fn gline(d: f32, w: f32, aa: f32) -> f32 { let ww = max(w, aa); return (1.0 - sm
 fn gband(d: f32, w: f32, aa: f32) -> f32 { return 1.0 - smoothstep(w - aa, w + aa, abs(d)); }
 // a rounded rectangle's signed distance (half sizes b, corner radius r)
 fn rbox(p: vec2f, b: vec2f, r: f32) -> f32 { let q = abs(p) - b + vec2f(r); return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r; }
-// cloth: shadeM's fabric terms, plus the sun through it when it is lit from the other side (transmit: its share)
-fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: f32, back: vec3f) -> vec3f {
+// cloth: shadeM's fabric terms, plus the light on its far face through it, as a thin sheet does: a share (transmit) of it in the
+// cloth's colour (back), diffused out of the near face. The sun's by its incidence on the far face (none when the sun is on the near
+// side), and the sky's (sky: the share of the far face's sky light that comes through, 0 for a cloth the shader lights another way)
+fn cloth(world: vec3f, n: vec3f, alb: vec3f, rough: f32, fabric: f32, transmit: f32, back: vec3f, sky: f32) -> vec3f {
   var col = shadeM(world, n, alb, rough, 0.0, 0.5, fabric, 0.0);
   let s = normalize(F.sun.xyz); let through = max(-dot(n, s), 0.0);
-  col += back * transmit * through * sunPerp() / 3.14159;
+  col += back * transmit * (through * sunPerp() + sky * ambientAt(-n)) / 3.14159;
   return col;
 }
 // a painted finish and a metal (the R44's terms)
