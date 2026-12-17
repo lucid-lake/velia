@@ -216,7 +216,7 @@ test('the sail from above is one taut sheet: the batten pockets faint lines, eac
   assert.ok(WRINKLE.m <= 0.003, `the tension wrinkles ${WRINKLE.m} m: a taut top, never a lumpy one`);
 });
 
-test('the sail is cloth millimetres thick: the tip closed by under a centimetre, the double surface at most 4.2 % of the chord deep, one sheet at the trailing edge; only the leading edge round', () => {
+test('the sail is cloth millimetres thick: the tip closed by under a centimetre, the double surface at most 4.2 % of the chord, one sheet at the trailing edge', () => {
   // the tip's closure (the near level's Dacron outboard of the last station): its depth at each chord station
   const N = m.runs.near, tip = new Map(), te = [];
   for (let i = N.first; i < N.first + N.count; i++) {
