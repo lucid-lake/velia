@@ -89,7 +89,7 @@ fn highShell(d: vec3f, hKm: f32, kind: i32, tau: f32, pxK: f32, acc: vec4f) -> v
   // toward the sun the eye sees a cell's shaded underside, lit at its sun-facing edge; away from it, the side the sun lights faces the
   // eye (the way's share there: rim.away): the east's cells glow through, never an orange outline round a dark core
   let gone = 1.0 - smoothstep(-0.03, 0.0, s.y);   // the sun gone from the lake: the afterglow lights the deck through, from the arch too
-  let lit = smoothstep(${f(H.rim.floor)}, 1.0, exp(-${f(H.rim.k)} * mix(1.0, ${f(H.rim.after)}, gone) * (way + ${f(H.thin[0])} * depth) * mix(${f(H.rim.away)}, 1.0, toward)));   // under rim.floor: the shade's blue, no dim orange
+  let lit = smoothstep(${f(H.rim.floor)}, 1.0, exp(-${f(H.rim.k)} * mix(1.0, ${f(H.rim.after)}, gone * select(1.0, ${f(H.rim.afterMirror)}, pxK > 1.0)) * (way + ${f(H.thin[0])} * depth) * mix(${f(H.rim.away)}, 1.0, toward)));   // under rim.floor: the shade's blue, no dim orange
   // the sun's colour fades with its share into the shade (a dim gold reads brown): the deep parts take its light as a grey on the slate
   let warm = mix(vec3f(dot(sunC, vec3f(0.2126, 0.7152, 0.0722))) / max(sunC, vec3f(1e-4)), mix(vec3f(1.0), vec3f(${H.edgeWarm.map(f).join(', ')}), lit), sqrt(lit));
   // the sun's side of the sky the lit edges brightest; away from it they read softer (away: the share left at the sun's back)
