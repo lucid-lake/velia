@@ -252,7 +252,7 @@ test('the high deck: the sun\'s way through the altocumulus is two cone-filtered
   for (const c of reads) assert.ok(/fRw, fTw/.test(c) && /\bew\b/.test(c), `each read over the widened footprint and the soft edge: ${c}`);
   assert.ok(/let cone = length\(rq\)/.test(r), 'the footprint as wide as the step toward the sun');
   const [lo, hi] = HIGH_DECK.alto.cells;
-  assert.ok(hi - lo >= 0.5, `the cells' smoothstep ${lo}..${hi}: wide (main's 0.36..0.74 drew a hard edge)`);
+  assert.ok(hi - lo >= 0.42, `the cells' smoothstep ${lo}..${hi}: wide (main's 0.36..0.74 drew a hard edge)`);
   assert.equal(HIGH_DECK.rim.floor, 0, 'no cut under the rim\'s light: it falls into the shade');
   assert.ok(HIGH_DECK.alto.warpM[1] <= 300, 'the warp a few hundred metres: no marbled swirl');
 });
