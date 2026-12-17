@@ -1683,7 +1683,7 @@ async function boot() {
     U.set4('grid', g.x, g.z, water.grid.a, water.grid.b);
     U.set4('moon', moonNow.x, moonNow.y, moonNow.z, moonNow.lit);
     U.set4('night', lv.air, lv.domes, lv.band, lv.k);
-    U.set4('look', waterKeep(P.exposure, sunNow.elevDeg, moonShareNow, expNow()), gradeLut ? gradeStrength(sunNow.elevDeg) : 0, gradeSky ? skyStrength(sunNow.elevDeg) : 0, skyMatchStrength(sunNow.elevDeg)); U.set4('skyNoon', skyNoonShare(sunNow.elevDeg)); bakeLut(skyNoonShare(sunNow.elevDeg));   // fix(v2) frame look: AgX (> 0) with the water's keep, the LUT's, the polariser's and the sky match's strengths by the sun
+    U.set4('look', waterKeep(P.exposure, sunNow.elevDeg, moonShareNow, expNow()), gradeLut ? gradeStrength(sunNow.elevDeg) : 0, gradeSky ? skyStrength(sunNow.elevDeg) : 0, skyMatchStrength(sunNow.elevDeg)); U.set4('skyNoon', skyNoonShare(sunNow.elevDeg), +!!airSky); bakeLut(skyNoonShare(sunNow.elevDeg));   // fix(v2) frame look: AgX (> 0) with the water's keep, the LUT's, the polariser's and the sky match's strengths by the sun
     const shadeNow = storm.fillFrame(U, eye, lookNow.haze);   // M5e: the storm rows (storm, rain, cell, front, bow); the look's share of the storm's mist
     { // the camera's own velocity on the scene clock (the rain's streaks lie along the drops' motion past it; the air on the lens)
       const dtc = camT == null ? 0 : clock.t - camT; camT = clock.t;

@@ -1,6 +1,6 @@
 // The canopy map (air mode only): a top-down map round the eye of what the trees do to the ground under them, read by the terrain
-// (render/terrain.js CANOPY_MAP_READ). Each tree the forest holds (the lidar's crowns and shrubs, the rules' slots, the yard trees:
-// the same records the cards draw) is drawn into it as two soft shapes:
+// (render/terrain.js CANOPY_MAP_READ). Each tree the forest holds (the lidar's crowns, the rules' slots, the yard trees:
+// the same records the cards draw; no shrubs: air mode draws none) is drawn into it as two soft shapes:
 //   shade    (r) its crown's disc straight down: the ground under a crown is always in its shade (the sky's light too)
 //   shadow   (g) its shadow along the sun: the crown, a cone from its base (the crown's widest) to its top, swept along the sun's
 //            line over the ground at the tree's foot, and its stem from the foot to the crown; long at a low sun, at its foot at noon
@@ -62,9 +62,10 @@ export function aglScale(agl, was = 1) {
 export const CANOPY_MAP_LOOK = Object.freeze({ skyUnder: 0.35 });
 // the crowns' shape and opacity by the record's data layer (forest/format.js LAYERS, then the extra data layers): the crown base
 // over the height (render/forest.js SHAPES cb), how much sun a crown stops (an open pine less than a dense fir; a snag little), and
-// the widest the card draws its crown over the tree's height (render/forest.js: SXZ_MAX × rho; the snag and the shrub 1.6 × rho)
+// the widest the card draws its crown over the tree's height (render/forest.js: SXZ_MAX × rho; the snag 1.6 × rho); the shrub's layer is never
+// drawn (the pine's row fills it)
 const KIND = { pine: [0.4, 0.72, 0.42], lodgepole: [0.45, 0.7, 0.24], whitefir: [0.06, 0.88, 0.47], redfir: [0.07, 0.9, 0.43], cedar: [0.05, 0.86, 0.47],
-  snag: [0.55, 0.25, 0.14], shrub: [0.0, 0.6, 1.6], aspen: [0.36, 0.7, 0.46], jeffrey: [0.39, 0.72, 0.48] };
+  snag: [0.55, 0.25, 0.14], aspen: [0.36, 0.7, 0.46], jeffrey: [0.39, 0.72, 0.48] };
 const kindOf = (id) => KIND[Object.keys(KIND).find((k) => id.startsWith(k))] ?? KIND.pine;
 export const CROWN_OF = Object.freeze(Array.from({ length: 16 }, (_, dl) => {
   const s = dl < N_LAYERS ? SPECIES[dl] : SPECIES.find((x) => x.data === dl);
@@ -82,11 +83,12 @@ export const CANOPY_MAP_WGSL = `${COMMON}
 var<private> CROWN: array<vec3f, 16> = array<vec3f, 16>(${CROWN_OF.map(([cb, a, w]) => `vec3f(${f(cb)}, ${f(a)}, ${f(w)})`).join(', ')});
 struct MV { @builtin(position) pos: vec4f, @location(0) w: vec2f, @location(1) @interpolate(flat) a: vec4f, @location(2) @interpolate(flat) b: vec4f, @location(3) @interpolate(flat) kind: vec2f }
 // a tree's two quads (6 vertices each): 0-5 its crown's disc (shade), 6-11 its shadow's capsule round the line from its foot to its
-// top's shadow; a record not valid, or out of the window, is put off the target
+// top's shadow; a record not valid, a shrub's (air mode draws none: its shade would be a dark disc on the ground), or out of the
+// window, is put off the target
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> MV {
   let rec = inst[ii]; let p = bitcast<u32>(rec.w);
   var o: MV; o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
-  if (((p >> 23u) & 1u) == 0u) { return o; }
+  if (((p >> 22u) & 3u) != 2u) { return o; }
   let h = f32(p & 1023u) * 0.1; let r = f32((p >> 10u) & 255u) * 0.1; let c = CROWN[(p >> 18u) & 15u];
   let R = clamp(${f(CANOPY.crownK)} * r, 0.5, min(${f(CANOPY.rMax)}, c.z * h));   // (no wider than its card draws it)
   let foot = rec.xy; let tip = foot + M.k.xy * h;
@@ -318,7 +320,7 @@ export function createCanopyMap({ device, reg, inst, tier = 'full' }) {
     // the air step (engine/quality.js 'canopyMap'): coarse texels, the same count; the next update re-makes the map
     coarse(on) { coarseK = on ? 2 : 1; job = null; },
     off() { const was = U[4]; U[4] = 0; U[5] = 0; fading = 0; shown = null; job = null; return was !== 0; },
-    // test only (tests/pages/canopyMap.page.mjs): a tree { x, z, y, h, r, layer } or an array of them drawn alone, round the first,
+    // test only (tests/pages/canopyMap.page.mjs): a tree { x, z, y, h, r, layer, shrub } or an array of them drawn alone, round the first,
     // sun toward the sun; → { x0, z0, texel, n, shade, shadow } (arrays, row-major from x0, z0)
     async probe(trees, sun, { size = 256, at = 1 } = {}) {
       const { packBits } = await import('../forest/format.js');
@@ -326,7 +328,7 @@ export function createCanopyMap({ device, reg, inst, tier = 'full' }) {
       const one = device.createBuffer({ size: 16 * list.length, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       list.forEach((t, i) => {
         device.queue.writeBuffer(one, 16 * i, new Float32Array([t.x, t.z, t.y ?? 0, 0]));
-        device.queue.writeBuffer(one, 16 * i + 12, new Uint32Array([packBits(t.h, t.r, t.layer ?? 0, false)]));
+        device.queue.writeBuffer(one, 16 * i + 12, new Uint32Array([packBits(t.h, t.r, t.layer ?? 0, !!t.shrub)]));
       });
       const u = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       const k = shadowReach(sun), x0 = tree.x - size * at / 2, z0 = tree.z - size * at / 2;

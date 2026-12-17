@@ -28,7 +28,7 @@ import { scatterWgsl, AIR_FILL, airFillRegion, airFillReach, airFillWindow } fro
 import { N_LAYERS, packBits } from '../forest/format.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';   // M5c: the terrain's shadow on the cards
 import { ASPEN_DATA } from '../forest/variety.js';
-import { buildAll, SPECIES, SPECIES_LAYER, VARIANTS, VARIANT_SPREAD, VARIANT_SALT, FL, DATA_EXTRA, PLACE_ASPEN_BOXES } from '../forest/trees.js';   // T5: the trees as meshes, photographed into the atlas
+import { buildAll, SPECIES, SPECIES_LAYER, VARIANTS, VARIANT_SPREAD, VARIANT_SALT, FL, DATA_EXTRA, PLACE_ASPEN_BOXES, ANCHOR, txsOf } from '../forest/trees.js';   // T5: the trees as meshes, photographed into the atlas
 import { TOWNS_BIND, TOWNS_READ } from '../towns/wgsl.js';   // 10a: no tree on a ski run, Hwy 89 or its cut (v1's keepOut)
 import { SWAY, SWAY_WGSL } from '../forest/sway.js';   // the trees sway in the one wind (v1's main bending)
 import { WIND_READ_WGSL } from './windWater.js';   // the local wind (sim/windTex.js), the water's own texture
@@ -37,7 +37,7 @@ import { createCanopy } from './canopy.js';
 import { createCanopyMap } from './canopyMap.js';   // air mode: the trees' shade and shadows on the ground round the eye
 import { AIR_STEPS } from '../engine/quality.js';   // air mode's steps the ladder may give up: the canopy map's texel, the density
 // the near trees (LOD0): the real meshes for the trees big on the screen
-import { NEAR, NEAR_CAP_MAX, NEAR_FADE_S, SLOT_BITS, LAYER_SHIFT, DIST_Q, NEAR_SHARE_WGSL, mergeMeshes } from '../forest/near.js';   // T3: the far forest's canopy grid, splatted from these same records
+import { NEAR, NEAR_CAP_MAX, NEAR_FADE_S, NEAR_PART, SLOT_BITS, LAYER_SHIFT, DIST_Q, NEAR_SHARE_WGSL, mergeMeshes } from '../forest/near.js';   // T3: the far forest's canopy grid, splatted from these same records
 import { NIGHT } from '../sim/night.js';
 import { VARIETY, varietyOf, varietyDrawWgsl, STAND_TONE_WGSL, yardVary } from '../forest/variety.js';   // per tree: lean, crown width; per stand: tone   // feat/v2-night-clouds: the tree line's night light (NIGHT.treeNight)
 
@@ -1089,6 +1089,7 @@ ${TREE_SURF_WGSL}
 const NLY = ${ranges.length}u;
 var<private> VR: array<u32, NLY> = array<u32, NLY>(${ranges.map((r) => `${r.v0}u`).join(', ')});
 var<private> MODEL_H: array<f32, NLY> = array<f32, NLY>(${SPECIES.map((s) => f(s.H)).join(', ')});
+var<private> TXS: array<f32, NLY> = array<f32, NLY>(${SPECIES.map((s, l) => f(txsOf(l))).join(', ')});
 var<private> ENV: array<vec4f, NLY> = array<vec4f, NLY>(${SPECIES.map((s) => `vec4f(${f(s.R0 ?? 1)}, ${f(s.pw ?? 1)}, ${f(s.y0 ?? 0)}, ${f(NEAR_LIGHT.dens[s.foliage] ?? 1)})`).join(', ')});
 struct VI { @location(0) pos: vec3f, @location(1) nrm: vec3f, @location(2) mat: vec4f, @location(3) tx: vec4f }
 struct NV {
@@ -1098,10 +1099,10 @@ struct NV {
   @location(2) n: vec3f,                           // its normal there
   @location(3) mat: vec4f, @location(4) tx: vec4f,
   @location(5) rel: vec3f,                         // from the stem's foot (world m, still)
-  @location(6) @interpolate(flat) tr: vec4f,       // the yaw (cos, sin), the crown's scale, the height
+  @location(6) @interpolate(flat) tr: vec4f,       // the yaw (cos, sin), the part's level scale (the crown's; an anchored part's own), the height
   @location(7) @interpolate(flat) hue: vec4f,      // the tree's hue, its crown's half-height (m)
   @location(8) @interpolate(flat) misc: vec4f,     // its tint, the mesh's share, its crown's radius (m), the layer
-  @location(9) @interpolate(flat) cam: vec3f,      // the eye in the unit frame
+  @location(9) @interpolate(flat) cam: vec3f,      // the eye in the part's unit frame
   @location(10) fac: vec4f,                        // the needles' facets (the bake's 1.9 a metre, at the vertex) and their tone
   @location(11) sunK: f32,                         // the crown's light toward the sun at the vertex (crownToSun)
 }
@@ -1115,7 +1116,13 @@ struct NV {
   let sxz = clamp(CROWN * r / S.rho, 0.45 * h, select(${f(SXZ_MAX)}, 1.6, dl == 5u || dl == 6u) * h) * crownJit(seed);   // (never widened: bits 24-31 its weight)
   let sink = select(0.25 + 0.015 * h, 0.08, layer == 6u);
   let base = vec3f(rec.x, rec.z - sink, rec.y);
-  let ofs = rotY(vec3f(a.pos.x * sxz, a.pos.y * h, a.pos.z * sxz), cy, sy);
+  // an anchored part (forest/trees.js ANCHOR: a tuft, a limb's ring, the lodgepole's sheet) stands where the crown's width puts its
+  // anchor and keeps its own proportions round it (forest/near.js NEAR_PART, partAt): never a sheet of needles stretched into a fan
+  let anchored = a.tx.w > 1.5 && a.mat.x < 4.5 && (a.mat.x < 1.5 || a.mat.x > 2.5);
+  let aw = a.tx.w - 2.0; let aqz = floor(aw / ${f(ANCHOR.q)});
+  let anc = select(vec2f(0.0), vec2f(aw - ${f(ANCHOR.q)} * aqz, aqz) / ${f(ANCHOR.half)} - 1.0, anchored);
+  let pxz = select(sxz, min(sxz, ${f(NEAR_PART.widen)} * h), anchored);
+  let ofs = rotY(vec3f(anc.x * sxz + (a.pos.x - anc.x) * pxz, a.pos.y * h, anc.y * sxz + (a.pos.z - anc.y) * pxz), cy, sy);
   // the wind: the trunk's bend (the card's), then the boughs' bob and the tufts' shiver
   var sw = vec3f(0.0);
   if (U.sway.x > 0.0) {
@@ -1137,12 +1144,12 @@ struct NV {
   var o: NV;
   o.pos = F.viewProj * vec4f(world, 1.0); o.world = world;
   o.bp = a.pos; o.n = a.nrm; o.mat = a.mat; o.tx = a.tx; o.rel = ofs;
-  o.tr = vec4f(cy, sy, sxz, h);
+  o.tr = vec4f(cy, sy, pxz, h);
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
   let grade = U.air.x * max(U.air.z, ${f(ABOVE.side)});   // (the cards' grade from above, their own olive: one tone with the card)
   o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topTone(seed), grade) * standK(rec.xy, distance(F.cam.xyz, vec3f(rec.x, rec.z, rec.y)))${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the view from above's grade (the cards'), the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   o.misc = vec4f(0.9 + 0.2 * hash01(seed ^ 0x9e3779b9u), meshShare(f32(p >> 24u) / 255.0), S.rho * sxz, f32(layer));
-  o.cam = vec3f(cw.x / sxz, cw.y / h, cw.z / sxz);
+  o.cam = vec3f(anc.x + (cw.x - anc.x * sxz) / pxz, cw.y / h, anc.y + (cw.z - anc.y * sxz) / pxz);   // (the eye in the part's own unit frame)
   // per vertex (smooth over a tree's sheets): the needles' facets and tone (the bake's rule) and the crown toward the sun
   let pm = a.pos * MODEL_H[layer]; let qf = pm * select(1.9, 9.0, layer == 6u);
   o.fac = vec4f(vec3f(vn3(qf), vn3(qf + vec3f(17.3, 5.1, 2.9)), vn3(qf + vec3f(3.7, 41.7, 11.3))) - 0.5,
@@ -1168,8 +1175,9 @@ struct DO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   // the mesh coming in (the crossfade): its share of the samples under MSAA, else of the pixels
   ${msaa > 1 ? 'let smask = nearMask(v.pos.xy, v.misc.y); if (smask == 0u) { discard; }' : 'if (nearDither(v.pos.xy) >= v.misc.y) { discard; }'}
   let layer = u32(v.misc.w + 0.5);
-  // the needles' cut first (most of a sheet's pixels go here), then the rest
-  let txp = v.tx.xy * v.tx.w;
+  // the needles' cut first (most of a sheet's pixels go here), then the rest; the pattern's scale is the species' (a sheet's fourth
+  // coordinate may be its anchor)
+  let txp = v.tx.xy * TXS[layer];
   let d1 = dpdx(txp); let d2 = dpdy(txp); let fwp = sqrt(0.5 * (dot(d1, d1) + dot(d2, d2)));
   let k = v.mat.x; let sd = v.mat.w; let bark = k > 2.5 && k < 3.5;
   var cut = 1.0;
@@ -1548,7 +1556,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   // perf(v2) iOS pipelines: the bake waits for the forest's group (main.js builds it after the first frame on a live page)
   const pipesIn = () => (reg.groupOf ? reg.ready(reg.groupOf('forest-bake')) : true);
   graph.onBeforeSubmit((enc) => { if (!stats.mipsDone && pipesIn()) bakeStep(enc, false); else if (stats.mipsDone && !tuftsBaked && merged && pipesIn()) bakeTufts(enc); });
-  // the canopy map's records: the rows of tiles (the lidar's trees and shrubs, the region's slots) that touch the box, the yard's all
+  // the canopy map's records: the rows of tiles (the lidar's trees, the region's slots) that touch the box, the yard's all
   function rangesIn(x0, z0, x1, z1) {
     const out = [];
     const rows = (g, base) => {
@@ -1557,7 +1565,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       const j0 = Math.max(0, Math.floor((z0 - g.z0) / g.tile)), j1 = Math.min(g.th - 1, Math.floor((z1 - g.z0) / g.tile));
       for (let j = j0; j <= j1 && i0 <= i1; j++) { const a = g.start[j * g.tw + i0], b = g.start[j * g.tw + i1 + 1]; if (b > a) out.push([base + a, b - a]); }
     };
-    rows(picker.src.trees, OFF.trees); rows(picker.src.shrubs, OFF.shrubs);
+    rows(picker.src.trees, OFF.trees);
     if (picker.src.region) {
       const per = region.n * region.n;
       const i0 = Math.max(0, Math.floor((x0 - region.x0) / region.tile)), i1 = Math.min(region.tw - 1, Math.floor((x1 - region.x0) / region.tile));
@@ -1645,7 +1653,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     // measurement only (main.js ?layers=, has(name): the layer kept): the canopy map (its rebuilds and the terrain's read), the air
     // floor, the density under the eye
     setAirParts(has) { parts.map = has('canopymap'); parts.density = has('airdensity'); terrain?.setAirFloor?.(has('airfloor')); },
-    setReach(o = {}) { for (const k of ['thin', 'fade', 'far', 'shrubFar']) if (Number.isFinite(o[k])) L[k] = o[k]; terrain?.setForest?.(airReach(L, airCards, Lv), true); },
+    setReach(o = {}) { for (const k of ['thin', 'fade', 'far', 'shrubFar']) if (Number.isFinite(o[k])) L[k] = o[k]; terrain?.setForest?.(airReach(L, airCards, Lv, airK > 0), true); },
     get queued() { return queue.length; },
     load, pump,
     // the data's download so far, for the loading caption: { done, total } bytes over the files whose size is known (null before
@@ -1736,7 +1744,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       // from the air the cards' reach falls with the eye's height (forest/lod.js airReach); the terrain is told when it moves
       const gH = terrain.field?.height(eye[0], eye[2]) ?? 0, agl = eye[1] - gH;
       const k = airK > 0 ? Math.round(airCardsK(eye[1] - Math.max(0, gH)) * 64) / 64 : 0;   // (in 64 steps: the terrain is told only when it moves)
-      if (k !== airCards) { airCards = k; terrain?.setForest?.(airReach(L, k, Lv), true); }
+      if (k !== airCards || (airK > 0) !== Lv.flying) { airCards = k; terrain?.setForest?.(airReach(L, k, Lv, airK > 0), true); }
       frustumPlanes(viewProj, planes);
       tileCount = stats.mipsDone ? picker.pick(eye, planes) : 0;
       if (tileCount) device.queue.writeBuffer(tilesBuf, 0, picker.out.buffer, 0, tileCount * 16);

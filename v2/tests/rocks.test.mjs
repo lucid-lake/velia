@@ -6,7 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ROCKS, SLOT_COUNT, COLS, rockSlot, cellHash } from '../terrain/rocks-rules.js';
-import { boulderMesh, PLACED_CAP } from '../render/rocks.js';
+import { boulderMesh, PLACED_CAP, TONES, AIR_GRANITE, airGranite } from '../render/rocks.js';
+import { SHELF } from '../render/shelfBlocks.js';
 import { makeSampler, loadTerrain } from '../../src/sim/terrain-data.js';   // the cover grids: v2 has no CPU cover twin (the GPU samples them); C7b list
 import { ground } from './helpers/ground.mjs';   // v2's own height field
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
@@ -80,4 +81,21 @@ test('the boulder mesh: v1\'s lumped icosahedron, 42 vertices, 80 faces, unit no
     assert.ok(dot > 0.5, `vertex ${i}: the normal points outward (${dot.toFixed(2)})`);
   }
   for (const k of m.idx) assert.ok(k < m.vertices);
+});
+
+test('from the air a shore stone takes the aerial photo\'s granite: no white blocks, a grey-tan, lichen in patches; from the boat it is unchanged', () => {
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], pale = [TONES[1], SHELF.white, SHELF.buff, SHELF.grey];
+  for (const A of pale) {
+    const g = airGranite(A);
+    assert.ok(lum(A) > 0.37, `the boat's stone is pale (${lum(A).toFixed(2)})`);
+    assert.ok(lum(g) < 0.26 && lum(g) > 0.15, `from the air ${lum(g).toFixed(3)}: in the photo's granite, not white, not black`);
+    assert.ok(g[0] > g[1] && g[1] > g[2] && g[0] / g[2] > 1.1 && g[0] / g[2] < 1.4, `a grey-tan (${g.map((v) => v.toFixed(3))})`);
+    assert.ok(lum(airGranite(A, 1)) < 0.75 * lum(g), 'lichen darkens its patches');
+    assert.deepEqual(airGranite(A, 0.5, 0), A, 'the boat\'s view keeps its stone');
+  }
+  // the knee: the palest stone falls furthest, a dark one barely; the order of the tones is kept
+  const dark = TONES[0], gd = airGranite(dark);
+  assert.ok(lum(gd) / lum(dark) > lum(airGranite(SHELF.white)) / lum(SHELF.white) + 0.15, 'a dark stone keeps more of its tone');
+  assert.ok(lum(gd) < lum(airGranite(TONES[1])), 'the darker stone stays the darker');
+  assert.ok(AIR_GRANITE.soft > 0.5 && AIR_GRANITE.soft < 1, 'a block\'s faces lit most of the way to the round stone\'s: soft, its form kept');
 });
