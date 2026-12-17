@@ -14,9 +14,10 @@ const BAY = HANG.battens;
 // the top surface's columns in a bay (shares of it from one batten to the next): tighter by the battens, where the cloth rises over
 // each batten's pocket and the scallop turns
 const BAY_COLS = [0, 0.05, 0.15, 0.3, 0.45, 0.6, 0.75, 0.87, 0.95];
-// the batten pockets on the top surface: the cloth raised ridgeM over each batten (a soft ridge two columns wide), from c0 to c1 of
-// the chord (none over the leading edge's tube or at the trailing edge's free cloth)
-const RIDGE = Object.freeze({ m: 0.0035, c0: 0.06, c1: 0.9 });
+// the batten pockets on the top surface: the cloth raised m over each batten (a soft ridge two columns wide), from c0 to c1 of the
+// chord (none over the leading edge's tube or at the trailing edge's free cloth): a millimetre or so, the taut cloth's faint line that
+// a raking light picks out, never a rib
+export const RIDGE = Object.freeze({ m: 0.0012, c0: 0.06, c1: 0.9 });
 const spanCols = () => { const u = []; for (let b = 0; b < BAY; b++) for (const f of BAY_COLS) u.push((b + f) / BAY); u.push(1); return u; };
 // the top surface's point at span u and chord c with its batten pockets: lifted along the section's up where a batten runs under it
 function topRidged(u, c) {
@@ -44,9 +45,9 @@ function hangNear() {
   // the leading edge's pocket: the sail wrapped round the tube, from the top surface's front over the nose and under to the lower surface
   out.push(grid('sail', 'near', SLOT.dacronLE, (i, j) => { const p = sailTop(i, 0), a = Math.PI / 2 + j * Math.PI * 1.15, r = H.leR * (1 - 0.18 * i);
     return [p[0], p[1] - H.leR + Math.sin(a) * r, p[2] + Math.cos(a) * r - 0.004]; }, 52, 4, { flip: true, uv: (i) => [i, 0], mirror: true }));
-  // the tip: a closure from the top to the lower surface along the last station
+  // the tip: the tip wand's thin cloth closing the last station, HANG.tipM deep at its middle (the sail stays a sheet there)
   out.push(grid('sail', 'near', SLOT.dacronTE, (i, j) => {
-    const t = sailTop(1, j), b = sailTop(1, j); b[1] -= 0.04 * Math.sin(Math.PI * j) * (1 - i); return [t[0] + 0.002, t[1] - (t[1] - b[1]) * i - 0.004 * i, t[2]];
+    const t = sailTop(1, j); return [t[0] + 0.002, t[1] - H.tipM * Math.sin(Math.PI * j) * i, t[2]];
   }, 2, 10, { mirror: true }));
   return out;
 }

@@ -69,7 +69,7 @@
 import { COMMON } from './kayaks.js';
 import { lodDither, lodDraws, lodFade, lodFadeState, LOD_CUT_WGSL } from './lodCut.js';
 import { CRAFT_FILE, craftBytes } from './craftModels.js';
-import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HANG_PT, CURTAIN, POD, chordAt, leZ } from './gliderMesh.js';
+import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HANG_PT, CURTAIN, POD, CROSSBAR, chordAt, leZ } from './gliderMesh.js';
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
 import { GLIDER_LOOK_WGSL, LOOK, HZ_N, DYE, throughTint } from './gliderLook.js';
 import { buildParaMesh, PARA_DYE, LINE, LINE_LOOK, LINE_ROW, RISER_MAILLON, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
@@ -189,8 +189,11 @@ export const HELMET = Object.freeze({ shell: Object.freeze([0.17, 0.172, 0.176])
 // tip): ridges fanning aft from the nose (noseN of them across a half circle's angle, fading over noseL m) and in from each tip's
 // leading edge (tipN, tipL); a ridge is gone where a pixel covers a quarter of its spacing; lower: the lower skin's share. The film's
 // X-ply: its dark fibres' pitch and width (m) and how much of the light they take
-export const WRINKLE = Object.freeze({ m: 0.004, noseN: 22, noseL: 1.6, tipN: 16, tipL: 1.1, lower: 0.4 });
+export const WRINKLE = Object.freeze({ m: 0.0025, noseN: 22, noseL: 1.6, tipN: 16, tipL: 1.1, lower: 0.4 });
 export const XPLY = Object.freeze({ pitchM: 0.08, wM: 0.0025, dark: 0.6 });
+// the light through the hang glider's sail (gliderLook.js cloth): the share of the far face's sky light that comes through (the sun's
+// always does, by PANELS.transmit), and the share the frame inside the sail (the keel, the crossbar: CROSSBAR) takes of it
+export const SAIL_THROUGH = Object.freeze({ sky: 1.0, frame: 0.55 });
 // the camber's slope added once more to the top surface's shading normal (1: twice the true slope's tilt)
 const FILM_CAMBER = 1.0;
 // the hang glider's broken wing after a hard crash (the pose's fold: its side, the amount 0 … 1, living/gliderCrash.js): outboard of
@@ -391,7 +394,7 @@ fn flexY(u: f32, c: f32, lpx: f32) -> f32 {
   let rise = ${f(FLEX.rise)} * (n - 1.0) * au * au;
   let twist = ${f(FLEX.twist)} * r1.y * sign(u) * au * c;
   let bt = fract(au * ${HANG.battens}.0);
-  let scal = ${f(FLEX.scallop)} * min(1.0, (${f(FLEX.vTrim)} / V) * (${f(FLEX.vTrim)} / V)) * sin(3.14159 * bt) * c;
+  let scal = ${f(FLEX.scallop)} * min(1.0, (${f(FLEX.vTrim)} / V) * (${f(FLEX.vTrim)} / V)) * sin(3.14159 * bt) * c * c;
   let flut = ${f(FLEX.flutter)} * r2.x * c * c * c * c * sin(6.28318 * (${f(FLEX.flutterHz)} * r1.w + 3.0 * u));
   return clamp(rise + twist - scal + flut, -${f(FLEX.maxM)}, ${f(FLEX.maxM)}) * step(0.0005, au + c);
 }
@@ -696,8 +699,8 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let ch = max(${f(chordAt(0))} * (1.0 - au) + ${f(HANG.tipChordM)} * au, 0.3);
       let bu = au * ${HANG.battens}.0; let bd = (fract(bu + 0.5) - 0.5) / ${HANG.battens}.0 * ${f(HANG.spanM / 2)};
       let top = v.slot == ${SLOT.film}u; let low = v.slot == ${SLOT.under}u;
-      // the batten's pocket: 22 mm, on top its sewn channel 32 mm
-      let batten = gline(bd, select(0.022, 0.032, top), aa) * smoothstep(0.02, 0.08, c) * select(1.0, 1.0 - smoothstep(0.9, 0.98, c), top);
+      // the batten's pocket: 22 mm, on top its sewn channel 25 mm
+      let batten = gline(bd, select(0.022, 0.025, top), aa) * smoothstep(0.02, 0.08, c) * select(1.0, 1.0 - smoothstep(0.9, 0.98, c), top);
       // the top surface's panel by chord (the lower surface's light comes through the top's panel over it), its piping where the panels
       // meet and along the tip panel's edge, the centre seam over the keel
       let le = ${f(PANELS.le0)} - ${f(PANELS.leTip)} * au;
@@ -711,13 +714,14 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let scrim = (gline(fract(sx) - 0.5, ${f(XPLY.wM)} * xk, aa * xk) + gline(fract(sz) - 0.5, ${f(XPLY.wM)} * xk, aa * xk)) * 0.5;
       let wearN = (1.0 - smoothstep(0.0, 0.35, au)) * (1.0 - smoothstep(0.0, 0.25, c));   // sun fade and scuffs toward the nose
       let crinkle = 0.03 * (gn(vec2f(lp.x * 3.0, lp.z * 22.0)) - 0.5);
-      // the sag between the battens: each bay a shallow trough under its two ridges, deepest aft of the camber's peak; its spanwise
-      // slope tilts the normal along the wing's span (the world's way of the wing's x). Only on the sail's sunlit side: the side away
-      // from the sun takes no direct light whatever its slope, so it glows evenly with the sun through it, the battens dark
+      // the billow between the battens (PANELS.sagM): the taut sail flat over the battens' run, each bay lifting a few millimetres only
+      // over the trailing edge's free cloth; its spanwise slope tilts the normal along the wing's span (the world's way of the wing's x).
+      // Only on the sail's sunlit side: the side away from the sun takes no direct light whatever its slope, so it glows evenly with the
+      // sun through it, the battens faint lines
       if (top) {
         let ax = normalize(vec3f(GI[0].x, GI[1].x, GI[2].x));
         let lit = smoothstep(-0.02, 0.12, dot(n, sun));
-        let slope = ${f(PANELS.sagM)} * 3.14159 * ${HANG.battens}.0 / ${f(HANG.spanM / 2)} * cos(3.14159 * fract(bu)) * smoothstep(0.08, 0.45, c) * (1.0 - smoothstep(0.92, 1.0, c)) * lit;
+        let slope = ${f(PANELS.sagM)} * 3.14159 * ${HANG.battens}.0 / ${f(HANG.spanM / 2)} * cos(3.14159 * fract(bu)) * smoothstep(${f(PANELS.billow[0])}, ${f(PANELS.billow[1])}, c) * lit;
         n = normalize(n + ax * sign(v.uc.x) * slope);
         // the camber read from above: the section's chordwise slope (render/gliderMesh.js sailTop) once more on the normal, so the film
         // brightens up its rising front and falls off over the long aft run, the way a cambered sail reads in the sun
@@ -752,7 +756,8 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.le)}; back = ${v3(PANELS.tint.le)}; }
       else if (kind == ${SLOT.dacronTE}u) {
         let pocket = select(0.0, 1.0, v.slot == ${SLOT.dacronTE}u && abs(lp.x) < 0.1);
-        alb = mix(${v3(PANELS.dye.te)}, ${v3(PANELS.dye.keel)}, pocket) * (1.0 - 0.18 * smoothstep(0.97, 1.0, c)) * (1.0 + crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.te)};
+        let hemK = ${f(PANELS.hem)} * smoothstep(0.99, 1.0, c);   // the hem tape along the trailing edge: a thin crisp line
+        alb = mix(${v3(PANELS.dye.te)}, ${v3(PANELS.dye.keel)}, pocket) * (1.0 - hemK) * (1.0 + crinkle); rough = 0.75; fabric = 0.9; tr = ${f(PANELS.transmit.te)};
         back = mix(${v3(PANELS.tint.te)}, ${v3(throughTint(PANELS.dye.keel))}, pocket);
       }
       else {
@@ -766,10 +771,17 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       }
       let tipP = select(0.0, smoothstep(-aa, aa, (au - ${f(PANELS.tipS)}) * ${f(HANG.spanM / 2)}), top);
       alb = mix(alb, ${v3(PANELS.dye.tip)} * (1.0 + crinkle), tipP); back = mix(back, ${v3(PANELS.tint.tip)}, tipP);
-      alb *= (1.0 - 0.15 * seam) * (1.0 - select(0.0, 0.6, top) * batten);   // the batten pockets darker on top: the ribs read from the chase
+      let pocketK = select(0.0, ${f(PANELS.pocket)}, top) * batten;   // the batten pockets a faint line on top, never a rib
+      alb *= (1.0 - 0.15 * seam) * (1.0 - pocketK);
       alb = mix(alb, ${v3(PANELS.dye.pipe)}, select(0.0, 0.85, top) * seam);   // the navy piping on the panels' seams
       if (!low) { back *= (1.0 - 0.85 * batten) * (1.0 - 0.6 * seam); }
-      col = cloth(v.world, n, alb, rough, fabric, tr, back);
+      // the frame inside the sail, soft shadows in the light through it (they ride a few centimetres under the cloth): the keel along
+      // the root, the crossbar from the keel at the hang point out to the leading edge at the side wires' junction (CROSSBAR)
+      let xbarK = clamp(abs(lp.x) / ${f(CROSSBAR.x)}, 0.0, 1.0);
+      let xbar = gline(lp.z - ${f(CROSSBAR.z0)} - ${f(CROSSBAR.z - CROSSBAR.z0)} * xbarK, ${f(CROSSBAR.r)}, aa) * (1.0 - step(${f(CROSSBAR.x)}, abs(lp.x)));
+      let frameShade = ${f(SAIL_THROUGH.frame)} * max(xbar, gline(lp.x, ${f(CROSSBAR.r)}, aa));
+      back *= 1.0 - frameShade;
+      col = cloth(v.world, n, alb, rough, fabric, tr, back, ${f(SAIL_THROUGH.sky)});
       // the Mylar film over the scrim: a clear gloss mirroring the sky and the shore's skyline (envSkyline), the sun's glint on it
       if (kind == ${SLOT.film}u) {
         let V = normalize(F.cam.xyz - v.world); let fF = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
@@ -1025,7 +1037,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       alb *= 1.0 + 0.18 * lip;
       // the sun through the cloth: filtered by both skins' dye, so it glows deeper than the cloth's own colour
       let back = mix(alb, alb * alb * 2.5, 0.5) * (1.0 - 0.8 * rib) * (1.0 - 0.5 * seam);
-      col = cloth(v.world, n, alb, select(${f(CANOPY.rough[1])}, ${f(CANOPY.rough[0])}, top), select(${f(CANOPY.fabric[1])}, ${f(CANOPY.fabric[0])}, top), ${f(CANOPY.transmit)}, back);
+      col = cloth(v.world, n, alb, select(${f(CANOPY.rough[1])}, ${f(CANOPY.rough[0])}, top), select(${f(CANOPY.fabric[1])}, ${f(CANOPY.fabric[0])}, top), ${f(CANOPY.transmit)}, back, 0.0);
       col = mix(col, col * mix(${f(CANOPY.mouth.deep[0])}, ${f(CANOPY.mouth.deep[1])}, clamp(1.0 - md, 0.0, 1.0)), inMouth);
     }
     case ${SLOT.riser}u: {

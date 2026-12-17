@@ -1,10 +1,12 @@
 // The hang glider's wing as drawn (v2/render/gliderMesh.js, v2/render/glider.js): its three levels and their pick by the span's size
 // on the screen, the wires as their own list, the wing's and the pilot's shadow on the ground or the lake, and the pilot in the
-// sail's shade; the wing's construction (the nose cone, the keel pocket, the film's X-ply, its tension wrinkles) and the pod's folds.
+// sail's shade; the wing's construction (the nose cone, the keel pocket, the film's X-ply, its tension wrinkles) and the pod's folds;
+// the sail as one taut thin sheet (faint batten lines, flat bays, a crisp hem, a thin tip) and the light through it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HANG, SLOT, VF, WIRE, PLANFORM, PANELS, POD, POD_SUB, chordAt, leZ } from '../render/gliderMesh.js';
-import { lodOfPx, LOD_PX, gliderShadow, SHADE, WRINKLE, XPLY, POD_FOLD, GLIDER_WGSL } from '../render/glider.js';
+import { HANG, SLOT, VF, WIRE, PLANFORM, PANELS, POD, POD_SUB, CROSSBAR, chordAt, leZ, sailTop, sailLower } from '../render/gliderMesh.js';
+import { lodOfPx, LOD_PX, gliderShadow, SHADE, WRINKLE, XPLY, POD_FOLD, SAIL_THROUGH, GLIDER_WGSL } from '../render/glider.js';
+import { GLIDER_LOOK_WGSL } from '../render/gliderLook.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
 import { sailTransmit, pilotKey, KEY, PILOT_LIGHT_WGSL } from '../render/pilotLight.js';
 import { poseRows } from '../sim/kayak-clip.js';
@@ -196,4 +198,56 @@ test('a landed wing\'s shadow is soft: never sharper than SHADE.softM, the high 
   for (const y of [1.5, 3, 10]) { assert.ok(gliderShadow(level(y), sun, flat, [0, y + 5, 15], 0, out)); assert.equal(out[7], Math.fround(SHADE.softM), `${y} m up: the edge ${out[7]} m soft`); }
   assert.ok(SHADE.softM >= 0.25 && SHADE.softM < 0.5 * SHADE.chordM, 'soft, and the planform still reads');
   assert.ok(gliderShadow(level(200), sun, flat, [0, 205, 15], 0, out)); assert.ok(out[7] > 2 * SHADE.softM, `200 m up the sun's disc blurs it more (${out[7].toFixed(2)} m)`);
+});
+
+// the sail's case in the solid shader, read in JS (gline: render/gliderLook.js's thin line)
+const sailCase = () => wgslScope(GLIDER_WGSL(''), `case ${SLOT.film}u, ${SLOT.dacronLE}u, ${SLOT.dacronTE}u, ${SLOT.under}u: {`);
+const gline = (d, w, aa) => { const ww = Math.max(w, aa), k = Math.min(1, Math.max(0, Math.abs(d) / ww)); return (1 - k * k * (3 - 2 * k)) * Math.min(1, w / Math.max(aa, 1e-5)); };
+
+test('the sail from above is one taut sheet: the batten pockets faint lines, each bay flat over the battens\' run and billowing a few degrees only at the trailing edge, a thin hem', () => {
+  // the billow's tilt of the normal across the span (rad) at a batten (cos = 1), fully lit
+  const slope = (c) => sailCase().expr('let slope = ', { bu: 3, c, lit: 1 });
+  assert.equal(slope(0.4), 0, `no tilt over the battens' run: ${slope(0.4).toFixed(3)} rad at 40 % of the chord`);
+  assert.ok(slope(1) > 0 && slope(1) < 3 * Math.PI / 180, `the trailing edge's billow ${(slope(1) * 180 / Math.PI).toFixed(1)}°`);
+  const pocket = sailCase().expr('let pocketK = ', { top: true, batten: 1 });
+  assert.ok(pocket > 0 && pocket <= 0.1, `a batten's pocket takes ${pocket} of the top's light: a faint line, never a dark rib`);
+  const hem = (c) => sailCase().expr('let hemK = ', { c });
+  assert.ok(hem(1) > 0 && hem(1) <= 0.08 && hem(0.985) === 0, `the hem ${hem(1)} in the last centimetre only, never a dark rim`);
+  assert.ok(WRINKLE.m <= 0.003, `the tension wrinkles ${WRINKLE.m} m: a taut top, never a lumpy one`);
+});
+
+test('the sail is cloth millimetres thick: the tip closed by under a centimetre, the double surface at most 4.2 % of the chord deep, one sheet at the trailing edge; only the leading edge round', () => {
+  // the tip's closure (the near level's Dacron outboard of the last station): its depth at each chord station
+  const N = m.runs.near, tip = new Map(), te = [];
+  for (let i = N.first; i < N.first + N.count; i++) {
+    const o = i * VF, x = Math.abs(m.data[o]), y = m.data[o + 1], z = m.data[o + 2], sl = m.data[o + 6];
+    if (sl === SLOT.dacronTE && x > 4.9) { const k = z.toFixed(3), r = tip.get(k) ?? [Infinity, -Infinity]; tip.set(k, [Math.min(r[0], y), Math.max(r[1], y)]); }
+    if (sl <= SLOT.under) te.push([x, y, z]);
+  }
+  const tipM = Math.max(...[...tip.values()].map(([lo, hi]) => hi - lo));
+  assert.ok(tip.size > 5 && tipM > 0 && tipM <= 0.01, `the tip ${(tipM * 1000).toFixed(1)} mm deep`);
+  // every sail vertex near a trailing-edge point within a few millimetres of it in height: one sheet, no second skin there
+  for (const u of [0.2, 0.5, 0.8]) {
+    const p = sailTop(u, 1), near = te.filter((q) => Math.hypot(q[0] - p[0], q[2] - p[2]) < 0.06);
+    const spread = Math.max(...near.map((q) => q[1])) - Math.min(...near.map((q) => q[1]));
+    assert.ok(near.length > 0 && spread < 0.006, `at the trailing edge (u ${u}) ${(spread * 1000).toFixed(1)} mm of sail`);
+  }
+  let deep = 0;
+  for (let u = 0; u <= 0.8; u += 0.05) for (let c = 0.2; c <= 1; c += 0.05) {
+    deep = Math.max(deep, (sailTop(u, c * HANG.lower.closeAt)[1] - sailLower(u, c)[1] - 2 * HANG.leR * (1 - c) ** 3) / chordAt(u));
+  }
+  assert.ok(deep > 0.02 && deep <= 0.042, `the double surface ${(deep * 100).toFixed(1)} % of the chord deep`);
+  assert.ok(HANG.leR * 2 >= 0.06 && HANG.leR * 2 <= 0.08, `the leading edge's tube ${HANG.leR * 2} m`);
+});
+
+test('the light through the sail: the sky\'s too (a thin sheet), the keel and the crossbar soft shadows in it', () => {
+  assert.ok(sailCase().args('col = cloth(', {}, [7])[7] === SAIL_THROUGH.sky && SAIL_THROUGH.sky > 0, 'the sky through the hang glider\'s sail');
+  // the cloth's light through it with the sun on the near side (through 0): the far face's sky light (1 here) comes through when sky is on
+  const through = (sky) => wgslScope(GLIDER_LOOK_WGSL, 'fn cloth(').expr('col += ', { back: 1, transmit: 0.3, through: 0, sky, n: 0, sunPerp: () => 1, ambientAt: () => 1 });
+  assert.ok(Math.abs(through(1) - 0.3 / Math.PI) < 1e-4 && through(0) === 0, `the far face's sky light through the cloth: ${through(1).toFixed(4)}`);
+  const shade = (x, z) => sailCase().lets(['xbarK', 'xbar', 'frameShade'], { lp: { x, z }, aa: 0.004, gline }).frameShade;
+  const mid = CROSSBAR.x / 2, zMid = CROSSBAR.z0 + (CROSSBAR.z - CROSSBAR.z0) / 2;
+  assert.ok(shade(mid, zMid) >= 0.4 && shade(0, 0.6) >= 0.4, `the crossbar ${shade(mid, zMid).toFixed(2)} and the keel ${shade(0, 0.6).toFixed(2)} shade the light through`);
+  assert.equal(shade(mid, zMid + 0.3), 0, 'clear of the frame the cloth glows');
+  assert.equal(shade(CROSSBAR.x + 0.3, CROSSBAR.z), 0, 'none past the crossbar\'s end');
 });
