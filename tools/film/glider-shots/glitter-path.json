@@ -1,0 +1,18 @@
+{
+  "name": "glitter-path",
+  "shot": 15,
+  "about": "The sun on the ridge: the hang glider over the open lake, flying into the low sun, a dark wing on the copper glitter path; the high deck gold over the crest.",
+  "duration": 4,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "ski-run", "hour": 20.2, "cloudcov": 0.3, "seed": 1 },
+  "craft": "hang",
+  "flight": "arcade",
+  "start": "ready",
+  "pin": 30,
+  "view": "chase",
+  "place": { "x": 8000, "z": -1500, "agl": 150, "headingDeg": 298 },
+  "clean": true,
+  "preroll": 3,
+  "stills": [0.5, 2, 3.5]
+}

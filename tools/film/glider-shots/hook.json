@@ -5,7 +5,7 @@
   "duration": 4,
   "fps": 60,
   "size": [1920, 1080],
-  "url": { "birth": "fannette", "hour": 10.5, "seed": 1 },
+  "url": { "birth": "fannette", "hour": 19.75, "cloudcov": 0.3, "seed": 1 },
   "craft": "hang",
   "flight": "arcade",
   "course": "pine-skim",

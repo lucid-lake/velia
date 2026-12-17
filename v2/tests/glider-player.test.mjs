@@ -3,8 +3,9 @@
 // lifted again when you leave before it is dark, a landing that runs out on the pilot's feet to a stand and ends, and the variometer
 // on total energy (a pull-up's zoom is not lift; a thermal is).
 import { test } from 'node:test';
+import { courseOf, startRingOf } from '../sim/flightCourses.js';
 import assert from 'node:assert/strict';
-import { createGliderPlayer } from '../living/gliderPlayer.js';
+import { createGliderPlayer, TIPS, PLAY } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
 import { POLARS } from '../sim/glider/polars.js';
 import { GCAM_SAIL } from '../sim/gliderCam.js';
@@ -12,11 +13,12 @@ import { airReading, AIRCRAFT, DIAL } from '../ui/aircraftDial.js';
 
 const DT = 1 / 60, GROUND = 50, sun = createSun();
 // a page's context on flat meadow GROUND m up, a steady wind (vx, vz) m/s, a veil and spies on the eagle and the helicopter
-function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, film = false, gates = null, render = () => ({ update() {} }) } = {}) {
+function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, film = false, gates = null, services = () => null,
+  render = () => ({ update() {} }), glideHour = () => {} } = {}) {
   const spy = { guide: 0, pass: 0, veil: [] };
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   const G = createGliderPlayer({ B, pro: () => true, height: () => GROUND, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
-    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render, services: () => null, reduced: () => false,
+    hour: () => 15, glideHour, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render, services, reduced: () => false,
     veil: veil ? (op, s) => spy.veil.push([op, s]) : null, dark, headless: !pad, pad: pad ? () => pad : null, roofAt, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
     craft: () => craft, film, gates, birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
   return { G, spy };
@@ -429,7 +431,7 @@ test('a film take\'s camera (?filmcam=1): the pose given is the frame\'s eye unt
 
 test('a film take hides a course\'s world marks and shows them again while the course flies on; a page without the flag keeps them', () => {
   const fly = (film) => {
-    const set = [], { G } = make({ film, gates: () => ({ setCourse: (c) => set.push(c?.id ?? null), setNext() {}, stats: null }) });
+    const set = [], { G } = make({ film, gates: () => ({ setCourse: (c) => set.push(c?.id ?? null), setNext() {}, setStarts() {}, stats: null }) });
     G.swap(); for (let i = 0; i < 90; i++) frame(G, {});
     G.startCourse('narrows'); for (let i = 0; i < 90 && !set.length; i++) frame(G, {});   // under the veil, then its countdown
     return { G, set };
@@ -445,4 +447,52 @@ test('a film take hides a course\'s world marks and shows them again while the c
   const P = fly(false), n = P.set.length;
   P.G.marks(false);
   assert.equal(P.set.length, n, 'no flag: the marks stay');
+});
+
+test('free flight flown through a course\'s start ring begins that course where the craft is: no cut, the countdown from the ring\'s gate, the rings gone until it is over; a film take with the marks off begins none', () => {
+  const ring = startRingOf(courseOf('narrows')), h = (ring.heading * Math.PI) / 180;
+  const fly = (film, marks) => {
+    const calls = [], dropped = [], hint = { note() {}, away() {}, drop: (k) => dropped.push(k) }, { G, spy } = make({ film, services: () => ({ get: (k) => (k === 'hint' ? hint : null) }), gates: () => ({ setCourse: (c, next) => calls.push(['course', c?.id ?? null, next]), setNext() {}, setStarts: (r) => { if (calls.at(-1)?.[0] !== 'starts' || calls.at(-1)[1] !== r.length) calls.push(['starts', r.length]); }, stats: null }) });
+    G.swap(); for (let i = 0; i < 90; i++) frame(G, {});
+    if (!marks) G.marks(false);
+    G.place({ x: ring.at[0] - Math.sin(h) * 12, y: ring.at[1], z: ring.at[2] + Math.cos(h) * 12, heading: h });
+    const veils = spy.veil.length;
+    for (let i = 0; i < 90 && !G.stats().course; i++) frame(G, {});
+    return { G, calls, dropped, cut: spy.veil.length - veils };
+  };
+  const { G, calls, dropped, cut } = fly(false, true), s = G.stats();
+  assert.deepEqual(dropped.sort(), Object.values(TIPS).map((t) => t.kind).sort(), 'every flight tip up or waiting goes: the HUD has the top centre');
+  assert.deepEqual([s.course?.id, s.course?.state, s.course?.next, s.course?.joined], ['narrows', 'countdown', ring.join, true]);
+  assert.equal(cut, 0, 'no veil: flown on from where the craft is');
+  assert.ok(Math.hypot(s.craft.x - ring.at[0], s.craft.z - ring.at[2]) < 40, 'the craft where it flew through');
+  assert.deepEqual(s.starts, [], 'no start rings during a course');
+  assert.ok(calls.some((c) => c[0] === 'starts' && c[1] === 4), 'free flight: the four courses\' rings (no level named: all)');
+  assert.deepEqual(calls.filter((c) => c[0] === 'course').at(-1), ['course', 'narrows', ring.join], 'the gates from the one it joins at');
+  assert.deepEqual(calls.at(-1), ['starts', 0]);
+  const off = fly(true, false);
+  assert.equal(off.G.stats().course, null, 'the marks off: through the ring\'s place, no course');
+  assert.deepEqual(off.G.stats().starts, []);
+});
+
+test('a ring course left by a fresh launch or for the boat: the clock goes back to the hour it was joined at, at once and once (the launch search reads that hour\'s wind for its ramp)', () => {
+  const ring = startRingOf(courseOf('narrows')), h = (ring.heading * Math.PI) / 180;
+  const joined = () => {
+    const hours = [], { G } = make({ glideHour: (to, s) => hours.push([to, s]) });
+    G.swap(); for (let i = 0; i < 90; i++) frame(G, {});
+    G.place({ x: ring.at[0] - Math.sin(h) * 12, y: ring.at[1], z: ring.at[2] + Math.cos(h) * 12, heading: h });
+    for (let i = 0; i < 90 && !G.stats().course; i++) frame(G, {});
+    assert.equal(G.stats().course?.id, 'narrows');
+    assert.deepEqual(hours, [[courseOf('narrows').air.hour, PLAY.course.easeS]], 'joined: the clock eases to the course\'s hour');
+    return { G, hours };
+  };
+  const a = joined();
+  a.G.again();
+  assert.deepEqual(a.hours.at(-1), [15, 0], 'a fresh launch: the hour it was joined at, before the search under the veil');
+  for (let i = 0; i < 90; i++) frame(a.G, {});
+  assert.equal(a.G.stats().course, null);
+  a.G.again();
+  assert.equal(a.hours.length, 2, 'the next launch of that free flight turns no clock');
+  const b = joined();
+  b.G.back();
+  assert.deepEqual([b.hours.length, b.hours.at(-1)], [2, [15, 0]], 'back to the boat: the day where it was');
 });

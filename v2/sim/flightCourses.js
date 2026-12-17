@@ -17,7 +17,15 @@
 //                    side, from the ground to GAME.bannerTopM over it)
 //   target           spot: { at: [x, z], rings: [m, m, m], approach }: the three painted rings' radii (the score's reach is the outer one)
 //                    and the way the pilot comes in (deg: up the slope, so the rising ground ends the float)
+//   ring             the start ring a free flight flies through to begin the course where it is (living/gliderPlayer.js): { at: [x, y, z],
+//                    heading, join? }, within a glide of the hill launch; none: the course's own start. join: the gate (its index) a
+//                    ring run is joined at from there, the gates before it counted as flown: the first one ahead of a craft flown
+//                    through the ring on its heading
 //   pars             tools/v2-glider-course-pars.mjs → sim/flightCoursePars.json: the pilot's result per craft (s, or points)
+//   joins            the same tool: a joined ring run's clock at its go per craft (s): the pilot's par less its time from the start
+//                    ring to the finish, so the pilot's result is its par from either start and a medal means the same
+//   startRingOf(course) → { id, at, heading, r, join }: the course's start ring (START_RING.r: a little larger than a gate, so it reads
+//                    from the launch)
 // Read by the resident side too (the menu card's plate, the forest's clearings), so it stays out of the glider's own chunk (sim/glider/).
 //   medalOf(course, craft, value) → 'gold' | 'silver' | 'bronze' | null      goalOf(course, craft, best) → { medal, value } | null
 //   better(course, a, b) → true when a beats b (a time lower, a score higher; any result beats none)
@@ -33,6 +41,7 @@ export const COURSES = freeze([
     birth: 'fannette', crafts: ['hang', 'para'],
     start: { p: [-640, 330, -610], heading: 140 },
     air: { hour: 12, fromDeg: 200, ms: 2 },
+    ring: { at: [-482, 108, -184], heading: 150, join: 2 },
     gates: [
       { at: [-430, 215, -420], r: 15, heading: 150 },
       { at: [-330, 70, -170], r: 15, heading: 165 },
@@ -59,6 +68,7 @@ export const COURSES = freeze([
     birth: 'fannette', crafts: ['hang', 'para'],
     start: { p: [-200, 420, -620], heading: 160 },
     air: { hour: 9, fromDeg: 0, ms: 0 },
+    ring: { at: [-220, 45, -160], heading: 130 },
     target: { at: [-42, 18], rings: [3, 7, 12], approach: 180 },
   },
   {
@@ -69,7 +79,10 @@ export const COURSES = freeze([
     air: { hour: 10, fromDeg: 193, ms: 0 },
     target: { at: [9341, 5708], rings: [3, 7, 12], approach: 193 },
   },
-].map((c) => ({ ...c, pars: PARS[c.id] ?? {} })));
+].map((c) => ({ ...c, pars: PARS[c.id] ?? {}, joins: PARS.$join?.[c.id] ?? {} })));
+
+export const START_RING = Object.freeze({ r: 20 });
+export const startRingOf = (c) => { const g = c.ring ?? { at: c.start.p, heading: c.start.heading }; return { id: c.id, at: g.at, heading: g.heading, r: START_RING.r, join: g.join ?? 0 }; };
 
 export const courseOf = (id) => COURSES.find((c) => c.id === id) ?? null;
 // the course after this one in the list (the end card's Next), the first after the last

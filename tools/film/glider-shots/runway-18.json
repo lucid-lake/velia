@@ -5,7 +5,7 @@
   "duration": 6,
   "fps": 60,
   "size": [1920, 1080],
-  "url": { "birth": "ski-run", "hour": 10, "seed": 1 },
+  "url": { "birth": "ski-run", "hour": 19.95, "cloudcov": 0.3, "seed": 1 },
   "craft": "hang",
   "flight": "arcade",
   "course": "runway-18",
