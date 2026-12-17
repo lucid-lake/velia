@@ -2,7 +2,7 @@
 // them (desktop and tablet by default; ?rays=0 off; never a phone).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RAYS, raysStrength, raysGaps, raysLow } from '../render/sunRays.js';
+import { RAYS, raysStrength, raysGaps, raysLow, raysNearWater } from '../render/sunRays.js';
 import { createFeatures } from '../../src/core/features.js';
 import { profileOf, readFacts, forcedOf } from '../../src/core/profile.js';
 import { DEVICES } from '../../tests/helpers/devices.mjs';
@@ -24,8 +24,18 @@ test('raysLow: the low sun reads the deck near the eye under 3° (dawn at 2.5°)
   assert.equal(raysLow(7.4), 0, 'dusk');
   assert.ok(raysLow(4.5) > 0 && raysLow(4.5) < 1, 'between');
   assert.equal(raysStrength({ elevDeg: 2.5 }), RAYS.gain * RAYS.lowGain, 'the dawn beam');
-  assert.ok(RAYS.lowGain > 1);
+  assert.ok(RAYS.lowGain > 0 && RAYS.lowGain < 1, 'under the higher sun\'s: the low beam points at the eye, and at its full strength it veiled the whole sunset in cream');
   assert.equal(raysStrength({ elevDeg: 7.4 }), RAYS.gain, 'the dusk beam as it was');
+});
+
+test('from the air the low sun has no rays (the held deck point fans into wedges over the lake); a boat keeps them, and so does a higher sun', () => {
+  assert.equal(raysNearWater(4), 1, 'the boat\'s eye'); assert.equal(raysNearWater(450), 0, 'a glider over the lake');
+  assert.ok(raysNearWater(100) > 0 && raysNearWater(100) < 1, 'easing out on the climb');
+  assert.equal(raysStrength({ elevDeg: 1.6, eyeM: 450 }), 0, 'a quarter of an hour before the sunset, from 450 m');
+  assert.equal(raysStrength({ elevDeg: 1.6, eyeM: 4 }), raysStrength({ elevDeg: 1.6 }), 'the same sun from the boat');
+  assert.ok(raysStrength({ elevDeg: 1.6 }) > 0);
+  assert.equal(raysStrength({ elevDeg: 8, eyeM: 450 }), RAYS.gain, 'a higher sun reads the deck where its ray meets it: at any height');
+  const mid = raysStrength({ elevDeg: 4.5, eyeM: 450 }); assert.ok(mid > 0 && mid < raysStrength({ elevDeg: 4.5 }), 'between: fading');
 });
 
 test('raysGaps: a broken deck has gaps to shine through; a clear sky and an overcast have none', () => {

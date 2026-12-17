@@ -867,6 +867,56 @@ the line of sight, the barges' decks just under the curve), small bursts over th
 and more off its bearing, the warm sector 30–75° and narrowing, the fill's fall, the band's timing on the map's day, the stars on
 `nightFade`, the moon under the horizon through the show).
 
+### The July sunset (look/july-sunset, 2026-12-16: render/sky.js DUSK, sim/exposure.js, sim/clouds.js LOW_SUN, render/sunRays.js, sim/glider/launch.js)
+
+**Why the sunset read as winter light.** Measured from the glider (`?airscene=sunset`, `alpenglow`: 600 m and 450 m over the open lake)
+and from the boat, 19:00 to 20:45 on the map's day. The sun's path was right (4 July: 4.2° up at azimuth 296° at 20:00, 1.6° at 298°
+at 20:15, down at 20:29 at 301°, 30° north of west; `tests/timeOfDay.test.mjs` holds it to the almanac's closed form). The causes:
+1. **The exposure.** The dusk gains hold the ground at its daytime level: × 3.8 between 20:00 and 20:15, × 13 by 20:30. That lifts
+   the low sun's sky into AgX's shoulder, where every colour is drawn pale: the horizon beside the sun read 232, 221, 212 (saturation
+   0.09), the sky overhead a lavender grey 142, 152, 170.
+2. **The low sun's band.** The old band laid a milky pink-lavender over the whole horizon, the sun's side too, at half strength:
+   pink where a July sunset is orange, and no Belt of Venus as such (it stood round the whole sky from the golden hour).
+3. **The model's own sky.** The lake is 1.9 km up, over four fifths of the model's aerosol: the LUT has no aureole round a low sun,
+   a thin pale band and a steel-grey upper sky (the low sun's reddened light scattered once; the real one is blue by ozone).
+4. **The rays.** The low sun's rays hold the deck point near the eye, a view from under the deck: from the air they fanned each far
+   cloud's shade into hard wedges across the lake and a bright wall toward the sun, at × 4 the beam; from the boat they veiled the
+   whole sunset in cream.
+5. **The clouds.** Their sun is the bare transmittance (a deep red through the horizon's air) on a body lit by the day's sky gain:
+   flat salmon, then flat crimson, no body.
+6. **A launch under the sun's 3° glided the hour to 17:30**, so the glider could not fly the sunset at all.
+
+**The fix.**
+- **Exposed for the sky** (`SUNSET_HOLD`, `sunsetHold`): the exposure × 0.8 at 20:00, 0.58 at 20:15, 0.48 at the sunset, back to
+  whole by the sun's −8° (the night's long exposure is its own look) and above +7°. **Metered by the view** (`frameExposure`,
+  `SUNSET_AWAY` 0.7): the hold is whole toward the sun's bearing and most of it is given back looking away, as a camera would
+  (toward the sun the bright sky, away from it the lit land and the Belt of Venus). No change with the sun over 7° or under −8°.
+- **The low sun's sky** (`DUSK`, `duskGlow`; `duskSky` is the JS twin): toward the sun an orange band into peach, drawn through a
+  graduated filter (its luminance on screen rolled off over `warmKnee`: a band four times as bright is drawn deeper, not paler)
+  and an aureole in the colour of the sun's own light through the air; overhead the blue of a sunset's upper sky; away from the
+  sun the Belt of Venus, in as the sun meets the horizon, over the earth's shadow, whose edge stands as high as the sun is under.
+  The water's mirror and far tint and the far land's haze read the same function.
+- **The clouds** (`LOW_SUN`, the match's fourth number, `CloudU.g.w`): the sun's colour drawn 0.42 of the way to its grey (gold,
+  then coral, then rose: never the bare crimson), its level × 2 but never over noon's gain, the body's sky light × 0.5 and bluer.
+- **The rays** (`RAYS.airM`, `raysNearWater`; `lowGain` 4 → 0.6): the low sun's rays fade out as the eye climbs off the water
+  (30 to 200 m); a sun over 6° keeps its rays at any height; from the boat the low beam no longer veils the sky.
+- **The launch** (`LAUNCH.darkElevDeg` 3 → −4): a launch flies the sunset and the first of the dusk at its own hour.
+
+**After** (sRGB medians at 1280 × 720, `?airscene=sunset&hour=20.25&clouds=0`): the horizon 25° left of the sun 195, 150, 108
+(saturation 0.45; a Tahoe August sunset photo reads 225, 182, 139 there, a September afterglow 205, 132, 73), the sky overhead 97,
+112, 138; 20:30 away from the sun the belt over the east shore 211, 184, 189 under a blue 129, 162, 200, the clouds' lit sides 216,
+159, 157 over bodies 173, 117, 121. Unchanged: every frame with the sun over 12° (13:00, 15:00, the storm's 18:15, Sail's 18:45) and
+the night (21:36). Sheets (before, after, a photo): the private log's `renders/sunset/`.
+
+**Left.** The forest from above after the sunset goes near black (its sky light under the hold); the near water under a broken deck
+mirrors a brown where the orange sky meets the navy; the east shore's forested slopes take the last light as a muted olive-rose,
+not a glowing granite (the photo's albedo). The dawn takes the same changes mirrored (the hold, the band, the rays' lower gain).
+
+**Locks:** `v2/tests/pages/sunsetSky.page.mjs` (the horizon's hue and saturation at 20:15, the blue overhead, no rays from the air,
+the clouds' lit sides and bodies and the belt at 20:30; five of its checks fail on the code before), `v2/tests/dusk-glow.test.mjs`
+(the twin: the band, the roll-off, the aureole, the belt and the shadow's edge), `camera-exposure.test.mjs` (the hold, the
+metering), `clouds.test.mjs` (the softened sun), `sunRays.test.mjs` (from the air), `glider-launch.test.mjs` (the sunset is flown).
+
 ### The storm's water, deck, haze and rain (#18, 2026-11-14: render/water.js, clouds.js, sky.js, storm.js; sim/clouds.js)
 
 v1 against v2 at four storm poses, measured (`tools/v2-storm.mjs`: each pose in both apps, 147 s into the arc, between two

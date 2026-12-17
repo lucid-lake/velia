@@ -611,27 +611,65 @@ fn aerialParts(px: vec2f, p: vec3f, Tout: ptr<function, vec3f>) -> vec3f {
 }`;
 
 // the sky reader for the scene's shaders: binds group 1 = (tT, tV, sLin, sView); the HDR scale and the night floor
-// The low sun's horizon haze and glow (owner, 2026-11-20: "Look comparison", item 4): with the sun low (full from
-// `deg[1]` to `deg[2]`, gone under `deg[0]` and over `deg[3]`: the golden hour and the dusk; the day and the night untouched) the
-// low sky takes a milky pink-lavender band (`band`, its share at the horizon, `bandAnti` more away from the sun: the Belt of Venus;
-// `bandH` its height, sine; the sky's own luminance × `lift`) and a soft warm glow toward the sun (`glow` round its bearing, `glowH`
-// high; `halo` a wide soft disc round the sun, `haloK` its width). Relative to the sky's own luminance, so it follows the exposure
-// and the twilight's fall. In the sky draw (after v1's polariser, under the clouds) and in the far water's sky tint (render/water.js
-// WATER_FAR). About 20 ALU a sky pixel.
-export const DUSK = Object.freeze({ deg: [-6, -1.5, 6, 12], band: 0.5, bandAnti: 0.3, bandH: 0.2, lift: 1.2, sunsideDeg: [0.5, -1.5],
-  pink: [1.0, 0.74, 0.86], warm: [1.0, 0.62, 0.36], glow: 0.55, glowPow: 4, glowH: 0.12, halo: 0.25, haloK: 300 });
+// The low sun's sky (DUSK): with the sun low (full from `deg[1]` to `deg[2]`, gone under `deg[0]` and over `deg[3]`: the golden hour
+// and the dusk; the day and the night untouched) the atmosphere's own sky here is a clean, cold one: the lake stands 1.9 km up, over
+// four fifths of the model's aerosol, so the LUT has no aureole round the sun and only a thin pale band under a steel-blue sky. A
+// July evening over the lake has the valley's dust and haze in the low air. Laid on the LUT's colour, each term relative to the
+// sky's own luminance (so it follows the exposure and the twilight's fall):
+//   toward the sun   the horizon's warm band (`orange` at the horizon into `peach` over 2.5 × `warmH`, e-folding `warmReach`, at most `warmK` of the
+//                    colour), by the bearing off the sun's (`warmLobe`) and the sun's height (none over `low[0]`°, whole under
+//                    `low[1]`°). The band's share of the sky is drawn as through a photographer's graduated filter: its luminance on
+//                    screen (× the frame's exposure) is rolled off over `warmKnee`, since the low sky toward the sun stands many times over the
+//                    zenith and the tone curve draws anything that bright as a pale cream, whatever its colour; the aureole round the sun (`aureole` tight, `halo` wide, `glow` along the
+//                    horizon under it) in the colour of the sun's own light through the air (the transmittance along its ray, `sunTint`
+//                    of the way from `warm`; on the sky as drawn under it, so the rolled-off band is not lit pale again): pale gold at 6°, orange at the horizon
+//   overhead         the clear blue of a sunset's upper sky (`zenith`, `zenithK` of the colour from `zenithH[0]` up to `zenithH[1]`, sine):
+//                    the model's is a steel grey there (the low sun's reddened light, scattered once), the real one blue by ozone
+//   away from it     the Belt of Venus (`pink`, `belt` of the colour, e-folding `beltH` over the shadow's edge), in as the sun
+//                    falls from `beltDeg[0]`° to `beltDeg[1]`° and out from `beltDeg[2]`° to `beltDeg[3]`°, and under it after the sunset the earth's shadow (`shadow`, `shadowK`
+//                    of the colour and darker by `shadowDim`): its edge stands as high over the horizon as the sun is under it
+// In the sky draw (after v1's polariser, under the clouds), the water's mirror and far sky tint and the far land's haze.
+export const DUSK = Object.freeze({ deg: [-6, -1.5, 6, 12], low: [10, 2.5],
+  orange: [1.0, 0.36, 0.07], peach: [1.0, 0.76, 0.44], warmH: 0.1, warmReach: 0.45, warmK: 0.9, warmLobe: 2, warmKnee: 0.42,
+  zenith: [0.22, 0.42, 1.0], zenithK: 0.85, zenithH: [0.03, 0.3],
+  warm: [1.0, 0.62, 0.36], sunTint: 0.75, aureole: 2.0, aureoleK: 900, halo: 0.3, haloK: 140, glow: 0.4, glowPow: 4, glowH: 0.1,
+  pink: [1.0, 0.50, 0.62], belt: 0.75, beltDeg: [4, 0, -3.5, -6], beltH: 0.11, beltLift: 1.1,
+  shadow: [0.34, 0.45, 0.80], shadowK: 0.75, shadowDim: 0.72, shadowMin: 0.012 });
 // the share of the low sun's look at a sun elevation (degrees): the JS twin of duskW() (the tests hold it)
-export function duskShare(elevDeg, D = DUSK) {
-  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  return ss(D.deg[0], D.deg[1], elevDeg) * (1 - ss(D.deg[2], D.deg[3], elevDeg));
-}
+const ss01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export function duskShare(elevDeg, D = DUSK) { return ss01(D.deg[0], D.deg[1], elevDeg) * (1 - ss01(D.deg[2], D.deg[3], elevDeg)); }
 const lumOf = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+// The JS twin of duskGlow() for the tests: d the view's unit direction, sun the sun's, c the sky's HDR colour there, sunT the
+// air's transmittance along the sun's ray (transAt at the camera; the horizon's when the sun is under it), exposure the frame's
+// factor (F.params.x)
+export function duskSky(d, sun, c, sunT, exposure, D = DUSK) {
+  const e = Math.asin(Math.max(-1, Math.min(1, sun[1]))) * 180 / Math.PI, w = duskShare(e, D);
+  if (w <= 0) return c.slice();
+  const unit = (v) => v.map((x) => x / lumOf(v)), sn = (deg) => Math.sin(deg * Math.PI / 180), mixv = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+  const Y = lumOf(c), h = Math.max(d[1], 0), hl = Math.hypot(d[0], d[2]) || 1, sl = Math.hypot(sun[0], sun[2]) || 1;
+  const ca = (d[0] * sun[0] + d[2] * sun[2]) / (hl * sl), mu = d[0] * sun[0] + d[1] * sun[1] + d[2] * sun[2];
+  const low = 1 - ss01(sn(D.low[1]), sn(D.low[0]), sun[1]);
+  const kb = w * low * (0.5 + 0.5 * ca) ** D.warmLobe * Math.exp(-h / D.warmReach) * D.warmK;
+  const roll = 1 / (1 + kb * Y * exposure / D.warmKnee);
+  const band = mixv(unit(D.orange), unit(D.peach), ss01(0, 2.5 * D.warmH, h)).map((x) => x * Y);
+  let o = mixv(mixv(c, unit(D.zenith).map((x) => x * Y), w * low * D.zenithK * ss01(D.zenithH[0], D.zenithH[1], h)), band, kb).map((x) => x * roll);
+  const hs = Math.max(-sun[1], 0) + D.shadowMin, anti = (0.5 - 0.5 * ca) ** 2;
+  const wb = (1 - ss01(sn(D.beltDeg[1]), sn(D.beltDeg[0]), sun[1])) * ss01(sn(D.beltDeg[3]), sn(D.beltDeg[2]), sun[1]);
+  const kv = wb * anti * Math.exp(-Math.max(h - hs, 0) / D.beltH) * D.belt;
+  o = mixv(o, unit(D.pink).map((x) => x * Y * D.beltLift), kv);
+  const ks = wb * ss01(0, sn(1.5), -sun[1]) * anti * (1 - ss01(0.6 * hs, 1.3 * hs, h)) * D.shadowK;
+  o = mixv(o, unit(D.shadow).map((x) => x * Y * D.shadowDim), ks);
+  const tint = mixv(unit(D.warm), unit(sunT.map((x) => Math.max(x, 1e-4))), D.sunTint);
+  const g = Math.max(ca, 0) ** D.glowPow * Math.exp(-h / D.glowH) * D.glow + D.aureole / (1 + D.aureoleK * Math.max(1 - mu, 0)) + D.halo / (1 + D.haloK * Math.max(1 - mu, 0));
+  const Yo = lumOf(o);
+  return o.map((x, i) => x + tint[i] * Yo * g * w);
+}
 const DUSK_WGSL = () => {
-  const sn = (x) => Math.sin(x * Math.PI / 180).toFixed(5), v = (c, k = 1) => `vec3f(${c.map((x) => (x * k).toFixed(4)).join(', ')})`;
+  const sn = (x) => Math.sin(x * Math.PI / 180).toFixed(5), v = (c, k = 1) => `vec3f(${c.map((x) => (x * k).toFixed(4)).join(', ')})`, u = (c) => v(c, 1 / lumOf(c)), D = DUSK;
   return `
 // the low sun's look (DUSK): 0 by day and by night
-fn duskW() -> f32 { let e = normalize(F.sun.xyz).y; return smoothstep(${sn(DUSK.deg[0])}, ${sn(DUSK.deg[1])}, e) * (1.0 - smoothstep(${sn(DUSK.deg[2])}, ${sn(DUSK.deg[3])}, e)); }
-// the sky colour c along d with the band and the glow laid on it
+fn duskW() -> f32 { let e = normalize(F.sun.xyz).y; return smoothstep(${sn(D.deg[0])}, ${sn(D.deg[1])}, e) * (1.0 - smoothstep(${sn(D.deg[2])}, ${sn(D.deg[3])}, e)); }
+// the sky colour c along d with the low sun's warm band and aureole, the Belt of Venus and the earth's shadow laid on it
 fn duskGlow(d: vec3f, c: vec3f) -> vec3f {
   let w = duskW();
   if (w <= 0.0) { return c; }
@@ -639,14 +677,22 @@ fn duskGlow(d: vec3f, c: vec3f) -> vec3f {
   let Y = dot(c, vec3f(0.2126, 0.7152, 0.0722));
   let h = max(d.y, 0.0);
   let hz = normalize(vec3f(d.x, 0.0, d.z) + vec3f(1e-5, 0.0, 0.0)); let sz = normalize(vec3f(s.x, 0.0, s.z) + vec3f(1e-5, 0.0, 0.0));
-  let ca = dot(hz, sz);
-  // look/twilight-sky: once the sun is down the pink belt (the Belt of Venus) stands opposite the sun only: toward it the twilight's
-  // arch is orange and pale yellow (twilightSky), not pink. The golden hour (the sun over DUSK.sunsideDeg[0]) keeps the whole band
-  let sunside = 1.0 - (1.0 - smoothstep(${sn(DUSK.sunsideDeg[1])}, ${sn(DUSK.sunsideDeg[0])}, s.y)) * max(ca, 0.0);
-  let band = w * exp(-h / ${DUSK.bandH.toFixed(3)}) * (${DUSK.band.toFixed(3)} * sunside + ${DUSK.bandAnti.toFixed(3)} * (0.5 - 0.5 * ca));
-  var o = mix(c, ${v(DUSK.pink, 1 / lumOf(DUSK.pink))} * (Y * ${DUSK.lift.toFixed(3)}), band);
-  let glow = pow(max(ca, 0.0), ${DUSK.glowPow.toFixed(1)}) * exp(-h / ${DUSK.glowH.toFixed(3)}) * ${DUSK.glow.toFixed(3)} + ${DUSK.halo.toFixed(3)} / (1.0 + ${DUSK.haloK.toFixed(1)} * max(1.0 - dot(d, s), 0.0));
-  o += ${v(DUSK.warm, 1 / lumOf(DUSK.warm))} * (Y * glow * w);
+  let ca = dot(hz, sz); let mu = dot(d, s);
+  let low = 1.0 - smoothstep(${sn(D.low[1])}, ${sn(D.low[0])}, s.y);
+  let kb = w * low * pow(0.5 + 0.5 * ca, ${D.warmLobe.toFixed(1)}) * exp(-h / ${D.warmReach.toFixed(4)}) * ${D.warmK.toFixed(3)};
+  let roll = 1.0 / (1.0 + kb * Y * F.params.x / ${D.warmKnee.toFixed(3)});
+  let band = mix(${u(D.orange)}, ${u(D.peach)}, smoothstep(0.0, ${(2.5 * D.warmH).toFixed(4)}, h)) * Y;
+  var o = mix(mix(c, ${u(D.zenith)} * Y, w * low * ${D.zenithK.toFixed(3)} * smoothstep(${D.zenithH[0].toFixed(3)}, ${D.zenithH[1].toFixed(3)}, h)), band, kb) * roll;
+  let hs = max(-s.y, 0.0) + ${D.shadowMin.toFixed(4)}; let anti = (0.5 - 0.5 * ca) * (0.5 - 0.5 * ca);
+  let wb = (1.0 - smoothstep(${sn(D.beltDeg[1])}, ${sn(D.beltDeg[0])}, s.y)) * smoothstep(${sn(D.beltDeg[3])}, ${sn(D.beltDeg[2])}, s.y);
+  let kv = wb * anti * exp(-max(h - hs, 0.0) / ${D.beltH.toFixed(4)}) * ${D.belt.toFixed(3)};
+  o = mix(o, ${u(D.pink)} * (Y * ${D.beltLift.toFixed(3)}), kv);
+  let ks = wb * smoothstep(0.0, ${sn(1.5)}, -s.y) * anti * (1.0 - smoothstep(0.6 * hs, 1.3 * hs, h)) * ${D.shadowK.toFixed(3)};
+  o = mix(o, ${u(D.shadow)} * (Y * ${D.shadowDim.toFixed(3)}), ks);
+  let sunT = max(transAt(Rg + F.sky.z, max(s.y, 0.0)), vec3f(1e-4));
+  let tint = mix(${u(D.warm)}, sunT / dot(sunT, vec3f(0.2126, 0.7152, 0.0722)), ${D.sunTint.toFixed(3)});
+  let glow = pow(max(ca, 0.0), ${D.glowPow.toFixed(1)}) * exp(-h / ${D.glowH.toFixed(3)}) * ${D.glow.toFixed(3)} + ${D.aureole.toFixed(3)} / (1.0 + ${D.aureoleK.toFixed(1)} * max(1.0 - mu, 0.0)) + ${D.halo.toFixed(3)} / (1.0 + ${D.haloK.toFixed(1)} * max(1.0 - mu, 0.0));
+  o += tint * (dot(o, vec3f(0.2126, 0.7152, 0.0722)) * glow * w);
   return o;
 }`;
 };

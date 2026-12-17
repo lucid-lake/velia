@@ -12,7 +12,7 @@
 import { createWeatherState } from '../../src/sim/weather/state.js';
 import { WEATHER } from '../../src/sim/weather/weatherMenu.js';
 import { exposureAt } from '../../src/sim/timeOfDay.js';
-import { exposureFactor, lookBase, TWILIGHT, twilightShare } from './exposure.js';
+import { exposureFactor, sunsetHold, lookBase, TWILIGHT, twilightShare } from './exposure.js';
 
 // v1's CLOUD_DECK (src/sim/core/params.js) but the coverage: the default sky (Fair, the page's own deck) is clearer (owner,
 // 2026-11-19,: v1's 0.6 left the noon zenith a pale L 76, C 9 under the deck; the grade delivers a deep blue
@@ -118,18 +118,30 @@ const smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b -
 // → [sun gain, sky gain, sky chroma] for the march (1, 1, 1 at night); weather: kept for the callers (unused since #18 r2)
 //: through the twilight the deck's sky light is lifted with the drawn sky (render/grade.js TWILIGHT.cloudSky),
 // never below the day's match where that is higher; the night (under the twilight's -11 deg) keeps its own look
-export function cloudLightMatch(sunElevDeg, weather = null, M = LIGHT_MATCH) {
-  const r = Math.min(1, (exposureAt(sunElevDeg) / 6) / (exposureFactor(6, sunElevDeg) / lookBase()));
+// The fourth: the low sun's softening (LOW_SUN). The sun's light on the deck is the air's transmittance along its ray: through
+// the horizon's air a deep red, so a sunset's clouds were one flat crimson, their shaded bodies as light as their lit sides (the
+// day's sky gain held on). A real cloud at sunset is lit as much by the bright warm sky round the sun as by its disc, and scatters
+// that light many times: gold, then coral, then a rose pink, over a blue-grey body. With the sun under `deg[0]`° (whole under
+// `deg[1]`°, out again from `deg[2]`° to `deg[3]`° as the last sun leaves the deck: the blue hour's deck is its own): the sun's
+// colour drawn `soften` of the way to its own grey and its level × `sun` (never over noon's gain: the last light through the
+// horizon's air is a hundredth of noon's, and a cloud facing it is still the brightest thing in the evening sky), the sky's light on
+// the body × `sky` and its chroma × `chroma` (a darker, bluer body: the lit side reads against it).
+export const LOW_SUN = Object.freeze({ deg: [10, 3, -0.5, -2.5], soften: 0.42, sun: 2, sky: 0.5, chroma: 1.5 });
+export const lowSunShare = (sunElevDeg, L = LOW_SUN) => (1 - smooth01(L.deg[1], L.deg[0], sunElevDeg)) * smooth01(L.deg[3], L.deg[2], sunElevDeg);
+export function cloudLightMatch(sunElevDeg, weather = null, M = LIGHT_MATCH, L = LOW_SUN) {
+  const r = Math.min(1, (exposureAt(sunElevDeg) / 6) / (exposureFactor(6, sunElevDeg) / sunsetHold(sunElevDeg) / lookBase()));   // before the sunset's hold: the deck darkens with the frame
   const w = smooth01(M.dayDeg[0], M.dayDeg[1], sunElevDeg);   // #18 r2: in a storm too (it faded out under the storm's dark or cover)
   const tw = twilightShare(sunElevDeg);
-  return [1 + w * (M.sun * r - 1), Math.max(1 + w * (M.sky * r - 1), 1 + tw * (TWILIGHT.cloudSky - 1)), 1 + w * (M.chroma - 1)];
+  const low = lowSunShare(sunElevDeg, L);
+  return [Math.min(M.sun, (1 + w * (M.sun * r - 1)) * (1 + low * (L.sun - 1))), Math.max(1 + w * (M.sky * r - 1), 1 + tw * (TWILIGHT.cloudSky - 1)) * (1 + low * (L.sky - 1)),
+    (1 + w * (M.chroma - 1)) * (1 + low * (L.chroma - 1)), low * L.soften];
 }
 
 // --- the params record (9 × vec4, 144 B), the uniform every reader and the bake share ---
 // air: air mode's sky ({ cx, cz, weight, baseM, thickM }: the thermal map's centre, the thermal clouds' weight, the slab on the
 // ceiling: sim/thermalClouds.js), or null (Sail: the deck as it is, the key over the upper half)
 export const PARAM_FLOATS = 36;
-export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DECK, drift = [0, 0], t = 0, row0 = 0, layer = 0, weather = null, seed = 1, night = 0, match = [1, 1, 1], air = null, near = 0 }) {
+export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DECK, drift = [0, 0], t = 0, row0 = 0, layer = 0, weather = null, seed = 1, night = 0, match = [1, 1, 1, 0], air = null, near = 0 }) {
   const w = weather ?? NO_WEATHER;
   out[0] = cur; out[1] = prev; out[2] = fade; out[3] = on;
   out[4] = deck.coverage; out[5] = deck.type; out[6] = air ? air.baseM : deck.base; out[7] = air ? air.thickM : deck.thickness;
@@ -137,7 +149,7 @@ export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DE
   out[12] = w.cell[0]; out[13] = w.cell[1]; out[14] = Math.max(w.cell[2], 1); out[15] = w.on ? w.cover : 0;
   out[16] = w.on ? w.slab : 0; out[17] = w.on ? w.shade : 0; out[18] = deck.density; out[19] = layer;
   out[20] = seed; out[21] = night; out[22] = 0; out[23] = 0;
-  out[24] = match[0]; out[25] = match[1]; out[26] = match[2]; out[27] = 0;
+  out[24] = match[0]; out[25] = match[1]; out[26] = match[2]; out[27] = match[3] ?? 0;
   // #18: the towers' growth (v1's cellMask spreads the anvil with it); storm round 2: the cell's drift (unit x, z: the one wind's
   // steering flow, v2/sim/storm.js); 30 the near march's hand-over distance in air mode (m; 0: the key holds the whole ray)
   out[28] = w.on && w.dir ? w.dir[0] : 0; out[29] = w.on && w.dir ? w.dir[1] : 0; out[30] = air ? near : 0; out[31] = w.on ? w.tall : 0;

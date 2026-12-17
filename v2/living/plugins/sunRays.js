@@ -17,9 +17,9 @@ export const SUN_RAYS = {
       return done;
     } }),
     'scene.depth': (r) => !UNDER_STATE.on && r.wantsDepth(),
-    'fill.living': (r, c) => {
+    'fill.living': (r, c, f) => {
       const w = c.storm.weather, elevDeg = c.sunNow.elevDeg;
-      r.update({ strength: raysStrength({ elevDeg, deckOn: c.flags.clouds !== false, storm: w.on, rain: w.rain ?? 0, gold: w.gold ?? 0, k: c.flags.rays }), low: raysLow(elevDeg) });
+      r.update({ strength: raysStrength({ elevDeg, deckOn: c.flags.clouds !== false, storm: w.on, rain: w.rain ?? 0, gold: w.gold ?? 0, k: c.flags.rays, eyeM: f.eye[1] }), low: raysLow(elevDeg) });
     },
   },
   stats: (r) => ({ sunRays: r ? { ...r.stats } : null }),

@@ -84,7 +84,7 @@ test('the night switch redraws at once in the night set; the face\'s gain and th
   L.light({ elevDeg: 45, exposureComp: 1 }); near(L.gain, 1, 1e-12); assert.equal(L.cardEmissive, 0);
   assert.equal(L.update(state(), 0.03).palette, FACE_PALETTE.day);
   // v2's exposure compensation: 1 under a high sun, under 1 toward dusk (the exposure factor rises), never above 1
-  near(exposureComp(70), 1, 1e-12); assert.ok(exposureComp(2) < 0.5); for (let e = -20; e <= 90; e += 5) assert.ok(exposureComp(e) <= 1 + 1e-12);
+  near(exposureComp(70), 1, 1e-12); assert.ok(exposureComp(2) < 0.6); for (let e = -20; e <= 90; e += 5) assert.ok(exposureComp(e) <= 1 + 1e-12);
 });
 
 test('the speed\'s damping: a first-order lag of 1 s out of the groove, 2.5 s locked in (v1\'s groove term)', () => {
