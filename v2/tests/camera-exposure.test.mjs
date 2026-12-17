@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cameraPose, NEAR, FOV } from '../engine/camera.js';
-import { exposureFactor, EXPOSURE, NIGHT_GAIN, NIGHT_KNOTS, nightGain, groundLight, waterKeep, stormExposure } from '../sim/exposure.js';
+import { exposureFactor, EXPOSURE, NIGHT_GAIN, NIGHT_KNOTS, nightGain, groundLight, waterKeep, stormExposure, SUNSET_HOLD, SUNSET_AWAY, sunsetHold, frameExposure } from '../sim/exposure.js';
+import { analyticSun } from '../../src/sim/timeOfDay.js';
 import { exposureAt } from '../../src/sim/timeOfDay.js';
 const ef2 = (x, e, E = undefined, m = 0) => exposureFactor(x, e, E, m, 'v2');   // M2's camera (the reference waterKeep measures against)
 import { CAMERAS } from '../../src/sim/core/presets.js';
@@ -56,16 +57,43 @@ test('M2 exposure (the reference camera): the base for a high sun, more toward d
 // +8.5°, 70 % of the lost stops back below) at EXPOSURE.v1Base, and v2's own night (M2's adaptation × the night gain at
 // EXPOSURE.nightBase), whichever is lower
 test('v1 exposure: v1 held by day (18:45 no brighter than noon), v2\'s night past the horizon, continuous and monotone', () => {
-  for (const e of [72, 40, 17, 12.5, 9, 6, 4]) assert.ok(Math.abs(exposureFactor(6, e) - EXPOSURE.v1Base * exposureAt(e) / 6) < 1e-12, `v1's schedule at ${e}°`);
+  for (const e of [72, 40, 17, 12.5, 9, 6, 4]) assert.ok(Math.abs(exposureFactor(6, e) - EXPOSURE.v1Base * exposureAt(e) / 6 * sunsetHold(e)) < 1e-12, `v1's schedule at ${e}° (under the sunset's hold from 7°)`);
   assert.equal(exposureFactor(6, 12.5), exposureFactor(6, 72), 'the 18:45 sun (12.5° up) is exposed as noon (M2 had it 2 × brighter)');
   assert.ok(ef2(6, 12.5) / ef2(6, 72) > 1.9, 'M2 for the record: about 2 × at 12.5°');
-  for (const e of [-3, -8, -14, -20]) assert.ok(Math.abs(exposureFactor(6, e) - ef2(6, e) * EXPOSURE.nightBase / EXPOSURE.base) < 1e-12, `v2's night at ${e}°`);
+  for (const e of [-3, -8, -14, -20]) assert.ok(Math.abs(exposureFactor(6, e) - ef2(6, e) * EXPOSURE.nightBase / EXPOSURE.base * sunsetHold(e)) < 1e-12, `v2's night at ${e}° (the hold gone by −8°)`);
   let prev = exposureFactor(6, 10);
-  for (let e = 10; e >= -20; e -= 0.05) { const f = exposureFactor(6, e); assert.ok(f >= prev - 1e-12 && f / prev < 1.035, `monotone and smooth at ${e}°: ${(f / prev).toFixed(4)}`); prev = f; }   // the cross-over sits on v1's own steepest stretch (1.055 per 0.1° just over the horizon)
+  for (let e = 10; e >= -20; e -= 0.05) { const f = exposureFactor(6, e); assert.ok(f >= prev * 0.9985 && f / prev < 1.035, `monotone (but for the hold easing in: under 0.15 % a step) and smooth at ${e}°: ${(f / prev).toFixed(4)}`); prev = f; }   // the cross-over sits on v1's own steepest stretch (1.055 per 0.1° just over the horizon)
   assert.ok(Math.abs(exposureFactor(6, -20, undefined, 1) - exposureFactor(6, -20) / 2) < 1e-9, 'the moon still halves the full night');
   assert.ok(Math.abs(exposureFactor(3, 40) - exposureFactor(6, 40) / 2) < 1e-12, 'linear in ?exposure');
 });
 
+test('the sunset is exposed for its sky: held from the golden hour to the dusk on the map\'s day, whole in the afternoon and at night', () => {
+  const el = (h) => Math.asin(analyticSun(h).y) * 180 / Math.PI;
+  for (const h of [13, 15, 18.25, 18.75, 19, 19.5, 21.6, 23]) assert.equal(sunsetHold(el(h)), 1, `${h} h: no hold`);
+  const held = [20, 20.25, 20.5, 20.75].map((h) => sunsetHold(el(h)));
+  for (const k of held) assert.ok(k < 0.85 && k >= 0.4, `one to one and a half stops at most (${k.toFixed(2)})`);
+  assert.ok(held[0] > held[1] && held[1] > held[2], 'deeper as the sun meets the horizon');
+  assert.ok(sunsetHold(el(21)) > held[3], 'easing back into the night\'s long exposure');
+  // the frame at 20:15 was 3.8 × the 20:00 frame; held, it is under 2.2 ×
+  const r = exposureFactor(6, el(20.25)) / exposureFactor(6, el(20));
+  assert.ok(r > 1 && r < 2.2, `20:00 → 20:15: × ${r.toFixed(2)}`);
+  assert.equal(SUNSET_HOLD[0][1], 1); assert.equal(SUNSET_HOLD.at(-1)[1], 1);
+  let prev = sunsetHold(10); for (let e = 10; e >= -10; e -= 0.05) { const k = sunsetHold(e); assert.ok(Math.abs(k - prev) < 0.01, `no step at ${e.toFixed(2)}°`); prev = k; }
+});
+
+test('the frame meters its view: the hold whole toward the sun, most of it given back looking away; no change by day', () => {
+  const sun = (h) => { const s = analyticSun(h); return { ...s, elevDeg: Math.asin(s.y) * 180 / Math.PI }; };
+  const s = sun(20.25), hl = Math.hypot(s.x, s.z), to = [s.x / hl, 0, s.z / hl], away = [-to[0], 0, -to[2]], side = [-to[2], 0, to[0]];
+  const f = exposureFactor(6, s.elevDeg);
+  assert.ok(Math.abs(frameExposure(6, s, to) - f) < 1e-12, 'toward the sun: the held exposure');
+  const back = frameExposure(6, s, away), unheld = f / sunsetHold(s.elevDeg);
+  assert.ok(back > f * 1.3 && back < unheld, `away from it: more, never over the unheld frame (${(back / f).toFixed(2)} ×)`);
+  assert.ok(Math.abs(back - (f + (unheld - f) * SUNSET_AWAY)) < 1e-12);
+  const mid = frameExposure(6, s, side); assert.ok(mid > f && mid < back, 'abeam: between');
+  assert.ok(Math.abs(frameExposure(6, s, [0, -1, 0]) - mid) < 1e-12, 'straight down meters half way');
+  for (const h of [13, 18.75, 21.6]) { const d = sun(h); assert.equal(frameExposure(6, d, away), exposureFactor(6, d.elevDeg), `${h} h: the same frame whichever way it looks`); }
+  assert.ok(Math.abs(frameExposure(3, s, to, 0) - frameExposure(6, s, to, 0) / 2) < 1e-12, 'linear in ?exposure');
+});
 
 // fix(v2) frame look: the water past the shelf is never exposed brighter than M2 exposed it (the navy kept)
 test('the water keep: M2 over v1 at noon, 1 from the afternoon on and at night, never above 1', () => {

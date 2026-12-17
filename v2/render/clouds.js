@@ -199,6 +199,7 @@ fn litBase(ro: vec3f, cn: f32) -> Lit {
   var li: Lit;
   // fix(v2) cloud colour: × CL.g, v1's sky light (E, not E / π) and v1's camera (sim/clouds.js cloudLightMatch); 1 at night
   li.sun = F.sky.x * transAt(rC, s.y) * step(0.0, raySphere(vec3f(0.0, rC, 0.0), s, Rg) * -1.0) / PI * CL.g.x;
+  li.sun = mix(li.sun, vec3f(dot(li.sun, vec3f(0.2126, 0.7152, 0.0722))), CL.g.w);   // the low sun's softening (sim/clouds.js LOW_SUN)
   if (moonLit) { li.sun = MOON_DECK * moonShare() * transAt(rC, max(s.y, 0.0)) * (1.0 - smoothstep(-0.14, -0.07, sunS.y)) * F.storm.y; }
   let skyL = LIGHT.sky.rgb / PI * CL.g.y;
   let skyC = mix(vec3f(dot(skyL, vec3f(0.2126, 0.7152, 0.0722))), skyL, CL.g.z);

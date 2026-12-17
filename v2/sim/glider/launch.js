@@ -41,7 +41,7 @@ import { RIDGE, ridgeTrack, ridgeOf, clearOf, climbOf, canopyOf } from './ridgeL
 export const LAUNCH = Object.freeze({
   reach: [2500, 3500], ring0: 300, ringStep: 150, bearings: 24,
   minH: 60, roomM: 250, slopeDeg: [10, 38], waterM: 2000, waterStep: 50, townCoverM: 500, townUrban: 0.1, townNameM: 600,
-  authoredIns: 0.4, apartM: 1200, darkElevDeg: 3, darkHour: 17.5,
+  authoredIns: 0.4, apartM: 1200, darkElevDeg: -4, darkHour: 17.5,   // a launch flies the sunset and the first of the dusk; darker than that glides the hour
   height: [300, 450], clearM: 150, aheadM: 600, probes: 8, raiseM: 50, maxM: 550, circleM: 32, rollInM: 25,
   bands: { para: [200, 300] },
   // the sailplane starts at the tow's release, over the lake: the release point up to offM off the nearest shore toward the chosen slope
