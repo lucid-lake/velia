@@ -269,9 +269,9 @@ fn marchSeg(ro: vec3f, dir: vec3f, s: vec3f, t0: f32, t1: f32, n: i32, jit: f32,
     let b = baseDensity(p);
     if (b.d > 0.0) {
       let m = cellAt(p);   // M5e: v1's storm hooks: dense towers (hard cauliflower edges, dark bases), the sky's light scattered in sideways
-      // air mode: where a key texel (t × KEY_PX m) is wider than the detail's cells (44–175 m) its erosion takes the mean (each texel
-      // a point of it drew the horizon's cumulus in key-texel squares and specks); near and in Sail the detail as before
-      let d = erodeK(b, smoothstep(${KEY.detailFadeM[0]}.0, ${KEY.detailFadeM[1]}.0, t * KEY_PX) * CL.i.x) * smoothstep(0.0, 20.0, t) * handW(t) * (1.0 + 1.6 * m * CL.d.w);
+      // air mode: where a key texel (t × KEY_PX m) is wider than the detail's cells (44–175 m) its erosion takes detailFar of the mean
+      // (each texel a point of it drew the horizon's cumulus in key-texel specks; all of it blurred them): near and in Sail the detail as before
+      let d = erodeK(b, smoothstep(${KEY.detailFadeM[0]}.0, ${KEY.detailFadeM[1]}.0, t * KEY_PX) * ${KEY.detailFar} * CL.i.x) * smoothstep(0.0, 20.0, t) * handW(t) * (1.0 + 1.6 * m * CL.d.w);
       if (d > 0.002) {
         var od = 0.0;
         for (var k = 0; k < NL; k++) {

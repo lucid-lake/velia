@@ -44,7 +44,8 @@ export const KEY = Object.freeze({
   noise: 64, weather: 256, driftMul: 1.5,        // the 3D noise's side, the weather map's side, the drift's share of the wind (v1's 1.5)
   cutM: 100,                                     // an eye jump past this re-bakes the whole key at once (a camera cut)
   jumpM: 1000,                                   // air mode: only a jump past this in one frame does (a launch, a retry)
-  detailFadeM: [12, 36],                         // air mode: a key texel this wide (m) at the sample takes the detail's mean (cloudDensity fade)
+  detailFadeM: [24, 60], detailFar: 0.6,         // air mode: a key texel this wide (m) at the sample takes detailFar of the detail's mean (cloudDensity fade):
+                                                 // the far cumulus keep a share of their lobes, the key-texel specks dimmed
 });
 
 export const keySizeFor = (pixels) => (pixels < KEY.phonePx ? KEY.phone : KEY.desktop);
@@ -165,7 +166,9 @@ export function cloudLightMatch(sunElevDeg, M = LIGHT_MATCH, L = LOW_SUN) {
 //            gradient into the core, never a stencil cut; edgePow its cover's rise with the density (thin edges see the blue through)
 //   open     the film's opening light: with the sun over open.mu (sine) the deck breaks into cells over the blue (the field and the
 //            cells' levels raised by field, cells; the depth × 1 − depth): broken golden cells at 20:00, not heavy masses
-//   rim      the sun's way through the deck: three taps toward it rim.m m apart (wider with the distance: × 1 + t / rim.km), the light
+//   rim      the sun's way through the deck: two reads toward it at rim.at × rim.m (wider with the distance: × 1 + t / rim.km), each
+//            the cells' mean over a footprint rim.cone of that step (cone-filtered: point taps of the thresholded cells stepped at each
+//            shifted edge, a dark contour inside every cell), × rim.gain (the three taps' optical depth); the light
 //            left e^(−rim.k × (the way's density + thin[0] × the depth)), cut under rim.floor (no dim orange: brown); away from the
 //            sun's bearing × rim.away (the side the sun lights faces the eye): the sun-facing edge of every mass a gold rim; once the
 //            sun has left the lake × rim.after (the afterglow lights the deck through: rose cells, not slate with a rim; afterMirror of it in the lake's mirror,
@@ -182,11 +185,11 @@ export function cloudLightMatch(sunElevDeg, M = LIGHT_MATCH, L = LOW_SUN) {
 //            fields' edges wider by mirrorEdge of the noise's range there; mirrorK its share there: the waves mix it with the
 //            blue between); lakeKm the lake over the sea (render/sky.js SUN.lakeAltKm)
 export const HIGH_DECK = Object.freeze({ deg: [11, 5, -6.5, -9], cover: [0.02, 0.24], drift: 2.5, lakeKm: 1.897,
-  alto: Object.freeze({ km: 4.6, tileM: [64000, 6000, 2100, 900], mix: [0.45, 0.35, 0.2], cells: [0.41, 0.85, 0.35], depthW: 0.45, warpM: [30000, 300], tau: 5.0, lo: 0.46, hi: 0.96 }),
+  alto: Object.freeze({ km: 4.6, tileM: [64000, 6000, 2100, 900], mix: [0.45, 0.35, 0.2], cells: [0.36, 0.74, 0.35], depthW: 0.45, warpM: [30000, 900], tau: 5.0, lo: 0.46, hi: 0.96 }),
   cirrus: Object.freeze({ km: 8.2, tileM: [60000, 26000], fineM: [20000, 6000], breakM: 3500, streak: [0.42, 0.78], warpM: [70000, 3500], turn: 0.5, tau: 0.4, lo: 0.52, hi: 0.92 }),
   gap: Object.freeze({ tint: [0.58, 0.7, 1.0], mu: [0.02, 0.35] }), open: Object.freeze({ mu: [0.03, 0.08], field: 0.07, cells: 0.09, depth: 0.6 }), edgePow: 1.1,
   sun: 0.035, last: [0.06, 0.012], arch: [0.03, 0.009, 0.014], body: 1.7, bodyTint: [0.7, 0.79, 0.97], coreDim: 0.72, bodyOut: 2.0, litCover: 2.0, litPow: 1.6, away: 0.5, awayTint: [2.0, 1.0, 0.8], awaySoft: 0.6, afterK: 0.3,
-  rim: Object.freeze({ m: 260, km: 12, k: 0.8, floor: 0, away: 0.3, after: 0.3, afterMirror: 0.5, at: [1.0, 2.5], gain: 1.2, cone: 0.6, soft: 0.08 }),
+  rim: Object.freeze({ m: 260, km: 12, k: 0.8, floor: 0.1, away: 0.3, after: 0.3, afterMirror: 0.5, at: [1.0, 2.5], gain: 1.3, cone: 0.35 }),
   thin: [2.0, 2.3], edgeWarm: [1.12, 0.94, 0.6],
   hue: Object.freeze({ mu: [0.06, 0.02, 0.0, -0.025], col: [[2.3, 0.85, 0.02], [2.4, 0.66, 0.0], [2.5, 0.5, 0.02], [1.9, 0.6, 0.9]] }), fwd: [1.0, 4], farKm: 170, px: 0.0012, mirrorPx: 60, mirrorEdge: 0.12, mirrorK: 0.15 });
 // the deck's share (0–1) for a sun elevation (degrees), the cumulus deck's coverage and the storm
@@ -194,26 +197,13 @@ export function highDeckShare(sunElevDeg, coverage, storm = false, H = HIGH_DECK
   if (storm) return 0;
   return (1 - smooth01(H.deg[1], H.deg[0], sunElevDeg)) * smooth01(H.deg[3], H.deg[2], sunElevDeg) * smooth01(H.cover[0], H.cover[1], coverage);
 }
-// The deck's noise tile: side × side RGBA values in 0..1 (Float32Array), four tileable fields, each stretched to the whole range and
-// deterministic by the seed. R and A soft value noise (five octaves from 4 cells: a lattice of seeded values under a quintic): the
-// deck's broad field and the cirrus's streaks. G and B the altocumulus's cells: a Perlin-Worley slice (five Perlin octaves from 4
-// cells remapped by a three-octave Worley fBm, the Nubis billow), so a cell is a rounded mass with narrow creases between, not the
-// value noise's marbled swirl
+// The deck's noise tile: side × side RGBA values in 0..1 (Float32Array), four fields of soft value noise (five octaves from 4
+// cells, each tileable: a lattice of seeded values under a quintic), each stretched to the whole range. Deterministic by the seed.
 export function highDeckTile(side, seed = 1) {
   const out = new Float32Array(side * side * 4), f = new Float32Array(side * side);
   for (let ch = 0; ch < 4; ch++) {
     f.fill(0);
-    if (ch === 1 || ch === 2) {
-      const s = seed * 32 + ch * 8, P = [0, 1, 2, 3, 4].map((o) => perlin2(4 << o, s + o)), Wn = [worley2(4, s + 11), worley2(8, s + 12), worley2(16, s + 13)];
-      for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
-        const u = x / side, v = y / side;
-        let pn = 0, a = 0.5, n = 0;
-        for (let o = 0; o < 5; o++) { const p = 4 << o; pn += P[o](u * p, v * p) * a; n += a; a *= 0.5; }
-        pn = pn / n * 0.5 + 0.5;
-        const w = Wn[0](u * 4, v * 4) * 0.625 + Wn[1](u * 8, v * 8) * 0.25 + Wn[2](u * 16, v * 16) * 0.125;
-        f[y * side + x] = w + pn * (1 - w);   // remap(perlin, 0, 1, worley, 1): a dome over each Worley cell, the Perlin between
-      }
-    } else for (let o = 0, a = 0.5; o < 5; o++, a *= 0.5) {
+    for (let o = 0, a = 0.5; o < 5; o++, a *= 0.5) {
       const p = 4 << o, lat = new Float32Array(p * p), wx = new Float32Array(side), ix = new Int32Array(side);
       for (let j = 0; j < p; j++) for (let i = 0; i < p; i++) lat[j * p + i] = hash3(i, j, 7, seed * 32 + ch * 8 + o);
       for (let x = 0; x < side; x++) { const u = x / side * p; ix[x] = Math.floor(u); wx[x] = fade(u - ix[x]); }
@@ -308,31 +298,6 @@ export function worley(x, y, z, p, seed) {
     d2 = Math.min(d2, dx * dx + dy * dy + dz * dz);
   }
   return 1 - Math.min(1, Math.sqrt(d2));
-}
-// gradient noise and inverted Worley on a plane (a 2-D tile, period p cells), each seeded lattice hashed once: perlin2's gradient
-// angles and worley2's feature points, p × p each; perlin2 roughly in [−1, 1]
-function perlin2(p, seed) {
-  const gx = new Float32Array(p * p), gy = new Float32Array(p * p);
-  for (let j = 0; j < p; j++) for (let i = 0; i < p; i++) { const th = hash3(i, j, 0, seed) * 6.283185; gx[j * p + i] = Math.cos(th); gy[j * p + i] = Math.sin(th); }
-  return (x, y) => {
-    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, i0 = wrap(xi, p), i1 = wrap(xi + 1, p), j0 = wrap(yi, p) * p, j1 = wrap(yi + 1, p) * p;
-    const u = fade(fx), v = fade(fy);
-    return lerp(lerp(gx[j0 + i0] * fx + gy[j0 + i0] * fy, gx[j0 + i1] * (fx - 1) + gy[j0 + i1] * fy, u),
-      lerp(gx[j1 + i0] * fx + gy[j1 + i0] * (fy - 1), gx[j1 + i1] * (fx - 1) + gy[j1 + i1] * (fy - 1), u), v) * 1.4;
-  };
-}
-function worley2(p, seed) {
-  const ox = new Float32Array(p * p), oy = new Float32Array(p * p);
-  for (let j = 0; j < p; j++) for (let i = 0; i < p; i++) { ox[j * p + i] = hash3(i, j, 0, seed); oy[j * p + i] = hash3(i, j, 0, seed + 1); }
-  return (x, y) => {
-    const xi = Math.floor(x), yi = Math.floor(y);
-    let d2 = 9;
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-      const k = wrap(yi + j, p) * p + wrap(xi + i, p), dx = xi + i + ox[k] - x, dy = yi + j + oy[k] - y;
-      d2 = Math.min(d2, dx * dx + dy * dy);
-    }
-    return 1 - Math.min(1, Math.sqrt(d2));
-  };
 }
 const remap = (v, a, b, c, d) => c + ((v - a) / (b - a)) * (d - c);
 // the shape (Perlin-Worley billows remapped by a low Worley fBm: the Nubis base) and the detail (a Worley fBm), on the

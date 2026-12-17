@@ -245,24 +245,30 @@ test('round 2: the drawn sky lifted through the blue hour, darker past it, the n
   for (let e = -12; e <= 10; e += 0.25) assert.ok(Math.abs(skyMatchStrength(e + 0.25) - skyMatchStrength(e)) < 0.3, `no jump at ${e}°`);
 });
 
-test('the high deck: the sun\'s way through the altocumulus is two cone-filtered reads (no point taps of the thresholded field), its cells\' edge wide', () => {
+test('the high deck: the sun\'s way through the altocumulus is two cone-filtered reads (no point taps of the thresholded field), the rim\'s cut kept', () => {
   const r = CLOUD_READ(1), way = r.split('\n').find((l) => l.includes('if (kind == 0)'));
   const reads = way.slice(way.indexOf('way =')).match(/highAlto\(([^)]*)\)/g) ?? [];
   assert.ok(reads.length >= 1 && reads.length <= 2, `${reads.length} reads on the way`);
-  for (const c of reads) assert.ok(/fRw, fTw/.test(c) && /\bew\b/.test(c), `each read over the widened footprint and the soft edge: ${c}`);
-  assert.ok(/let cone = length\(rq\)/.test(r), 'the footprint as wide as the step toward the sun');
-  const [lo, hi] = HIGH_DECK.alto.cells;
-  assert.ok(hi - lo >= 0.42, `the cells' smoothstep ${lo}..${hi}: wide (main's 0.36..0.74 drew a hard edge)`);
-  assert.equal(HIGH_DECK.rim.floor, 0, 'no cut under the rim\'s light: it falls into the shade');
-  assert.ok(HIGH_DECK.alto.warpM[1] <= 300, 'the warp a few hundred metres: no marbled swirl');
+  for (const c of reads) assert.ok(/fRw, fTw/.test(c), `each read over the widened footprint: ${c}`);
+  assert.ok(/let cone = length\(rq\) \* [0-9.]+; let fRw = max\(fR, cone\)/.test(r), 'the footprint a share of the step toward the sun');
+  const { rim } = HIGH_DECK;
+  assert.ok(rim.cone >= 0.25 && rim.cone <= 0.6, `the cone ${rim.cone} of the step: wide enough to smooth the shifted edges, narrow enough to keep the rim`);
+  // the two reads × gain carry the three taps' optical depth through a cell's core (a full cell: 3 against gain × 2)
+  assert.ok(Math.abs(rim.gain * rim.at.length - 3) < 0.5, `gain ${rim.gain} × ${rim.at.length} reads near the three taps' 3`);
+  assert.ok(rim.at[1] <= 3.5 && rim.at[0] >= 1, 'the reads inside the taps\' reach');
+  assert.equal(rim.floor, 0.1, 'the cut under the rim\'s light kept: no dim orange, brown, in the shade');
+  assert.deepEqual(HIGH_DECK.alto.cells, [0.36, 0.74, 0.35], 'the cells\' field as approved');
 });
 
-test('air mode\'s far key: where a texel is wider than the detail\'s cells the erosion takes the detail\'s mean (no key-texel specks); faded 0 it is the old rule', () => {
+test('air mode\'s far key: where a texel is wider than the detail\'s cells the erosion takes detailFar of the detail\'s mean (specks dimmed, lobes kept); faded 0 it is the old rule', () => {
   const q = { shape: 0.9, wR: 0.6, wG: 0.5, h: 0.2, coverage: 0.6, type: 0.35 };
-  const far = [0, 0.3, 0.7, 1].map((detail) => cloudDensity({ ...q, detail, fade: 1 }));
-  assert.ok(far.every((v) => v === far[0]) && far[0] > 0, `far: one density whatever the detail (${far.map((v) => v.toFixed(3))})`);
-  assert.ok(Math.abs(cloudDensity({ ...q, detail: 0.2 }) - cloudDensity({ ...q, detail: 0.8 })) > 0.1, 'near: the detail erodes');
+  const spread = (fade) => { const v = [0, 0.3, 0.7, 1].map((detail) => cloudDensity({ ...q, detail, fade })); return Math.max(...v) - Math.min(...v); };
+  const near = spread(0), far = spread(KEY.detailFar);
+  assert.ok(near > 0.1, 'near: the detail erodes');
+  assert.ok(far > 0.25 * near && far < 0.6 * near, `far: a share of the lobes kept (${far.toFixed(3)} of ${near.toFixed(3)}), the specks dimmed`);
+  assert.equal(spread(1), 0, 'fade 1: the mean alone');
   assert.equal(cloudDensity({ ...q, detail: 0.2, fade: 0 }), cloudDensity({ ...q, detail: 0.2 }));
   const texelAt = (t) => t * 2 * Math.PI / KEY.desktop[0];
-  assert.ok(texelAt(3500) < KEY.detailFadeM[0] && texelAt(12500) > KEY.detailFadeM[1], 'the fade from about 4 km to 12 km on the desktop key: two texels a cycle of the detail\'s finest cells (44 m)');
+  assert.ok(texelAt(7500) < KEY.detailFadeM[0] && texelAt(20000) > KEY.detailFadeM[1], 'the fade from about 8 km to 20 km on the desktop key: the far cumulus keep their lobes to 8 km');
+  assert.ok(KEY_WGSL('struct Frame { x: vec4f }', KEY.desktop).includes(`t * KEY_PX) * ${KEY.detailFar} * CL.i.x)`), 'the key march scales the fade by detailFar');
 });

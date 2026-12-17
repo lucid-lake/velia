@@ -65,16 +65,16 @@ fn highShell(d: vec3f, hKm: f32, kind: i32, tau: f32, pxK: f32, acc: vec4f) -> v
   // the deck at the film's opening light (the sun over open[1]'s sine) broken into cells over the blue: fewer, smaller thick masses
   let op = smoothstep(${f(H.open.mu[0])}, ${f(H.open.mu[1])}, s.y);
   // the sun's way through the deck (rq: rim.m toward it, wider with the distance by rim.km, so a far cell keeps a lit edge a few
-  // pixels wide), cone-filtered: two reads at rim.at × rq, each over a footprint as wide as the step (the tile's coarser mips: the
-  // field's mean over the cone, not a point of it) with the cells' edge widened by rim.soft, × rim.gain. The light left at a point
+  // pixels wide), cone-filtered: two reads at rim.at × rq, each over a footprint rim.cone of the step (the tile's coarser mips: the
+  // field's mean over the cone, not a point of it), × rim.gain. The light left at a point
   // is e^(−rim.k × the density on the way): the sun-facing edge of every mass lit, its far side and its core in the mass's own
   // shade, falling off smoothly (point taps of the thresholded field stepped at each shifted edge: a dark contour inside every cell)
   let rq = sh * (${f(H.rim.m)} * (1.0 + t / ${f(H.rim.km)}));
   let cone = length(rq) * ${f(H.rim.cone)}; let fRw = max(fR, cone); let fTw = max(fT, cone);
   var dd = vec2f(0.0); var way = 0.0;
-  let e = select(0.0, ${f(H.mirrorEdge)}, pxK > 1.0); let ew = e + ${f(H.rim.soft)};
-  if (kind == 0) { dd = highAlto(q, hd, fR, fT, k, e, op); way = ${f(H.rim.gain)} * (highAlto(q + rq * ${f(H.rim.at[0])}, hd, fRw, fTw, k, ew, op).x + highAlto(q + rq * ${f(H.rim.at[1])}, hd, fRw, fTw, k, ew, op).x); }
-  else { dd = highCirrus(q, hd, fR, fT, k, e); way = 3.0 * highCirrus(q + rq, hd, fRw, fTw, k, ew).x; }
+  let e = select(0.0, ${f(H.mirrorEdge)}, pxK > 1.0);
+  if (kind == 0) { dd = highAlto(q, hd, fR, fT, k, e, op); way = ${f(H.rim.gain)} * (highAlto(q + rq * ${f(H.rim.at[0])}, hd, fRw, fTw, k, e, op).x + highAlto(q + rq * ${f(H.rim.at[1])}, hd, fRw, fTw, k, e, op).x); }
+  else { dd = highCirrus(q, hd, fR, fT, k, e); way = 3.0 * highCirrus(q + rq, hd, fRw, fTw, k, e).x; }
   let dn = dd.x; let depth = dd.y * (1.0 - ${f(H.open.depth)} * op);
   // its cover: the optical depth's own soft rise (no stencil cut), the thin edges and the gaps between see through to the blue
   let a = (1.0 - exp(-pow(dn, ${f(H.edgePow)}) * tau)) * k * exp(-t / ${f(H.farKm)}) * select(1.0, ${f(H.mirrorK)}, pxK > 1.0);   // the lake's mirror: the waves mix the deck with the blue between
