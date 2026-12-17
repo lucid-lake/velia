@@ -25,7 +25,7 @@
 //   sailTargets() → the seated pilot's targets (render/figureRig.js) in this frame; sailHead(k, out) the head's frame without the figure
 //   sailPoints() → the fuselage's line from the nose to the tail (the shadow's capsule: render/glider.js SHAPES)
 //   wingAt(s, c, up) → a point of the wing's skin (up true: the top)   bodyAt(z) → { yc, a, top, low, e }: the fuselage's section at z
-//   bulgeAt(z) → the canopy's bubble over the fuselage's top   glassTop(z, x) → the glass's (or the skin's) top at z, x across
+//   bulgeAt(z) → the canopy's bubble over the fuselage's top
 //   podAt(i, j) → a point of the instrument pod's shroud (i round its outline, j from its visor forward)
 import { meshBuilder, SLOT, VF } from './gliderMesh.js';
 import { readModel } from './craftModels.js';
@@ -189,11 +189,6 @@ export function bodyAt(z) {
 }
 // the canopy's bubble over the fuselage's top at z (0 at its ends, bulgeM at its peak)
 export const bulgeAt = (z) => { const t = (z - CANOPY.z0) / (CANOPY.z1 - CANOPY.z0); if (t <= 0 || t >= 1) return 0; const k = t < CANOPY.peakAt ? t / CANOPY.peakAt : (1 - t) / (1 - CANOPY.peakAt); return CANOPY.bulgeM * Math.sin((Math.PI / 2) * k) ** CANOPY.pow; };
-// the top of the canopy's glass (or the fuselage's skin outside it) at z, x across: the section's superellipse lifted by the bubble
-export function glassTop(z, x = 0) {
-  const b = bodyAt(z), q = Math.min(1, Math.abs(x) / b.a);
-  return b.yc + (b.top + bulgeAt(z)) * Math.max(0, 1 - q ** b.e) ** (1 / b.e);
-}
 
 // the pod's point round its outline (i: 0 the right foot, over the top, 1 the left foot) and along (j: 0 its visor's lip over the face,
 // 1 its front at the coaming)

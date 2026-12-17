@@ -683,8 +683,8 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     let dv = distance(F.cam.xyz, p);
     if (dv > TU.forest.x) {
       let c = canopyAt(p.xz);
-      // (none from high in the air, the air canopy's weight: seen from above the rise is bumps and walls of the 8 m grid that stretch
-      // the crowns drawn on them, and no skyline needs it)
+      // (none from high in the air, the air canopy's weight: seen from above the rise is only bumps and walls of the 8 m grid under
+      // the canopy's calm tone, and no skyline needs it)
       p.y += c.y * (1.0 - pow(1.0 - c.x, 4.0)) * canopyIn(p.xz) * (1.0 - forestNear(dv)) * ${CANOPY.lift.toFixed(3)} * smoothstep(2.0, 30.0, p.y) * (2.0 - max(TU.forest.w, 1.0));
     }
   }
@@ -839,7 +839,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // the closed stand the camera saw, its shade and the ground between, so a wooded ridge seen from a wing reads as forest, not as
     // specks on a grey floor (the open ground below keeps the understory)
     let flCards = mix(fl, ph.rgb, top * smoothstep(${FLOOR_PHOTO.a.toFixed(1)}, ${FLOOR_PHOTO.b.toFixed(1)}, fp));
-    // (from high in the air the canopy surface's crowns stand past the cards too, forest/lod.js airReach: the floor between them theirs)
+    // (from high in the air the canopy surface stands for the forest past the cards, forest/lod.js airReach: the floor there is its own)
     if (TU.forest.w > 0.5) { A = mix(A, flCards, fshare * max(forestNear(dist), max(TU.forest.w - 1.0, 0.0)) * cardsHere); }
     // the open ground between the stands (the photo's bare and brush classes on a slope the cover calls wooded: decomposed-granite
     // sand under manzanita and huckleberry oak) takes the same understory, a share of the photo's own light and dark kept: de-lit from
@@ -1084,7 +1084,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // air mode's canopy map (render/canopyMap.js): round the eye each tree's own shadow along the sun and its crown's shade under it
     // (the sky's light too) take the place of the stand's mean shade, so the floor between the crowns is lit and each tree stands on
     // the ground by its shadow; under a low sun, or past the map's texel, the stand's own mean where it is darker (cmapShadow)
-    // (from high in the air, past the cards, the canopy surface's crowns cast their own: forest/lod.js airReach, the blanket below)
+    // (from high in the air, past the cards, the canopy surface's calm tone takes the cards' place: forest/lod.js airReach, the blanket below)
     let cmS = cmW * mix(1.0, forestNear(dist) * cardsHere, max(TU.forest.w - 1.0, 0.0));
     if (cmW > 0.0) { floorSh = mix(floorSh, 1.0 - cmapShadow(cm, p.xz, fp, s), cmS); skyK = skyAO * (1.0 - ${CANOPY_MAP_LOOK.skyUnder.toFixed(2)} * cm.x * cmW); }
     // under the air drape the photo's crowns hold their own shade (DRAPE_LOOK)

@@ -38,7 +38,7 @@ export const AIR_FLOOR = Object.freeze({
   olive: Object.freeze([1.0, 0.9, 0.92]),
   oliveAt: Object.freeze([1500, 4000]),   // m from the eye over which the olive falls to none
   gainAt: Object.freeze([350, 900]),   // m from the eye over which the gain falls to none (the far hills keep their look)
-  lowSun: 0.8,          // and under a low sun (its sine 0.1 to 0.35) up to 1 + this: the crowns' lit tops, not a slope's mean (render/forest.js airLift)
+  lowSun: 0.8,          // and under a low sun (its sine 0.1 to 0.35) up to 1 + this: the crowns' lit tops, not a slope's mean (render/terrain.js: the air bed's gain)
   bedFloor: 0.35,       // under the cards: the floor's share in a closed stand (the cards' duff between their crowns)
   bed: 0.75,           // under the cards: the surface's value (the stand's lower crowns, in their shade: a dark plain bed)
 });

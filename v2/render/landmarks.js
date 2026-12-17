@@ -315,12 +315,11 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
     (stats.extras ??= {})[key] = st;
     return live ? { ...st, write: (fn) => { fn(V, FLOATS); device.queue.writeBuffer(v, 0, V); } } : st;
   }
-  let flagsDue = false, shown = true;
+  let flagsDue = false;
   return {
     stats, load, prime: () => load(), addParts,
     get ruinHidden() { return ruinHidden; },
     hideRuin(v = true) { ruinHidden = !!v; },   // the owner's ruling (2026-11-18): v1's ruin off where no tea house replaces it
-    get shown() { return shown; }, set shown(v) { shown = !!v; },   // the in-page A/B (tools/v2-ab-world.mjs): every draw off and on
     get flags() { return flags; }, get sites() { return flagSites; },
     // each frame (fill): the scene's time for the waterfall; the flags from the wind at windT (the wind's clock), their wave on
     // waveT (the scene's); off (a race: the towns' piers are cut, and the flags with them) the cloth stays as it was
@@ -337,7 +336,7 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
     },
     // after the towns (opaque): the ruin and the house, the poles and the cloth (flags: not in a race)
     draw(pass, c, { flags: fOn = true } = {}) {
-      if (!R || !shown) return;
+      if (!R) return;
       pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
       pass.setPipeline(reg.get('landmarks')); pass.setVertexBuffer(0, vbuf); pass.setIndexBuffer(ibuf, 'uint16');
       const s0 = ruinHidden ? R.solid : R.ruin, n0 = ruinHidden ? R.solid.count : R.ruin.count + R.solid.count;   // [ruin][solid]: one draw
@@ -354,7 +353,7 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
     },
     // after the sky (blended, no depth written): the waterfall's ribbon and its foam, then the added sets' contact shadows
     drawBlend(pass, c) {
-      if (!R || !shown) return;
+      if (!R) return;
       pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
       pass.setPipeline(reg.get('landmarks-blend'));
       if (R.blend.count) { pass.setVertexBuffer(0, vbuf); pass.setIndexBuffer(ibuf, 'uint16'); pass.drawIndexed(R.blend.count, 1, R.blend.first); c.calls++; c.triangles += R.blend.count / 3; }

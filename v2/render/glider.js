@@ -73,7 +73,8 @@ import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HAN
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
 import { GLIDER_LOOK_WGSL, LOOK, HZ_N, DYE, throughTint } from './gliderLook.js';
 import { buildParaMesh, PARA_DYE, LINE, LINE_LOOK, LINE_ROW, RISER_MAILLON, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
-import { SAIL_SHED } from '../sim/glider/tumble.js';   // the sailplane's shed panel's joint and tip as built
+import { SAIL_SHED } from '../sim/glider/tumble.js';
+import { FX } from '../sim/glider/crashFx.js';   // the crash's mote kinds   // the sailplane's shed panel's joint and tip as built
 import { buildSailMesh, buildSailCockpit, DOOR, YAW_STRING, PANEL_POD, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, BODY as SAIL_BODY, COCKPIT_SUN_WGSL, COCKPIT_SUN, FRAME_CODE, sailTargets, sailHead, sailPoints, SEAT, SEAT_BACK, SEAT_PART, WHEELS, SPOILER } from './sailplaneMesh.js';
 import { createGliderPilotRender, proneHead, pilotTargets, waveTargets, runTargets, pilotLook, SEAT_HARNESS, PILOT_LOOK, GLOVE, COCKPIT_BOUNCE } from './gliderPilot.js';
 import { CAP_FORM, HEAD_LOOK, BRIM_SHADE, FACE_AO } from './pilotHead.js';
@@ -109,13 +110,13 @@ const CABLE_MAX = 32;   // the winch cable's spans at most (living/gliderPlayer.
 // the winch's cable: 5 mm synthetic rope, its sheath a pale weathered grey (the albedo, linear); a far span keeps minCover of its pixel,
 // so the line from the hook to the drum still reads as a line
 const CABLE = Object.freeze({ r: 0.0025, alb: Object.freeze([0.42, 0.41, 0.37]), minCover: 0.6 });
-// the splash's foam on the lake (crashFx's sheet, kind 8: its radius in the record's y): one thin sheet flat on the water at y m, its
+// the splash's foam on the lake (crashFx's sheet, kind 6: its radius in the record's y): one thin sheet flat on the water at y m, its
 // spreading edge a ring ring wide (a share of the radius) at edge of the alpha, wandering wob of the radius round the sheet and broken
 // along its length, a little whiter than the film inside it (fill); its alpha varied by a soft noise lace m across down to grain of it
 // (never holes: one sheet, not blotches); at most max (the water shows through it everywhere); its colour a thin film's (albedo alb:
 // wet foam over dark water, never cotton-white)
 export const FOAM_SHEET = Object.freeze({ y: 0.04, ring: 0.2, edge: 0.42, wob: 0.24, fill: 0.11, lace: 0.7, grain: 0.45, max: 0.18, alb: 0.42 });
-// a falling twig from a struck crown (crashFx kind 7): a stick len m long, aspect its width's share, tumbling end over end at spin rad/s;
+// a falling twig from a struck crown (crashFx kind 5): a stick len m long, aspect its width's share, tumbling end over end at spin rad/s;
 // a clump of needles (kind 1) a sliver needleAspect as wide as long, never a round dot
 export const TWIG = Object.freeze({ len: 0.18, aspect: 0.22, needleAspect: 0.4, spin: 7, alb: Object.freeze([0.16, 0.1, 0.05]) });
 // the motes' colours (linear, by kind): a thermal's pollen, a crown's needles (a brown-green: dead and live needles mixed, lit as
@@ -1454,26 +1455,26 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
 }
 // the motes: camera-facing quads, at least 1.5 px across with the alpha scaled to keep their energy
 @group(2) @binding(1) var<storage, read> MO: array<vec4f>;
-// a record's alpha carries its kind: alpha + 2 × kind (0 a thermal's mote; the crash's 1 needles, 2 dust, 3 spray, 7 a twig, 8 the
-// foam sheet: sim/glider/crashFx.js; 4 the feet's skim, sim/glider/skim.js: finer drops than a crash's, many close to the eye)
+// a record's alpha carries its kind: alpha + 2 × kind (0 a thermal's mote; the crash's 1 needles, 2 dust, 3 spray, 5 a twig, 6 the
+// foam sheet: sim/glider/crashFx.js FX; 4 the feet's skim, sim/glider/skim.js: finer drops than a crash's, many close to the eye)
 struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a: f32, @location(2) world: vec3f, @location(3) @interpolate(flat) kind: u32 }
 @vertex fn vsMote(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> MV {
   let m = MO[ii]; let corner = vec2f(f32(vi & 1u) * 2.0 - 1.0, f32((vi >> 1u) & 1u) * 2.0 - 1.0);
-  let kind = u32(clamp(floor(m.w * 0.5), 0.0, 8.0));
+  let kind = u32(clamp(floor(m.w * 0.5), 0.0, 6.0));
   let alpha = m.w - 2.0 * f32(kind);
   var o: MV; o.q = corner; o.kind = kind;
   // the foam sheet (FOAM_SHEET): a quad flat on the lake, its radius the record's y
-  if (kind == 8u) {
+  if (kind == ${FX.water.foam.kind}u) {
     let w = vec3f(m.x, ${f(FOAM_SHEET.y)}, m.z) + vec3f(corner.x, 0.0, corner.y) * m.y;
     o.pos = F.viewProj * vec4f(w, 1.0); o.a = alpha; o.world = w; return o;
   }
   let cp = F.viewProj * vec4f(m.xyz, 1.0);
-  let sizeM = array<f32, 8>(0.006, 0.05, 0.4, 0.04, 0.022, 0.0, 0.0, ${f(TWIG.len / 2)})[kind]; let rN = sizeM * 2.1445 / max(cp.w, 0.1);   // its radius on the screen (NDC, the 50° lens), at least 1.5 px
+  let sizeM = array<f32, 6>(0.006, 0.05, 0.4, 0.04, 0.022, ${f(TWIG.len / 2)})[kind]; let rN = sizeM * 2.1445 / max(cp.w, 0.1);   // its radius on the screen (NDC, the 50° lens), at least 1.5 px
   let rMin = 3.0 * F.res.w; let r = max(rN, rMin);
   // a twig or a clump of needles: a thin stick (TWIG; the needles' a stubbier sliver) turning in the screen's plane at its own rate
   var c = corner;
-  if (kind == 7u || kind == 1u) { let h = fract(sin(f32(ii) * 12.9898) * 43758.5453); let an = h * 6.2831853 + F.cam.w * ${f(TWIG.spin)} * (h - 0.5);
-    let sc = vec2f(corner.x, corner.y * select(${f(TWIG.needleAspect)}, ${f(TWIG.aspect)}, kind == 7u)); c = vec2f(sc.x * cos(an) - sc.y * sin(an), sc.x * sin(an) + sc.y * cos(an)); }
+  if (kind == ${FX.trees.twigKind}u || kind == 1u) { let h = fract(sin(f32(ii) * 12.9898) * 43758.5453); let an = h * 6.2831853 + F.cam.w * ${f(TWIG.spin)} * (h - 0.5);
+    let sc = vec2f(corner.x, corner.y * select(${f(TWIG.needleAspect)}, ${f(TWIG.aspect)}, kind == ${FX.trees.twigKind}u)); c = vec2f(sc.x * cos(an) - sc.y * sin(an), sc.x * sin(an) + sc.y * cos(an)); }
   let gain = select(1.0, 40.0, kind == 0u);   // a thermal's mote carries a faint alpha; the crash's carry their own
   o.pos = vec4f(cp.xy + c * r * cp.w * vec2f(F.res.y * F.res.z, 1.0), cp.zw);
   o.a = alpha * min(1.0, (rN / r) * (rN / r)) * gain; o.world = m.xyz; return o;
@@ -1484,7 +1485,7 @@ struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a
   let sky = ambientAt(vec3f(0.0, 1.0, 0.0));
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   // the foam sheet: a thin film of white water with its spreading edge a little whiter, broken into lace, the lake through it all
-  if (v.kind == 8u) {
+  if (v.kind == ${FX.water.foam.kind}u) {
     let rr = sqrt(r2);
     let dir = v.q / max(rr, 1e-4);
     let wob = (gn(dir * 1.7 + vec2f(4.0, 9.0)) - 0.5) * ${f(FOAM_SHEET.wob)};   // the edge's own wander round the sheet (still, never crawling)
@@ -1500,7 +1501,7 @@ struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a
   // the crash's spray and dust soft to their edge (a drop seen through its own blur, a puff of dust; never a hard pale dot)
   let edge = select(1.0 - r2, (1.0 - r2) * (1.0 - r2), v.kind == 3u || v.kind == 2u);
   let a = clamp(v.a * edge, 0.0, select(0.9, 0.6, v.kind == 0u));
-  let alb = select(array<vec3f, 5>(${MOTE_ALB.map(v3).join(', ')})[min(v.kind, 4u)], ${v3(TWIG.alb)}, v.kind == 7u);
+  let alb = select(array<vec3f, 5>(${MOTE_ALB.map(v3).join(', ')})[min(v.kind, 4u)], ${v3(TWIG.alb)}, v.kind == ${FX.trees.twigKind}u);
   // needles, twigs and dust: lit like leaves, bark and soil (the sun's diffuse share and the sky); spray: forward-scattering, as the motes
   let lit = select(alb * (sunPerp() * 0.3 + sky * 0.5), alb * (sunPerp() * (0.25 + hg * 2.0) + sky * 0.6), wet);
   let rgb = select(lit, alb * sunPerp() * hg * 0.8 + sky * 0.05, v.kind == 0u);

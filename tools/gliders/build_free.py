@@ -231,8 +231,8 @@ def para():
     spine = lambda t, off: [0, up[1] * t + back[1] * off, up[2] * t + back[2] * off]
     cara = lambda sg: [sg * 0.19, PA['pivot'][1], PA['pivot'][2]]
 
-    # the harness's shell (render/paraMesh.js HARNESS_SIDE: its walls wrap each hip from the back to the seat's front and rise toward the
-    # carabiners): a U of padded cloth swept along the body's side line from the shoulder blades down the back, round under the seat
+    # the harness's shell (its walls wrap each hip from the back to the seat's front and rise toward the carabiners): a U of padded
+    # cloth swept along the body's side line from the shoulder blades down the back, round under the seat
     # and forward under the thighs, its floor what the pilot rests on, its walls standing up round the body, its rim rolled; each
     # station: its point (y, z) on the line, the floor's half width, the walls' height in from it, the padding's thickness and the
     # pillow its outside swells by across the middle (the back protector's foam over the spine, flat at the seat)

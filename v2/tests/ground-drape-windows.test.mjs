@@ -6,14 +6,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGround } from '../render/ground.js';
-import { DRAPE, drapeWindow, drapeTiles } from '../terrain/photo.js';
+import { DRAPE, drapeWindow, drapeTiles, PHOTO_SETS, streamOrder, tileUrl } from '../terrain/photo.js';
 
 const BASE = 'http://velia.test/';
 const N = DRAPE.span, T = DRAPE.tile;
 const files = (cols, rows) => Object.fromEntries(Array.from({ length: cols * rows }, (_, k) => [`${k % cols}-${Math.floor(k / cols)}`, 1000]));
 const MAN = { tile: T, x0: 0, z0: 0, tiers: [{ name: 'fine', texel: 1, cols: 40, rows: 40, files: files(40, 40) }, { name: 'far', texel: 8, cols: 5, rows: 5, files: files(5, 5) }] };
 
-function stage(t, { hold = false } = {}) {
+function stage(t, { hold = false, base = false } = {}) {
+  const baseTiles = new Map(streamOrder(PHOTO_SETS.full, 0, 0).map((q) => [new URL(tileUrl('full', PHOTO_SETS.full[q.level], q), BASE).href, q]));
   const saved = {}, asked = [], held = [];
   const globals = {
     GPUTextureUsage: { TEXTURE_BINDING: 4, COPY_DST: 2, STORAGE_BINDING: 8, COPY_SRC: 1 }, GPUShaderStage: { COMPUTE: 4 }, GPUBufferUsage: { UNIFORM: 64, COPY_DST: 8 },
@@ -22,6 +23,8 @@ function stage(t, { hold = false } = {}) {
     Worker: class {
       postMessage({ id, url }) {
         const m = /photo\/air\/(\w+)\/(\d+-\d+)\.webp$/.exec(url);
+        const q = base && baseTiles.get(url);
+        if (q) { queueMicrotask(() => this.onmessage({ data: { id, w: q.w, h: q.h, data: new Uint8ClampedArray(4), bytes: 1000, ms: 0 } })); return; }
         if (!m) return;   // (a base tile or a detail strip: still on the wire)
         asked.push(`${m[1]}:${m[2]}`);
         const answer = () => this.onmessage({ data: { id, w: T, h: T, data: new Uint8ClampedArray(4), bytes: 1000, ms: 0 } });
@@ -44,7 +47,7 @@ function stage(t, { hold = false } = {}) {
   const errors = [];
   const g = createGround({ device, reg: { shader: () => ({}), add() {}, get: () => ({}) }, terrain, errors });
   const settle = async () => { for (let i = 0; i < 50; i++) { await new Promise((r) => setImmediate(r)); while (g.queued) g.pump(Infinity); } };
-  return { g, asked, held, writes, clears, made, recs, errors, settle };
+  return { g, asked, held, writes, clears, made, recs, errors, settle, baseTiles };
 }
 const place = (tier, tx, ty) => [(((tx % N) + N) % N) * T, (((ty % N) + N) % N) * T, DRAPE.layer0 + tier];
 
@@ -123,4 +126,16 @@ test('a tile that answers after its place went to another is not written; air mo
   assert.ok(S.made.filter((x) => x.label.startsWith('ground-photo-drape')).every((x) => x.dead), 'the array and the blank tile destroyed');
   assert.equal(S.g.stats.drape.on, false);
   S.g.stop();
+});
+
+test('the base tiles still queued when air mode is entered reach the drape\'s copy of the base: none left blank under the flight', async (t) => {
+  const S = stage(t, { base: true });
+  S.g.load([0, 0, 0]);   // (the detail strips stay on the wire)
+  for (let i = 0; i < 200 && S.g.queued < S.baseTiles.size; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(S.g.queued, S.baseTiles.size, 'every base tile landed, none pumped yet (a flight started while the photo streams)');
+  await S.g.loadDrape([10000, 0, 10000]); await S.settle();
+  assert.deepEqual(S.errors, []);
+  const baseWrites = S.writes.filter((o) => o[2] < DRAPE.layer0).map(String);
+  const want = [...S.baseTiles.values()].map((q) => String([q.px, q.py, q.layer]));
+  assert.deepEqual(baseWrites.sort(), want.sort(), 'each queued base tile written into the drape\'s base layers in its own place');
 });
