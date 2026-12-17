@@ -1,0 +1,22 @@
+{
+  "name": "cloud-base",
+  "shot": 15,
+  "about": "Through the cloud: the sailplane inside the launch thermal's cumulus, white all round, then out through its veils into the sun over the south shore.",
+  "duration": 5,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "ski-run", "hour": 15, "weather": "fair", "seed": 1 },
+  "craft": "sailplane",
+  "flight": "arcade",
+  "start": "ready",
+  "pin": 30,
+  "view": "chase",
+  "place": { "cloud": -120, "y": 1150, "headingDeg": 270 },
+  "clean": true,
+  "preroll": 1.5,
+  "inputs": [
+    { "t": -999, "hold": ["KeyW"] },
+    { "t": -1, "hold": [] }
+  ],
+  "stills": [0.5, 2.5, 4.5]
+}

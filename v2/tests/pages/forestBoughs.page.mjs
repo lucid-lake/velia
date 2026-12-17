@@ -2,28 +2,40 @@
 // over the dense pines above South Lake Tahoe (living/airScene.js forest) in air mode,
 //   100 m straight down at noon: a crown carries its needle tufts, lit on their tops and dark between, not a smooth blur: the mean step
 //     of the brightness between neighbouring pixels inside the crowns (dark green) is over BOUGH_MIN;
-//     and each crown has a sun side and a shade side: the crowns' brightness spreads over SPREAD_MIN levels (a standard deviation;
-//     the bed under the cards is dark and plain, no painted crowns under them: round 1's pale ghosts there added about 2 levels);
+//     and each crown has a sun side and a shade side: the crowns' brightness spreads (a standard deviation) over SPREAD_OVER of the
+//     aerial photo's own there, the drape's tiles drawn at the frame's scale and heading (the cards' crowns add their lit and shaded
+//     sides to the photo's soft ones; flat crowns or pale ghosts under them would not. A fixed 21 levels judged the cards on a dark
+//     plain bed; the ground is now the photo, whose spread at this scale is what its source resolves: 12 here from 1.25 m, 21 on
+//     the west shore from 0.6 m);
 //     and the floor between them is duff in shade, not a pale tan: the pale share of that frame is under PALE_NEAR;
 //   30 m straight down at noon: no near meshes (seen from above a mesh's crown is its boughs' star; the cards' crowns are rounded);
 //   300 m straight down at noon: the forest is the terrain's canopy surface, not cards (from that high the cards draw only near the eye,
 //     forest/lod.js AIR_CARDS): under CARDS_300 cards drawn (main drew about 3,500 rounded crowns there, a field of broccoli), while 100 m
 //     straight down the cards stand round the eye (over CARDS_100);
-//   300 m straight down at noon: the stand reads closed, as the orthomosaic of Emerald Point does (0.94 of it canopy, its mean luma 82):
-//     the canopy (green over red: the crowns and the understory between them) is over CLOSED_MIN of the frame, and its mean
-//     brightness within LIT_RANGE (the crowns were 40 % darker than the real ones);
-//     and the crowns stand as a forest's do, never in a lattice of dots: the brightness's radial power spectrum has no ring at one
-//     spacing over its neighbours (the bump, a frequency's power over the geometric mean of its power at 1.6 × below and above it, the
-//     mean of four 256-pixel patches) under LATTICE_MAX (round 1's jittered 5 m grid read 2.66, this round 2.05; the orthomosaic of Emerald Point at
-//     the same 0.3 m a pixel 1.9);
+//   300 m straight down at noon: the stand reads closed, as the orthomosaic of Emerald Point does (0.94 of it canopy):
+//     the canopy (green over red: the crowns and the understory between them) is over CLOSED_MIN of the frame;
+//     and it is as bright as the aerial photo was flown: over the frame's middle (LIT_R pixels round its centre) the canopy's mean
+//     brightness is within LIT_MATCH of the photo's own there (the drape's tiles at the frame's scale and heading, with the slope's
+//     shading the build took out of them put back at the photo's sun: the manifest's sun and strength, the slope from the height
+//     field). The game's noon sun stands where the photo's did, so the two frames are one view (a draped slope turned from the sun
+//     read 0.68 of its photo; level ground 0.83);
+//     and the crowns stand as a forest's do, never in a lattice of dots or a weave: the brightness's radial power spectrum has no ring
+//     at one spacing over its neighbours (the bump, a frequency's power over the geometric mean of its power at RING × below and above
+//     it, the mean of four 256-pixel patches) under LATTICE_MAX. RING is narrow: a lattice's ring is one spacing wide, while a photo
+//     magnified past its texel loses its power above that texel all at once, and a wide ratio (1.6) read that edge as a ring (3.8 on
+//     the raw 1.25 m photo of this slope). At 1.25 the raw photo here reads 1.8, the west shore's 0.6 m photo 1.6, the orthomosaic of
+//     Emerald Point 1.6; the ground detail's tile repeating over this slope read 3.7;
 //   800 m straight down at noon: the stand closes (the fill reaches that far, the crowns widen, the floor between them is the stand's
 //     shade): the pale bare floor is under PALE_MAX of the frame, where it was a third;
 //     and no lime or yellow patches among the dark conifer greens: the lime share of the frame is under LIME_MAX (it was 4 %; the orthomosaic of Emerald Point, its sunlit tops, 3.2 %);
-//   100 m, 32 deg down, at 19:00: the forest is not near black under a low sun: the crowns' (the green pixels') mean brightness is over GOLD_MIN.
+//   100 m, 32 deg down, at 19:00: the forest is not near black under a low sun: the crowns' (the green pixels') mean brightness is over
+//     GOLD_MIN (no aerial photo is flown that late, so the limit is the game's own: 36 with the cards' lighter crowns; the near pines
+//     now carry the photo's dark needles, 2.8 levels less in this frame, so 33. The drape too dark read 30).
 // Run by `npm run test:pages:v2 -- forestBoughs` (LAKESHORE_BASE set), or node v2/tests/pages/forestBoughs.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
 import { AIR_SCENES } from '../../living/airScene.js';
+import { DRAPE } from '../../terrain/photo.js';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -31,7 +43,7 @@ const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : nul
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const W = 1280, H = 720, LATTICE_MAX = 2.3, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_RANGE = [60, 90], BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 36, LIME_MAX = 0.03, SPREAD_MIN = 21, PALE_NEAR = 0.06;
+const W = 1280, H = 720, LATTICE_MAX = 2.3, RING = 1.25, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_MATCH = [0.85, 1.1], LIT_R = 250, BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 33, LIME_MAX = 0.03, SPREAD_OVER = 1.5, PALE_NEAR = 0.06;
 const S = AIR_SCENES.forest;
 const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
 // the crowns' detail: the mean step of the brightness between horizontal neighbours, over the pixels of the crowns (dark and green)
@@ -62,14 +74,18 @@ function spread(p) {
   for (let i = 0; i < p.data.length; i += 4) { const L = luma(p.data, i); if (p.data[i + 1] > p.data[i] && p.data[i + 1] >= 0.9 * p.data[i + 2] && L < 110) { n++; s += L; s2 += L * L; } }
   return Math.sqrt(s2 / n - (s / n) ** 2);
 }
-// the canopy (a pixel green over red) as a share of the frame, and its mean brightness
-function canopy(p) {
-  let n = 0, s = 0;
-  for (let i = 0; i < p.data.length; i += 4) if (p.data[i + 1] >= p.data[i]) { n++; s += luma(p.data, i); }
-  return { share: n / (W * H), mean: s / Math.max(n, 1) };
+// the canopy (a pixel green over red) as a share of the frame (or of its middle: within r pixels of the centre), and its mean brightness
+function canopy(p, r = Infinity) {
+  let n = 0, s = 0, all = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (Math.hypot(x - W / 2, y - H / 2) > r) continue;
+    const i = (y * W + x) * 4; all++;
+    if (p.data[i + 1] >= p.data[i]) { n++; s += luma(p.data, i); }
+  }
+  return { share: n / all, mean: s / Math.max(n, 1) };
 }
 // the lattice's bump (above): a radix-2 FFT of each Hann-windowed patch's brightness, its radial power, the largest bump over the
-// crowns' frequencies (spacings of 3 to 40 pixels), averaged over four patches of the frame
+// crowns' frequencies (spacings of 3 × RING to 40 pixels), averaged over four patches of the frame
 function fft(re, im) {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
@@ -99,14 +115,36 @@ function lattice(p) {
     }
     for (let r = 0; r < N / 2; r++) pw[r] /= Math.max(cnt[r], 1);
     let best = 0;
-    for (let k = Math.ceil(N / 40); k <= Math.floor(N / 3 / 1.6); k++) best = Math.max(best, pw[k] / Math.sqrt(pw[Math.floor(k / 1.6)] * pw[Math.floor(k * 1.6)]));
+    for (let k = Math.ceil(N / 40); k <= Math.floor(N / 3 / RING); k++) best = Math.max(best, pw[k] / Math.sqrt(pw[Math.floor(k / RING)] * pw[Math.floor(k * RING)]));
     sum += best;
   }
   return sum / 4;
 }
 const greens = (p) => { let s = 0, n = 0; for (let i = 0; i < p.data.length; i += 4) if (p.data[i + 1] > p.data[i] && p.data[i + 1] >= p.data[i + 2]) { s += luma(p.data, i); n++; } return s / Math.max(n, 1); };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
-const meshes = {}, cards = {};   // the near meshes and the cards drawn in each view, by its name
+const meshes = {}, cards = {}, photos = {};   // the near meshes and the cards drawn in each view, and its aerial photo, by its name
+// the aerial photo of a straight-down view's ground: the drape's tiles (the finest level that holds the frame) drawn as the frame is,
+// agl m up with the scene's heading up; flown: the slope's shading at the photo's sun, which the build took out of the tiles, as a
+// factor on their brightness (tools/ground/build_drape.py: the manifest's sun and strength; the slope from the height field)
+async function photoOf(page, agl) {
+  const o = await page.evaluate(async ([x, z, hd, agl, W, H, dir, manifest]) => {
+    const url = (f) => new URL(f, document.baseURI).href, man = await fetch(url(manifest)).then((r) => r.json());
+    const s = 2 * agl * Math.tan(27.5 * Math.PI / 180) / H, R = Math.hypot(W, H) / 2 * s, T = man.tile;
+    const L = man.levels.find((l) => x - R > l.x0 && z - R > l.z0 && x + R < l.x0 + l.w * l.texel && z + R < l.z0 + l.h * l.texel), t = L.texel;
+    const i0 = Math.floor((x - R - L.x0) / t / T), i1 = Math.floor((x + R - L.x0) / t / T), j0 = Math.floor((z - R - L.z0) / t / T), j1 = Math.floor((z + R - L.z0) / t / T);
+    const src = new OffscreenCanvas((i1 - i0 + 1) * T, (j1 - j0 + 1) * T), sc = src.getContext('2d');
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) sc.drawImage(await createImageBitmap(await fetch(url(`${dir}${L.name}/${i}-${j}.webp`)).then((r) => r.blob())), (i - i0) * T, (j - j0) * T);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const c = cv.getContext('2d'), h = hd * Math.PI / 180, up = [Math.sin(h), -Math.cos(h)], rt = [Math.cos(h), Math.sin(h)], X0 = L.x0 + i0 * T * t - x, Z0 = L.z0 + j0 * T * t - z;
+    c.setTransform(t * rt[0] / s, -t * up[0] / s, t * rt[1] / s, -t * up[1] / s, W / 2 + (X0 * rt[0] + Z0 * rt[1]) / s, H / 2 - (X0 * up[0] + Z0 * up[1]) / s);
+    c.drawImage(src, 0, 0);
+    const fh = (a, b) => window.__velia.terrain.field.height(a, b), d = 60;
+    return { png: cv.toDataURL('image/png').split(',')[1], gx: (fh(x + d, z) - fh(x - d, z)) / (2 * d), gz: (fh(x, z + d) - fh(x, z - d)) / (2 * d), sun: man.sun, strength: man.strength };
+  }, [S.at[0], S.at[1], S.headingDeg, agl, W, H, DRAPE.dir, DRAPE.manifest]);
+  const a = o.sun.az * Math.PI / 180, e = o.sun.el * Math.PI / 180, sun = [Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)];
+  const lam = Math.max((-o.gx * sun[0] + sun[1] - o.gz * sun[2]) / Math.hypot(o.gx, 1, o.gz), 0.05) / sun[1];
+  return { ...PNG.sync.read(Buffer.from(o.png, 'base64')), flown: 1 / Math.min(1.6, Math.max(0.6, 1 / (1 + o.strength * (lam - 1)))) };
+}
 // the scene in air mode at the hour, then the camera pinned: agl m over the scene, pitch deg down (90: straight down), a frame each
 async function views(hour, list) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
@@ -131,7 +169,7 @@ async function views(hour, list) {
   }, [S.at[0], S.at[1], S.headingDeg]);
   await page.addStyleTag({ content: '* { visibility: hidden !important } canvas { visibility: visible !important }' });
   const out = [];
-  for (const [agl, pitch, name] of list) {
+  for (const [agl, pitch, name, photo] of list) {
     await page.evaluate(async ([a, p]) => {
       const V = window.__velia; window.__shot = { agl: a, pitch: p };
       for (let i = 0; i < 90; i++) await V.renderOnce();
@@ -143,13 +181,14 @@ async function views(hour, list) {
     const shot = await page.screenshot({ type: 'png' });
     if (SHOTS) (await import('node:fs')).writeFileSync(`${SHOTS}-${name}.png`, shot);
     out.push(PNG.sync.read(shot));
+    if (photo) photos[name] = await photoOf(page, agl);
   }
   check(errors.length === 0, `no page errors at ${hour}:00 (${errors[0] ?? 'none'})`);
   await page.close();
   return out;
 }
 try {
-  const [d100, d300, d800] = await views(12, [[30, 90, 'd30'], [100, 90, 'd100'], [300, 90, 'd300'], [800, 90, 'd800']]).then((v) => v.slice(1));
+  const [d100, d300, d800] = await views(12, [[30, 90, 'd30'], [100, 90, 'd100', true], [300, 90, 'd300', true], [800, 90, 'd800']]).then((v) => v.slice(1));
   check(meshes.d30 === 0, `30 m straight down: the crowns are the rounded cards, no near mesh's star of boughs (${meshes.d30} near meshes)`);
   check(cards.d300 >= 0 && cards.d300 < CARDS_300, `300 m straight down: the canopy surface is the forest, ${cards.d300} cards drawn (under ${CARDS_300})`);
   check(cards.d100 > CARDS_100, `100 m straight down: the cards stand round the eye, ${cards.d100} drawn (over ${CARDS_100})`);
@@ -157,12 +196,15 @@ try {
   check(c3.share > CLOSED_MIN, `300 m straight down: the canopy is ${(100 * c3.share).toFixed(1)} % of the frame (over ${100 * CLOSED_MIN} %)`);
   const lat = lattice(d300);
   check(lat < LATTICE_MAX, `300 m straight down: no lattice of crowns, the spectrum's bump ${lat.toFixed(2)} (under ${LATTICE_MAX})`);
-  check(c3.mean > LIT_RANGE[0] && c3.mean < LIT_RANGE[1], `300 m straight down: the canopy's mean brightness ${c3.mean.toFixed(1)} (${LIT_RANGE[0]} to ${LIT_RANGE[1]})`);
+  // (the factor is on linear light: on the tiles' sRGB brightness its 1 / 2.2 power)
+  const lit = canopy(d300, LIT_R).mean, flown = canopy(photos.d300, LIT_R).mean * photos.d300.flown ** (1 / 2.2);
+  check(lit > LIT_MATCH[0] * flown && lit < LIT_MATCH[1] * flown, `300 m straight down: the canopy's mean brightness ${lit.toFixed(1)}, the aerial photo's as flown ${flown.toFixed(1)} (${LIT_MATCH[0]} to ${LIT_MATCH[1]} of it)`);
   const b = boughs(d100), pl = pale(d800);
   check(b.n > 20000 && b.step > BOUGH_MIN, `100 m straight down: the crowns' boughs step ${b.step.toFixed(2)} levels between pixels over ${b.n} crown pixels (over ${BOUGH_MIN})`);
   check(pl < PALE_MAX, `800 m straight down: the bare pale floor is ${(100 * pl).toFixed(1)} % of the frame (under ${100 * PALE_MAX} %)`);
   const sp = spread(d100), pn = pale(d100);
-  check(sp > SPREAD_MIN, `100 m straight down: the crowns' brightness spreads ${sp.toFixed(1)} levels (over ${SPREAD_MIN}): a sun side and a shade side`);
+  const sp0 = spread(photos.d100);
+  check(sp > SPREAD_OVER * sp0, `100 m straight down: the crowns' brightness spreads ${sp.toFixed(1)} levels, the aerial photo's ${sp0.toFixed(1)} (over ${SPREAD_OVER} of it): a sun side and a shade side`);
   check(pn < PALE_NEAR, `100 m straight down: the pale floor is ${(100 * pn).toFixed(1)} % of the frame (under ${100 * PALE_NEAR} %)`);
   const li = lime(d800);
   check(li < LIME_MAX, `800 m straight down: lime and yellow patches are ${(100 * li).toFixed(1)} % of the frame (under ${100 * LIME_MAX} %)`);

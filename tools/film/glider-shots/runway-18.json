@@ -1,0 +1,22 @@
+{
+  "name": "runway-18",
+  "shot": 7,
+  "about": "Runway 18: the approach over South Lake Tahoe's streets, the runway ahead. The wing is placed over the town on the line to the course's approach point and the scripted pilot flies it on; a high eye behind holds the roofs below and the runway beyond.",
+  "duration": 6,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "ski-run", "hour": 10, "seed": 1 },
+  "craft": "hang",
+  "flight": "arcade",
+  "course": "runway-18",
+  "start": "course",
+  "pin": 30,
+  "place": { "x": 8880, "z": 3850, "agl": 200, "headingDeg": 162 },
+  "camera": { "kind": "track", "off": [5, 12, -36], "fov": 36, "tau": 1.2, "aim": [0, -8, 80] },
+  "clean": true,
+  "preroll": 1.5,
+  "inputs": [
+    { "t": -999, "auto": true }
+  ],
+  "stills": [1, 3, 5]
+}

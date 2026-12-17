@@ -1,0 +1,21 @@
+{
+  "name": "tea-time",
+  "shot": 6,
+  "about": "Tea time: the last 4.5 s of the scripted pilot's approach to Fannette's flat rock, the flare and the touchdown, then the end card. A high, far eye riding behind the wing, so the rock reads whole and the target's rings stay small.",
+  "duration": 6,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "fannette", "hour": 9, "seed": 1 },
+  "craft": "hang",
+  "flight": "arcade",
+  "course": "tea-time",
+  "start": "course",
+  "pin": 30,
+  "camera": { "kind": "track", "off": [-14, 14, -38], "fov": 32, "tau": 1.2, "aim": [5, -1, 0] },
+  "clean": { "keep": ["card"] },
+  "preroll": 53.3,
+  "inputs": [
+    { "t": -999, "auto": true }
+  ],
+  "stills": [1, 4, 5.5]
+}
