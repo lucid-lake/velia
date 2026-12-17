@@ -41,7 +41,9 @@
 //   G.surface(x, z)  the crowns, the ground or the lake there (m above the lake: the surface a wing meets)
 //   G.sky()          the cumulus over the strong thermals round the craft while it flies (sim/thermalClouds.js; render/clouds.js air), or null
 //   G.stats()   the flight, the air, the camera (the page hook, the tests, the captures; shown: where the wing was last drawn, or null;
-//               eye: the last view's lens; wind: the air's horizontal wind at the craft [x, z] m/s; hour: the page's hour); its state
+//               eye: the last view's lens; wind: the air's horizontal wind at the craft [x, z] m/s; hour: the page's hour; craft: its
+//               place, heading and bank (deg), airspeed and climb (m/s), path (the flight path's angle, deg up), agl (the feet over
+//               the surface, m) and vario (the dial's, m/s)); its state
 //               'launch' while an entry waits (the pipelines, the trees) or its launch is still
 //               searched under the veil (no wing yet), 'winch' lined up or under the winch (winch: its state, its height over the
 //               ground, the runway; held while the veil is down), else the landing's (sim/glider/landing.js)
@@ -1230,7 +1232,7 @@ export function createGliderPlayer(ctx) {
       const c = S.craft;
       return { active: S.active, craftId: polar.id, mode: flightOf(S.pro), arcade: S.pro || !c ? null : { brake: +c.brake.toFixed(2), flow: +c.flow.toFixed(2) }, swing: { roll: +(drawnSwing.roll / DEG).toFixed(2), pitch: +(drawnSwing.pitch / DEG).toFixed(2) }, brake: brake.map((b) => +b.toFixed(2)), state: S.pending || (S.active && !c) ? 'launch' : S.run ? (S.run.going ? 'run' : 'stand') : S.winch ? 'winch' : land.state,
         winch: S.winch ? { state: S.winch.W.state, aglM: +S.winch.W.pose.aglM.toFixed(1), runway: S.launch?.winch?.id ?? null, held: S.winch.W.state === 'wait' && !!ctx.dark?.() } : null, end: land.end, view: cam.mode, upright: +S.upright.toFixed(2), gear: +S.gear.toFixed(2), launch: S.launch ? { site: S.launch.site.source, id: S.launch.site.id, at: S.launch.at.p, heading: +S.launch.at.heading.toFixed(3), ridge: !!S.launch.ridge, ramp: S.launch.ramp?.id ?? null, runway: S.launch.winch?.id ?? null } : null,
-        craft: c ? { x: +c.p.x.toFixed(1), y: +c.p.y.toFixed(1), z: +c.p.z.toFixed(1), heading: +(c.heading / DEG).toFixed(1), bank: +(c.bank / DEG).toFixed(1), airspeed: +FM.airspeed(c).toFixed(2), climb: +(c.v.y + c.w.y).toFixed(2) } : null,
+        craft: c ? { x: +c.p.x.toFixed(1), y: +c.p.y.toFixed(1), z: +c.p.z.toFixed(1), heading: +(c.heading / DEG).toFixed(1), bank: +(c.bank / DEG).toFixed(1), airspeed: +FM.airspeed(c).toFixed(2), climb: +(c.v.y + c.w.y).toFixed(2), path: +(Math.atan2(c.v.y - (c.drop ?? 0), Math.hypot(c.v.x, c.v.z)) / DEG).toFixed(2), agl: +(c.p.y - polar.footM - surface(c.p.x, c.p.z)).toFixed(2), vario: +S.vario.toFixed(2) } : null,
         air: air.view(), wind: [+airRec.wx.toFixed(2), +airRec.wz.toFixed(2)], hour: +ctx.hour().toFixed(2),
         motes: moteN, tReal: +tReal.toFixed(2), loop: S.loop?.state ?? null, pass: S.lastHeli ? { ...S.lastHeli } : null, sound: { ...sound },
         crash: show.stats(), tFlight: +S.tFlight.toFixed(2), retries: S.retries, kept: retries.count, trees: canopy.trees,

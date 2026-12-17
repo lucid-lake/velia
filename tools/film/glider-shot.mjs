@@ -32,6 +32,13 @@
 //     "marks": false,                           a course flown without its world marks (the gates, the banners, the target's rings)
 //     "inputs": [ { "t": 0.4, "run": true }, { "t": 1, "hold": ["KeyW"] }, { "t": 2, "auto": true }, { "t": 3, "key": "r" },
 //                 { "t": 4, "click": "<css selector>" } ],   the hands on the take's clock (s from frame 0)
+//     "pilot": [ { "do": "skim", "agl": 5, "s": 2 }, { "do": "carve", "side": "right", … }, … ],   the take flown with the player's own
+//                                               keys (pilot.mjs: its manoeuvres), from the preroll's first frame: each frame the craft's
+//                                               state is read and A, D, W, S, Space, C and R are pressed and let go on the page
+//     "dpr": 2,                                 the page drawn that dense (a desktop player's screen: "page": [1536, 864] at 2 is a
+//                                               3072 × 1728 frame) and the clip scaled to "size", so the game's UI stays crisp
+//     "panel": true,                            the keys panel (H) left open
+//     "cursor": true,                           a drawn pointer while the pilot's mouse is on the menu card (a "card" manoeuvre)
 //     "ui": true,                               a card take: frames from the menu card, no Launch by the runner (the inputs click)
 //     "page": [960, 540],                       the page's size in CSS px when not the frame's (a card take drawn twice as dense: its words twice as large)
 //     "holdLoading": s }                        a card take: the air loading screen's course list held that long once it shows
@@ -52,10 +59,23 @@ export function takeRate(shot) {
 export const takeFrames = (shot) => Math.round(shot.duration * takeRate(shot));
 
 // a probe's frame: the take's own page (the same CSS size, so the HUD and the card sit where the take's do) drawn at `height` px
-// high; { size: [w, h], scale: the device pixels per CSS px, page: [w, h] in CSS px }. No height: the take's own size.
+// high; { size: [w, h], scale: the device pixels per CSS px, page: [w, h] in CSS px }. No height: the take's own size (with "dpr"
+// the page is drawn that dense and the clip scaled down to size).
 export function frameSize(shot, height = null) {
   const [W, H] = shot.size, page = shot.page ?? shot.size, k = height ? height / H : 1;
-  return { size: [Math.round(W * k), Math.round(H * k)], scale: W * k / page[0], page };
+  return { size: [Math.round(W * k), Math.round(H * k)], scale: shot.dpr && !height ? shot.dpr : W * k / page[0], page };
+}
+
+// A "card" manoeuvre's hands (pilot.mjs), as a player's: Esc opens the menu card over the flight, then the mouse goes to the Glider
+// page, the craft, Arcade or Sim, the course's row and Launch, one click at a time. → [{ key } | { click: <css selector> }], each
+// with s: the seconds it is given before the next (the card's own motion)
+export function cardSteps(m) {
+  const steps = [{ key: 'Escape', s: 1.2 }, { click: '#lk-load .lk-ledger [data-vb=glider]', s: 0.7 }];
+  if (m.craft) steps.push({ click: `#lk-load .lk-craft[data-craft=${m.craft}]`, s: 0.6 });
+  if (m.flight) steps.push({ click: `#lk-load .lk-fm[data-fm=${m.flight === 'sim' ? 'pro' : 'arcade'}]`, s: 0.6 });
+  if (m.course) steps.push({ click: '#lk-load .lk-ledger [data-lr=course]', s: 0.6 }, { click: `#lk-cond [data-pc="course:${m.course}"]`, s: 0.7 });
+  if (m.launch !== false) steps.push({ click: '#lk-load .lk-links .lk-go', s: 0.4 });
+  return steps;
 }
 
 // The preroll's steps: n frames before frame 0, as [frames, single] runs. A run with single false is stepped in one call (drawn,

@@ -537,6 +537,19 @@ export const POLICIES = Object.freeze({
   sceneMsaa: { fixed: true, axes: 'quirks', aliases: '?msaa=1|4 (the URL pins the count)',
     why: 'the levels\' own MSAA (4 at L0-L1, 1 at L2-L3); msaa-per-sample: 1 at every level (this GPU path shades each sample at 4x)',
     tier: (p) => (p.quirks.includes('msaa-per-sample') ? 'one' : 'level') },
+  // the scene's 4x MSAA resolved by tone (v2/render/resolve.js: each sample weighted by 1 / (1 + its exposed brightness), so a bright
+  // sky behind a thin mast or leech keeps the edge's steps). Where the scene draws at 4 samples (L0-L1) at or under 3.4 Mpx
+  // (render/resolve.js toneResolveAt; a larger desk frame keeps the hardware resolve); a phone draws no 4x level by default; the
+  // msaa-per-sample path draws every level at 1x
+  hdrResolve: { fixed: true, axes: 'form, quirks', aliases: '?hdrresolve=0 (the hardware resolve), =1 (on)',
+    why: 'the scene\'s 4x samples averaged by tone (render/resolve.js) on a desktop or a tablet at L0-L1 up to 3.4 Mpx; off on a phone and on the msaa-per-sample path; ?hdrresolve=0 the hardware average',
+    tier: (p, c) => (c.flags.hdrresolve === '0' ? 'off' : c.flags.hdrresolve === '1' ? 'on' : !desktopLike(p) || p.quirks.includes('msaa-per-sample') ? 'off' : 'on') },
+  // SMAA 1x (v2/render/smaa.js) on the frames the scene draws at one sample: an iPad at Battery (L2-L3), the msaa-per-sample desk,
+  // any level at MSAA 1. Its three passes cost about 0.5 ms at the iPad's 0.95 Mpx, more than a phone held at 30 fps should pay:
+  // a phone only with ?postaa=1 (the A/B)
+  postAA: { fixed: true, axes: 'form', aliases: '?postaa=0 (off), =1 (on, a phone too)',
+    why: 'SMAA 1x on the frames drawn at MSAA 1 (an iPad at Battery, the msaa-per-sample desk, L2-L3) on a desktop or a tablet; none at MSAA 4; a phone only with ?postaa=1',
+    tier: (p, c) => (c.flags.postaa === '0' ? 'off' : c.flags.postaa === '1' ? 'on' : p.form === 'phone' ? 'off' : 'on') },
   // where the deferred pipelines compile when this load's compiles hold the page's thread (held-compiler, seen in its frames: WebKit
   // with a cold shader cache): the card waits for the whole build order (night, storm, the fireworks and the view under the water too),
   // so none compiles in play; elsewhere it waits for the first view's groups and the rest builds in the background
