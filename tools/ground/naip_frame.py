@@ -55,13 +55,13 @@ _box = lambda n: tuple(LEVELS[n][k] for k in ('x0', 'z0', 'x1', 'z1'))
 # its boxes (and every finer tier's) reach: x0, z0, x1, z1 in world m. src: the fetched files it is averaged from; q: its WebP quality;
 # from: the tier it is the box mean of instead (the coarsest: the whole basin in one layer, on the wire first)
 AIR_TIERS = (
-    dict(name='t0', texel=0.6, src='0.6m', q=84, boxes=(_box('airbay'), _box('airwest'),          # Emerald Bay, its walls, the Narrows, Fannette, the west wall's pines
+    dict(name='t0', texel=0.6, src='0.6m', q=82, boxes=(_box('airbay'), _box('airwest'),          # Emerald Bay, its walls, the Narrows, Fannette, the west wall's pines
                                                          (8200.0, 4800.0, 10000.0, 8500.0),     # Lake Tahoe Airport
                                                          (14200.0, -475.0, 15800.0, 1125.0),    # the hill above Stateline
                                                          _box('airzslope'))),
-    dict(name='t1', texel=1.0, src='0.6m', q=82, boxes=tuple(_box(n) for n in AIR_NEAR)),     # the west and south shores, South Lake Tahoe, Stateline
-    dict(name='t2', texel=2.5, src='1.25m', q=80, boxes=tuple(_box(n) for n in AIR_SHORE)),   # the rest of the shore and its slopes
-    dict(name='t3', texel=5.0, src='5.0m', q=80, boxes=(_box('airrim'),)),                    # the far high ground
+    dict(name='t1', texel=1.0, src='0.6m', q=76, boxes=tuple(_box(n) for n in AIR_NEAR)),     # the west and south shores, South Lake Tahoe, Stateline
+    dict(name='t2', texel=2.5, src='1.25m', q=68, boxes=tuple(_box(n) for n in AIR_SHORE)),   # the rest of the shore and its slopes
+    dict(name='t3', texel=5.0, src='5.0m', q=74, boxes=(_box('airrim'),)),                    # the far high ground
     dict(name='t4', texel=20.0, q=84, boxes=(_box('airrim'),), **{'from': 't3'}),
 )
 AIR_TILE = 512

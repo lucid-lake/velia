@@ -3,7 +3,8 @@
 // byte ceiling; a fine tile always has a coarser one under it; the glider's places lie in the tiers they were asked at; a window holds
 // the aim with room round it, moves by whole tiles and only past its hold, and no two of its tiles share a place (the GPU's bytes are
 // fixed); the stream order is the coarse basin first, then ring by ring from the aim, deterministic; a tier's record reads every point
-// of its window from its own tile's place; the source and its licence are recorded.
+// of its window from its own tile's place; the photo's shift onto the height map and its flights' matching are recorded, with the
+// source and its licence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync, existsSync, readdirSync } from 'node:fs';
@@ -12,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { DRAPE, drapeTileUrl, drapeWindow, drapeTiles, drapeOrder, drapeRecord, drapeGpuBytes, textureSize, PHOTO_SETS } from '../terrain/photo.js';
 import { AIR_PACK } from '../living/airPack.js';
 import { RUNWAY } from '../sim/runway.js';
+import { DRAPE_RELIGHT } from '../render/terrain.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const man = JSON.parse(readFileSync(resolve(ROOT, 'v2', DRAPE.manifest), 'utf8'));
@@ -176,6 +178,7 @@ test('the source is recorded: NAIP 2022, public domain, the service, its flights
   assert.ok(man.flights.length >= 1 && man.flights.every((d) => /^2022-\d\d-\d\d$/.test(d)), man.flights.join(', '));
   assert.ok(man.fetched.length >= 1);
   assert.equal(man.grade.gain, DRAPE.albedo, 'the shader\'s gain is the build\'s');
+  assert.equal(DRAPE_RELIGHT.slope, man.strength, 'the shader puts back the share of the slope\'s shading the build took out');
   const attr = readFileSync(resolve(ROOT, 'ATTRIBUTION.md'), 'utf8');
   assert.match(attr, /v2\/photo\/air/, 'ATTRIBUTION.md names the drape');
 });

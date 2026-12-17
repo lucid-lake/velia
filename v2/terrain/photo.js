@@ -26,8 +26,8 @@ export const LAYER = Object.freeze({ bay: 0, region: 1 });
 //   window follows; leadS, leadMax: the aim sits this many seconds of the flight's mean velocity ahead of the eye, at most this share of
 //   a window's span; tauS: the mean's time (a thermal's circles average out), cutM: a frame's move past which it starts again (a cut);
 //   ring: the stream's rings, in texels (below); lanes: the fetches in flight
-export const DRAPE = Object.freeze({ dir: 'photo/air/', manifest: 'photo/air/manifest.json', tile: 512, span: 8, tiers: 5, layer0: 2, bytes: 84e6, albedo: 0.36,
-  fade: 128, hold: 0.75, leadS: 20, leadMax: 0.25, tauS: 8, cutM: 400, ring: 1024, lanes: 6 });
+export const DRAPE = Object.freeze({ dir: 'photo/air/', manifest: 'photo/air/manifest.json', tile: 512, span: 8, tiers: 5, layer0: 2, bytes: 84e6, albedo: 0.55,
+  fade: 128, hold: 1, leadS: 20, leadMax: 0.25, tauS: 20, cutM: 400, ring: 1024, lanes: 6 });
 export const drapeTileUrl = (T, t) => `${DRAPE.dir}${T.name}/${t.tx}-${t.ty}.webp`;
 const mod = (a, n) => ((a % n) + n) % n;
 // a tier's window for an aim at (x, z): { tx0, ty0, nx, ny } in tiles. A tier that fits a window whole stays put; another keeps prev
