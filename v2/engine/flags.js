@@ -122,7 +122,8 @@ export const V2_ROWS = Object.freeze([
   str('cloudkey', 'stills: the cloud key\'s size, azimuth,elevation texels (render/clouds.js; 2048,512 a desktop\'s by default): ?cloudkey=16384,2048 for a 4K still, where a low cloud\'s texel spans 8 px'),
   num('cloudsteps', 0, 'stills: the cloud march\'s samples per ray (0: KEY.steps, 64)'),
   opt('filmcam', 'a film take (tools/film/glider.mjs): ?filmcam=1 lets the take put its own camera on the glider, a pose a frame '
-    + '(G.film(pose): a tripod, a fly-by, a side track, an orbit; tools/film/gliderCam.mjs); no player UI sets it'),
+    + '(G.film(pose): a tripod, a fly-by, a side track, an orbit, a rolling chase, a camera ship; tools/film/gliderCam.mjs) '
+    + 'and fly an arcade craft low over the lake hands off (G.lowPass(m)); no player UI sets it'),
   num('filmrate', 0,'M5e: a headless film\'s day clock, game seconds per sim second (tools/v2-film.mjs --timerate; 0: frozen, as every capture)'),
 ]);
 

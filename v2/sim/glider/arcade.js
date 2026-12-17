@@ -15,8 +15,9 @@
 //                                               rate (°/s)
 //   arcadeSpeeds(id) → { floorMs, cruiseMs, topMs, touchMs, glideRad }
 // ctl: { pitch −1..1 (+1 nose down to ARC.downDeg, −1 nose up to ARC.upDeg, 0 the hands-off glide), roll −1..1 (the bank, up to
-// ARC.bankDeg; let go and the wing levels), brake 0..1, flare 0..1 or a boolean, dragCd 0..1 (the skim's spray: speed lost) }; non-finite
-// reads as 0, outside is clamped.
+// ARC.bankDeg; let go and the wing levels), brake 0..1, flare 0..1 or a boolean, dragCd 0..1 (the skim's spray: speed lost), waterM
+// (a film take's low pass only: the height the guard keeps over the lake, in place of guard.waterM) }; non-finite reads as 0,
+// outside is clamped.
 // air: flight.js's record { wx, wy, wz, dw, dg, gw, gx, gz } read as the arcade's air: the craft moves with the mean air less the gusts
 // (gw, gx, gz), so a gust never pushes it off its line; dg rocks the drawn wing a little (c.rock). air.near (m, optional): the wing's
 // distance to the nearest trees, rock or water (Infinity or absent: none within reach), the flow's input.
@@ -134,7 +135,7 @@ function tick(c, ctl, air, groundY, dt, crownsY) {
   const land = c.settle ? 1 : 0, coming = land || c.flare > 0.01;
   // hands off, the guard: the path that clears the ground ahead, and a turn away from ground it cannot climb over (landing or
   // flaring: only ground rising ahead)
-  const handsOff = pitch === 0 && c.brake < 0.05, need = handsOff ? clearPath(c, groundY, crownsY, V, coming ? gY : NaN) : -Infinity;
+  const handsOff = pitch === 0 && c.brake < 0.05, waterM = ctl?.waterM >= 0 ? ctl.waterM : ARC.guard.waterM, need = handsOff ? clearPath(c, groundY, crownsY, V, coming ? gY : NaN, waterM) : -Infinity;
   const k = coming ? smooth(Z.topM, Z.fullM, hAgl) * Math.max(land, c.flare) : 0;
   // the air: the mean air less the gusts, eased in at ARC.shear m/s² per axis (a lift column's edge is felt, not a step); settling,
   // its drift fades (k), so the craft touches down at its own speed over the ground, whatever the wind
@@ -144,7 +145,7 @@ function tick(c, ctl, air, groundY, dt, crownsY) {
   c.w.z += clamp((fin(air?.wz) - fin(air?.gz)) * (1 - k) - c.w.z, -cap, cap);
   c.gw = fin(air?.gw);
   if (!handsOff || need < ARC.upDeg * DEG * ARC.guard.offK) c.guardTurn = 0;
-  else if ((need > ARC.upDeg * DEG * ARC.guard.turnK || c.guardTop > Math.max(c.p.y + reachUp(c, V), keepTop(gY, crownsY(c.p.x, c.p.z)))) && c.guardTurn === 0) c.guardTurn = lowerSide(c, crownsY, V);
+  else if ((need > ARC.upDeg * DEG * ARC.guard.turnK || c.guardTop > Math.max(c.p.y + reachUp(c, V), keepTop(gY, crownsY(c.p.x, c.p.z), waterM))) && c.guardTurn === 0) c.guardTurn = lowerSide(c, crownsY, V);
   // the bank: toward the stick's bank at the craft's roll rate; let go and the wing levels (or turns away with the guard, never so
   // steeply that the low tip comes within guard.tipM of the ground under the craft)
   const P = c.polar, tipMax = Math.asin(clamp((hAgl + P.footM + P.wingUpM - ARC.guard.tipM) / (P.spanM / 2), 0, 1));
@@ -207,21 +208,21 @@ function tick(c, ctl, air, groundY, dt, crownsY) {
   return c;
 }
 const A_FOOT = (c) => c.polar.footM;
-// the height the guard keeps over ground g (the lake: g ≤ 0), and over crowns standing at crowns there
-const clearTop = (g) => g + (g > 0 ? ARC.guard.landM : ARC.guard.waterM);
-const keepTop = (g, crowns) => Math.max(clearTop(g), g > 0 ? crowns + ARC.guard.crownM : -Infinity);
+// the height the guard keeps over ground g (the lake: g ≤ 0, waterM over it), and over crowns standing at crowns there
+const clearTop = (g, waterM) => g + (g > 0 ? ARC.guard.landM : waterM);
+const keepTop = (g, crowns, waterM) => Math.max(clearTop(g, waterM), g > 0 ? crowns + ARC.guard.crownM : -Infinity);
 // the guard's path: the steepest climb that keeps guard.landM over the ground (guard.waterM over the lake) at each of guard.aheadS
 // seconds of flight ahead, and guard.crownM over the crowns read every guard.crownStepM over that reach (a lone pine stands between
 // the seconds' points); landing (gHere: the ground under the craft), only where the ground there rises steeper than settle.riseK.
 // → the climb angle needed; the highest height to clear on that reach goes to c.guardTop
-function clearPath(c, groundY, crownsY, V, gHere) {
+function clearPath(c, groundY, crownsY, V, gHere, waterM) {
   const ux = Math.sin(c.heading), uz = -Math.cos(c.heading), Gd = ARC.guard;
   let need = -Infinity, top0 = -Infinity;
   for (const k of Gd.aheadS) {
     const d = Math.max(Gd.minM, V * k), g = groundY(c.p.x + ux * d, c.p.z + uz * d);
     if (Number.isFinite(gHere) && !(g - gHere > ARC.settle.riseK * d)) continue;
     if (!Number.isFinite(g)) continue;
-    const top = clearTop(g);
+    const top = clearTop(g, waterM);
     top0 = Math.max(top0, top); need = Math.max(need, Math.atan2(top - c.p.y, d));
   }
   c.guardTop = top0;

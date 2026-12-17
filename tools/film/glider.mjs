@@ -12,6 +12,10 @@
 // Writes into --out: <name>.mp4 (H.264 High, BT.709, 60 fps, silent), <name>-sheet.jpg (six frames), <name>-<t>s.png stills,
 // <name>.json (the cut log: the URL, the seed, the settings, the frame range, the craft and the camera twice a second, three
 // frames' hashes) and one line appended to cut-log.jsonl.
+// --camera <name>: the take shot from that one of the shot's "cameras" (the same seeded flight from another eye; the files are
+// named <name>-<camera>). The cut log's "flight" is the craft's place, heading and bank at every written frame: the same on every
+// camera of one flight (glider-cams.mjs renders several and checks it). A shot's "speed" (0.5: slow motion) steps the flight that
+// much of a frame's time a frame; every time in the shot file and on this command line stays in the flight's seconds.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync, rmSync, copyFileSync, existsSync } from 'node:fs';
@@ -19,14 +23,15 @@ import { resolve, basename } from 'node:path';
 import { ROOT, startVite, onSignals } from '../lib/serve.mjs';
 import { harness, SEEN } from '../../v2/tests/pages/lib/harness.mjs';
 import { GliderRig, fixedEye, ahead } from './gliderCam.mjs';
-import { takeQuery, takeFrames, cleanCss, frameSize, prerollRuns } from './glider-shot.mjs';
+import { takeQuery, takeFrames, takeRate, withCamera, flightRow, cleanCss, frameSize, prerollRuns } from './glider-shot.mjs';
 
 const argv = process.argv.slice(2), args = {};
 for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) { const k = argv[i].slice(2), v = argv[i + 1]; if (v === undefined || v.startsWith('--')) args[k] = true; else { args[k] = v; i++; } }
 if (!args.shot || !args.out) { console.log('node tools/film/glider.mjs --shot <file.json> --out <dir> [--base url] [--frames n] [--keep-frames] [--no-encode] [--stills t,t] [--probe [s]]'); process.exit(2); }
 
-const shot = JSON.parse(readFileSync(resolve(ROOT, args.shot), 'utf8'));
-const out = resolve(args.out), fps = shot.fps ?? 60, dt = 1 / fps, probe = args.probe != null, from = probe && args.probe !== true ? Math.round(Number(args.probe) * fps) : 0;
+const shot = withCamera(JSON.parse(readFileSync(resolve(ROOT, args.shot), 'utf8')), args.camera);
+// fps: the frames stepped a second of flight (a slow-motion take steps more of them than its clip plays a second)
+const out = resolve(args.out), fps = takeRate(shot), dt = 1 / fps, probe = args.probe != null, from = probe && args.probe !== true ? Math.round(Number(args.probe) * fps) : 0;
 const total = Math.min(takeFrames(shot), probe ? from + Number(args.frames ?? fps) : Number(args.frames ?? Infinity));
 const { size: [W, H], scale, page: [VW, VH] } = frameSize(shot, probe ? 720 : null), dir = resolve(out, `${shot.name}-frames`), DEG = Math.PI / 180, WARM_S = 0.25;
 const frame = (i) => resolve(dir, `f${String(i).padStart(5, '0')}.png`);
@@ -123,6 +128,7 @@ try {
       }, [shot.place, DEG], 'the place');
       if (!ok) throw new Error('the place: no craft, no column or no cloud there');
     }
+    if (shot.lowPass != null) await glider((g, m) => g.lowPass(m), shot.lowPass, 'the low pass');
     if (shot.marks === false) await glider((g) => g.marks(false), null, 'the course\'s marks hidden');
     if (shot.clean !== false) await t.page.addStyleTag({ content: cleanCss(shot.clean?.keep ?? []) });
     // the preroll, flown and drawn but not captured; the camera stands for its last WARM_S, so the first frame's sky and water are this view's
@@ -133,7 +139,7 @@ try {
         await due(-(n - k) * dt);
         if (shot.camera && k === n - warm) {
           craft = await glider((g) => g.film(), null, 'the craft');
-          rig = new GliderRig(shot.camera);
+          rig = new GliderRig(shot.camera, -warm * dt);
           const eye = fixedEye(shot.camera, craft);
           if (eye?.agl != null) rig.stand(await glider((g, p) => g.surface(p[0], p[2]), eye.pos, 'the surface under the tripod') + eye.agl);
         }
@@ -145,7 +151,7 @@ try {
   } else if (shot.clean) throw new Error('a card take keeps its UI: "clean" is for flights');
 
   // ---- the frames ----
-  const tRender = Date.now(), hashAt = new Set([from, Math.floor((from + total) / 2), total - 1]);
+  const tRender = Date.now(), flight = [], hashAt = new Set([from, Math.floor((from + total) / 2), total - 1]);
   let holdLeft = Math.round((shot.holdLoading ?? 0) * fps);
   for (let i = 0; i < total; i++) {
     await due(i * dt);
@@ -158,6 +164,7 @@ try {
     else craft = await t.page.evaluate(G(async (g, [p, d]) => { if (p) g.film(p); await window.__velia.advance(d); return g?.film() ?? null; }, [pose, dt]));
     if (i < from) continue;
     await t.page.screenshot({ path: frame(i), type: 'png' });
+    if (craft) flight.push(flightRow(craft));
     if (hashAt.has(i)) rec.hashes[i] = createHash('sha256').update(readFileSync(frame(i))).digest('hex').slice(0, 16);
     if (i % (fps / 2) === 0) {
       const s = shot.ui ? null : await stats(), r3 = (v) => v.map((x) => +x.toFixed(2));
@@ -168,6 +175,7 @@ try {
   rec.renderS = +((Date.now() - tRender) / 1000).toFixed(1); rec.errors = t.errors.map((e) => e.slice(0, 300));
   await t.close();
   if (rec.errors.length) { console.error(`page errors:\n${rec.errors.join('\n')}`); code = 1; }
+  Object.assign(rec, { fps: shot.fps ?? 60, speed: shot.speed ?? 1, flight });
 
   // ---- the stills, the clip, the cut log ----
   const stills = (typeof args.stills === 'string' ? args.stills.split(',').map(Number) : probe ? [+((from + total) / 2 * dt).toFixed(2)] : shot.stills ?? [0.25, 0.5, 0.75].map((k) => +(k * total * dt).toFixed(2)));
@@ -175,14 +183,14 @@ try {
   if (!args['no-encode'] && !probe) {
     const ff = (a) => execFileSync('ffmpeg', ['-y', '-v', 'error', ...a], { stdio: 'inherit' });
     const mp4 = resolve(out, `${shot.name}.mp4`), sheet = resolve(out, `${shot.name}-sheet.jpg`), bt709 = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
-    ff(['-framerate', String(fps), '-i', resolve(dir, 'f%05d.png'), '-vf', `scale=${W}:${H}:flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv,format=yuv420p`,
+    ff(['-framerate', String(rec.fps), '-i', resolve(dir, 'f%05d.png'), '-vf', `scale=${W}:${H}:flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv,format=yuv420p`,
       '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'slow', '-crf', '14', ...bt709, '-movflags', '+faststart', '-metadata', `title=${shot.name}`, '-an', mp4]);
     ff(['-i', mp4, '-vf', `select='not(mod(n\\,${Math.max(1, Math.floor(total / 6))}))',scale=640:-2,tile=3x2`, '-frames:v', '1', '-q:v', '3', sheet]);
     rec.files.unshift(sheet, mp4);
   }
   if (!args['keep-frames'] && (probe || !args['no-encode'])) rmSync(dir, { recursive: true });
   writeFileSync(resolve(out, `${shot.name}.json`), JSON.stringify(rec, null, 1));
-  appendFileSync(resolve(out, 'cut-log.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), shot: shot.name, file: basename(args.shot), url: rec.url, seed: rec.seed, frames: rec.frames, fps, size: rec.size, pin: rec.pin ?? null, hashes: rec.hashes, clip: probe ? null : `${shot.name}.mp4` })}\n`);
+  appendFileSync(resolve(out, 'cut-log.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), shot: shot.name, file: basename(args.shot), url: rec.url, seed: rec.seed, frames: rec.frames, fps: rec.fps, speed: rec.speed, size: rec.size, pin: rec.pin ?? null, hashes: rec.hashes, clip: probe ? null : `${shot.name}.mp4` })}\n`);
   console.log(`${shot.name}: ${total - from} frames at ${W}×${H} in ${rec.renderS} s (${(rec.renderS / ((total - from) * dt)).toFixed(1)} s per s of footage)\n${rec.files.join('\n')}`);
 } catch (e) {
   console.error(`take ${shot.name}: ${e?.message ?? e}`); code = 1;

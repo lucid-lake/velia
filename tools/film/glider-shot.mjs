@@ -3,6 +3,9 @@
 //
 // A shot file:
 //   { "name": "ramp-run", "about": "…", "duration": 4, "fps": 60, "size": [1920, 1080],
+//     "speed": 0.5,                             slow motion: the flight steps that much of a frame's time a frame, so the clip plays
+//                                               duration / speed s; every time in the file (duration, preroll, inputs, camera keys,
+//                                               stills) stays in the flight's own seconds
 //     "url": { "birth": "fannette", "hour": 6.5, "wind": 2, "seed": 1, … },   the page (a start by its birth; the hour is the take's light,
 //                                                a course's too: its wind and lift stay the course's own)
 //     "settings": { "launchRun": false },      settings seeded before the load, over a welcomed player's (the first run and winch play in full when unset)
@@ -19,7 +22,12 @@
 //                                               its line-up; a ramp's pilot stands; a free flight needs "place"), so the wind, the water
 //                                               and the light of frame 0 are the same on every render
 //     "preroll": s,                             flown before frame 0, not captured (inputs with t < 0 play in it)
-//     "camera": { "kind": "tripod" | "flyby" | "track" | "orbit", … },   a film camera (gliderCam.mjs); none: the game's view
+//     "camera": { "kind": "tripod" | "flyby" | "track" | "orbit" | "chase" | "ship", … },   a film camera (gliderCam.mjs); none: the game's view
+//     "cameras": { "tail": { "kind": … }, "shore": { … } },   one flight, many cameras: the runner's --camera <name> shoots the take
+//                                               from that one (glider-cams.mjs: each in turn, the flights checked to be one)
+//     "lowPass": 2,                             an arcade craft left alone holds its feet (a sailplane: its wheel) that many m over
+//                                               the lake, at its top speed (the game's guard lifts it to 12 m, and a held W only
+//                                               dives; under about 1 m the feet drag and slow it)
 //     "clean": true | false | { "keep": ["hud", "card", "word"] },   the clean frame: no top bar, dials, banners or tips
 //     "marks": false,                           a course flown without its world marks (the gates, the banners, the target's rings)
 //     "inputs": [ { "t": 0.4, "run": true }, { "t": 1, "hold": ["KeyW"] }, { "t": 2, "auto": true }, { "t": 3, "key": "r" },
@@ -35,7 +43,13 @@ export function takeQuery(shot) {
   return Object.entries(q).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 }
 
-export const takeFrames = (shot) => Math.round(shot.duration * (shot.fps ?? 60));
+// the frames stepped a second of flight: the clip's rate over the take's speed (a whole, even count: the cut log samples twice a second)
+export function takeRate(shot) {
+  const rate = (shot.fps ?? 60) / (shot.speed ?? 1);
+  if (!(shot.speed == null || shot.speed > 0) || !Number.isInteger(rate / 2)) throw new Error(`a take's speed: ${shot.fps ?? 60} fps at "speed": ${shot.speed} is not a whole, even count of frames a second of flight`);
+  return rate;
+}
+export const takeFrames = (shot) => Math.round(shot.duration * takeRate(shot));
 
 // a probe's frame: the take's own page (the same CSS size, so the HUD and the card sit where the take's do) drawn at `height` px
 // high; { size: [w, h], scale: the device pixels per CSS px, page: [w, h] in CSS px }. No height: the take's own size.
@@ -70,4 +84,35 @@ export function cleanCss(keep = []) {
   for (const k of keep) if (!KEEP[k]) throw new Error(`clean frame: cannot keep "${k}" (${Object.keys(KEEP).join(', ')})`);
   const over = `body > *:not(canvas#c):not([data-veil])${keep.map((k) => `:not(${KEEP[k]})`).join('')}`;
   return `${over},${over} *{visibility:hidden !important}`;
+}
+
+// one flight, many cameras: the shot as taken from its "cameras"[name] (named <name>-<camera>); no name: the shot as it is
+export function withCamera(shot, name) {
+  if (name == null) return shot;
+  if (!shot.cameras?.[name]) throw new Error(`the shot ${shot.name} has no camera "${name}" (${Object.keys(shot.cameras ?? {}).join(', ') || 'no "cameras"'})`);
+  return { ...shot, name: `${shot.name}-${name}`, camera: shot.cameras[name] };
+}
+
+// a frame's row of a cut log's "flight": the craft's place (m), heading and bank (deg)
+const DEG = 180 / Math.PI;
+export const flightRow = (c) => [c.x, c.y, c.z, c.heading * DEG, (c.bank ?? 0) * DEG].map((v) => +v.toFixed(3));
+
+// The frame-match check of one flight's takes: their cut logs (glider.mjs's <name>.json) must show the same frames of the same
+// flight, the craft within MATCH.m of its place and MATCH.deg of its heading and bank at every written frame. Two renders of a
+// placed flight are a few cm apart (the air the craft had eased into before its place differs with the Launch's load): the same
+// picture on any cut; a flight flown apart (a turn begun a frame late, a guard's lift) is metres off within a second.
+// → { same, m, deg: the largest differences, why: the verdict in words }
+export const MATCH = Object.freeze({ m: 0.25, deg: 0.5 });
+export function flightMatch(recs) {
+  const [a, ...rest] = recs, turn = (d) => Math.abs(((d + 540) % 360) - 180);
+  let m = 0, deg = 0;
+  for (const b of rest) {
+    if (b.frames[0] !== a.frames[0] || b.frames[1] !== a.frames[1] || b.fps !== a.fps || b.speed !== a.speed || b.flight.length !== a.flight.length) return { same: false, m, deg, why: `${b.shot}: frames ${b.frames} at ${b.fps} fps × ${b.speed}, ${a.shot}: ${a.frames} at ${a.fps} fps × ${a.speed}` };
+    for (let i = 0; i < a.flight.length; i++) {
+      const p = a.flight[i], q = b.flight[i], dm = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), dd = Math.max(turn(p[3] - q[3]), turn(p[4] - q[4]));
+      m = Math.max(m, dm); deg = Math.max(deg, dd);
+      if (dm > MATCH.m || dd > MATCH.deg) return { same: false, m, deg, why: `${b.shot} is not ${a.shot}'s flight: at frame ${a.frames[0] + i} the craft is ${dm.toFixed(3)} m and ${dd.toFixed(2)}° apart` };
+    }
+  }
+  return { same: true, m, deg, why: `${recs.length} takes, one flight: ${a.flight.length} frames, the craft within ${m.toFixed(3)} m and ${deg.toFixed(3)}°` };
 }

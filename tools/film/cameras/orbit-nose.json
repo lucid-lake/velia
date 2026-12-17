@@ -1,0 +1,18 @@
+{
+  "name": "orbit-nose",
+  "about": "The orbit in flight: a camera ship slides from the hang glider's tail round its right wing to its nose, closing and dropping to the pilot's height, so the lake and the shore sweep 180 degrees behind a calm craft.",
+  "duration": 5,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "ski-run", "hour": 19.6, "cloudcov": 0.3, "seed": 1 },
+  "craft": "hang",
+  "flight": "arcade",
+  "start": "ready",
+  "pin": 30,
+  "place": { "x": 8000, "z": -1500, "agl": 45, "headingDeg": 300 },
+  "camera": { "kind": "ship", "frame": "craft", "fov": 36,
+    "keys": [{ "t": 0, "polar": [180, 26, 5], "look": [0, -0.6, 0] }, { "t": 2.5, "polar": [90, 20, 2] }, { "t": 5, "polar": [8, 17, 0.5], "look": [0, -0.6, 0] }] },
+  "clean": true,
+  "preroll": 4,
+  "stills": [1, 2.5, 4]
+}

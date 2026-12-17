@@ -1,0 +1,22 @@
+{
+  "name": "bank-break",
+  "about": "Bank to the camera, then break: a camera ship flies its own steady line off the sailplane's left wingtip and a little ahead. The craft banks toward it and shows the top of its wing, then breaks right and leaves the frame; the ship holds its line.",
+  "duration": 3,
+  "fps": 60,
+  "size": [1920, 1080],
+  "url": { "birth": "ski-run", "hour": 19.6, "cloudcov": 0.3, "seed": 1 },
+  "craft": "sailplane",
+  "flight": "arcade",
+  "start": "ready",
+  "pin": 30,
+  "place": { "x": 8000, "z": -1500, "agl": 60, "headingDeg": 300 },
+  "camera": { "kind": "ship", "frame": "line", "look": "frame", "fov": 34,
+    "keys": [{ "t": 0, "pos": [-34, 5, 16], "look": [0, 0, 0], "roll": 0 }, { "t": 1.6, "pos": [-34, 4, 12], "look": [-8, 0, 0], "roll": -6 }, { "t": 3, "pos": [-34, 4, 12], "look": [-6, 0, 0], "roll": 0, "stop": true }] },
+  "clean": true,
+  "preroll": 4,
+  "inputs": [
+    { "t": 0.2, "hold": ["KeyA"] },
+    { "t": 1.5, "hold": ["KeyD"] }
+  ],
+  "stills": [0.8, 1.6, 2.4]
+}

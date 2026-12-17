@@ -15,7 +15,7 @@
 //     glideHour(h, s), sunAt(h), towns, sites (regions.js gliderSitesOf: the authored launches and landing fields), seed, render,
 //     veil(op, s), dark() (the veil is down), services(), reduced(), headless, aspect(), screenH(), birds(), heli(), openMenu(), card(), wheelOpen(), played(), touch(),
 //     pad(), craft(), setCraft(id), pro(), forest(), roofAt(x, z), audio(), gusts(), startCarried(), smoke(), smokePick(), setSmoke(on), film }
-//     film: a film take's page (?filmcam=1): G.film(pose) and G.marks(on) are honoured.   pro: the Sim flight is picked (the real polar,
+//     film: a film take's page (?filmcam=1): G.film(pose), G.marks(on) and G.lowPass(m) are honoured.   pro: the Sim flight is picked (the real polar,
 //     flight.js; the menu card's and the craft menu's Arcade · Sim, Setup's proMode), read at each Launch and each Try again: a pick in flight is
 //     said once on the skipper's line and flown from the next; off (or absent), the arcade (sim/glider/arcade.js)   wave: the wave day's weight 0..1 (sim/weatherWind.js: the lee waves
 //     the air reads, eased in); waveDay: Wave is the weather (the sailplane's tow into the wave, the height tape's top); gusts: the drawn gusts'
@@ -228,7 +228,7 @@ export function createGliderPlayer(ctx) {
   const smokeOn = () => !!ctx.smokePick?.();
   const toggleSmoke = () => ctx.setSmoke?.(!smokeOn());   // G and the craft menu's Wingtip smoke row: the other way, kept
   const smokeTips = new Float64Array(6), smokeAir = { s: 0, wx: null, wz: 0 };
-  let moteN = 0, endCard = null, dials = null, filmCam = null;
+  let moteN = 0, endCard = null, dials = null, filmCam = null, filmWaterM;
   // the variometer: total energy (the change of height plus V²/2g, flight.js teVario), so a zoom on a pull trades speed for height
   // without reading as lift and the needle shows the air; lagged 1 s, a real vario's time constant, so a gust's jolt does not read as lift
   const VARIO_S = 1, VARIO_K = 1 - Math.exp(-DT / VARIO_S);
@@ -719,7 +719,7 @@ export function createGliderPlayer(ctx) {
       const hFeet = c.contact.hFeet, low = hFeet < ARC.flareBelowM;
       const pitch = low && ctl.pitch < 0 ? 0 : ctl.pitch;
       const flare = S.pro ? flareStrength(hFeet, sHeld ? -1 : 0) : low && ctl.pitch < 0 ? 1 : 0;
-      const tick = { pitch, roll: ctl.roll, flare, dragCd: skim.drag, brake: ctl.brake };
+      const tick = { pitch, roll: ctl.roll, flare, dragCd: skim.drag, brake: ctl.brake, waterM: filmWaterM };
       if (land.state === 'crash') break;   // the crash show has the wing now
       let te = 0;   // nothing climbs on the ground or in the water
       if (land.state === 'ground' || land.state === 'stand') runOut(c);
@@ -1203,17 +1203,21 @@ export function createGliderPlayer(ctx) {
       show.end(); endCard?.hide(); sound.cut = 0; dials?.show(S.active); poses.clear(); retries.clear(); S.tFlight = 0; retries.push(c, 0);
       return true;
     },
-    // a film take's camera (?filmcam=1; tools/film/glider.mjs): the pose { pos, target, fov } is drawn in the view's place until a null
-    // hands the view back; answers where the wing is drawn and its velocity over the ground, for the take's next pose
+    // a film take's camera (?filmcam=1; tools/film/glider.mjs): the pose { pos, target, fov, up? } is drawn in the view's place until a
+    // null hands the view back (up: a camera that rolls; the world's without); answers where the wing is drawn, its bank and its
+    // velocity over the ground, for the take's next pose
     film(pose) {
-      if (ctx.film && pose !== undefined) filmCam = pose && { pos: [...pose.pos], target: [...pose.target], up: [0, 1, 0], fov: pose.fov, near: pose.near ?? 0.5 };
+      if (ctx.film && pose !== undefined) filmCam = pose && { pos: [...pose.pos], target: [...pose.target], up: pose.up ? [...pose.up] : [0, 1, 0], fov: pose.fov, near: pose.near ?? 0.5 };
       const k = S.craft;
       if (!k) return null;
       // on the ramp the pilot's own pace down the deck; on the cable the launch's velocity; else the flight's over the ground
       const run = S.run ? (S.run.going ? drawn.airspeed : 0) : -1, wn = S.winch ? 0 : 1;
       const v = run >= 0 ? [Math.sin(drawn.heading) * run, 0, -Math.cos(drawn.heading) * run] : [k.v.x + k.w.x * wn, k.v.y + k.w.y * wn, k.v.z + k.w.z * wn];
-      return { x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, vx: v[0], vy: v[1], vz: v[2] };
+      return { x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, bank: drawn.bank, vx: v[0], vy: v[1], vz: v[2] };
     },
+    // a film take's low pass: hands off, the arcade's guard keeps the craft's feet m over the lake in place of its own
+    // ARC.guard.waterM (null: the game's height again)
+    lowPass(m) { if (ctx.film) filmWaterM = m == null ? undefined : m + polar.footM; },
     // a film take without the courses' world marks (a course's gates, banners and target rings: render/gates.js; free flight's start
     // rings and their names, which then begin no course), or with them again; a course flies and scores on
     marks(on) { if (!ctx.film) return; S.marks = !!on; if (S.course) ctx.gates?.()?.setCourse(on ? S.course : null, Math.max(0, S.game.view.next)); },
