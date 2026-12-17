@@ -8,9 +8,10 @@
 //              is as bright as the photo there and dark in its shade, and less on ground with no green in it (bare); its field is
 //              moved by the texel's own contrast (couple), so it follows the crowns' edges and is not one sheet over them
 //   colour     the result is a luminance ratio on the photo's own texel: hue and chroma stay the photo's
-// On a face so steep that the photo's vertical projection draws a texel out down it (1 / the normal's y past steep[0]) the photo is
-// read coarser by that stretch (the streaks become the face's own mean colour) and the grain, in three dimensions, is as fine down
-// the face as across it. Past one texel across a pixel (mag) the photo is returned untouched, so the far ground is the photo alone.
+// On a face so steep that the photo's vertical projection draws a texel out down it (1 / the normal's y past steep[0], 27 degrees) the
+// photo is read coarser, by its stretch times up to `spread` (whole past steep[1], 48 degrees): a crown and its shadow, drawn out into a
+// dark streak down the face, become the face's own mean colour. The grain stays at the photo's own texel, in three dimensions, as fine
+// down the face as across it (at the coarse read's scale its octaves, moved by a smooth contrast, drew contour lines over the face). Past one texel across a pixel (mag) the photo is returned untouched, so the far ground is the photo alone.
 // `fineK` is the shader's arithmetic in JS (v2/tests/drape-fine.test.mjs runs both).
 export const DRAPE_FINE = Object.freeze({
   mag: Object.freeze([0.4, 1.0]),   // the footprint in texels: all of it under mag[0], none past mag[1]
@@ -22,7 +23,8 @@ export const DRAPE_FINE = Object.freeze({
   range: 0.4,                       // the contrast that counts as 1: this share of the local mean
   octaves: Object.freeze([Object.freeze([0.8, 0.8]), Object.freeze([0.36, 0.6]), Object.freeze([0.16, 0.4]), Object.freeze([0.07, 0.3])]),   // [the wavelength in texels, the weight]
   show: Object.freeze([0.25, 0.6]), // an octave is whole while a pixel is under show[0] of its wavelength, gone past show[1]
-  steep: Object.freeze([1.3, 2.6]), // the stretch (1 / n.y) from which a face is read coarser, and by which it is read at its full stretch
+  steep: Object.freeze([1.12, 1.5]), // the stretch (1 / n.y) from which a face is read coarser, and by which it is read at its full spread
+  spread: 3,                        // a steep face is read across this many times its stretch (its crowns' streaks into its mean)
   k: Object.freeze([0.4, 2.4]),     // the luminance ratio's bounds
 });
 const f = (x) => x.toFixed(3);
@@ -33,7 +35,7 @@ export const fineMag = (fpT) => 1 - sstep(DRAPE_FINE.mag[0], DRAPE_FINE.mag[1], 
 // an octave's share at a footprint of fpT texels
 export const octaveShow = (i, fpT) => 1 - sstep(DRAPE_FINE.show[0] * DRAPE_FINE.octaves[i][0], DRAPE_FINE.show[1] * DRAPE_FINE.octaves[i][0], fpT);
 // the texels a face of stretch 1 / n.y is read across (1: as flown)
-export const steepRead = (stretch) => Math.max(1, stretch * sstep(DRAPE_FINE.steep[0], DRAPE_FINE.steep[1], stretch));
+export const steepRead = (stretch) => 1 + (stretch * DRAPE_FINE.spread - 1) * sstep(DRAPE_FINE.steep[0], DRAPE_FINE.steep[1], stretch);
 // the grain's share by the local mean's green (its green over the mean of red and blue: 1 on grey, 1.3 and more on a crown)
 export const grainShare = (green) => DRAPE_FINE.bare + (1 - DRAPE_FINE.bare) * sstep(1.05, 1.3, green);
 // the luminance ratio on the photo's texel: lb the texel's luminance, lm its local mean's, g the octaves' sum (each −1..1 times its
@@ -69,6 +71,6 @@ fn drapeFine(c: vec3f, m: vec3f, p: vec3f, fpT: f32, tex: f32, mag: f32) -> vec3
   return c * (1.0 + (k - 1.0) * mag);
 }
 // the texels a face of this stretch (1 / its normal's y) is read across
-fn drapeSteep(stretch: f32) -> f32 { return max(1.0, stretch * smoothstep(${f(D.steep[0])}, ${f(D.steep[1])}, stretch)); }
+fn drapeSteep(stretch: f32) -> f32 { return 1.0 + (stretch * ${f(D.spread)} - 1.0) * smoothstep(${f(D.steep[0])}, ${f(D.steep[1])}, stretch); }
 fn drapeMag(fpT: f32) -> f32 { return 1.0 - smoothstep(${f(D.mag[0])}, ${f(D.mag[1])}, fpT); }`;
 })();
