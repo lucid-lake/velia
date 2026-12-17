@@ -29,6 +29,16 @@ export function nearAt(level, N = NEAR.desktop) {
   const k = NEAR_LEVEL_K[level];
   return k == null ? null : { ...N, px0: N.px0 * k, px1: N.px1 * k };
 }
+// a near tree's parts on a widened crown: the draw fits the tree to the lidar's crown by stretching it level (render/forest.js sxz,
+// up to SXZ_MAX × the height), which is right for where a bough ends (a wing meets the crown where it is drawn: sim/glider/canopyTop.js)
+// and wrong for what stands on the bough: a sheet of needles stretched twice as wide is a flat green fan, a limb a wedge. A part
+// with an anchor (forest/trees.js ANCHOR: the tufts, the limbs' and twigs' rings, the lodgepole's sheets) is put where the stretch
+// takes its anchor and drawn round it no wider than widen × its own proportions
+export const NEAR_PART = Object.freeze({ widen: 1.25 });
+// the level scale of an anchored part (m per unit) on a tree h m tall whose crown is stretched to sxz
+export const partScale = (sxz, h, P = NEAR_PART) => Math.min(sxz, P.widen * h);
+// where an anchored part's point p (unit frame, level) is drawn (m from the stem), its anchor at a
+export const partAt = (p, a, sxz, h, P = NEAR_PART) => a * sxz + (p - a) * partScale(sxz, h, P);
 export const NEAR_FADE_S = 0.4;   // the hand-over's dissolve (s)
 export const NEAR_CAP_MAX = 2048;   // the sort's workgroup array (2048 keys, 8 kB)
 // a near key: the layer (bits 27–31: up to 32 atlas layers), the distance (log2 of metres × DIST_Q, bits 18–26, up to about 1.2 km:

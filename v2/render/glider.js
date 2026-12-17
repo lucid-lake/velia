@@ -210,11 +210,12 @@ export const FLEX = Object.freeze({ rise: 0.10, twist: 0.06, scallop: 0.012, flu
 export const LOD_PX = Object.freeze({ near: 160, mid: 16, far: 3, hyst: 0.08, drawM: 6000 });
 const LEVELS = ['near', 'mid', 'far'];
 // the shadow: none with the sun under 3°, full from 8°; its darkness on land and on the lake; faded out from 400 to 600 m along the sun;
-// blurred by the sun's disc (0.53°) with the distance, a 1.44 m chord keeping chord / (chord + blur) of its dark; drawn within 1.2 km
+// blurred by the sun's disc (0.53°) with the distance and never sharper than softM (a landed wing's shadow a knife-edged dark strip
+// on the photo's soft ground read as a fault, not a shadow), a 1.44 m chord keeping chord / (chord + blur) of its dark; drawn within 1.2 km
 // of the eye; the pilot a capsule of radius pilotR; the march along the sun (each step drops half the height left, stepM to capM)
 const DEG = Math.PI / 180;
 export const SHADE = Object.freeze({ sunY: Object.freeze([Math.sin(3 * DEG), Math.sin(8 * DEG)]), land: 0.55, water: 0.38, fadeM: Object.freeze([400, 600]),
-  disc: Math.tan(0.53 * DEG), chordM: 1.44, eyeM: 1200, pilotR: 0.2, stepM: 4, capM: 40, steps: 24, bisect: 6, rec: 28 });
+  disc: Math.tan(0.53 * DEG), softM: 0.35, chordM: 1.44, eyeM: 1200, pilotR: 0.2, stepM: 4, capM: 40, steps: 24, bisect: 6, rec: 28 });
 const f = (x) => x.toFixed(4), v3 = (a) => `vec3f(${a.map(f).join(', ')})`, v2 = (a) => `vec2f(${f(a[0])}, ${f(a[1])})`;
 const norm3 = (a) => { const l = Math.hypot(...a); return a.map((x) => x / l); };
 // vec4 a glider: three pose rows; (n, shift, V, t); (flutter, upright, the paraglider's pilot's sun share, the sailplane's climb m/s: its vario); the helmet's three rows in the wing
@@ -1811,7 +1812,7 @@ export function gliderShadow(rows, sun, height, eye, upright, out, shape = SHAPE
   const W = [0, 0, 0];
   const flat = (pw, o) => { toW(rows, pw, W); const k = ((W[0] - q[0]) * n[0] + (W[1] - q[1]) * n[1] + (W[2] - q[2]) * n[2]) / sn;
     const x = W[0] - sun.x * k - q[0], y = W[1] - sun.y * k - q[1], z = W[2] - sun.z * k - q[2]; out[o] = x * e1[0] + y * e1[1] + z * e1[2]; out[o + 1] = x * e2[0] + y * e2[1] + z * e2[2]; };
-  const blur = Math.max(0.02, t * S.disc);
+  const blur = Math.max(S.softM, t * S.disc);
   const fade = (x, a, b) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
   const op = (water ? S.water : S.land) * S.chordM / (S.chordM + blur) * fade(sun.y, S.sunY[0], S.sunY[1]) * (1 - fade(t, S.fadeM[0], S.fadeM[1]));
   out[0] = q[0]; out[1] = q[1]; out[2] = q[2]; out[3] = op;

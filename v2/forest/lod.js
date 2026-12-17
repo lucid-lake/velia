@@ -120,11 +120,12 @@ export function airCardsK(agl) {
   return t * t * (3 - 2 * t);
 }
 // the reach drawn at weight k (into out): thin, fade, far and shrubFar; wmax and cap the ground's; air: k (the terrain's canopy
-// surface takes the ground under the cards by it)
-export function airReach(L, k, out = {}) {
+// surface takes the ground under the cards by it). flying: air mode, at any height: no shrubs (shrubFar 0: seen from above a
+// shrub's card is a dark disc on open ground, which the aerial photo already shows as brush)
+export function airReach(L, k, out = {}, flying = false) {
   const g = (a, b) => a * (b / a) ** k;
   out.fade = g(L.fade, AIR_CARDS.fade); out.far = g(L.far, AIR_CARDS.far); out.thin = Math.min(g(L.thin, AIR_CARDS.fade), out.fade);
-  out.shrubFar = Math.min(L.shrubFar, out.far); out.wmax = L.wmax; out.cap = L.cap; out.air = k;
+  out.shrubFar = flying ? 0 : Math.min(L.shrubFar, out.far); out.flying = flying; out.wmax = L.wmax; out.cap = L.cap; out.air = k;
   return out;
 }
 // the share of the ground the drawn cards still cover at d (relative to near): the terrain's floor ↔ canopy weight

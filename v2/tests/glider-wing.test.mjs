@@ -190,3 +190,10 @@ test('the control frame\'s tubes are closed: an end plug at each end of both dow
     assert.ok(hit >= 10, `a plug's centre at ${e.map((x) => x.toFixed(2))}: ${hit} fan triangles`);
   }
 });
+
+test('a landed wing\'s shadow is soft: never sharper than SHADE.softM, the high wing\'s blur the sun\'s disc as before', () => {
+  const out = new Float32Array(SHADE.rec), sun = unit(0.3, 1, 0.2);
+  for (const y of [1.5, 3, 10]) { assert.ok(gliderShadow(level(y), sun, flat, [0, y + 5, 15], 0, out)); assert.equal(out[7], Math.fround(SHADE.softM), `${y} m up: the edge ${out[7]} m soft`); }
+  assert.ok(SHADE.softM >= 0.25 && SHADE.softM < 0.5 * SHADE.chordM, 'soft, and the planform still reads');
+  assert.ok(gliderShadow(level(200), sun, flat, [0, 205, 15], 0, out)); assert.ok(out[7] > 2 * SHADE.softM, `200 m up the sun's disc blurs it more (${out[7].toFixed(2)} m)`);
+});

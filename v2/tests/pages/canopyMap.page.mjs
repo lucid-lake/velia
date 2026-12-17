@@ -61,6 +61,14 @@ try {
     }
     check(worst > -0.05 && gain > 0.15, `two overlapping shadows add: at most ${(-worst).toFixed(2)} under the sum, up to ${gain.toFixed(2)} over the darker one`);
   }
+  {
+    // a shrub's record is not in the map (air mode draws no shrubs: its shade would be a dark disc on the open ground); the same
+    // record as a tree is
+    const s = [0.3, 0.8, 0.5], sum = (m) => m.shade.reduce((a, b) => a + b, 0) + m.shadow.reduce((a, b) => a + b, 0);
+    const probe = (t) => page.evaluate(([t, s]) => window.__velia.forest.canopyMap.probe(t, s, { size: 128 }), [t, s]);
+    const bush = { ...TREE, h: 1.8, r: 2.2, layer: 6 }, mTree = await probe({ ...bush, layer: 0 }), mBush = await probe({ ...bush, shrub: true });
+    check(sum(mTree) > 1 && sum(mBush) === 0, `a shrub casts no shade and no shadow into the map (${sum(mBush).toFixed(2)}; the same record as a tree ${sum(mTree).toFixed(1)})`);
+  }
   check(errors.length === 0, `no page errors (${errors[0] ?? 'none'})`);
 } finally { await browser.close(); }
 console.log(fails ? `${fails} FAILED` : 'all passed');
