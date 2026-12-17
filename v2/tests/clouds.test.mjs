@@ -272,3 +272,17 @@ test('air mode\'s far key: where a texel is wider than the detail\'s cells the e
   assert.ok(texelAt(7500) < KEY.detailFadeM[0] && texelAt(20000) > KEY.detailFadeM[1], 'the fade from about 8 km to 20 km on the desktop key: the far cumulus keep their lobes to 8 km');
   assert.ok(KEY_WGSL('struct Frame { x: vec4f }', KEY.desktop).includes(`t * KEY_PX) * ${KEY.detailFar} * CL.i.x)`), 'the key march scales the fade by detailFar');
 });
+
+test('air mode: a deck cloud is a dome, its top falling toward its outline; the storm cell\'s towers and Sail\'s deck keep a flat top', () => {
+  // the highest height fraction with cloud over a column of this shape (the deck's cover and type, the detail at its mean)
+  const top = (shape, cell = 0, air = true) => {
+    let t = 0;
+    for (let h = 0.001; h < 1; h += 0.001) if (cloudDensity({ shape, detail: 0.5, wR: 0.5, wG: 0.5, h, coverage: 0.3, type: 0.35, cell, cellCover: cell, air }) > 0) t = h;
+    return t;
+  };
+  const core = top(0.99), rim = top(0.9);
+  assert.ok(core > 0.3 && rim > 0, `both columns have cloud (core ${core}, rim ${rim})`);
+  assert.ok(rim < 0.88 * core, `the top near the outline ${rim.toFixed(3)} under the core's ${core.toFixed(3)} (one top over the footprint drew a box)`);
+  assert.ok(top(0.9, 1) > 0.95 * top(0.99, 1), 'the storm cell\'s towers: flat-topped columns');
+  assert.ok(top(0.9, 0, false) > 0.93 * top(0.99, 0, false), 'Sail\'s deck as before');
+});

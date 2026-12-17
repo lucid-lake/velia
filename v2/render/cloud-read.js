@@ -138,13 +138,17 @@ fn cloudUV(d: vec3f) -> vec2f { let e = asin(clamp(d.y, -1.0, 1.0)); return vec2
 // (the speed pass: the cross-fade is made once a frame into the key's layer ${KEY_LAYERS}, render/clouds.js BLEND_WGSL)
 // the objects bar: a Catmull-Rom cubic over the key (nine bilinear taps, the standard fast form: M. Pettineo's) in place of one
 // bilinear tap: a near cloud low over the water, its key texels ten screen pixels wide at 4K, read as pixel blocks and diamonds;
-// the cubic is smooth across them and keeps the edges' sharpness (a B-spline blurred the clouds soft)
+// the cubic is smooth across them and keeps the edges' sharpness. In air mode the cubic B-spline in the same nine taps: a far
+// cumulus over the horizon is a few key texels, each one opaque or clear (a point of the cloud per texel), and through a film's long
+// lens (a texel 7-10 px) Catmull-Rom, which passes through every texel, drew its outline as rounded squares; the B-spline does not
 fn cloudAt(d: vec3f) -> vec4f {
   if (CL.a.w < 0.5 || d.y <= -2.0 * CL.i.x) { return vec4f(0.0, 0.0, 0.0, 1.0); }
   let sz = vec2f(textureDimensions(tKey));
   let sp = cloudUV(d) * sz; let tp = floor(sp - 0.5) + 0.5; let f = sp - tp;
-  let w0 = f * (-0.5 + f * (1.0 - 0.5 * f)); let w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-  let w2 = f * (0.5 + f * (2.0 - 1.5 * f)); let w3 = f * f * (-0.5 + 0.5 * f);
+  let cr = CL.i.x < 0.5;   // Sail: Catmull-Rom; air mode: the cubic B-spline
+  let g = 1.0 - f;
+  let w0 = select(g * g * g / 6.0, f * (-0.5 + f * (1.0 - 0.5 * f)), cr); let w1 = select((4.0 + f * f * (-6.0 + 3.0 * f)) / 6.0, 1.0 + f * f * (-2.5 + 1.5 * f), cr);
+  let w2 = select((1.0 + f * (3.0 + f * (3.0 - 3.0 * f))) / 6.0, f * (0.5 + f * (2.0 - 1.5 * f)), cr); let w3 = select(f * f * f / 6.0, f * f * (-0.5 + 0.5 * f), cr);
   let w12 = w1 + w2; let o12 = w2 / w12;
   let t0 = (tp - 1.0) / sz; let t3 = (tp + 2.0) / sz; let t12 = (tp + o12) / sz;
   var r = vec4f(0.0);
