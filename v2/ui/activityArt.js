@@ -42,6 +42,39 @@ export const CRAFT_ART = Object.freeze({
   }),
 });
 export const craftArt = (id) => CRAFT_ART[id] ?? ART.glider;
+// the crafts' own icons on the card's craft row (chart/panelPlan.js craftsHtml), each in a small cartouche of its own, drawn for 40 x 27 px:
+// one plain silhouette per craft, no ground line, so the three tell apart at a glance
+//   hang       the delta wing from ahead, its keel, the A-frame under it and the pilot lying prone across it, head forward
+//   sailplane  from above: the long straight wing, the slim fuselage with its canopy, the tailplane on the fin's top (the T-tail)
+//   para       the arched canopy with its cells, the lines down to the pilot sitting in the harness
+export const CRAFT_ICONS = Object.freeze({
+  hang: Object.freeze({
+    fine: '<path class="s" d="M24 5.4 6 15.2C12.4 14 18.2 13.8 24 14.6 29.8 13.8 35.6 14 42 15.2Z"/>'
+      + '<path class="g" d="M6 15.2 24 5.4 42 15.2"/><path class="k" d="M24 5.8V14.6M15.4 11.2l-.9 2.4M32.6 11.2l.9 2.4"/>'
+      + '<path class="s" d="M24 14.6 17.8 25H30.2Z"/>'
+      + '<path class="nf" d="M19.6 20.4H29.4C30.4 20.4 30.4 22.2 29.4 22.2H19.6Z"/><circle class="nf" cx="17.9" cy="21.3" r="1.6"/>',
+    bold: '<path class="s" d="M24 5.2 5.6 15.4C12.2 14.1 18.2 13.9 24 14.7 29.8 13.9 35.8 14.1 42.4 15.4Z"/><path class="n" d="M24 5.6V14.6"/>'
+      + '<path class="s" d="M24 14.7 17.6 25.2H30.4Z"/>'
+      + '<path class="nf" d="M19.6 20.2H29.4C30.6 20.2 30.6 22.4 29.4 22.4H19.6Z"/><circle class="nf" cx="17.8" cy="21.3" r="1.9"/>',
+  }),
+  sailplane: Object.freeze({
+    fine: '<path class="s" d="M4.4 13C10 12.1 38 12.1 43.6 13L43.6 14C38 14.7 10 14.7 4.4 14Z"/><path class="g" d="M4.4 13C10 12.1 38 12.1 43.6 13"/>'
+      + '<path class="s" d="M24 5C25.3 5 25.7 7.6 25.6 10.6L25 26.8H23L22.4 10.6C22.3 7.6 22.7 5 24 5Z"/>'
+      + '<path class="k" d="M23.4 7.4C23.6 6.6 24.4 6.6 24.6 7.4V9.6H23.4Z"/><path class="s" d="M18.6 25.2H29.4L29 26.8H19Z"/>',
+    bold: '<path class="s" d="M4.2 12.9C10 11.9 38 11.9 43.8 12.9L43.8 14.2C38 15 10 15 4.2 14.2Z"/>'
+      + '<path class="s" d="M24 4.8C25.4 4.8 25.9 7.6 25.8 10.6L25.2 27H22.8L22.2 10.6C22.1 7.6 22.6 4.8 24 4.8Z"/>'
+      + '<path class="nf" d="M23.2 7.2C23.5 6.2 24.5 6.2 24.8 7.2V9.8H23.2Z"/><path class="s" d="M18.2 25H29.8L29.4 27H18.6Z"/>',
+  }),
+  para: Object.freeze({
+    fine: '<path class="s" d="M7.6 12.6C12.4 4.8 35.6 4.8 40.4 12.6L38 13.8C33.4 8.6 14.6 8.6 10 13.8Z"/>'
+      + '<path class="g" d="M7.6 12.6C12.4 4.8 35.6 4.8 40.4 12.6"/>'
+      + '<path class="k" d="M13.8 8.6l1.2 2.2M18.8 6.8l.6 2.4M24 6.2v2.4M29.2 6.8l-.6 2.4M34.2 8.6l-1.2 2.2"/>'
+      + '<path class="k" d="M10 13.8 22.8 21M38 13.8 25.2 21M17.2 10.4 23.2 20.8M30.8 10.4 24.8 20.8"/>'
+      + '<circle class="s" cx="24" cy="21.4" r="1.4"/><path class="s" d="M22.2 22.8H25.8L26.4 25.6H21.6Z"/><path class="k" d="M26.2 25.4l2.8.8"/>',
+    bold: '<path class="s" d="M7.2 12.8C12 4.6 36 4.6 40.8 12.8L38.2 14.2C33.4 8.4 14.6 8.4 9.8 14.2Z"/><path class="n" d="M10 14 22.8 21.2M38 14 25.2 21.2"/>'
+      + '<circle class="nf" cx="24" cy="21.2" r="1.6"/><path class="nf" d="M22 22.8H26L26.6 25.8H21.4Z"/><path class="n" d="M26.2 25.4l3 .9"/>',
+  }),
+});
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // the glyph's own drawing, set in the cartouche's middle on its 24 px grid (no transform: the stroke keeps its weight)

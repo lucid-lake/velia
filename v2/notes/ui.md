@@ -328,8 +328,10 @@ Tests: `v2/tests/glider-chart.test.mjs`, `v2/tests/chart-lenses.test.mjs`, `v2/t
 **The gliders: the hang glider, the sailplane and the paraglider.** The menu card's activities stand in one row of three equal
 columns (SAIL | TESSIE | GLIDER: the cartouche over the name, the italic line a hover title; four or more fold into two ruled columns;
 `ui/chart/panelPlan.js` `legendHtml`, `FOLD_AT`), the chosen one's strip under the whole row. With Glider picked the strip holds the
-crafts, HANG GLIDER · SAILPLANE · PARAGLIDER (the two heroes first), in the sub-modes' widget (small caps spread across the card, the
-chosen one's amber pip; `ui/crafts.js` `CRAFTS`, `craftsHtml`), and the Glider cartouche draws the craft picked (`ui/activityArt.js`
+crafts, HANG GLIDER · SAILPLANE · PARAGLIDER (the two heroes first), three equal columns like the activities' but smaller: each its
+icon in a small cartouche over its name, the chosen one's cartouche amber (`ui/activityArt.js` `CRAFT_ICONS`: the delta with its A-frame
+and the prone pilot, the sailplane from above with its long wing and T-tail, the arched canopy with its lines and the seated pilot;
+`ui/crafts.js` `CRAFTS`, `craftsHtml`), and the Glider cartouche draws the craft picked (`ui/activityArt.js`
 `craftArt`: the paraglider's canopy, the sailplane's long wing, else the delta). A press saves the settings' `glider` (`hang` | `para` |
 `sailplane`, the hang glider on a first visit); the next Launch flies it, T and the wheel fly the last picked, the end card's Launch
 re-flies it and its other buttons fly each other craft (saved: "Launch · Sailplane · Paraglider · Menu"), and a change made on the card
