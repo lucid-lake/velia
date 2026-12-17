@@ -58,8 +58,8 @@ v2/index.html ─ main.js (boot: flags → device → manifests → targets → 
   render/forest.js     M5b: the cards' bake (T5: the trees' meshes drawn → a 12 × 3-frame atlas a layer and its top view, its mips), the place and scatter, the needle light
                        passes, the per-frame cull (indirect arguments) and the one indirect draw
   render/canopyMap.js  air mode: the trees' shade and shadows round the eye (a render pass of soft shapes, packed for the terrain)
-  render/airFloor.js   air mode: the forest floor's WGSL (duff, manzanita, boulders, logs; meadow and paths; pines in the granite;
-                       the far crowns)
+  render/airFloor.js   air mode: the forest floor's WGSL (duff, manzanita, boulders, logs; meadow and paths) and the canopy
+                       surface's numbers where no aerial photo lies
   render/meadow.js     the meadows' ground layer's WGSL (kinds by wetness, gaps, panicles, sheen, the gusts' waves; off on a phone)
                        and its JS twins
   forest/format.js     M5b: the packed lidar files (encode for the tool, decode for the worker; pure)

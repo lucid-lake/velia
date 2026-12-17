@@ -41,3 +41,19 @@ def composite(levels, xs, zs, blend=12):
         t = np.clip(m / blend, 0, 1); s = (t * t * (3 - 2 * t)).astype(np.float32)
         out = v if out is None else out * (1 - s) + v * s
     return out
+
+LAKE = dict(seed=(9000.0, -16000.0), step=40.0, pad=3)   # a point on Lake Tahoe (world m); the mask's grid (m); its margin (cells)
+_lake = {}
+def lake(levels, xs, zs):
+    """True where world x = xs[i], z = zs[j] is Lake Tahoe or within 120 m of it: the water under the lake's own level that is joined
+    to the lake (the valleys past the basin's rim lie lower than the lake and are land). bool [len(zs), len(xs)]"""
+    if 'm' not in _lake:
+        L = levels[-1]; st = LAKE['step']   # the coarsest level: the whole box
+        gx = L['x0'] + (np.arange(int(L['w'] * L['step'] / st)) + 0.5) * st; gz = L['z0'] + (np.arange(int(L['h'] * L['step'] / st)) + 0.5) * st
+        lab, _ = ndimage.label(composite(levels, gx, gz) < 0.15)
+        k = lab[int((LAKE['seed'][1] - gz[0]) / st + 0.5), int((LAKE['seed'][0] - gx[0]) / st + 0.5)]
+        assert k > 0, 'the seed is not on the lake'
+        _lake.update(m=ndimage.binary_dilation(lab == k, iterations=LAKE['pad']), x0=gx[0], z0=gz[0])
+    m = _lake['m']; st = LAKE['step']
+    i = np.clip(np.round((np.asarray(xs) - _lake['x0']) / st).astype(int), 0, m.shape[1] - 1); j = np.clip(np.round((np.asarray(zs) - _lake['z0']) / st).astype(int), 0, m.shape[0] - 1)
+    return m[np.ix_(j, i)]

@@ -12,10 +12,14 @@
 //   300 m straight down at noon: the stand reads closed, as the orthomosaic of Emerald Point does (0.94 of it canopy, its mean luma 82):
 //     the canopy (green over red: the crowns and the understory between them) is over CLOSED_MIN of the frame, and its mean
 //     brightness within LIT_RANGE (the crowns were 40 % darker than the real ones);
-//     and the crowns stand as a forest's do, never in a lattice of dots: the brightness's radial power spectrum has no ring at one
-//     spacing over its neighbours (the bump, a frequency's power over the geometric mean of its power at 1.6 × below and above it, the
-//     mean of four 256-pixel patches) under LATTICE_MAX (round 1's jittered 5 m grid read 2.66, this round 2.05; the orthomosaic of Emerald Point at
-//     the same 0.3 m a pixel 1.9);
+//     and the crowns stand as a forest's do (the aerial photo's own, render/ground.js loadDrape), never in a lattice of dots: the
+//     brightness's radial power spectrum has no ring at one spacing over its neighbours (the bump, a frequency's power over the
+//     geometric mean of its power at 1.6 × below and above it, the mean of four 256-pixel patches) under LATTICE_MAX (a jittered 5 m grid
+//     of painted crowns read 2.66; the orthomosaic of Emerald Point at the same 0.3 m a pixel 1.9);
+//   300 m straight down at noon with no aerial photo (the drape dropped: the look past the basin, and a device's without one): the
+//     canopy surface is a calm tone, no crown drawn on it: inside the canopy (green over red) the brightness's mean step from a pixel to
+//     the mean of the 31 px (13 m) round it is under CALM_MAX levels (painted crowns and the gaps between them read CALM_WAS), and no
+//     lattice either;
 //   800 m straight down at noon: the stand closes (the fill reaches that far, the crowns widen, the floor between them is the stand's
 //     shade): the pale bare floor is under PALE_MAX of the frame, where it was a third;
 //     and no lime or yellow patches among the dark conifer greens: the lime share of the frame is under LIME_MAX (it was 4 %; the orthomosaic of Emerald Point, its sunlit tops, 3.2 %);
@@ -31,7 +35,7 @@ const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : nul
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const W = 1280, H = 720, LATTICE_MAX = 2.3, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_RANGE = [60, 90], BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 36, LIME_MAX = 0.03, SPREAD_MIN = 21, PALE_NEAR = 0.06;
+const W = 1280, H = 720, LATTICE_MAX = 2.3, CALM_MAX = 2.0, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_RANGE = [60, 90], BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 36, LIME_MAX = 0.03, SPREAD_MIN = 21, PALE_NEAR = 0.06;
 const S = AIR_SCENES.forest;
 const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
 // the crowns' detail: the mean step of the brightness between horizontal neighbours, over the pixels of the crowns (dark and green)
@@ -104,18 +108,31 @@ function lattice(p) {
   }
   return sum / 4;
 }
+// the canopy's structure at a crown's scale: the mean step of a canopy pixel's brightness from the mean of the K × K px round it (a
+// summed-area table), over the frame's inner pixels
+function crownScale(p, K = 31) {
+  const sat = new Float64Array((W + 1) * (H + 1));
+  for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += luma(p.data, (y * W + x) * 4); sat[(y + 1) * (W + 1) + x + 1] = sat[y * (W + 1) + x + 1] + row; } }
+  const h = K >> 1; let sum = 0, n = 0;
+  for (let y = h; y < H - h; y++) for (let x = h; x < W - h; x++) {
+    const i = (y * W + x) * 4; if (p.data[i + 1] < p.data[i]) continue;
+    const m = (sat[(y + h + 1) * (W + 1) + x + h + 1] - sat[(y - h) * (W + 1) + x + h + 1] - sat[(y + h + 1) * (W + 1) + x - h] + sat[(y - h) * (W + 1) + x - h]) / (K * K);
+    sum += Math.abs(luma(p.data, i) - m); n++;
+  }
+  return { step: sum / Math.max(n, 1), share: n / ((W - 2 * h) * (H - 2 * h)) };
+}
 const greens = (p) => { let s = 0, n = 0; for (let i = 0; i < p.data.length; i += 4) if (p.data[i + 1] > p.data[i] && p.data[i + 1] >= p.data[i + 2]) { s += luma(p.data, i); n++; } return s / Math.max(n, 1); };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 const meshes = {}, cards = {};   // the near meshes and the cards drawn in each view, by its name
 // the scene in air mode at the hour, then the camera pinned: agl m over the scene, pitch deg down (90: straight down), a frame each
-async function views(hour, list) {
+async function views(hour, list, { drape = true } = {}) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   const seen = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
   await page.addInitScript((v) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(v)); } catch { /* blocked */ } }, seen);
   await page.goto(`${BASE}/?birth=${S.birth}&hour=${hour}&weather=fair&wind=2&wlook=clear&seed=1&birds=0&headless=1`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
-  await page.evaluate(async ([x, z, hd]) => {
+  await page.evaluate(async ([x, z, hd, keep]) => {
     const V = window.__velia;
     for (let i = 0; i < 20; i++) await V.renderOnce();
     await V.gliderLoad(); for (let k = 0; k < 600; k++) { const r = await V.activities.enter('glider', { entry: 'swap' }); if (r?.ok) break; await V.renderOnce(); }
@@ -127,8 +144,11 @@ async function views(hour, list) {
       G.place({ x, y: y + 6, z, heading: h });
       const target = [x + f[0] * Math.cos(pt) * 100, y - Math.sin(pt) * 100, z + f[2] * Math.cos(pt) * 100];
       return { ...out, pos: [x, y, z], target, up: pt > 1.5 ? f : [0, 1, 0], fov: 55, near: 0.5 }; };
+    if (!keep) V.ground.dropDrape();   // (the plug-in asks for it only as air mode is entered)
     for (let i = 0; i < 60; i++) await V.renderOnce();
-  }, [S.at[0], S.at[1], S.headingDeg]);
+    // the drape's windows whole round the eye before a frame is read
+    for (let i = 0; i < 6000 && keep && V.ground.stats.drape?.on && (V.ground.stats.drape.loadMs == null || V.ground.queued); i++) { await V.renderOnce(); await new Promise((r) => setTimeout(r, 4)); }
+  }, [S.at[0], S.at[1], S.headingDeg, drape]);
   await page.addStyleTag({ content: '* { visibility: hidden !important } canvas { visibility: visible !important }' });
   const out = [];
   for (const [agl, pitch, name] of list) {
@@ -166,6 +186,10 @@ try {
   check(pn < PALE_NEAR, `100 m straight down: the pale floor is ${(100 * pn).toFixed(1)} % of the frame (under ${100 * PALE_NEAR} %)`);
   const li = lime(d800);
   check(li < LIME_MAX, `800 m straight down: lime and yellow patches are ${(100 * li).toFixed(1)} % of the frame (under ${100 * LIME_MAX} %)`);
+  const [bare] = await views(12, [[300, 90, 'bare300']], { drape: false });
+  const cs = crownScale(bare), cl = lattice(bare);
+  check(cs.share > 0.5 && cs.step < CALM_MAX, `300 m straight down, no aerial photo: the canopy (${(100 * cs.share).toFixed(0)} % of the frame) is a calm tone, ${cs.step.toFixed(2)} levels at a crown's scale (under ${CALM_MAX})`);
+  check(cl < LATTICE_MAX, `300 m straight down, no aerial photo: no lattice of crowns, the spectrum's bump ${cl.toFixed(2)} (under ${LATTICE_MAX})`);
   const [g100] = await views(19, [[100, 32, 'g100']]);
   const m = greens(g100);
   check(m > GOLD_MIN, `100 m, 32 deg down at 19:00: the crowns' mean brightness ${m.toFixed(1)} (over ${GOLD_MIN})`);
