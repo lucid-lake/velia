@@ -448,7 +448,8 @@ what it drew before, byte for byte.
   stays), matches the three flights (2022-06-14, 07-21, 08-13: a gain per flight and channel, held to 0.8-1.25, across the seams where the mosaic really
   switches, feathered over 8 m) and grades once for all levels: a white balance a little warmer (toward the game's photo), the chroma
   × 1.08 (the game's air greys it). The tiles keep the photo's own brightness (the dark crowns keep their steps in 8 bits); the shader's gain `DRAPE.albedo`
-  (0.36: the bay's land median on the game's photo is 0.205, which read dull, dark and cool from the air) makes them albedo.
+  (0.55: under the game's noon sun level ground is as bright on screen as the tiles; the bay's land median on the game's photo is
+  0.205, which read dull, dark and cool from the air) makes them albedo.
   On air mode's entry (a desktop's full set only: a phone never flies, Sail never fetches it) a second photo array is made with the
   drape's levels as more layers (the base's two copied in, every mip), bound in the base's place, and the tiles stream nearest the eye
   first (six fetches in flight, four tiles a frame, their mips baked per tile); a capture primes them all. Air mode left binds the base
@@ -457,7 +458,12 @@ what it drew before, byte for byte.
   the ground fades to the look without it), it is the albedo after every paint (the towns', the shore's, the air floor's), the detail
   layers' grain riding on it near the eye; the air floor's terms and the canopy surface's crowns are not drawn under it; the stand's
   shade (the canopy grid's, the canopy map's) keeps 0.15 of its darkening under a high sun and 0.8 under a low one, and the sky is
-  not dimmed under the crowns (the photo holds its own shade). The cards stay only near the eye (the air reach above). Sail draws as before.
+  not dimmed under the crowns (the photo holds its own shade). The build took 0.6 of the slope's shading at the photo's sun out of
+  the tiles, so a draped face turned from the sun takes the sun's cosine at the power 0.6 of its ratio to level ground's
+  (`DRAPE_RELIGHT.slope`: under the photo's own sun a slope is as bright as it was flown; the whole cosine again darkened a stand on
+  a 37° slope by a further fifth), and a face turned to the sun keeps its whole cosine. On a steep face the detail's side
+  projections repeat tile after tile, which read from above as a weave over the photo: that grain leaves the drape as a pixel grows
+  from 0.2 to 0.35 m (`DRAPE_RELIGHT.weave`). The cards stay only near the eye (the air reach above). Sail draws as before.
 - **No pop**: `v2/tests/pages/forestDescent.page.mjs`, a live descent from 800 m to 20 m over the crowns, at 1,280 × 720 on 2 × 2 px
   blocks (at most 0.3 % of the frame at once).
 - **The ladder's air steps** (engine/quality.js): `canopyMap` (its texel doubled) and `treeDensity` (the fill and the footprint off).
