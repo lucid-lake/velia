@@ -1,7 +1,7 @@
 // The clouds' readers (M5a): the params record and the key's reads, appended to the sky-read group's WGSL
 // (render/sky.js SKY_READ, bindings 7–9) so the sky draw, the water and the terrain composite the deck with one fetch.
 // Its one import is the key's numbers (sim/clouds.js, pure): render/sky.js and render/clouds.js both import this file.
-import { KEY } from '../sim/clouds.js';
+import { KEY, HIGH_DECK } from '../sim/clouds.js';
 const KEY_LAYERS = KEY.layers;   // the blended layer's index (render/clouds.js BLEND_LAYER)
 export const KEY_ANISO = 4;   // the far water's shimmer fix: the view sampler's anisotropy (render/sky.js sView), for cloudAtUEGrad
 // the params record every reader and the bake share (sim/clouds.js fillParams writes it)
@@ -9,8 +9,82 @@ export const CLOUD_STRUCT = `
 struct CloudU { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, f: vec4f, g: vec4f, h: vec4f, i: vec4f }
 // a: cur layer, prev layer, fade prev→cur, on   b: coverage, type, base (m), thickness (m)   c: drift x, z (m), time, row0
 // d: the storm cell x, z, radius (m), its cover   e: the cell's slab (m), its shade, density (/m), the layer being baked
-// f: seed, the night floor, rows this dispatch, 0   g: the light as v1's camera shows it: sun gain, sky gain, sky chroma, 0
+// f: seed, the night floor, rows this dispatch, the evening's high deck (0–1: sim/clouds.js highDeckShare)   g: the light as v1's camera shows it: sun gain, sky gain, sky chroma, the low sun's softening
 // (sim/clouds.js cloudLightMatch)   h: the storm cell's drift x, z, the near march's hand-over (m; air mode, 0 off), #18 the towers' growth (0–1)`;
+
+// The evening's high deck (sim/clouds.js HIGH_DECK tells what it is): two thin shells over the lake, the cirrus's streaks and under
+// them the altocumulus's field, each read from the deck's noise tile where the view's ray meets the shell (the planet's curve kept:
+// the far deck lowers into the horizon as thin bars, as it does), filtered by the pixel's footprint on the shell (the tile's mip
+// chain, by the analytic gradient: along the ray's bearing the footprint is long at a grazing look). Its light: the sun's through
+// the air from the shell's own height and place (a point `along` km toward the sun still has it when the one overhead has lost it:
+// the earth's shadow crosses the deck from the east), on the side the density falls toward the sun; the sky's on its body.
+// Returns the premultiplied light (HDR scale) and the transmittance; (0, 0, 0, 1) by day, by night, in a storm and on a Clear sky.
+const HIGH_DECK_WGSL = (H = HIGH_DECK) => {
+  const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x)), v2 = (a) => `vec2f(${a.map(f).join(', ')})`;
+  const rot = `mat2x2f(${Math.cos(H.cirrus.turn).toFixed(5)}, ${Math.sin(H.cirrus.turn).toFixed(5)}, ${(-Math.sin(H.cirrus.turn)).toFixed(5)}, ${Math.cos(H.cirrus.turn).toFixed(5)})`;
+  return `
+// the tile at q (m) with a period per (m): rd the ray's bearing on the shell, fR and fT the footprint along and across it (m). The
+// tile lies in the key's layer ${KEY_LAYERS + 1}, repeated across (the sampler wraps there) and twice down (it clamps there: the
+// read keeps to the middle period, a half period of the tile on either side)
+fn highTap(q: vec2f, per: vec2f, rd: vec2f, fR: f32, fT: f32) -> vec4f {
+  let sz = vec2f(textureDimensions(tKey)); let k = vec2f(0.5 * sz.y / sz.x, 0.5);
+  let uv = q / per;
+  return textureSampleGrad(tKey, sView, vec2f(uv.x * k.x, 0.25 + fract(uv.y) * 0.5), ${KEY_LAYERS + 1}, rd * fR / per * k, vec2f(-rd.y, rd.x) * fT / per * k);
+}
+// the deck's share this frame: the params' (the sun's height, the weather), with the sun in the west (the evening's deck: the
+// morning's low sun keeps its clear sky)
+fn highShare() -> f32 { return CL.f.w * smoothstep(0.0, 0.3, -normalize(F.sun.xyz).x); }
+fn highAlto(q0: vec2f, rd: vec2f, fR: f32, fT: f32, k: f32, e: f32) -> f32 {
+  let q = q0 + (highTap(q0, vec2f(${f(H.alto.warpM[0])}), rd, fR, fT).ba - 0.5) * ${f(H.alto.warpM[1])};
+  let field = smoothstep(${f(H.alto.lo)} - e, ${f(H.alto.hi)} + e, highTap(q, vec2f(${f(H.alto.tileM[0])}), rd, fR, fT).r + 0.25 * (k - 1.0));
+  let cells = 0.62 * highTap(q + vec2f(3100.0, 700.0), vec2f(${f(H.alto.tileM[1])}), rd, fR, fT).g + 0.38 * highTap(q.yx, vec2f(${f(H.alto.tileM[2])}), rd.yx, fR, fT).b;
+  return field * smoothstep(0.36 - e, 0.66 + e, cells + 0.22 * (field - 0.5));
+}
+fn highCirrus(q0: vec2f, rd0: vec2f, fR: f32, fT: f32, k: f32, e: f32) -> f32 {
+  let wq = highTap(q0, vec2f(${f(H.cirrus.warpM[0])}), rd0, fR, fT).gb - 0.5;
+  let q = ${rot} * (q0 + wq * ${f(H.cirrus.warpM[1])}); let rd = ${rot} * rd0;
+  let field = smoothstep(${f(H.cirrus.lo)} - e, ${f(H.cirrus.hi)} + e, highTap(q0 + vec2f(41000.0, 9000.0), vec2f(${f(H.cirrus.tileM[0])}), rd0, fR, fT).a + 0.25 * (k - 1.0));
+  let streak = 0.6 * highTap(q, ${v2(H.cirrus.tileM)}, rd, fR, fT).r + 0.4 * highTap(q, ${v2(H.cirrus.fineM)}, rd, fR, fT).g;
+  return field * smoothstep(0.38 - e, 0.8 + e, streak);
+}
+// one shell hKm over the lake (kind 0 the altocumulus, 1 the cirrus) along d, laid over acc
+fn highShell(d: vec3f, hKm: f32, kind: i32, tau: f32, pxK: f32, acc: vec4f) -> vec4f {
+  let k = highShare();
+  let r = Rg + F.sky.z; let rs = Rg + ${f(H.lakeKm)} + hKm;
+  if (rs <= r + 0.2) { return acc; }
+  let t = -r * d.y + sqrt(max(r * r * (d.y * d.y - 1.0) + rs * rs, 0.0));   // km to the shell
+  let nrm = (vec3f(0.0, r, 0.0) + d * t) / rs; let ci = max(dot(d, nrm), 0.03);
+  let hd = normalize(d.xz + vec2f(1e-6, 0.0));
+  let q = F.cam.xz + d.xz * (t * 1000.0) - CL.c.xy * ${f(H.drift)};
+  let fT = t * 1000.0 * ${f(H.px)} * pxK; let fR = fT / ci;
+  let s = normalize(F.sun.xyz); let sh = normalize(s.xz + vec2f(1e-6, 0.0));
+  var dn = 0.0; var dn2 = 0.0;
+  let e = select(0.0, ${f(H.mirrorEdge)}, pxK > 1.0);
+  if (kind == 0) { dn = highAlto(q, hd, fR, fT, k, e); dn2 = highAlto(q + sh * ${f(H.reliefM)}, hd, fR, fT, k, e); }
+  else { dn = highCirrus(q, hd, fR, fT, k, e); dn2 = highCirrus(q + sh * ${f(H.reliefM)}, hd, fR, fT, k, e); }
+  let a = (1.0 - exp(-dn * tau)) * k * exp(-t / ${f(H.farKm)});
+  if (a <= 0.001) { return acc; }
+  // the sun at the shell: its sine there (the planet's curve along the sun's bearing), through the air from the shell's height
+  let muS = s.y + dot(d.xz * t, sh) / rs;
+  let dip = -sqrt(max(1.0 - (Rg / rs) * (Rg / rs), 0.0));
+  var sunC = max(pow(transAt(rs, max(muS, dip)), vec3f(${f(H.redden)})), vec3f(${H.arch.map(f).join(', ')})) * smoothstep(dip - ${f(H.last[0])}, dip + ${f(H.last[1])}, muS) * (F.sky.x * ${f(H.sun)} * F.storm.y);
+  sunC = mix(sunC, vec3f(dot(sunC, vec3f(0.2126, 0.7152, 0.0722))), ${f(H.soften)});
+  let under = 1.0 - smoothstep(0.02, 0.16, muS);   // the sun under the shell's own level: its underside is the lit side
+  let lit = mix(exp(-2.5 * dn), (0.25 + 0.75 * clamp(0.5 + ${f(H.relief)} * (dn - dn2), 0.0, 1.0)) * mix(1.0, ${f(H.thick[2])}, smoothstep(${f(H.thick[0])}, ${f(H.thick[1])}, dn)), under);
+  let fwd = 1.0 + ${f(H.fwd[0])} * pow(max(dot(d, s), 0.0), ${f(H.fwd[1])});
+  let body = LIGHT.sky.rgb * vec3f(${H.bodyTint.map(f).join(', ')}) * ${(H.body / Math.PI).toFixed(5)};
+  return vec4f(acc.rgb * (1.0 - a) + (sunC * (lit * fwd) + body) * a, acc.a * (1.0 - a));
+}
+// pxK: the footprint's gain over a pixel's (1 the sky draw; the water's mirror reads it blurred)
+fn highDeck(d: vec3f, pxK: f32) -> vec4f {
+  var o = vec4f(0.0, 0.0, 0.0, 1.0);
+  if (highShare() <= 0.0 || d.y < -0.02) { return o; }
+  o = highShell(d, ${f(H.cirrus.km)}, 1, ${f(H.cirrus.tau)}, pxK, o);
+  return highShell(d, ${f(H.alto.km)}, 0, ${f(H.alto.tau)}, pxK, o);
+}
+// c, the sky along d, with the high deck over it
+fn skyUnderHigh(d: vec3f, c: vec3f, pxK: f32) -> vec3f { let h = highDeck(d, pxK); return c * h.a + h.rgb; }`;
+};
 
 // the readers, appended to the sky-read group (render/sky.js SKY_READ binds 7, 8, 9 after the LUTs and the light record)
 export const CLOUD_READ = (g = 1) => `${CLOUD_STRUCT}
@@ -78,6 +152,7 @@ fn cloudDistKm(d: vec3f) -> f32 {
   let v = mix(mix(a, b, f.x), mix(c, e, f.x), f.y);
   return select(v, 1000.0, v >= 59.9);
 }
+${HIGH_DECK_WGSL()}
 // the sky along d with its clouds over it (the sky draw, the water's mirror)
 fn skyWithClouds(d: vec3f) -> vec3f { let k = cloudAt(d); return skyRadiance(d) * k.a + k.rgb; }`;
 

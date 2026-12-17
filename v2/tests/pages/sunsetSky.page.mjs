@@ -5,6 +5,11 @@
 //   20:30 away from it   the last sun on the clouds: their lit sides coral (red over green over blue, never the bare crimson of the
 //                        horizon's air), their bodies darker
 //                        and behind them the Belt of Venus: pink over the east shore's ridges, the sky above it blue
+//   20:35 into the sun   the afterglow: the evening's high deck (altocumulus and cirrus over the cumulus) stands in the upper sky,
+//                        lit coral and rose from below over cooler bodies; the lake away from the sun's path takes its colour
+//                        (redder than under a bare sky); at 13:00 the upper sky has no deck
+//   20:22 away from it   the alpenglow: the east shore's upper slopes stand in the last warm light, lighter and warmer than its
+//                        foot, which the west crest's shadow has reached
 // Run by `npm run test:pages:v2 -- sunsetSky` (LAKESHORE_BASE set), or node v2/tests/pages/sunsetSky.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -22,6 +27,9 @@ const OVERHEAD = [[0.1, 0.01, 0.9, 0.06]];
 const BELT = [[0.3, 0.36, 0.7, 0.41]];          // away from the sun: the sky just over the east shore's ridges
 const ABOVE = [[0.3, 0.02, 0.7, 0.08]];
 const CLOUDS = [0.0, 0.26, 1.0, 0.44];           // the band of sky the cumulus stand in
+const HIGH = [0.0, 0.0, 1.0, 0.24];              // the upper sky, over the cumulus: the high deck's
+const LAKE = [[0.04, 0.62, 0.3, 0.92]];          // into the sun: the lake left of the sun's path
+const SLOPE_TOP = [[0.42, 0.455, 0.6, 0.475]], SLOPE_FOOT = [[0.42, 0.515, 0.6, 0.535]];   // away from the sun: the east shore's upper slopes and its foot
 const sat = ([r, g, b]) => (Math.max(r, g, b) - Math.min(r, g, b)) / Math.max(r, g, b, 1);
 const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
@@ -68,6 +76,25 @@ try {
   const belt = regionMedian(bare.png, BELT), above = regionMedian(bare.png, ABOVE);
   check(belt[0] > belt[2] + 4 && belt[2] > belt[1] + 4, `the Belt of Venus over the ridges is pink (red over blue over green: ${belt})`);
   check(above[2] > above[0] + 20 && above[2] > above[1], `the sky above it is blue (${above})`);
+
+  const glow = await shot('sunset', 20.58), glowBare = await shot('sunset', 20.58, '&clouds=0');
+  const hq = cloudQuarters(glow.png, glowBare.png, HIGH);
+  check(hq.count > 0.15 * W * H * 0.24 && hq.count < 0.95 * W * H * 0.24, `20:35 into the sun: the high deck stands in the upper sky, with sky between (${hq.count} px)`);
+  if (hq.lit) {
+    check(hq.lit[0] > hq.lit[1] + 20 && hq.lit[0] > hq.lit[2] + 8, `its lit undersides are coral to rose (red over blue over green: ${hq.lit})`);
+    check(hq.lit[1] > hq.lit[0] * 0.45 && sat(hq.lit) < 0.6, `never neon (green ${hq.lit[1]} of red ${hq.lit[0]}, saturation ${sat(hq.lit).toFixed(2)})`);
+    check(lum(hq.body) < lum(hq.lit) * 0.88 && hq.body[2] > hq.body[1], `over cooler, darker bodies (${hq.body})`);
+  }
+  const lake = regionMedian(glow.png, LAKE), lakeBare = regionMedian(glowBare.png, LAKE);
+  check(lake[0] / Math.max(lake[2], 1) > lakeBare[0] / Math.max(lakeBare[2], 1) * 1.08, `the lake takes the deck's colour (red over blue ${(lake[0] / lake[2]).toFixed(2)}, under a bare sky ${(lakeBare[0] / lakeBare[2]).toFixed(2)})`);
+  const noon = await shot('sunset', 13), noonBare = await shot('sunset', 13, '&clouds=0');
+  const nq = cloudQuarters(noon.png, noonBare.png, [0.0, 0.0, 1.0, 0.1]);
+  check(nq.count < 200, `13:00: no high deck in the upper sky (${nq.count} px differ from the bare sky)`);
+
+  const alp = await shot('alpenglow', 20.36, '&clouds=0');
+  const topS = regionMedian(alp.png, SLOPE_TOP), foot = regionMedian(alp.png, SLOPE_FOOT);
+  check(lum(topS) > lum(foot) * 1.12, `20:22 away from the sun: the east shore's upper slopes are lighter than its foot (${topS} over ${foot})`);
+  check(topS[0] - topS[2] > foot[0] - foot[2] + 6, `and warmer (red over blue by ${topS[0] - topS[2]}, the foot by ${foot[0] - foot[2]})`);
 } finally {
   await browser.close();
 }

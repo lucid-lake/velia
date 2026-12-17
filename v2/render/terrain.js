@@ -701,7 +701,7 @@ fn forestNear(d: f32) -> f32 {
 // the sun's irradiance on a surface square to it at altitude (m above the lake) h, HDR scale; zero below the horizon
 fn sunAt(h: f32, s: vec3f) -> vec3f {
   let r = Rg + F.sky.z + h * 0.001 - F.cam.y * 0.001;
-  return F.sky.x * transAt(r, s.y) * step(0.0, raySphere(vec3f(0.0, r, 0.0), s, Rg) * -1.0) * F.storm.y;   // × the storm cell's shade (1 fair): the land under the deck, as the water and the boat (v1's sunShade)
+  return lowSunLand(F.sky.x * transAt(r, s.y) * step(0.0, raySphere(vec3f(0.0, r, 0.0), s, Rg) * -1.0) * F.storm.y, s);   // × the storm cell's shade (1 fair): the land under the deck, as the water and the boat (v1's sunShade); the alpenglow at a low sun
 }
 @fragment fn fs(v: TV) -> @location(0) vec4f {
   let p = v.world; let h = p.y;
@@ -1067,7 +1067,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // low sun the lidar's metre bumps self-shadowed in the 2.4 m map and the ground near the eye (Fannette, every wooded slope)
     // showed a hard camouflage dapple of acne; a real ridge or a wall still shadows (its occluder is tens of metres off)
     let pS = p + normalize(m.n.xyz) * (SH.p.w * 1.5);
-    if (nl2 > 0.001) { if (dist < 1500.0) { shadow = shadowAt(pS, nl); } else { shadow = shadowAt1(pS); } }   // a face turned from the sun needs no read; far ground one tap (2.4 m texels are under a pixel there)
+    if (nl2 > 0.001) { if (dist < 1500.0) { shadow = shadowAt(pS, nl); } else { shadow = shadowAt1(pS); } shadow *= crestLit(p, s); }   // a face turned from the sun needs no read; far ground one tap (2.4 m texels are under a pixel there)
     // fix(v2) terrain shadow: the sky's light as v1's (the atmosphere light's sky irradiance by the face's tilt plus the
     // sky's environment diffuse, render/sky.js skyIrrN), so a face in shadow or turned from the sun keeps the sky
     // fix(v2) mountains: the sky's share by the ground's open sky (v1's skyline visibility, src/horizon-fine.js sky()^3, as
