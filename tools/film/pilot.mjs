@@ -48,7 +48,7 @@ export const PILOT = Object.freeze({
   skimMin: 3.2, skimMax: 8,  // a skim's height bounds (the arcade flares S under ARC.flareBelowM)
   landShortK: 4.5,      // a landing's brake comes on this many times its height short of the point
   diveLead: 0.25,       // s of the sink a dive's pull-up is led by (the keys' ramp and the path's lag)
-  gateLeadK: 0.4, gateLeadM: 90, gateLastM: 45,
+  gateLeadS: 4, gateLastM: 45,   // a gate's aim: a point on its axis this many s of flight ahead of the craft's own place along it, never past the gate
   headK: 1.6,           // bank (°) per ° of heading error, toward a point
 });
 const wrapDeg = (a) => ((a + 540) % 360) - 180;
@@ -161,7 +161,8 @@ export function createPilot(plan, { flight = 'arcade', glideDeg = 4.5, gates = n
         const k = s.next ?? 0, end = m.count == null || m.count === 'all' ? gates.length : Math.min(gates.length, (M.first ??= k) + m.count);
         if (k >= end) return null;
         const g = gates[k], ux = Math.sin(g.heading * DEG), uz = -Math.cos(g.heading * DEG);
-        const d = Math.hypot(g.at[0] - s.x, g.at[2] - s.z), back = d > PILOT.gateLastM ? Math.min(PILOT.gateLeadM, d * PILOT.gateLeadK) : 0;
+        const d = Math.hypot(g.at[0] - s.x, g.at[2] - s.z), along = (s.x - g.at[0]) * ux + (s.z - g.at[2]) * uz;
+        const back = d > PILOT.gateLastM ? Math.max(0, -(along + PILOT.gateLeadS * Math.max(20, s.V ?? 20))) : 0;
         const ax = g.at[0] - ux * back, az = g.at[2] - uz * back, y = g.at[1] - g.r * (m.low ?? 0.45);
         const e = wrapDeg(bearing(s.x, s.z, ax, az) - s.heading);
         const dist = Math.max(10, Math.hypot(ax - s.x, az - s.z) + back);
