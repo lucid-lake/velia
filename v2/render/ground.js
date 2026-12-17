@@ -82,7 +82,7 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
     return worker;
   };
   const fetchImage = (url, scale = 1) => new Promise((resolve, reject) => { const id = nextId++; pending.set(id, { resolve, reject }); ensureWorker().postMessage({ id, url, scale }); });
-  const queue = [];   // { kind: 'tile' | 'detail', tex, x, y, layer, w, h, data, done }
+  const queue = [];   // { kind: 'tile' | 'detail' | 'drape' | 'copy', tex, x, y, layer, w, h, data, done }
   let detailLanded = 0;
   function landTile(t, msg) {
     const t0 = performance.now();
@@ -128,7 +128,7 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
       bakeMips(j);
       if (j.kind === 'drape') stats.drape.tiles++;
       else if (j.kind === 'tile') stats.tiles++;
-      else if (++detailLanded === LAYERS) { stats.detailReady = true; terrain.setLook({ detail: detail ? 1 : 0 }); }
+      else if (j.kind === 'detail' && ++detailLanded === LAYERS) { stats.detailReady = true; terrain.setLook({ detail: detail ? 1 : 0 }); }   // (a 'copy' is the drape's copy of a base tile: no detail layer)
     }
     return done;
   }

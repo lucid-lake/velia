@@ -32,10 +32,11 @@ LEVELS = {
     'airsouth': dict(x0=3640.0, z0=-400.0, x1=10680.0, z1=4400.0),      # Camp Richardson to South Lake Tahoe, Fallen Leaf's north end, 2.5 m
     'airport': dict(x0=3890.0, z0=4000.0, x1=10930.0, z1=8800.0),       # Lake Tahoe Airport, Tallac, Meyers' north, 2.5 m
     'airstate': dict(x0=10280.0, z0=-2600.0, x1=17320.0, z1=2200.0),    # Stateline, Heavenly's base, the hill above Stateline, 2.5 m
+    'airzephyr': dict(x0=12000.0, z0=-8400.0, x1=19040.0, z1=-3600.0),  # Zephyr Cove, the launch slope above it and the ridge behind, 2.5 m
 }
 # the region levels: their DEM comes from terrain/<name>/<name>.json, laid over the lake-wide levels (lsh.load)
 REGION_LEVELS = ('south', 'rubicon', 'tahoecity', 'incline', 'sandharbor', 'zephyr')
-AIR_LEVELS = ('airbay', 'airwest', 'airnw', 'airsw', 'airsouth', 'airport', 'airstate')
+AIR_LEVELS = ('airbay', 'airwest', 'airnw', 'airsw', 'airsouth', 'airport', 'airstate', 'airzephyr')
 
 def utm_bbox(L, margin=0.0):
     """Envelope in UTM 10N (EPSG:26910) of a world rectangle, plus a margin (m)."""

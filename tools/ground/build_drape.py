@@ -3,20 +3,29 @@
 
     .venv/bin/python -I tools/ground/build_drape.py --raw <fetched tiles> --work <cache> --out v2/photo/air [--levels airbay,...] [--q 82]
     .venv/bin/python -I tools/ground/build_drape.py --raw <fetched tiles> --work <cache> --measure     the grade's numbers (below)
+    .venv/bin/python -I tools/ground/build_drape.py --raw <fetched tiles> --work <cache> --offset      the photo against the height map's shore (SHIFT)
 
-The raw tiles are fetch_naip.py's (--levels airbay,airwest at 0.6 m, airnw,airsw,airsouth,airport,airstate at 1.25 m; public domain,
-ATTRIBUTION.md); every file at a level's source resolution feeds it, so neighbouring boxes overlap. Per level (naip_frame.py LEVELS,
-finest first):
-  1. merge and warp the 4 bands (R G B NIR, UTM 10N) to the world frame at the level's texel, area-averaged (1 m from 0.6 m, 2.5 m from 1.25 m)
+The raw tiles are fetch_naip.py's (--levels airbay,airwest at 0.6 m, airnw,airsw,airsouth,airport,airstate,airzephyr at 1.25 m; public
+domain, ATTRIBUTION.md); every file at a level's source resolution feeds it, so neighbouring boxes overlap. Per level (naip_frame.py
+LEVELS, finest first):
+  1. merge and warp the 4 bands (R G B NIR, UTM 10N) to the world frame at the level's texel, area-averaged (1 m from 0.6 m, 2.5 m from
+     1.25 m), moved by SHIFT onto the game's height map: the photo's waterline lay 5.1 m south-east of the DEM's shore (--offset: along
+     the lake's shore the waterline is found on each point's normal in the near infrared, and one offset plus the lake's lower level
+     that summer is fitted to them all)
   2. the cars out: on paving (a 5 m neighbourhood with no vegetation, grey, mid-bright, even over 11 m) a texel far from its
      neighbourhood's median takes it
-  3. the lake out: the game's DEM under 0.15 m, or a dark, non-vegetated texel in the near infrared under 4 m over the lake (the photo's
-     shallows on the DEM's beach), takes the nearest land colour (the game draws the water; no blue fringe in the mips)
+  3. the lake out: the game's DEM under 0.15 m, or the photo's own water under 4 m over the lake (the shallows on the DEM's beach: dark
+     in the near infrared, or greener than it, as clear water over sand is), grown by 3 m (the mixed texels of the waterline), takes
+     the shore's colour: the nearest land's, smoothed over 12 m along the shore and flat past 60 m (the game draws the water; no blue
+     fringe in the mips, no streak of one shore texel drawn out over the bed)
   3b. the flights matched: NAIP is a mosaic of quarter quads (3.75' cells, its seams along their edges), each from one flight; a cell
-     flown on another day differs in light and haze. --flights asks the service which flight each cell is (its identify, at the
-     cell's centre) and fetches both flights' rasters alone over a 1 km band across every seam between two (they overlap there), into
-     <raw>/index-air.json; one affine map per flight and channel in linear light, fitted on that same ground and composed onto the
-     bay's flight, evens them where the mosaic really switches (feathered over 8 m), so no straight seam crosses the ground
+     flown on another day differs in light, haze and exposure. --flights asks the service which flight each cell is (its identify, at
+     the cell's centre) and fetches both flights' rasters alone over a 1 km band across a seam between two (they overlap there), into
+     <raw>/index-air.json: seams_of finds where the mosaic really switches. NAIP is also flown state by state: the mosaic switches to Nevada's flight along the state line, across the
+     cells (state_line finds it in the mosaic). Each zone (a cell's side of that line) of another flight is then matched to the
+     bay's flight by three things both hold (anchors): the land's dark end, the forest's crowns and the paving's grey; a tone
+     curve of two straight parts per channel, the first from the dark end to the crowns, the second on to the paving. Feathered
+     over 8 m across a seam, over 120 m between two zones of one flight
   4. light: the broad slope's shading at the capture sun taken out at build_naip.py's strength (the DEM seen at 12 m or more), the cast
      terrain shadow lifted (1 m levels); the crowns, their shade and the gaps between stay as flown
   5. grade: one white balance for every level and the chroma x GRADE.sat (no oversaturated photo look; the game's air adds the haze);
@@ -38,7 +47,7 @@ from pyproj import Transformer
 from naip_frame import LEVELS, AIR_LEVELS, PROJ, REPO, utm_bbox
 from build_naip import srgb2lin, lin2srgb, lum, smooth, sun_vec, cast_shadow, STRENGTH, SUN
 
-TEXEL = {'airbay': 1.0, 'airwest': 1.0, 'airnw': 2.5, 'airsw': 2.5, 'airsouth': 2.5, 'airport': 2.5, 'airstate': 2.5}
+TEXEL = {'airbay': 1.0, 'airwest': 1.0, 'airnw': 2.5, 'airsw': 2.5, 'airsouth': 2.5, 'airport': 2.5, 'airstate': 2.5, 'airzephyr': 2.5}
 SOURCE = {1.0: '0.6m', 2.5: '1.25m'}   # the fetched files each texel is built from
 TILE = 256
 # the grade (linear light): --measure over the bay's land puts the drape's de-lit median luminance on the game's photo's at a gain of
@@ -47,16 +56,19 @@ TILE = 256
 # the tiles themselves (the west shore from 300 m: the frame's mean 81.9, the tiles' 82.4; at 0.36 it read 68.1); the white balance a little warmer, toward the game's
 # mean colour (0.91, 1, 0.81 of the drape's), the chroma × 1.08 (the game's air greys it)
 GRADE = dict(gain=0.55, wb=(0.98, 1.0, 0.92), sat=1.08)
+# the photo on the height map (--offset): the photo's waterline lies SHIFT (x east, z south; metres) off the DEM's shore, the fit pooled
+# over the levels with a shore on every side (the bay, the west shore, the two round them: 3,328 points, each level within 1.3 m of it)
+SHIFT = (3.1, 4.0)
 CARS = dict(win=5.0, flat=11.0, std=9.0, dev=26, chroma=26, lum=(40, 150), ndvi=0.05)   # metres; sRGB levels; the paving test
 SERVICE = 'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer'
 QQ = 3.75 / 60   # a quarter quad's side (degrees)
 TO_LL = Transformer.from_crs(PROJ, 'EPSG:4326', always_xy=True)
 
-def warp(raw, name, texel):
-    """the fetched tiles at the texel's source resolution that touch a level's box, merged and area-averaged into the world frame:
-    float [4, h, w] (R, G, B, NIR in sRGB levels; 0 where no tile reaches), and the number of files"""
+def warp(raw, name, texel, shift=SHIFT):
+    """the fetched tiles at the texel's source resolution that touch a level's box, merged and area-averaged into the world frame, the
+    photo moved back by shift: float [4, h, w] (R, G, B, NIR in sRGB levels; 0 where no tile reaches), and the number of files"""
     L = LEVELS[name]
-    e0, n0, e1, n1 = utm_bbox(L, 4 * texel)
+    e0, n0, e1, n1 = utm_bbox(L, 4 * texel + 10)
     files = []
     for f in sorted(glob.glob(os.path.join(raw, f'naip_air*_{SOURCE[texel]}_*.tif'))):
         with rasterio.open(f) as s:
@@ -69,15 +81,50 @@ def warp(raw, name, texel):
     for s in srcs: s.close()
     w = int(round((L['x1'] - L['x0']) / texel)); h = int(round((L['z1'] - L['z0']) / texel))
     dst = np.zeros((4, h, w), np.float32)
-    dtr = Affine(texel, 0, L['x0'], 0, -texel, -L['z0'])   # north-up in the world frame: row j at northing -(z0 + (j + .5) texel)
+    # north-up in the world frame: row j at northing -(z0 + (j + .5) texel); the texel at world (x, z) reads the photo at (x, z) + shift
+    dtr = Affine(texel, 0, L['x0'] + shift[0], 0, -texel, -(L['z0'] + shift[1]))
     for b in range(4):
         reproject(arr[b].astype(np.float32), dst[b], src_transform=tr, src_crs=crs, dst_transform=dtr, dst_crs=PROJ, resampling=Resampling.average, src_nodata=0)
     return dst, len(files)
 
-def level_cache(raw, work, name):
-    texel = TEXEL[name]; cache = os.path.join(work, f'drape_{name}_{texel:g}m.npy')
+def level_cache(raw, work, name, shift=SHIFT):
+    texel = TEXEL[name]; cache = os.path.join(work, f'drape_{name}_{texel:g}m_{shift[0]:+.1f}_{shift[1]:+.1f}.npy')
     if os.path.exists(cache): return np.load(cache)
-    d, _ = warp(raw, name, texel); np.save(cache, d); return d
+    d, _ = warp(raw, name, texel, shift); np.save(cache, d); return d
+
+def level_dem(lv, name, k=1):
+    """the game's height map at a level's texel centres (every k-th)"""
+    L = LEVELS[name]; t = TEXEL[name] * k
+    w = int(round((L['x1'] - L['x0']) / t)); h = int(round((L['z1'] - L['z0']) / t))
+    return lsh.composite(lv, L['x0'] + (np.arange(w) + 0.5) * t, L['z0'] + (np.arange(h) + 0.5) * t).astype(np.float32)
+
+def shore_points(d, dem, texel):
+    """the photo's waterline against the height map's shore: along the lake's shore (the DEM's 0 m line, on a slope over 0.08), each
+    point's normal toward the water and where on it (-25 to 25 m) the near infrared goes dark for good. → rows (nx, nz, 1 / slope)
+    and the waterline's place d (m), for the fit d = offset . n + drop / slope (the lake stood lower that summer)"""
+    nir = ndimage.gaussian_filter(d[3], 1.5 / texel); hole = (d[:3].max(0) <= 0).astype(np.float32)
+    gz, gx = np.gradient(ndimage.gaussian_filter(dem, 4 / texel), texel); sl = np.hypot(gx, gz)
+    lab, n = ndimage.label(ndimage.binary_opening(dem < 0.0, iterations=int(6 / texel)))
+    if n == 0: return np.zeros((0, 3)), np.zeros(0)
+    lake = lab == 1 + int(np.argmax(ndimage.sum(lab > 0, lab, range(1, n + 1))))   # (the lake itself, not a pond)
+    jj, ii = np.nonzero(lake & ~ndimage.binary_erosion(lake)); jj, ii = jj[::3], ii[::3]
+    s = sl[jj, ii]; ok = s > 0.08; jj, ii, s = jj[ok], ii[ok], s[ok]
+    nx, nz = -gx[jj, ii] / s, -gz[jj, ii] / s
+    T = np.arange(-25, 25.01, 0.5)
+    P = np.stack([ndimage.map_coordinates(nir, [jj + nz * a / texel, ii + nx * a / texel], order=1, mode='nearest') for a in T], 1)
+    H = np.stack([ndimage.map_coordinates(hole, [jj + nz * a / texel, ii + nx * a / texel], order=1, mode='nearest') for a in T], 1).max(1)
+    lo, hi = np.percentile(P, 10, axis=1), np.percentile(P, 90, axis=1)
+    stay = np.flip(np.cumprod(np.flip(P < ((lo + hi) / 2)[:, None], 1), 1), 1)   # dark from here to the water's end of the line
+    first = np.argmax(stay, 1)
+    good = (hi - lo > 35) & (lo < 40) & (H < 0.01) & stay.any(1) & (first > 2) & (first < len(T) - 2)   # bright land, dark water, no gap
+    return np.stack([nx, nz, 1 / s], 1)[good], T[first][good] - 0.25
+
+def shore_fit(A, y):
+    """→ (dx, dz, the lake's drop, the residual's median): least squares, the worst fifth of the points dropped (four rounds)"""
+    keep = np.ones(len(y), bool)
+    for _ in range(4):
+        sol = np.linalg.lstsq(A[keep], y[keep], rcond=None)[0]; r = np.abs(y - A @ sol); keep = r <= np.percentile(r, 80)
+    return float(sol[0]), float(sol[1]), float(sol[2]), float(np.median(r[keep]))
 
 def cells_of(name, k=1):
     """each texel's quarter-quad cell (lon, lat indices), at every k-th texel"""
@@ -96,7 +143,7 @@ def flights_of(raw):
 
 def ask_flights(raw):
     """each quarter-quad cell over the drape's levels: its flight (the service's identify at the cell's centre); every seam between two
-    flights: each flight's raster alone over a 1 km band across it (exportImage with the raster locked), for balance()"""
+    flights: each flight's raster alone over a 1 km band across it (exportImage with the raster locked), for seams_of()"""
     import urllib.parse, urllib.request, datetime
     from concurrent.futures import ThreadPoolExecutor
     cells = set()
@@ -122,7 +169,7 @@ def ask_flights(raw):
     todo = [c for c in sorted(cells) if f'{c[0]},{c[1]}' not in known]
     with ThreadPoolExecutor(2) as ex: got = {**{tuple(map(int, k.split(','))): v for k, v in known.items()}, **dict(ex.map(one, todo))}
     fl = {c: v['date'] for c, v in got.items() if v}
-    # every seam between two flights: both flights' rasters over the same band across it (each locked in turn), for balance()
+    # every seam between two flights: both flights' rasters over the same band across it (each locked in turn), for seams_of()
     def rasters(e, n):
         q = dict(f='json', geometry=json.dumps({'x': e, 'y': n, 'spatialReference': {'wkid': 26910}}), geometryType='esriGeometryPoint',
                  returnGeometry='false', returnCatalogItems='true', returnPixelValues='false')
@@ -200,8 +247,42 @@ def seams_of(raw):
         out.append((ax, e, c, [(round(float(a), 6), round(float(b), 1)) for a, b in pts]))
     return out
 
-def flight_labels(name, fl, seams, k=1):
-    """each texel's flight (an index into the sorted flight dates): its cell's, the seams moved to where they run"""
+STATE = dict(level='airstate', corner=(39.0, -120.0), south=(35.0, -114.633), reach=800.0, turn=2.0, win=16)   # the oblique California-Nevada line: from its corner in the lake toward its end at the Colorado; the search (m, degrees, texels)
+FROM_LL = Transformer.from_crs('EPSG:4326', PROJ, always_xy=True)
+
+def state_line(raw, work, lv):
+    """NAIP is flown state by state, and the mosaic switches from California's flight to Nevada's along the state line, across the
+    quarter quads (above Stateline, through the forest). The line as the mosaic draws it: from the surveyed corner and bearing, the
+    offset (within STATE.reach) and turn (within STATE.turn) at which the blue's share of the colour (the haze: what differs most
+    between the flights) steps most from one side to the other, summed along the line over STATE.level's land.
+    → (x0, z0, dx/dz): Nevada is where x > x0 + dx/dz (z - z0)"""
+    name = STATE['level']; texel = TEXEL[name]; L = LEVELS[name]
+    d = level_cache(raw, work, name); dem = level_dem(lv, name)
+    ok = (dem > 2.0) & (d[:3].max(0) > 0)
+    b = ndimage.uniform_filter(np.where(ok, d[2] / (d[:3].sum(0) + 1.0), 0), (9, 1)); n = ndimage.uniform_filter(ok.astype(np.float32), (9, 1))
+    W = STATE['win']; h, w = b.shape
+    cb, cn = np.cumsum(np.pad(b, ((0, 0), (1, 0))), 1), np.cumsum(np.pad(n, ((0, 0), (1, 0))), 1)
+    ks = np.arange(W, w - W)
+    nl, nr = cn[:, ks] - cn[:, ks - W], cn[:, ks + W] - cn[:, ks]
+    step = np.where((nl > W / 2) & (nr > W / 2), (cb[:, ks + W] - cb[:, ks]) / np.maximum(nr, 1e-6) - (cb[:, ks] - cb[:, ks - W]) / np.maximum(nl, 1e-6), 0)   # [row, column - W]: east less west
+    (xc, yc), (xs, ys) = FROM_LL.transform(STATE['corner'][1], STATE['corner'][0]), FROM_LL.transform(STATE['south'][1], STATE['south'][0])
+    zc = -yc; bearing = math.atan2(xs - xc, -ys - zc)   # the line's direction: dx/dz = its tangent (z south)
+    rows = np.arange(h); zs = L['z0'] + (rows + 0.5) * texel
+    best = None
+    for da in np.arange(-STATE['turn'], STATE['turn'] + 0.01, 0.25):
+        t = math.tan(bearing + math.radians(da))
+        for off in np.arange(-STATE['reach'], STATE['reach'] + 0.1, 2.5):
+            k = np.round((xc + off + t * (zs - zc) - L['x0']) / texel - 0.5).astype(int) - W
+            m = (k >= 0) & (k < len(ks))
+            if m.sum() < 200: continue
+            v = float(step[rows[m], k[m]].sum())
+            if best is None or v > best[0]: best = (v, xc + off, t, int(m.sum()))
+    if best is None or best[0] / best[3] < 0.01: sys.exit('the state line: no step found in the mosaic')
+    return best[1], zc, best[2]
+
+def zones(name, seams, line, k=1):
+    """each texel's quarter-quad cell (lon, lat indices; every k-th texel), the seams between California's flights moved to where they
+    run, and whether it lies on Nevada's side of the state line"""
     L = LEVELS[name]; t = TEXEL[name] * k
     w = int(round((L['x1'] - L['x0']) / t)); h = int(round((L['z1'] - L['z0']) / t))
     X, Z = np.meshgrid(L['x0'] + (np.arange(w) + 0.5) * t, L['z0'] + (np.arange(h) + 0.5) * t)
@@ -215,40 +296,101 @@ def flight_labels(name, fl, seams, k=1):
         else:
             off = (lat / QQ - e) * QQ * M_LAT; col = ci == c
             cj[col & (off >= sh) & (off < 0)] = e; cj[col & (off >= 0) & (off < sh)] = e - 1
-    dates = sorted(set(fl.values()))
-    lab = np.full(ci.shape, -1, np.int16)
-    for (i, j), f in fl.items(): lab[(ci == i) & (cj == j)] = dates.index(f)
-    return lab, dates
+    return ci, cj, X > line[0] + line[2] * (Z - line[1])
 
-def balance(raw, ref):
-    """one affine map per flight and channel (linear light) onto the flight ref: each pair of flights meeting at a seam was fetched
-    whole over the same 1 km band across it (--flights: the service's rasters overlap there), so the map is a least-squares fit on the
-    same ground in both (water, gaps and the worst 5 % of residuals out); maps compose along the pairs to ref. → {date: (gain, offset)}"""
-    pairs = json.load(open(os.path.join(raw, 'index-air.json')))['pairs']
-    fits = {}   # (date a, date b) → (g [3], o [3]): a = g b + o
-    for P in pairs:
-        with rasterio.open(os.path.join(raw, P['a']['file'])) as A, rasterio.open(os.path.join(raw, P['b']['file'])) as B:
-            xa, xb = A.read().astype(np.float32), B.read().astype(np.float32)
-        ok = (xa[:3].min(0) > 0) & (xb[:3].min(0) > 0) & (xa[3] > 40) & (xb[3] > 40)
-        ya, yb = srgb2lin(xa[:3])[:, ok], srgb2lin(xb[:3])[:, ok]
-        g, o = np.ones(3), np.zeros(3)
-        for c in range(3):
-            keep = np.ones(ya.shape[1], bool)
-            for _ in range(2):
-                M = np.stack([yb[c, keep], np.ones(keep.sum())], 1); g[c], o[c] = np.linalg.lstsq(M, ya[c, keep], rcond=None)[0]
-                r = np.abs(ya[c] - (g[c] * yb[c] + o[c])); keep = r <= np.percentile(r, 95)
-        k = (P['a']['date'], P['b']['date'])
-        fits.setdefault(k, []).append((g, o, int(ok.sum())))
-    def mean(fs): n = sum(f[2] for f in fs); return sum(f[0] * f[2] for f in fs) / n, sum(f[1] * f[2] for f in fs) / n
-    edge = {}   # x: [(y, g, o)]: x = g y + o
-    for (a, b), fs in fits.items():
-        g, o = mean(fs); edge.setdefault(a, []).append((b, g, o)); edge.setdefault(b, []).append((a, 1 / g, -o / g))
-    out, todo = {ref: (np.ones(3), np.zeros(3))}, [ref]   # T_x: ref = g x + o
-    while todo:
-        a = todo.pop(0); ga, oa = out[a]
-        for b, g, o in edge.get(a, []):
-            if b not in out: out[b] = (ga * g, ga * o + oa); todo.append(b)
-    return out
+def zone_flights(fl, line):
+    """→ (a zone's flight: (cell i, cell j, Nevada's side) → date, Nevada's flight): a cell is named by the flight at its centre; its
+    texels on the other side of the state line are Nevada's flight, or the flight of the nearest cell whose centre is California's"""
+    def centre(c): x, y = FROM_LL.transform((c[0] + 0.5) * QQ, (c[1] + 0.5) * QQ); return x, -y
+    nv = {c: centre(c)[0] > line[0] + line[2] * (centre(c)[1] - line[1]) for c in fl}
+    dates = [fl[c] for c in fl if nv[c]]; nevada = max(set(dates), key=dates.count) if dates else None
+    ca = [c for c in fl if not nv[c]]
+    def of(key):
+        c = (key[0], key[1])
+        if key[2]: return nevada or fl.get(c)
+        if c in fl and not nv[c]: return fl[c]
+        return fl[min(ca, key=lambda q: (q[0] - c[0]) ** 2 + (q[1] - c[1]) ** 2)] if ca else fl.get(c)
+    return of, nevada
+
+ANCHOR = dict(dark=0.5, veg=0.3, crown=35, land=3.0, few=(20000, 3000), gain=(0.3, 1.8))   # the dark end (percentile); the forest: NDVI over veg once the haze is out, land m over the lake; the crowns' percentile; the least forest and paving texels a zone is fitted on; the gains' bounds
+
+def paving(d):
+    """grey, mid-bright, unvegetated ground (sRGB levels [4, h, w]): the roads, the lots, the roofs' gravel"""
+    L = d[:3].mean(0); ndvi = (d[3] - d[0]) / (d[3] + d[0] + 1.0)
+    return (ndvi < CARS['ndvi']) & (d[:3].max(0) - d[:3].min(0) < CARS['chroma']) & (L > 60) & (L < 170)
+
+def anchors(raw, work, lv, fl, seams, line, ref):
+    """one tone curve per channel (linear light, two straight parts) for every zone (a cell's side of the state line) of a flight other
+    than ref, onto ref's flight, from three things every zone holds. Over the 2.5 m levels (every second texel) each zone's land is
+    gathered. Its dark end (the deep shade: the 0.5th percentile of each band) against the reference flight's is the haze; with that
+    out, the forest is the land with a near-infrared NDVI over ANCHOR.veg (as raw, a hazy flight's NDVI falls and only its lawns
+    pass). Up to the crowns (the forest's 35th percentile: under the lawns and meadows a town adds) each channel runs straight from
+    the dark end to the crowns, both landing on the reference's: the forest keeps its depth and its green. Past the crowns red and
+    blue turn toward the paving, which keeps the reference paving's grey at the brightness green's line gives it (one straight line
+    through the forest turned the roads green; one through the crowns and the paving took the shade to black). A zone with too
+    little forest, or a part past the gains' bounds, takes its flight's pooled fit; one with too little paving, or paving
+    that gives no second part within the bounds (a wooded slope), its own first part and the pooled second.
+    → {zone: (gain [3], offset [3], the gain past the knee less the gain [3], the knee [3])}, the reference's dark end [3]"""
+    of, _ = zone_flights(fl, line)
+    S = {}
+    for name in AIR_LEVELS:
+        if TEXEL[name] < 2: continue
+        d = level_cache(raw, work, name)[:, ::2, ::2]; dem = level_dem(lv, name, 2); ci, cj, nv = zones(name, seams, line, 2)
+        land = (dem > ANCHOR['land']) & (d[:3].max(0) > 0); pave = land & paving(d); lin = srgb2lin(d)
+        for z in set(zip(ci.ravel().tolist(), cj.ravel().tolist(), nv.ravel().tolist())):
+            m = (ci == z[0]) & (cj == z[1]) & (nv == z[2])
+            if of(z): e = S.setdefault(z, ([], [])); e[0].append(lin[:, m & land]); e[1].append(lin[:3, m & pave])
+    S = {z: (np.concatenate(a, 1), np.concatenate(p, 1)) for z, (a, p) in S.items()}
+    flights = sorted(set(of(z) for z in S))
+    pool = {f: (np.concatenate([S[z][0] for z in S if of(z) == f], 1), np.concatenate([S[z][1] for z in S if of(z) == f], 1)) for f in flights}
+    def forest(a, dark0=None):   # → (the land's dark end [4], the forest's samples [3, n] with the haze against dark0 out)
+        dark = np.percentile(a, ANCHOR['dark'], axis=1)
+        c = a - (dark - (dark if dark0 is None else dark0))[:, None]
+        return dark, a[:3, (c[3] - c[0]) / (c[3] + c[0] + 1e-3) > ANCHOR['veg']]
+    D0, v0 = forest(pool[ref][0])
+    V, P = np.percentile(v0, ANCHOR['crown'], axis=1), np.median(pool[ref][1], 1)
+    def fit(a, p, past=None):   # → the zone's curve, or None where it holds too little forest or a part leaves the gains' bounds; past: the gains past the knee for a zone whose paving is too little or gives none within the bounds
+        dark, v = forest(a, D0)
+        if v.shape[1] < ANCHOR['few'][0] or (past is None and p.shape[1] < ANCHOR['few'][1]): return None
+        vm = np.percentile(v, ANCHOR['crown'], axis=1)
+        g = (V - D0[:3]) / np.maximum(vm - dark[:3], 1e-4); o = V - g * vm
+        lo_, hi_ = ANCHOR['gain']; hi = None
+        if p.shape[1] >= ANCHOR['few'][1]:
+            pm = np.median(p, 1)
+            k = (g[1] * pm[1] + o[1]) / P[1]   # the paving's brightness here, of the reference's (green's line carried on)
+            hi = (k * P - V) / np.maximum(pm - vm, 1e-4); hi[1] = g[1]
+            if hi.min() < lo_ or hi.max() > hi_: hi = None
+        hi = past if hi is None else hi
+        if hi is None or g.min() < lo_ or g.max() > hi_: return None
+        return g, o, hi - g, vm
+    pooled = {f: fit(*pool[f]) for f in flights if f != ref}
+    def of_zone(z):
+        a, p = S[z]; q = pooled[of(z)]
+        return fit(a, p, q and q[0] + q[2]) or q
+    return {z: of_zone(z) for z in S if of(z) != ref and of_zone(z)}, D0[:3]
+
+IDENT = (np.ones(3), np.zeros(3), np.zeros(3), np.zeros(3))   # a zone of the reference flight: as flown
+
+def anchor_fields(name, fl, seams, line, A):
+    """the zones' curves as fields over a level ([4, 3, h, w]: gain, offset, the gain's change past the knee, the knee): feathered over
+    120 m between two zones of one flight (their seam is not found, and their curves differ little), then over 8 m across the seams
+    between flights (found: a wider feather left a band half corrected along them)"""
+    texel = TEXEL[name]; ci, cj, nv = zones(name, seams, line); of, _ = zone_flights(fl, line)
+    X = np.zeros((4, 3) + ci.shape, np.float32); F = np.full(ci.shape, -1, np.int16)
+    dates = sorted(set(fl.values()))
+    for z in set(zip(ci.ravel().tolist(), cj.ravel().tolist(), nv.ravel().tolist())):
+        m = (ci == z[0]) & (cj == z[1]) & (nv == z[2])
+        for i, v in enumerate(A.get(z, IDENT)): X[i][:, m] = np.asarray(v, np.float32)[:, None]
+        if of(z): F[m] = dates.index(of(z))
+    for f in range(len(dates)):
+        m = F == f
+        if not m.any() or np.unique(ci[m] * 100000 + cj[m]).size < 2: continue   # (one cell: nothing to feather)
+        wm = np.maximum(ndimage.gaussian_filter(m.astype(np.float32), 60.0 / texel), 1e-6)
+        for i in range(4):
+            for ch in range(3): X[i, ch][m] = (ndimage.gaussian_filter(X[i, ch] * m, 60.0 / texel) / wm)[m]
+    for i in range(4):
+        for ch in range(3): X[i, ch] = ndimage.gaussian_filter(X[i, ch], 4.0 / texel)
+    return X
 
 def decar(d, texel):
     """the cars out: on paving, a texel far from its neighbourhood's median takes the median (d: [4, h, w] float, sRGB levels)"""
@@ -263,27 +405,26 @@ def decar(d, texel):
     d[:, car] = med[:, car]
     return float(car.mean())
 
-def process(raw, work, name, lv, gains=None, fl=None, seams=()):
-    texel = TEXEL[name]; L = LEVELS[name]
+WATER = dict(low=4.0, nir=45, ndvi=-0.02, ndwi=0.15, grow=3.0, smooth=12.0, flat=60.0)   # the photo's water under low m over the lake; the fill (m)
+
+def process(raw, work, name, lv, fl=None, seams=(), line=None, A=None, dark=None):
+    texel = TEXEL[name]
     d = level_cache(raw, work, name)
-    h, w = d.shape[1:]
-    xs = L['x0'] + (np.arange(w) + 0.5) * texel; zs = L['z0'] + (np.arange(h) + 0.5) * texel
-    dem = lsh.composite(lv, xs, zs).astype(np.float32)
+    dem = level_dem(lv, name)
     hole = d[:3].max(0) <= 0
     cars = decar(d, texel)
     nir, red = d[3], d[0]
-    ndvi = (nir - red) / (nir + red + 1.0)
-    water = (dem < 0.15) | ((dem < 4.0) & (ndvi < -0.02) & (nir < 45)) | hole
+    ndvi = (nir - red) / (nir + red + 1.0); ndwi = (d[1] - nir) / (d[1] + nir + 1.0)
+    wet = (dem < WATER['low']) & (((ndvi < WATER['ndvi']) & (nir < WATER['nir'])) | (ndwi > WATER['ndwi']))   # the photo's own water on the DEM's beach
+    water = (dem < 0.15) | ndimage.binary_dilation(wet, iterations=max(1, round(WATER['grow'] / texel))) & (dem < WATER['low']) | hole
     rgb = srgb2lin(np.clip(d[:3], 0, 255))
-    if gains:   # the flights matched (balance)
-        lab, dates = flight_labels(name, fl, seams)
-        G = np.ones((3, h, w), np.float32); O = np.zeros((3, h, w), np.float32)
-        for i, f in enumerate(dates):
-            g, o = gains.get(f, (np.ones(3), np.zeros(3))); m = lab == i
-            G[:, m] = np.asarray(g, np.float32)[:, None]; O[:, m] = np.asarray(o, np.float32)[:, None]
-        sg = 4.0 / texel   # feathered over about 8 m (a wider feather left a band half corrected along it)
-        G = np.stack([ndimage.gaussian_filter(G[c], sg) for c in range(3)]); O = np.stack([ndimage.gaussian_filter(O[c], sg) for c in range(3)])
-        rgb = np.maximum(rgb * G + O, 0)
+    if A is not None:   # the flights matched (anchors)
+        G, O, dG, K = anchor_fields(name, fl, seams, line, A)
+        y = rgb * G + O + dG * np.maximum(rgb - K, 0)
+        # a matched texel under twice the reference's dark end eases to it (a toe): shade deeper than its zone's dark end keeps
+        # its steps and never reaches black
+        T = np.maximum(2.0 * dark, 1e-3)[:, None, None].astype(np.float32)
+        rgb = np.where((y < T) & (np.abs(O).sum(0) > 1e-6)[None], T * np.exp(np.minimum(y, T) / T - 1.0), np.maximum(y, 0))
     # light: the broad slope's shading at the capture sun out (build_naip.py's), the cast terrain shadow lifted on the 1 m levels
     dsm = ndimage.gaussian_filter(dem, max(1.0, 12.0 / texel))
     gz, gx = np.gradient(dsm, texel)
@@ -300,10 +441,19 @@ def grade(rgb):
     Lg = lum(out)
     return np.maximum(Lg[None] + (out - Lg[None]) * GRADE['sat'], 0)
 
-def fill_water(rgb, land):
+def fill_water(rgb, land, texel):
+    """the water takes the shore's colour: the nearest land texel's, smoothed over WATER.smooth along the shore (one texel's colour
+    is not drawn out into a streak over the bed) and easing to the shore's mean by WATER.flat from the land"""
     if land.all() or not land.any(): return rgb
-    idx = ndimage.distance_transform_edt(~land, return_distances=False, return_indices=True)
-    return rgb[:, idx[0], idx[1]]
+    dist, idx = ndimage.distance_transform_edt(~land, return_indices=True)
+    near = rgb[:, idx[0], idx[1]]
+    edge = land & ndimage.binary_dilation(~land, iterations=2)
+    mean = rgb[:, edge].mean(1) if edge.any() else rgb[:, land].mean(1)
+    soft = np.stack([ndimage.gaussian_filter(near[c], WATER['smooth'] / texel) for c in range(3)])
+    far = smooth(0.3 * WATER['flat'], WATER['flat'], dist * texel)
+    fill = soft * (1 - far) + mean[:, None, None] * far
+    k = smooth(0.0, 2.0, dist * texel)   # (the first 2 m ease from the land's own texels)
+    return np.where(land, rgb, near * (1 - k) + fill * k)
 
 def base_photo(name):
     """the game's ground photo (v2/photo/full/bay, 2 m) over a level's box, linear; None outside the bay"""
@@ -334,12 +484,28 @@ if __name__ == '__main__':
     ap.add_argument('--raw', required=True); ap.add_argument('--work', required=True); ap.add_argument('--out')
     ap.add_argument('--levels', default=','.join(AIR_LEVELS)); ap.add_argument('--q', type=int, default=90)
     ap.add_argument('--measure', action='store_true')
+    ap.add_argument('--offset', action='store_true', help='the photo against the height map\'s shore: each level as fetched and as built (SHIFT), and the pooled fit')
     ap.add_argument('--flights', action='store_true', help='ask the service for each quarter quad\'s flight (<raw>/index-air.json)')
     ap.add_argument('--preview', help='a folder for one downsampled JPEG of each graded level (the review sheets)')
     a = ap.parse_args()
     os.makedirs(a.work, exist_ok=True)
-    man, lv = lsh.load(os.path.join(REPO, 'terrain'), ('south',))
+    man, lv = lsh.load(os.path.join(REPO, 'terrain'), ('south', 'zephyr'))   # (the regions with a drape level over them)
     if a.flights: print(json.dumps(ask_flights(a.raw), indent=1)); sys.exit(0)
+    if a.offset:
+        pool = []
+        for name in a.levels.split(','):
+            dem = level_dem(lv, name); row = dict(level=name)
+            for what, sh in (('fetched', (0.0, 0.0)), ('built', SHIFT)):
+                A, y = shore_points(level_cache(a.raw, a.work, name, sh), dem, TEXEL[name])
+                if len(y) < 200: row[what] = dict(points=len(y)); continue
+                dx, dz, drop, res = shore_fit(A, y); row[what] = dict(points=len(y), dx=round(dx, 2), dz=round(dz, 2), drop=round(drop, 2), residual=round(res, 2))
+                if what == 'fetched' and res < 1.5 and len(y) >= 400: pool.append((A, y))   # a long shore, a tight fit
+            print(json.dumps(row), flush=True)
+        if pool:
+            A, y = np.concatenate([p[0] for p in pool]), np.concatenate([p[1] for p in pool])
+            dx, dz, drop, res = shore_fit(A, y)
+            print(json.dumps(dict(pooled=dict(levels=len(pool), points=len(y), dx=round(dx, 2), dz=round(dz, 2), drop=round(drop, 2), residual=round(res, 2)), SHIFT=SHIFT)))
+        sys.exit(0)
     if a.measure:   # the bay's land: the de-lit drape against the game's photo, at the photo's 2 m
         rgb, land, dem, info = process(a.raw, a.work, 'airbay', lv)
         k = 2; h, w = rgb.shape[1] // k * k, rgb.shape[2] // k * k
@@ -357,12 +523,17 @@ if __name__ == '__main__':
     fl = flights_of(a.raw)
     lon0, lat0 = TO_LL.transform(0.0, 0.0)   # the reference: the flight over Fannette Island (the grade's bay)
     ref = fl[(math.floor(lon0 / QQ), math.floor(lat0 / QQ))]
-    gains = balance(a.raw, ref)
     seams = seams_of(a.raw)
-    print('flights matched to', ref, {f: [np.round(g, 3).tolist(), np.round(o, 4).tolist()] for f, (g, o) in gains.items()}, 'seams', seams, flush=True)
+    line = state_line(a.raw, a.work, lv)
+    A, dark = anchors(a.raw, a.work, lv, fl, seams, line, ref)
+    of, nevada = zone_flights(fl, line)
+    r64 = lambda v, n: np.round(np.asarray(v, np.float64), n).tolist()
+    matched = {f"{z[0]},{z[1]},{'nv' if z[2] else 'ca'}": dict(flight=of(z), gain=r64(g, 3), offset=r64(o, 4), gainPast=r64(g + dg, 3), knee=r64(k, 4)) for z, (g, o, dg, k) in sorted(A.items())}
+    line = tuple(round(float(v), 4) for v in line)
+    print('the state line', line, 'Nevada', nevada, 'the dark end', r64(dark, 4), 'zones matched to', ref, json.dumps(matched), flush=True)
     for name in a.levels.split(','):
-        rgb, land, dem, info = process(a.raw, a.work, name, lv, gains, fl, seams)
-        g = fill_water(grade(rgb), land)
+        rgb, land, dem, info = process(a.raw, a.work, name, lv, fl, seams, line, A, dark)
+        g = fill_water(grade(rgb), land, TEXEL[name])
         if a.preview:
             os.makedirs(a.preview, exist_ok=True); k = 4 if TEXEL[name] < 2 else 2
             pv = np.clip(lin2srgb(g[:, ::k, ::k]) * 255 + 0.5, 0, 255).astype(np.uint8)
@@ -377,6 +548,7 @@ if __name__ == '__main__':
     flights = sorted(set(fl.values()))
     meta = dict(source='USDA FSA NAIP 2022 (public domain), USGS National Map NAIP Plus ImageServer (exportImage, UTM 10N)', service=SERVICE,
                 fetched=sorted({json.load(open(f)).get('fetched') for f in idx}), flights=flights, tile=TILE, quality=a.q,
+                shift=SHIFT, stateLine=line, matched=matched,
                 grade=GRADE, sun=SUN, strength=STRENGTH, levels=[levels[n] for n in order], bytes=sum(levels[n]['bytes'] for n in order))
     json.dump(meta, open(meta_p, 'w'), indent=1)
     print('drape', f"{meta['bytes'] / 1e6:.2f} MB", len(order), 'levels')
