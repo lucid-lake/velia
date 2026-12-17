@@ -1603,7 +1603,7 @@ async function boot() {
     water.setWind(seaNow(windStorm));   // v1's sea at the boat (spectrum.js): the tables rebuilt only when the wind moves, re-weighted by the fetch
     coverNow = coverAt();
     const nearM = cloudsNear?.frame({ layer: L.nearclouds, air: airSky, clouds, storm: storm.weather, hand: flags.nearhand, eye, viewProj }) ?? 0;
-    clouds.update({ wind: windNow, t: clock.t, eye, night: nightFloor(sunNow.elevDeg), weather: storm.weather, deck: { coverage: coverNow, day: deckCover.value }, drift: weatherWind.drift, sunElevDeg: sunNow.elevDeg, cut: clock.cuts + (clock.gliding ? 0.5 : 0), air: airSky, near: nearM });   // a time cut re-bakes the key
+    clouds.update({ wind: windNow, t: clock.t, eye, night: nightFloor(sunNow.elevDeg), weather: storm.weather, deck: { coverage: coverNow, day: deckCover.value }, drift: weatherWind.drift, sunElevDeg: sunNow.elevDeg, cut: clock.cuts + (clock.gliding ? 0.5 : 0), air: airSky, near: nearM });   // a time cut re-bakes
     // the readback window sits on the boat (its float reads it); without one, on the eye as M2
     const g = B ? water.centreFor(B.state.x, B.state.z, clock.t) : water.centreFor(eye[0], eye[2], clock.t);
     underFill();   // phase 2a: the eye's depth under the drawn surface at the lens (play as Tessie only; 0 otherwise)
