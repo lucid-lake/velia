@@ -540,14 +540,20 @@ export function createGliderPlayer(ctx) {
     startGame(course, { next: ring.join, clock: course.joins[polar.id] ?? 0, from: ring });
   }
   // that course over (its card's Next, or the craft flown on past it): free flight again where the craft is, the lake's air and the
-  // hour it was joined at eased back in, the start rings back; down or crashed, a fresh launch at that hour (the clock back at once,
-  // as the veil comes down: the launch search under it reads the lake's wind at the hour flown, so the ramp is the flight's own again)
+  // hour it was joined at eased back in, the start rings back; down or crashed, a fresh launch at that hour (again: the clock back at
+  // once, as the veil comes down, so the ramp is the flight's own again)
   function flyOn() {
     endCard?.hide();
-    if (land.state !== 'aloft' && land.state !== 'flare') { if (S.hourBack != null) ctx.glideHour?.(S.hourBack, 0); self.again(); return; }
-    ctx.glideHour?.(S.hourBack, PLAY.course.easeS);
+    if (land.state !== 'aloft' && land.state !== 'flare') { self.again(); return; }
+    hourHome(PLAY.course.easeS);
     dropCourse(); S.endShown = false;
     easeTo(S.pro ? airs.pro : airs.arcade); S.launch = { ...S.launch, airs: null };
+  }
+  // the clock back to the hour a start ring's course was joined at, over s seconds (0: at once, for a cut under the veil), once: every
+  // way out of that course (its card's Next, a fresh launch, another craft from the ground, the boat) leaves the day where it was
+  function hourHome(s) {
+    if (S.hourBack == null) return;
+    ctx.glideHour?.(S.hourBack, s); S.hourBack = null;
   }
   function dropCourse() {
     if (!S.game) return;
@@ -970,7 +976,7 @@ export function createGliderPlayer(ctx) {
       const up = land.state === 'aloft' || land.state === 'flare';
       endCard?.hide();
       if (up) veiled(() => begin(inPlace(POLARS[id])));
-      else veiled(() => begin(launch()));   // the search under the veil
+      else { hourHome(0); veiled(() => begin(launch())); }   // the search under the veil
       return true;
     },
     setView(to) { if (S.active && to !== cam.mode && cam.views.includes(to)) veiled(() => cam.view(to), PLAY.dipOut, PLAY.dipIn); },
@@ -1002,7 +1008,7 @@ export function createGliderPlayer(ctx) {
       ctx.birds?.()?.setAir?.(null); ctx.birds?.()?.ridgeBeat?.(null);
       ctx.heli?.()?.glider?.(null);
       thermals.clearPins();
-      endCard?.hide(); show.end(); sound.cut = 0; dropCourse();
+      endCard?.hide(); show.end(); sound.cut = 0; dropCourse(); hourHome(0);
       apply(false); held.clear(); dropFinger(); padLook = null;
       // a relaunch or a change of view still under the veil is dropped with the flight; the veil it was lowering still lifts
       const falling = S.veilT != null || S.lift != null;
@@ -1051,6 +1057,7 @@ export function createGliderPlayer(ctx) {
     again(other = null) {
       if (!S.active) return false;
       if (other) ctx.setCraft?.(other);
+      hourHome(0);   // a ring course's hour goes first: the search reads the lake's wind at the flight's own hour for its ramp
       veiled(() => { dropCourse(); begin(launch()); });   // the search under the veil, once the screen is dark
       return true;
     },
