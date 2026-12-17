@@ -43,9 +43,10 @@ SOURCE = {1.0: '0.6m', 2.5: '1.25m'}   # the fetched files each texel is built f
 TILE = 256
 # the grade (linear light): --measure over the bay's land puts the drape's de-lit median luminance on the game's photo's at a gain of
 # 0.205 (0.1018 → 0.0209); from the air that read dull, dark and cool against the photo itself (the game's own canopy from above was
-# lifted 3 × near the eye: render/airFloor.js AIR_FLOOR.gain), so the gain is 0.36; the white balance a little warmer, toward the game's
+# lifted 3 × near the eye: render/airFloor.js AIR_FLOOR.gain); at 0.55 level ground under the game's noon sun is as bright on screen as
+# the tiles themselves (the west shore from 300 m: the frame's mean 81.9, the tiles' 82.4; at 0.36 it read 68.1); the white balance a little warmer, toward the game's
 # mean colour (0.91, 1, 0.81 of the drape's), the chroma × 1.08 (the game's air greys it)
-GRADE = dict(gain=0.36, wb=(0.98, 1.0, 0.92), sat=1.08)
+GRADE = dict(gain=0.55, wb=(0.98, 1.0, 0.92), sat=1.08)
 CARS = dict(win=5.0, flat=11.0, std=9.0, dev=26, chroma=26, lum=(40, 150), ndvi=0.05)   # metres; sRGB levels; the paving test
 SERVICE = 'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer'
 QQ = 3.75 / 60   # a quarter quad's side (degrees)
