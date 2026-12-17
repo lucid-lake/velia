@@ -1015,6 +1015,43 @@ The deck is still two flat shells: its parallax is the shells' heights only.
 
 **Locks:** `sunsetFilm.page.mjs` (each of the above; all seven fail on main), `sunsetSky.page.mjs` (round 1 and 2's).
 
+### The film's sunset, round 4: slate cells with gold rims over a deep blue (2026-12-16: render/cloud-read.js highShell, sim/clouds.js HIGH_DECK, render/duskRim.js, render/kayaks.js shadeM, living/airScene.js deck)
+
+Round 3 overhead read as heavy brown-charcoal smoke at 20:00 and 20:20: a thick core took a little of the sun through
+`exp(-4 density)`, and a dim gold over the slate body is a brown; the cores' streaks were that small sun share following the
+900 m octave. Its lit undersides read salmon: the thin lit edges let the blue sky through (orange + blue), and AgX turns a bright
+orange to cream. Against the same three altocumulus photos (above):
+
+- **The sun's way through the deck** (`rim`): three taps toward the sun (260 m apart, wider with the distance), the light left
+  `exp(-0.8 × (the way's density + 2 × the depth))`, cut under 0.1: the sun-facing edge of every mass a gold rim, graded into a
+  slate core that takes none of the sun. The colour fades to a grey into the shade (no brown), `litPow` 1.6 sharpens the falloff.
+  Replaces round 3's `relief` and `under` (one tap's density difference, quantised to contour steps).
+- **A cell's depth** (`depthW`): a second, slower rise of the cells' noise; the brightness inside a cell follows it (no flat fill),
+  and the cover's rise with the density (`edgePow` 1.1, tau 5) gives the edges a gradient, not a stencil.
+- **The body** (`body` 1.7, `bodyTint`, `coreDim`): the zenith's slate blue grey, lighter than round 3's; out of the lit parts
+  (`bodyOut`); after the sunset 1.6 × (`afterK`), so the afterglow's deck stays light.
+- **Gold, not salmon** (`litCover`, `hue`, `sun` 0.035, `thin[1]` 2.3): a lit edge hides the sky behind it; the lit level held under
+  AgX's shoulder; the arc gold (sine 0.06), orange (0.02), a deep orange at the sunset (0), rose only after it (−0.025).
+- **The deep blue between** (`gap`): the sky overhead under the deck × (0.58, 0.7, 1.0), the photos' exposure for the lit cells; the
+  whole sky, never per cell (applied only where a cell stood, it drew stair-stepped outlines).
+- **20:00 broken** (`open`): with the sun over sine 0.03–0.08 the field and the cells' levels rise (0.07, 0.09) and the depth × 0.4:
+  broken golden cells over blue at the film's opening light, the masses back by 20:15.
+- **Away from the sun** (`rim.away`, `away`, `awayTint`, `awaySoft`): the side the sun lights faces the eye, so the east's cells glow
+  through in a softer peach, never an orange outline round a dark core.
+- **The pilot into the sun** (`DUSK_RIM.back` 2.0, `backDeg`, `wrapPow` 1.0; `shadeM`: the rim and fill outside the wing's cover):
+  the low sun's light every face takes while the sun is up (its glitter on the lake, the lit haze); after the sunset none (the boat
+  at 20:45 is as round 3's).
+- **The look up** (`AIR_SCENES.deck`, `?airscene=deck`): 25° up at 20:15 off Emerald Bay, heading 255°, the deck over half the frame
+  and the glider under it. A 6 s clip on the test clock: the deck drifts 5 px in 6 s (smooth, no swimming); the near cumulus fades
+  out over the first second of a flight (the glider's thermal sky, not the deck).
+
+**After** (`sunsetFilm`, 1280 × 720; round 3 in brackets): the upper sky's brown share 0.131 at 20:00 (0.369), 0.108 at 20:20
+(0.326); the lit pixels 183, 133, 86 at 20:00 (190, 143, 116) and 193, 139, 105 at 20:20 (207, 150, 134); 49 % of the 20:00 upper
+sky blue, 96, 114, 149 (12 %, 127, 132, 149); the pilot's darkest eighth 106 (77); 25° up the lit edges 179, 124, 103 (204, 145,
+130). Unchanged: every frame with the sun over 11° (no deck), the night, the storm (no deck, no rim), the boat after the sunset.
+
+**Locks:** `sunsetFilm.page.mjs` (round 4's six checks fail on main), `air-scene.test.mjs` (the nine scenes).
+
 ### The storm's water, deck, haze and rain (#18, 2026-11-14: render/water.js, clouds.js, sky.js, storm.js; sim/clouds.js)
 
 v1 against v2 at four storm poses, measured (`tools/v2-storm.mjs`: each pose in both apps, 147 s into the arc, between two

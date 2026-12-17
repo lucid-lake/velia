@@ -30,6 +30,9 @@ export const AIR_SCENES = Object.freeze({
     why: 'the low sun over Emerald Bay and the Sierra crest: the horizon\'s colour, the lit cloud bases, the glitter path' }),
   alpenglow: Object.freeze({ birth: 'fannette', hour: 20.25, from: Object.freeze([9000, 450, -9000]), headingDeg: 80, pitchDeg: 2, speedMs: 14, fovDeg: 55,
     why: 'away from the low sun, over the open lake: the last light on the east shore\'s peaks and the sky over them' }),
+  // the film's look up at the evening's high deck: 25 deg up, left of the sun's bearing, the deck over half the frame and the glider under it
+  deck: Object.freeze({ birth: 'fannette', hour: 20.25, from: Object.freeze([12000, 600, -8200]), headingDeg: 255, pitchDeg: -25, speedMs: 14, fovDeg: 55,
+    why: 'up at the high deck a quarter of an hour before the sunset: its slate cells and their lit gold edges, drifting over the glider' }),
 });
 export const AIR_CRAFT = Object.freeze({ aheadM: 30, underDeg: 8 });   // the craft in the view: 30 m ahead, 8° under the view's axis
 

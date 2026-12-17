@@ -90,8 +90,10 @@ fn shadeM(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f
   // the sky light by day drawn toward its own grey as the land's (render/sky.js landSky, LAND_SKY.desat: the world's rule for the
   // blue sky light on coloured things); the warm hulls, PFDs and skin lost their colour and a third of their light under the
   // blue side light (v1's shade-side white balance did the same job by cutting the colour's green and blue: it is gone)
-  let eSky0 = ambientAt(n);
-  let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * skyDesat * boatDay()) * skyMul + skyAdd;
+  // the low sun's rim and fill (render/duskRim.js) come in under a wing from the open horizon: neither its cover of the sky (skyMul)
+  // nor the day's grey takes them, so a pilot into the sun keeps a warm rim and a lit suit, not a dark figure
+  let rim = duskRim(n); let eSky0 = ambientAt(n) - rim;
+  let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * skyDesat * boatDay()) * skyMul + skyAdd + rim;
   let f0 = mix(vec3f(0.04), alb, metal) * (1.0 - 0.3 * skin);
   let wr = 0.45 * skin;
   let nlW = max((dot(n, s) + wr) / (1.0 + wr), 0.0);
