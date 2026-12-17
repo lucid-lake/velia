@@ -18,11 +18,12 @@ const aaVar = (dx, dy) => Math.min(0.5 * (dot3(dx, dx) + dot3(dy, dy)), SPEC_AA.
 export const specA2 = (rough, dx, dy) => Math.max(rough ** 4, SPEC_AA.a2Sun) + aaVar(dx, dy);
 export const specRough = (rough, dx, dy) => (rough ** 4 + aaVar(dx, dy)) ** 0.25;
 
-// the derivatives' uniformity is off at the function: a caller in a branch reads its quad's neighbours as any derivative does
+// every module that includes it opens with diagnostic(off, derivative_uniformity): a caller in a branch reads its quad's neighbours as
+// any derivative does (a function-level attribute is newer than some browsers' WGSL)
 export const SPEC_AA_WGSL = `
 const SPEC_A2_SUN = ${SPEC_AA.a2Sun}; const SPEC_A2_AA = ${SPEC_AA.aaCap};
 // the normal's spread over the pixel (the second term)
-@diagnostic(off, derivative_uniformity) fn specAAVar(n: vec3f) -> f32 {
+fn specAAVar(n: vec3f) -> f32 {
   let dx = dpdx(n); let dy = dpdy(n);
   return min(0.5 * (dot(dx, dx) + dot(dy, dy)), SPEC_A2_AA);
 }
