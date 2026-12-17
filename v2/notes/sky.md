@@ -342,6 +342,10 @@ composited onto the resolved frame before the bloom and the tone map; the key ke
   Cost inside a cloud (headless Chrome, 1280 × 720, a busy Mac, load 12 to 20, the pass's own timer, median over 6 s of flight): 1.2 to
   1.4 ms against 0.9 to 1.0 ms before the veils; not measured on a quiet Mac or at 2880 × 1800. A veil's edge over dark ground is
   still a little jagged at 2x in a moving view.
+  The same cloud for a test or a film take: the launch's own cloud is the first of `G.sky().clouds`, born whole with the launch (from Ski
+  Run at 15:00 under Fair, seed 1: its middle near x 9400, z 5800, radius 600 m, the base at 1100 m). Its place leans with the wind and its
+  lobes drift with it, and the wind's clock runs from the page's boot, so the rim stands 30 m or so apart from one boot to the next: fly
+  out through the rim (the page test reads each half second of it), never stand a pose on it.
 
 ## The birds (render/birds.js, sim/birds.js, engine/birdAudio.js)
 
