@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { FOREST, REGION, SOURCE, keepAt, coverNear, createTilePicker, inBox } from '../forest/lod.js';
+import { FOREST, REGION, SOURCE, keepAt, coverNear, createTilePicker, inBox, airReach } from '../forest/lod.js';
 import { decodeForest } from '../forest/format.js';
 import { CAP } from '../render/forest.js';
 import { TREE, createBounds, frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
@@ -122,4 +122,28 @@ test('the pick\'s work: under 5.5 k box tests on the desktop set (3982 on 2026-1
   const ms = bestOf(() => P.pick(eye, planes), { batches: 40, per: 8 });
   assert.ok(P.tested > 1000 && P.tested < 5500, `${P.tested} box tests (the work, not the clock)`);
   budget(ms, 0.5, `the pick (${P.tested} boxes)`);
+});
+
+test('a glider flying draws no shrubs at any height (from above a shrub\'s card is a dark disc on open ground): no shrub reach, no shrub tile picked; the boat keeps them', async () => {
+  const B = await boundsP, ground = groundOf(B), V = FOREST.desktop;
+  for (const k of [0, 0.3, 1]) {
+    const boat = airReach(V, k), air = airReach(V, k, {}, true);
+    assert.equal(air.shrubFar, 0, `flying, weight ${k}: no shrub reach`); assert.equal(air.flying, true);
+    assert.ok(boat.shrubFar > 0 && boat.flying === false, `not flying, weight ${k}: the shrubs' reach ${boat.shrubFar} m`);
+    for (const f of ['thin', 'fade', 'far', 'wmax', 'cap', 'air']) assert.equal(air[f], boat[f], `the trees' ${f} is the same`);
+    for (let d = 1; d < 600; d += 7) assert.equal(keepAt(d, 0, air, true), 0, `no shrub kept ${d} m off`);
+  }
+  // the picker reads the reach it is given: the same view, with and without the shrubs' tiles (the trees' the same)
+  const L = airReach(V, 0), P = createTilePicker({ L, ground, boxInFrustum, offsets: OFF });
+  P.src.trees = T; P.src.shrubs = S; P.src.region = true;
+  const count = (src) => { let n = 0; for (let i = 0; i < P.count; i++) if (P.out[4 * i + 2] === src) n++; return n; };
+  let seen = 0;
+  for (const flags of CAMS) {
+    const { eye, planes } = viewOf(flags);
+    airReach(V, 0, L, false); P.pick(eye, planes); const shrubs = count(SOURCE.shrubs), trees = count(SOURCE.trees);
+    airReach(V, 0, L, true); P.pick(eye, planes);
+    assert.equal(count(SOURCE.shrubs), 0, `${JSON.stringify(flags)}: no shrub tile while flying`); assert.equal(count(SOURCE.trees), trees);
+    seen += shrubs;
+  }
+  assert.ok(seen > 0, 'the same views pick shrub tiles on the boat');
 });

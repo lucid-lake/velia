@@ -1548,7 +1548,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   // perf(v2) iOS pipelines: the bake waits for the forest's group (main.js builds it after the first frame on a live page)
   const pipesIn = () => (reg.groupOf ? reg.ready(reg.groupOf('forest-bake')) : true);
   graph.onBeforeSubmit((enc) => { if (!stats.mipsDone && pipesIn()) bakeStep(enc, false); else if (stats.mipsDone && !tuftsBaked && merged && pipesIn()) bakeTufts(enc); });
-  // the canopy map's records: the rows of tiles (the lidar's trees and shrubs, the region's slots) that touch the box, the yard's all
+  // the canopy map's records: the rows of tiles (the lidar's trees, the region's slots) that touch the box, the yard's all
   function rangesIn(x0, z0, x1, z1) {
     const out = [];
     const rows = (g, base) => {
@@ -1557,7 +1557,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       const j0 = Math.max(0, Math.floor((z0 - g.z0) / g.tile)), j1 = Math.min(g.th - 1, Math.floor((z1 - g.z0) / g.tile));
       for (let j = j0; j <= j1 && i0 <= i1; j++) { const a = g.start[j * g.tw + i0], b = g.start[j * g.tw + i1 + 1]; if (b > a) out.push([base + a, b - a]); }
     };
-    rows(picker.src.trees, OFF.trees); rows(picker.src.shrubs, OFF.shrubs);
+    rows(picker.src.trees, OFF.trees);
     if (picker.src.region) {
       const per = region.n * region.n;
       const i0 = Math.max(0, Math.floor((x0 - region.x0) / region.tile)), i1 = Math.min(region.tw - 1, Math.floor((x1 - region.x0) / region.tile));
@@ -1645,7 +1645,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     // measurement only (main.js ?layers=, has(name): the layer kept): the canopy map (its rebuilds and the terrain's read), the air
     // floor, the density under the eye
     setAirParts(has) { parts.map = has('canopymap'); parts.density = has('airdensity'); terrain?.setAirFloor?.(has('airfloor')); },
-    setReach(o = {}) { for (const k of ['thin', 'fade', 'far', 'shrubFar']) if (Number.isFinite(o[k])) L[k] = o[k]; terrain?.setForest?.(airReach(L, airCards, Lv), true); },
+    setReach(o = {}) { for (const k of ['thin', 'fade', 'far', 'shrubFar']) if (Number.isFinite(o[k])) L[k] = o[k]; terrain?.setForest?.(airReach(L, airCards, Lv, airK > 0), true); },
     get queued() { return queue.length; },
     load, pump,
     // the data's download so far, for the loading caption: { done, total } bytes over the files whose size is known (null before
@@ -1736,7 +1736,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       // from the air the cards' reach falls with the eye's height (forest/lod.js airReach); the terrain is told when it moves
       const gH = terrain.field?.height(eye[0], eye[2]) ?? 0, agl = eye[1] - gH;
       const k = airK > 0 ? Math.round(airCardsK(eye[1] - Math.max(0, gH)) * 64) / 64 : 0;   // (in 64 steps: the terrain is told only when it moves)
-      if (k !== airCards) { airCards = k; terrain?.setForest?.(airReach(L, k, Lv), true); }
+      if (k !== airCards || (airK > 0) !== Lv.flying) { airCards = k; terrain?.setForest?.(airReach(L, k, Lv, airK > 0), true); }
       frustumPlanes(viewProj, planes);
       tileCount = stats.mipsDone ? picker.pick(eye, planes) : 0;
       if (tileCount) device.queue.writeBuffer(tilesBuf, 0, picker.out.buffer, 0, tileCount * 16);
