@@ -220,8 +220,8 @@ ${P} .lk-ledger .cl .mw[data-medal=bronze]{background:#B87A4B}
 ${P} .lk-ledger .lr[data-lr=place][data-sub]{margin-left:32px;border-top-color:transparent}
 ${P} .lk-ledger .lr[data-lr=cond]{order:7}
 /* one row: equal columns, a hairline between them (never through a cartouche), each its cartouche over its name */
-${P} .lk-ledger .lr.vs{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:stretch;gap:0;margin-top:8px;padding:0 0 6px;
-  min-height:0;border-top:0;cursor:default}
+${P} .lk-ledger .lr.vs{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:stretch;gap:0;
+  margin-top:8px;padding:0 0 6px;min-height:0;border-top:0;cursor:default}
 ${P} .lk-ledger .lr.vs:hover{background:none}
 ${P} .lk-ledger .lr.vs .vb{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:7px;height:${COL_H}px;min-width:0;cursor:pointer;color:rgb(28 35 64 / .82);text-align:center;border-radius:6px}
