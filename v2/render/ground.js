@@ -122,7 +122,8 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
     stats.bakes++;
   }
   // the frame's slice: ≤ budget bytes of landed images into their textures, their mips as each completes
-  function pump(budget = UPLOAD_BYTES) {
+  // (while the air drape lives a frame takes two of its 1 MB tiles: its windows fill in half the time, the frame still far under a millisecond of copies)
+  function pump(budget = drape ? 2 * UPLOAD_BYTES : UPLOAD_BYTES) {
     let done = 0;
     while (queue.length && done < budget) {
       const j = queue.shift();

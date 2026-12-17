@@ -476,7 +476,7 @@ what it drew before, byte for byte.
   texels a layer: the base's two layers copied in and a layer a tier (626 MB with its mips, fixed: `drapeGpuBytes`). A tier's layer is
   a window of 8 × 8 tiles round the eye's aim (2.5 km across at 0.6 m, 4.1 km at 1 m, 10 km at 2.5 m, 20 km at 5 m; the 20 m tier fits
   whole and never moves); a tile's place is its index modulo 8, so the shader's read wraps and the window moves by whole tiles. The
-  stream (six fetches in flight, a tile a frame, its mips baked) takes the 20 m tier first (the whole basin has a photo within its
+  stream (six fetches in flight, two tiles a frame, their mips baked) takes the 20 m tier first (the whole basin has a photo within its
   few files), then ring by ring from the aim (1,024 texels of each tier's own a ring, the coarser tier first in a ring), so the
   ground under the eye sharpens through every tier before the far ground starts. Each frame `steerDrape` moves the aim ahead of the
   eye by 20 s of the flight's mean velocity (over 20 s, so a thermal's circles average out; at most a quarter of a window) and a
