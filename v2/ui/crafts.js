@@ -14,3 +14,8 @@ export const FLIGHT_MODES = Object.freeze([
 ]);
 export const flightOf = (pro) => (pro ? 'pro' : 'arcade');
 export const flightWord = (id) => FLIGHT_MODES.find((r) => r[0] === id)?.[1] ?? FLIGHT_MODES[0][1];
+// the top bar's craft menu's flight rows: lit by the flight the next launch flies (wanted(): ?pro, else the proMode setting, as the
+// glider reads it: ui/modeSwitch.js proWanted); none where Pro is off (a phone) or a ?pro flag pins the flight (a pick would change nothing)
+export const flightMenu = ({ proOk, pinned, wanted, set }) => ({
+  flights: () => (proOk && !pinned ? FLIGHT_MODES : []), flight: () => flightOf(proOk && !!wanted()), fly: (id) => set(id === 'pro'),
+});

@@ -55,7 +55,6 @@ function makeRender(c, side) {
   if (!c.pipesDefer) { side.ready = true; return; }
   c.reg.release('glider').then(() => { side.ready = true; }, (e) => c.errors.push(`glider pipelines: ${e?.message ?? e}`));
 }
-// where the air pack's load stands (the loading screen's phase): the chunk, the wing's compiles, the trees and the launch; null once it flies
 // the loading screen's courses: each one's medal in the craft it is flown in (the craft picked, else its first) and the flight picked
 function courseList(c) {
   const st = pageSettings(), pick = st.get('glider'), bests = st.get('gliderBests') ?? {}, flight = flightOf(c.feature('pro').on && proWanted(c.flags, st));
@@ -64,6 +63,7 @@ function courseList(c) {
     return { name: k.name, kind: COURSE_KINDS[k.type], medal: medalOf(k, craft, bests[bestKey(k.id, craft, flight)] ?? null), on: st.get('gliderCourse') === k.id };
   });
 }
+// where the air pack's load stands (the loading screen's phase): the chunk, the wing's compiles, the trees and the launch; null once it flies
 function airPhase(g, c) {
   if (!g.mod) return { stage: 'fetch', retry: PACK.retrying };
   if (!g.ready || !g.play) return { stage: 'build', ...groupBuilt(c.reg, 'glider') };

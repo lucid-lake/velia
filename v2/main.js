@@ -57,7 +57,7 @@ import { createGround } from './render/ground.js';          // M5c: the ground p
 import { createRocks, BED_REGION } from './render/rocks.js';
 import { rocksFor } from './terrain/rocks-rules.js';   // the rocks' and the bed's stones' box follows the start's level (South Lake)            // M5c: the shore and island boulders;: the bed's stones by region
 import { createNight } from './render/night.js';            // M5e: the stars, the Milky Way, the town and nav lights
-import { nightLevels, NIGHT, nightLoadDue, nightCover, purkinjeAmount, purkinjeScale } from './sim/night.js';
+import { nightLevels, nightLoadDue, nightCover, purkinjeAmount, purkinjeScale } from './sim/night.js';
 // M5e: v1's thunderstorm on v2's frame (sim/storm.js), its rain and bolts (render/storm.js) and v1's thunder (src/weather/stormAudio.js):
 // one chunk, fetched only where the registry's storm row is on (owner 2026-11-18: none on a phone; sim/stormOff.js stands in there)
 import { createStormOff } from './sim/stormOff.js';
