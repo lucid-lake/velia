@@ -1633,9 +1633,11 @@ fn glassN(p: vec3f) -> vec3f {
     // bow, never a shape of its own)
     let sheen = 0.15 * pow(1.0 - nv, 3.0);
     let fi = 0.06 + 0.94 * pow(1.0 - nv, 4.0);
-    // the day's dust and fine scratches on the acrylic: specks that light up only toward the sun (forward scatter), gone where a pixel
-    // covers several (fine)
-    let dust = step(${f(1 - SAIL_GLASS.dust)}, gh(floor(vec2f(v.uc.x * 700.0, v.uc.y * 1100.0)))) * fine * pow(max(dot(-V, s), 0.0), 4.0) * sunVis;
+    // the day's dust and fine scratches on the acrylic, lit only toward the sun (forward scatter): a speck in a few cells where a cell
+    // spans several pixels; where a pixel holds a cell or more, the cells' mean (their share: a faint even veil round the sun), so the
+    // pane never carries pixel specks; gone where a pixel covers several (fine)
+    let dc = vec2f(v.uc.x * 700.0, v.uc.y * 1100.0); let dpx = length(fwidth(dc));
+    let dust = mix(step(${f(1 - SAIL_GLASS.dust)}, gh(floor(dc))), ${f(SAIL_GLASS.dust)}, smoothstep(0.12, 0.3, dpx)) * fine * pow(max(dot(-V, s), 0.0), 4.0) * sunVis;
     // the bugs on the windscreen (SAIL_GLASS.bugs): a dark speck in a few cells of the pane ahead, each its own size and place
     let bc = vec2f(v.uc.x * ${f(SAIL_GLASS.girthM / SAIL_GLASS.bugs.cellM)}, v.uc.y * ${f(SAIL_GLASS.lenM / SAIL_GLASS.bugs.cellM)}); let bi = floor(bc);
     let bo = vec2f(gh(bi + vec2f(3.1, 7.7)), gh(bi + vec2f(9.2, 1.4))) * 0.6 + 0.2; let br = mix(${f(SAIL_GLASS.bugs.r[0])}, ${f(SAIL_GLASS.bugs.r[1])}, gh(bi + vec2f(5.5, 2.2)));
