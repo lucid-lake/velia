@@ -10,8 +10,10 @@
 // A crown is the card's outline seen from the side: its top at the stem (the record's height less the card's sink, render/forest.js
 // vs: 0.25 m + 1.5 %), falling to CONE of that height at its rim, crownK × its radius (the cards' and the canopy's CROWN_K, at most
 // rMax). The lidar's 8 m canopy grid (render/canopy.js) is too coarse for a wingtip: its texel's top was within 3 m of the crowns
-// under it for only a third of them. Where no record is indexed (before the read lands, past the forest's region): the cover's
-// forest share of 0.5 or more stands fallbackM tall, as the terrain's far canopy (forest/canopy.js fallbackTop).
+// under it for only a third of them. Where no record is indexed (before the read lands, past the forest's region): a cover's
+// forest share of 0.5 or more stands fallbackM × that share tall (the terrain's far canopy tops out at fallbackM: forest/canopy.js
+// fallbackTop). crownK, rMax and fallbackM are the forest's own CANOPY numbers (sim cannot import forest/; glider-canopy.test
+// holds them equal).
 
 const SNAG = 5;   // forest/format.js LAYERS.snag: a bare stem, no crown
 export const CANOPY_TOP = Object.freeze({ cellM: 16, crownK: 1.35, rMax: 12, cone: 0.65, sink: Object.freeze([0.25, 0.015]), fallbackM: 16, forestMin: 0.5 });

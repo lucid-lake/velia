@@ -81,7 +81,9 @@ export function createCraft(polarOrId, at) {
   return c;
 }
 
-function saveGood(c) {
+// the NaN guard's last good state taken from the craft as it stands (createCraft, each finite tick, and a retry's restore, so a
+// non-finite tick after a retry falls back to the restored place, not to the crash)
+export function saveGood(c) {
   const g = c.good;
   g.p.x = c.p.x; g.p.y = c.p.y; g.p.z = c.p.z; g.v.x = c.v.x; g.v.y = c.v.y; g.v.z = c.v.z; g.w.x = c.w.x; g.w.y = c.w.y; g.w.z = c.w.z;
   for (const k of KEYS) g[k] = c[k];

@@ -51,10 +51,13 @@ export function createCover(table) {
 // 0.22), at the water, none in a town. coverAt reads the traced shore (full within 15 m, none past 35 m); here the water is found on
 // the height (8 bearings, 5 m steps), whose zero line lies up to 15 m past the traced shore on a gentle beach (Sand Harbor's boat
 // ramp beach: 10 m to the shore, 25 m to the height's water), so the ramp runs 5 m further: full within 20 m, none past 40 m
+export const BEACH_TOP_M = 2.5;
+// the ground's slope (m per m) at (x, z): a central difference e m either way, as the touchdown grades it
+export const slopeAt = (height, x, z, e = 20) => Math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)) / (2 * e);
 const SHORE_DIRS = Array.from({ length: 8 }, (_, k) => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)]);
 export function beachAt(height, x, z, slope, urban = 0) {
   const h = height(x, z);
-  if (!(h >= 0 && h < 2.5) || slope >= 0.22) return 0;
+  if (!(h >= 0 && h < BEACH_TOP_M) || slope >= 0.22) return 0;
   let d = Infinity;
   for (let r = 5; r < 40 && d === Infinity; r += 5) for (const [dx, dz] of SHORE_DIRS) if (height(x + dx * r, z + dz * r) < 0) { d = r; break; }
   return smooth(0.22, 0.08, slope) * smooth(40, 20, d) * (1 - urban);
@@ -89,7 +92,7 @@ export function createKindAt({ height, cover, fields = [] }) {
   return (x, z) => {
     const h = height(x, z);
     if (h >= 0) { const f = fieldAt(fields, x, z); if (f) return f.kind; }
-    const e = 20, sl = Math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)) / (2 * e);
+    const sl = slopeAt(height, x, z);
     cover.coverOf(x, z, cv);
     return groundKind(h, sl, cv, beachAt(height, x, z, sl, cv.urban));
   };

@@ -14,7 +14,6 @@
 export const GOALS = Object.freeze({
   island: Object.freeze({ overM: 30, nearM: 120 }),
   ridge: Object.freeze({ runM: 1500, overM: 60, nearM: 250, breakS: 5 }),
-  max: 2,
 });
 
 // the nearest point of a path to (x, z): its distance along the path (m) and off it (m)
@@ -57,10 +56,10 @@ export function createGoals({ island, ridges = [], G = GOALS }) {
       return out;
     },
     land(field) { if (field) mark(field.id, field.centre[0], field.centre[1]); },
-    // the line: the island, then the ridge, at most G.max; the day's best is the dial's, the beach the card's own line
+    // the line: the island, then the ridge (each once a flight); the day's best is the dial's, the beach the card's own line
     line() {
       const words = { island: (e) => `Over ${e.name}.`, ridge: (e) => `Ran ${e.name}.` };
-      const parts = ['island', 'ridge'].map((id) => did.find((e) => e.id === id)).filter(Boolean).slice(0, G.max).map((e) => words[e.id](e));
+      const parts = ['island', 'ridge'].map((id) => did.find((e) => e.id === id)).filter(Boolean).map((e) => words[e.id](e));
       return parts.length ? parts.join(' ') : null;
     },
   };

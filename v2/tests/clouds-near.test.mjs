@@ -7,6 +7,7 @@ import { KEY, phase as keyPhase, fillParams, PARAM_FLOATS, DECK } from '../sim/c
 import { createCloudsNear, MARCH_WGSL } from '../render/cloudsNear.js';
 import { KEY_WGSL, CLOUD_SHARED_WGSL } from '../render/clouds.js';
 import { createPipelineRegistry } from '../engine/pipelines.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 
 test('the seam: the near march keeps 1 − w and the key w of one density, so the two marches carry the whole ray\'s optical depth at every distance', () => {
   // the density at a point is one function D(p); the near march samples D · (1 − w(t)), the key D · w(t): the sum is D, and a ray's
@@ -229,4 +230,57 @@ test('the ragged base: scud hangs under it, bays cut into it, nothing above the 
   assert.equal(scudLift(S.bias), 0, 'between them the base keeps its level');
   assert.equal(scudLift(1, 0), 0, 'no lift over the band, nor where the fine tile has faded');
   assert.ok(S.dropM <= 80 && S.cellM < 200, 'shreds, not a funnel: tens of metres deep, a hundred wide');
+});
+
+// the shaders against their JS twins, by what each line computes (tests/helpers/wgslEval.mjs): a change to a WGSL line its twin does
+// not follow fails here
+const MARCH = MARCH_WGSL('struct Frame { x: vec4f }');
+const xy = (v) => ({ x: v[0], y: v[1] });
+const NV = { IN_R: xy(NEAR.inside.rangeM), IN_FIRST: xy([NEAR.inside.firstM, NEAR.inside.stepGrow]), IN_EYE: xy(NEAR.inside.eyeD), IN_VEIL: xy(NEAR.inside.veil),
+  FINE_FADE: xy(NEAR.fine.fadeM), GLOW_W: xy([NEAR.inside.glow.far, NEAR.inside.glow.out]), CROWN: xy([NEAR.wisp.crownFrom, NEAR.wisp.crownTo]), PI: Math.PI,
+  GLOW: { x: NEAR.inside.glow.sun, y: NEAR.inside.glow.toSun, z: NEAR.inside.glow.depth, w: NEAR.inside.glow.sky }, SCUD: { x: NEAR.scud.dropM, y: NEAR.scud.bandM, z: NEAR.scud.cellM } };
+const close = (a, b, what, rel = 1e-9) => assert.ok(Math.abs(a - b) <= rel * Math.max(1, Math.abs(b)), `${what}: the shader's ${a} vs the twin's ${b}`);
+
+test('the twins are the shaders: the hand-over, the steps, the immersion, the veils, the glow, the scud and the rim compute as the WGSL does', () => {
+  const SH = CLOUD_SHARED_WGSL;
+  for (const t of [0, 3700, 3900, 4000, 4180, 4300, 9000]) close(wgslScope(SH, 'fn handW(').expr('return ', { t, CL: { h: { z: NEAR.handM } } }), handWeight(t), `handW at ${t} m`);
+  for (const t of [0, 10, 60, 150, 300, 450, 700]) {
+    const W = wgslScope(MARCH, 'let far = smoothstep(IN_R.x'), { inStep } = W.lets(['far', 'inStep'], { ...NV, t });
+    close(W.expr('t += ', NV), airStep(t), `the air step at ${t} m`);
+    close(W.lets(['inK', 'dt'], { ...NV, eyeIn: 1, t }).dt, nearStep(t), `the cloud step at ${t} m`);
+    assert.ok(inStep > 0);
+  }
+  for (const d of [0, 0.01, 0.02, 0.04, 0.2]) close(wgslScope(MARCH, 'let eyeIn = ').expr('let eyeIn = ', { ...NV, ro: 0, baseDensity: () => ({ d }) }), immersion(d), `the immersion at ${d}`);
+  for (const n of [0, 0.4, 0.5, 0.55, 0.7, 1]) for (const inK of [0, 0.3, 1]) close(wgslScope(MARCH, 'd *= mix(').expr('d *= ', { ...NV, d: 1, veilN: n, inK }), veilCut(n, inK), `the veil cut (${n}, ${inK})`);
+  for (const [tau, c, eyeIn, t] of [[0, 0.2, 1, 50], [40, -0.5, 1, 50], [40, 0.9, 1, 600], [10, 0.3, 0, 500], [10, 0.3, 0, 3000], [5, 0.6, 0.4, 200]]) {
+    const W = wgslScope(MARCH, 'let gw = '), { gw } = W.lets(['gw'], { ...NV, eyeIn, t }), g = insideGlow(tau, c, eyeIn, t);
+    const glow = (li) => wgslScope(MARCH, 'let gw = ').lets(['gw', 'glow'], { ...NV, eyeIn, t, c, od: tau, dens: 1, li }).glow;
+    close(glow({ sun: 1, top: 0 }), g.sun, `the glow's sun (${tau}, ${c}, ${eyeIn}, ${t})`); close(glow({ sun: 0, top: 1 }), g.sky, `the glow's sky (${tau}, ${c}, ${eyeIn}, ${t})`);
+    assert.ok(gw >= 0);
+  }
+  for (const v of [0, 0.2, 0.35, 0.5, 0.65, 0.8, 1]) for (const k of [0, 0.5, 1]) close(wgslScope(MARCH, 'let v = n.r').expr('return ', { ...NV, v, k }), scudLift(v, k), `the scud lift (${v}, ${k})`);
+  // the rim above the base's scud band (its fray and firm stage, low 0, leave r0 as it is): the edge rule
+  for (const r of [0, 0.1, 0.2, 0.5, 0.9]) for (const he of [0, 0.4, 0.6, 1]) for (const k of [0, 0.5, 1]) {
+    const W = wgslScope(MARCH, 'let crown = smoothstep(CROWN.x'), env = { ...NV, b: { he }, k, r };
+    W.lets(['crown'], env);
+    close(W.expr('return ', env), wispEdge(r, he, k), `the rim (${r}, ${he}, ${k})`);
+  }
+});
+
+test('the light\'s twins are the shaders: the sun-ward taps, the phase and the scattering octaves', () => {
+  const dens = (x, fine) => (fine ? 0.4 : 0.1) * (1 + Math.sin(x / 50));
+  const env = { p: 0, s: 1, t: 0, baseDensity: (x) => ({ x, d: dens(x, false) }), erodeNear: (b) => dens(b.x, true) };
+  const taps = wgslScope(MARCH, 'fn sunOdNear(').every('od += ', env, 'return od').reduce((a, b) => a + b, 0);
+  close(taps, sunOd(dens), 'the optical depth toward the sun (the taps written to 0.01 m)', 1e-4);
+  const SH = CLOUD_SHARED_WGSL, hg = (c, g) => wgslScope(SH, 'fn hg(').expr('return ', { c, g, PI: Math.PI });
+  const phaseN = (c, e) => wgslScope(SH, 'fn phaseN(').expr('return ', { c, e, hg, PI: Math.PI });
+  const O = NEAR.octaves;
+  for (const c of [-0.9, -0.3, 0, 0.5, 0.95]) {
+    for (const e of [1, 0.5, 0.25]) close(phaseN(c, e), phaseFn(c, e), `the phase at ${c}, ${e}`);
+    for (const od of [0, 1, 4, 8]) {
+      let ms = 0;
+      for (let n = 0; n < 3; n++) ms += wgslScope(SH, 'fn sunScatter(').expr('ms += ', { od, dens: 1, c, n, phaseN, OCT_A: O.a, OCT_B: O.b, OCT_C: O.c });
+      close(ms, octaves(od, c), `the octaves at od ${od}, c ${c}`);
+    }
+  }
 });

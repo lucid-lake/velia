@@ -109,13 +109,13 @@ export function cloudDrift(speedMs, fromDeg, t, mul = KEY.driftMul) {
 // AgX's and the LUT's shoulder takes a white further in than ACES did, so the sun × 1.85 and the sky × 7.7 at the day
 // exposure 0.34, the sky light's chroma × 1.05; the exposure ratio r is 1 all day now (both follow v1's schedule). The ACES
 // camera's match (LIGHT_MATCH_V2, the numbers above) stays as MIRROR_DECK's reference
-export const LIGHT_MATCH_V2 = Object.freeze({ sun: 1.4, sky: 10, chroma: 0.5, dayDeg: [-2, 10] });
+const LIGHT_MATCH_V2 = Object.freeze({ sun: 1.4, sky: 10, chroma: 0.5, dayDeg: [-2, 10] });
 export const LIGHT_MATCH = Object.freeze({ sun: 1.85, sky: 7.7, chroma: 1.05, dayDeg: [-2, 10] });
 // the water's mirror takes the deck's light as before the camera change, not the screen's extra gain for AgX's shoulder
 // (render/water.js mirrorBlur): with the full gain the reflected clouds lifted the near sea out of its navy
 export const MIRROR_DECK = LIGHT_MATCH_V2.sun / LIGHT_MATCH.sun;
 const smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-// → [sun gain, sky gain, sky chroma] for the march (1, 1, 1 at night); weather: kept for the callers (unused since #18 r2)
+// → [sun gain, sky gain, sky chroma, the low sun's softening] for the march (1, 1, 1, 0 at night), in a storm too
 //: through the twilight the deck's sky light is lifted with the drawn sky (render/grade.js TWILIGHT.cloudSky),
 // never below the day's match where that is higher; the night (under the twilight's -11 deg) keeps its own look
 // The fourth: the low sun's softening (LOW_SUN). The sun's light on the deck is the air's transmittance along its ray: through
@@ -128,7 +128,7 @@ const smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b -
 // the body × `sky` and its chroma × `chroma` (a darker, bluer body: the lit side reads against it).
 export const LOW_SUN = Object.freeze({ deg: [10, 3, -0.5, -2.5], soften: 0.42, sun: 2, sky: 0.5, chroma: 1.5 });
 export const lowSunShare = (sunElevDeg, L = LOW_SUN) => (1 - smooth01(L.deg[1], L.deg[0], sunElevDeg)) * smooth01(L.deg[3], L.deg[2], sunElevDeg);
-export function cloudLightMatch(sunElevDeg, weather = null, M = LIGHT_MATCH, L = LOW_SUN) {
+export function cloudLightMatch(sunElevDeg, M = LIGHT_MATCH, L = LOW_SUN) {
   const r = Math.min(1, (exposureAt(sunElevDeg) / 6) / (exposureFactor(6, sunElevDeg) / sunsetHold(sunElevDeg) / lookBase()));   // before the sunset's hold: the deck darkens with the frame
   const w = smooth01(M.dayDeg[0], M.dayDeg[1], sunElevDeg);   // #18 r2: in a storm too (it faded out under the storm's dark or cover)
   const tw = twilightShare(sunElevDeg);

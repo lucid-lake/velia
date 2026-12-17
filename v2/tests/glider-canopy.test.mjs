@@ -1,7 +1,7 @@
 // The crowns a wing meets (v2/sim/glider/canopyTop.js), from the forest's own records: over a real lidar stand round Emerald Bay the
 // top at a stem is that tree's drawn top (its height less the card's sink), a crown's rim is lower than its stem, the gaps between
 // crowns and the water are the ground, the shrubs, snags and invalid slots stand no crown; past the indexed trees the cover's forest
-// stands 16 m tall (the far canopy's fallback); and the lidar's 8 m canopy grid misses the crowns under it by over 3 m for most trees,
+// stands its share of 16 m tall (the far canopy's fallback); and the lidar's 8 m canopy grid misses the crowns under it by over 3 m for most trees,
 // the reason the crowns come from the records.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ import { resolve as rp, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCanopyTop, crownAt, CANOPY_TOP } from '../sim/glider/canopyTop.js';
 import { decodeForest, packBits, unpackBits, LAYERS } from '../forest/format.js';
-import { gridOf, splatTree, resolve, unpackWord } from '../forest/canopy.js';
+import { gridOf, splatTree, resolve, unpackWord, CANOPY } from '../forest/canopy.js';
 
 const ROOT = rp(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const F = decodeForest(gunzipSync(readFileSync(rp(ROOT, 'v2/forest/data/trees.vft'))));
@@ -42,6 +42,10 @@ test('over a real lidar stand: the top at each stem is its tallest drawn crown t
     n++; if (t - (100 + drawnTop(b.h)) < 0.5) own++;
   }
   assert.ok(own / n > 0.8, `${own} of ${n} stems: the top is the tree's own within 0.5 m`);
+});
+
+test('the wing\'s crowns are the drawn forest\'s: the same crown radius, its cap and the far canopy\'s top', () => {
+  assert.equal(CANOPY_TOP.crownK, CANOPY.crownK); assert.equal(CANOPY_TOP.rMax, CANOPY.rMax); assert.equal(CANOPY_TOP.fallbackM, CANOPY.fallbackTop);
 });
 
 test('a crown: its top at the stem, CONE of it at the rim, none past it; shrubs, snags and invalid slots stand none', () => {

@@ -494,7 +494,7 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
       pending = state.rows;
       const high = highDeckShare(sunElevDeg, deckNow.day ?? deckNow.coverage, !!state.weather?.on);
       if (high > 0 && state.on && !highMade) makeHigh();
-      fillParams(params, { ...state, deck: deckNow, weather: state.weather, match: cloudLightMatch(sunElevDeg, state.weather), air: state.air, near: state.near, high });
+      fillParams(params, { ...state, deck: deckNow, weather: state.weather, match: cloudLightMatch(sunElevDeg), air: state.air, near: state.near, high });
       params[22] = state.rows;
       device.queue.writeBuffer(paramsBuf, 0, params);
       stats.cycles = sched.state.cycles; stats.on = state.on;
