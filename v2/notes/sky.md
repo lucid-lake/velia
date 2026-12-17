@@ -321,6 +321,31 @@ composited onto the resolved frame before the bloom and the tone map; the key ke
 - **Cost** (Chrome, 2880 × 1800 backing, the cumulus scene flown under, into and through a cloud, quiet Mac, `tools/air-budget.mjs --gpu --off nearclouds`):
   1.24 ms for the layer (mean and p25), the pass's own timer 1.17 to 1.35 ms; 0 frames over 33 ms. +26.6 MB at that size (12.8 MB at 1280 × 720).
   L2-L3 and phones: no pipelines, no textures, 0 ms. Safari: not measured.
+- **Flying through one** (`NEAR.inside`, `NEAR.scud`; `airCloudInside.page.mjs`). The eye's immersion is the coarse density at the eye
+  (one sample a ray). Round an eye inside, within 150 to 450 m, the cloud is cut by the fine tile's two coarsest octaves into veils with
+  lanes of clear air and keeps 0.3 of its extinction, so wisps pass the wing and the sky and the lake show through the gaps; past that
+  the cloud is whole. The light there is a glow, the many-times-scattered light (Bouthors et al. 2008): the sun's × 0.3, more in a lobe
+  toward the sun, falling off as 1 / (1 + 0.06 τ) with the optical depth toward the sun, plus the sky's × 0.3; bright white, not the
+  octaves' dark grey. A cloud seen from outside takes half of it within the fine tile's fade (a shaded side reads grey-white, not a
+  dark slab) and the ground's light on its lowest quarter, as the key's base has. The base is ragged within the same fade: a sample
+  within 160 m over it reads its density up to 60 m above itself (scud hanging) or 36 m below (a bay), the band's erosion × 2.5.
+  Within 450 m of the eye the steps are short: 4 m at the eye, 0.35 of the distance, at most 20 m (twice that in air), so the nearest
+  veils, which weigh most, take several samples; the veils' samples take two coarse sun-ward taps and none upward. The per-texel noise
+  that spreads the rays' offsets moves its pattern each pass over the 2 × 2 block (`noiseShift`): one fixed pattern showed through a
+  thin veil as a weave. The caps (`maxIter`, `maxCloudSteps`) are unchanged.
+  The resolve never stores "no cloud" as the distance of a texel that holds cloud (the composite cut such texels out of a veil: a
+  stipple in the 2 × 2 pattern), and in a moving view an undrawn texel takes the fresh samples' mean round it at half a drawn one's share.
+  The clamp's range is the fresh samples' over the 5 × 5 (four to nine for every texel of the pattern; over the 3 × 3 a drawn texel had
+  one). Where the history moved over 2 to 8 texels in a frame (a veil streaming past the eye), every texel takes 0.85 of this frame's
+  samples round it by a tent (`NEAR.fast`): the pattern's texels are drawn up to three frames apart, which showed there as a weave.
+  A cloud further off moves under a texel a frame and keeps its history.
+  Cost inside a cloud (headless Chrome, 1280 × 720, a busy Mac, load 12 to 20, the pass's own timer, median over 6 s of flight): 1.2 to
+  1.4 ms against 0.9 to 1.0 ms before the veils; not measured on a quiet Mac or at 2880 × 1800. A veil's edge over dark ground is
+  still a little jagged at 2x in a moving view.
+  The same cloud for a test or a film take: the launch's own cloud is the first of `G.sky().clouds`, born whole with the launch (from Ski
+  Run at 15:00 under Fair, seed 1: its middle near x 9400, z 5800, radius 600 m, the base at 1100 m). Its place leans with the wind and its
+  lobes drift with it, and the wind's clock runs from the page's boot, so the rim stands 30 m or so apart from one boot to the next: fly
+  out through the rim (the page test reads each half second of it), never stand a pose on it.
 
 ## The birds (render/birds.js, sim/birds.js, engine/birdAudio.js)
 

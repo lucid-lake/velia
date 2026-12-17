@@ -2,7 +2,7 @@
 // the grid's pixel cap and the march's cost cap, the 2 × 2 pattern and its jitter, and the scattering sum the key and the march share.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NEAR, handWeight, nearSize, rayBudget, phaseTexel, jitter, phaseFn, octaves, lightTaps, sunOd, wispEdge } from '../sim/cloudsNear.js';
+import { NEAR, handWeight, nearSize, rayBudget, phaseTexel, jitter, phaseFn, octaves, lightTaps, sunOd, wispEdge, immersion, nearStep, airStep, veilCut, insideGlow, scudLift, insideTaps, noiseShift } from '../sim/cloudsNear.js';
 import { KEY, phase as keyPhase, fillParams, PARAM_FLOATS, DECK } from '../sim/clouds.js';
 import { createCloudsNear, MARCH_WGSL } from '../render/cloudsNear.js';
 import { KEY_WGSL, CLOUD_SHARED_WGSL } from '../render/clouds.js';
@@ -87,6 +87,10 @@ test('the pattern draws all four texels of a 2 × 2 block in four frames, and th
   // a low-discrepancy sequence: every tenth of the ray is visited within 12 frames
   assert.equal(new Set(js.slice(0, 12).map((j) => Math.floor(j * 10))).size, 10);
   assert.equal(jitter(7), jitter(7), 'determined by the frame number alone');
+  // the per-texel noise's pattern: the same for the four frames that draw a block's four texels, a new one for the next four
+  assert.equal(new Set([0, 1, 2, 3].map(noiseShift)).size, 1, 'one pattern a pass over the block');
+  assert.equal(new Set(Array.from({ length: 64 }, (_, k) => noiseShift(4 * k))).size, 64, '64 patterns before one repeats');
+  assert.equal(noiseShift(4 * 64), noiseShift(0));
 });
 
 test('the scattering sum the key and the march share: forward-lobed, dimmer with depth but never black, and the key\'s old brightness on average', () => {
@@ -172,4 +176,57 @@ test('the rim: soft frayed wisps low in the cloud, firm lobes on the crown, and 
   // no step: the rule is continuous in the density and the height
   for (let r = 0; r <= 1; r += 0.01) for (let h = 0; h <= 1; h += 0.05) assert.ok(Math.abs(wispEdge(r + 0.01, h) - wispEdge(r, h)) < 0.04, `no step at r ${r.toFixed(2)}, h ${h.toFixed(2)}`);
   for (const [r, h] of [[0.2, 0.1], [0.5, 0.9]]) assert.equal(wispEdge(r, h, 0), r, 'past the fine tile the key\'s own erosion stands');
+});
+
+test('inside a cloud: the eye\'s immersion, veils with lanes of clear air round it, and a cloud seen from outside left whole', () => {
+  const I = NEAR.inside;
+  assert.equal(immersion(0), 0, 'clear air');
+  assert.equal(immersion(I.eyeD[1]), 1, 'in the cloud');
+  for (const n of [0, 0.3, 0.6, 1]) assert.equal(veilCut(n, 0), 1, `outside, or past the range, the density is its own (noise ${n})`);
+  assert.equal(veilCut(I.veil[0], 1), 0, 'a lane: clear air');
+  assert.ok(Math.abs(veilCut(I.veil[1], 1) - I.thin) < 1e-12, 'a veil: the thin share');
+  const mfp = 1 / (DECK.density * veilCut(1, 1));
+  assert.ok(mfp >= 60 && mfp <= 150, `a veil's mean free path ${mfp.toFixed(0)} m: wisps the craft sees past, not a wall 25 m off`);
+  assert.ok(I.clearM[1] < 20, 'the veils reach inside the chase camera\'s 20 m, so one can pass between it and the craft');
+});
+
+test('the light inside: bright deep in the cloud where the octaves alone leave it dark, brighter toward the sun, and dimmer from outside', () => {
+  const deep = 20, side = 0;   // an optical depth of 20 toward the sun, the view square to it
+  const g = insideGlow(deep, side, 1, 50);
+  assert.ok(g.sun > 4 * octaves(deep, side), `the glow ${g.sun.toFixed(3)} against the octaves' ${octaves(deep, side).toFixed(3)} of the sun's light`);
+  assert.ok(g.sun > 0.3 * insideGlow(0, side, 1, 50).sun, 'it falls off slowly with depth: no Beer\'s law');
+  assert.ok(insideGlow(deep, 0.9, 1, 50).sun > 2 * g.sun, 'brighter toward the sun');
+  assert.equal(insideGlow(deep, -0.5, 1, 50).sun, g.sun, 'no lobe away from it');
+  assert.ok(g.sky > 0, 'the sky\'s share');
+  const far = insideGlow(deep, side, 1, 2 * NEAR.inside.rangeM[1]), out = insideGlow(deep, side, 0, 500);
+  assert.ok(far.sun < g.sun && far.sun > 0, 'the far wall of the cloud is dimmer than the veils round the eye: they read against it');
+  assert.ok(out.sun < g.sun && out.sun > 0, 'a cloud seen from outside takes a share: its shaded side is not dark');
+  assert.deepEqual(insideGlow(deep, side, 0, NEAR.fine.fadeM[1]), { sun: 0, sky: 0 }, 'gone with the fine tile, before the hand-over: the far key\'s cloud is lit the same');
+});
+
+test('the steps near the eye: short in a cloud and in the air before one, the usual ones past the range, inside the march\'s caps', () => {
+  const I = NEAR.inside;
+  assert.equal(nearStep(0), I.firstM, 'a few metres at the eye');
+  assert.ok(Math.abs(nearStep(100) - (I.stepM + 100 * NEAR.cloudStepGrow)) < 1e-9, 'the inside step by 100 m');
+  assert.ok(Math.abs(nearStep(I.rangeM[1]) - (NEAR.cloudStepM + I.rangeM[1] * NEAR.cloudStepGrow)) < 1e-9, 'the cloud step past the range');
+  assert.ok(airStep(0) === 2 * I.firstM && airStep(I.rangeM[1]) === NEAR.emptyStepM, 'the air step too');
+  // the steps a ray from the eye takes through the range, all in cloud: they leave most of the cap for the cloud beyond
+  let t = 0, n = 0; while (t < I.rangeM[1]) { t += nearStep(t); n++; }
+  assert.ok(n <= NEAR.maxCloudSteps / 2, `${n} of ${NEAR.maxCloudSteps} steps to ${I.rangeM[1]} m`);
+  // and each of those samples is cheap: its sun-ward ray is two coarse taps over the whole of the usual ray's length
+  const full = lightTaps(), cheap = insideTaps();
+  assert.equal(cheap.taps.length, 2);
+  assert.ok(Math.abs(cheap.own + cheap.taps[0].len + cheap.taps[1].len - full.reduce((a, tp) => a + tp.len, 0)) < 1e-9, 'the same reach toward the sun');
+  assert.ok(Math.abs(cheap.taps[0].at - cheap.taps[0].len / 2 - cheap.own) < 1e-9 && Math.abs(cheap.taps[1].at - cheap.taps[1].len / 2 - (cheap.own + cheap.taps[0].len)) < 1e-9, 'end to end from the sample\'s own span');
+  let reach = t; for (let k = n; k < NEAR.maxCloudSteps; k++) reach += nearStep(reach);
+  assert.ok(reach > 1500, `the rest reach ${reach.toFixed(0)} m through solid cloud`);
+});
+
+test('the ragged base: scud hangs under it, bays cut into it, nothing above the band or past the fine tile', () => {
+  const S = NEAR.scud;
+  assert.equal(scudLift(1), S.dropM, 'a hanging shred: the density of dropM above');
+  assert.equal(scudLift(0), -S.up * S.dropM, 'a bay: the density of below (none under the base)');
+  assert.equal(scudLift(S.bias), 0, 'between them the base keeps its level');
+  assert.equal(scudLift(1, 0), 0, 'no lift over the band, nor where the fine tile has faded');
+  assert.ok(S.dropM <= 80 && S.cellM < 200, 'shreds, not a funnel: tens of metres deep, a hundred wide');
 });

@@ -4,7 +4,9 @@
 //            as a distance from the eye (a 4× multisampled depth has no resolve in WebGPU, so a pass reads every sample)
 //   march    one texel in four a frame (a 2 × 2 pattern): a ray from the eye to the nearer of the scene and the hand-over, through the
 //            ONE density the key reads (clouds.js CLOUD_SHARED_WGSL), the near march's share 1 − handW(t); empty air at 48 m steps
-//            on the thermal map's coverage, 30 m steps in it; a sun-ward light march of NEAR.light's taps (the first ones through the
+//            on the thermal map's coverage, 30 m steps in it, both short within NEAR.inside.rangeM of the eye; a base made ragged
+//            with hanging scud (NEAR.scud); round an eye inside a cloud, veils with lanes of clear air and the light scattered many
+//            times (NEAR.inside: bright white, brighter toward the sun, the sky and the lake through the gaps); a sun-ward light march of NEAR.light's taps (the first ones through the
 //            eroded density, so each lobe shades the next), three scattering octaves (Wrenninge 2015), a three-lobe Henyey-Greenstein
 //            phase, the sky above and the ground below by height in the cloud (a dark flat base, a lit crown)
 //   resolve  the other three texels reprojected from the last frame by the cloud's distance (a ray's mean depth), clamped to the
@@ -16,15 +18,15 @@ import { ATMO_WGSL, TRANS_READ, NIGHT_SKY_WGSL } from './sky.js';
 import { CLOUD_STRUCT } from './cloud-read.js';
 import { CLOUD_SHARED_WGSL, NOISE_WGSL } from './clouds.js';
 import { KEY } from '../sim/clouds.js';
-import { NEAR, nearSize, phaseTexel, jitter, lightTaps } from '../sim/cloudsNear.js';
+import { NEAR, nearSize, phaseTexel, jitter, noiseShift, lightTaps, insideTaps } from '../sim/cloudsNear.js';
 
 const TEX = globalThis.GPUTextureUsage ?? { COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
 const BUF = globalThis.GPUBufferUsage ?? { COPY_DST: 8, UNIFORM: 64 };
 const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
-const FINE = NEAR.fine;
+const FINE = NEAR.fine, IN = NEAR.inside;
 
 // the grid's uniform: last frame's view-projection, a: the grid (qw, qh) and the frame (fw, fh), b: the texel drawn this frame (x, y),
-// the ray's offset, the texel's size in pixels s, c: 1 once a history exists
+// the ray's offset, the texel's size in pixels s, c: 1 once a history exists, the frame's shift of the offsets' noise pattern (texels)
 const NEAR_STRUCT = `struct NearU { prevVP: mat4x4f, a: vec4f, b: vec4f, c: vec4f }`;
 const NEAR_FLOATS = 28;
 
@@ -109,6 +111,22 @@ const MAX_IT = ${NEAR.maxIter}; const MAX_CLOUD = ${NEAR.maxCloudSteps}; const F
 const FINE_FADE = vec2f(${FINE.fadeM[0]}.0, ${FINE.fadeM[1]}.0);
 const WARP_M = ${NEAR.wisp.warpM}.0; const CROWN = vec2f(${NEAR.wisp.crownFrom}, ${NEAR.wisp.crownTo});
 const AMB = vec3f(${NEAR.ambient.base}, ${NEAR.ambient.crown}, ${NEAR.ambient.curve});
+const IN_EYE = vec2f(${IN.eyeD[0]}, ${IN.eyeD[1]}); const IN_R = vec2f(${IN.rangeM[0]}.0, ${IN.rangeM[1]}.0); const IN_VEIL = vec2f(${IN.veil[0]}, ${IN.veil[1]});
+const IN_THIN = ${IN.thin}; const IN_CLEAR = vec2f(${IN.clearM[0]}.0, ${IN.clearM[1]}.0); const IN_STEP = ${IN.stepM}.0; const IN_FIRST = vec2f(${IN.firstM}.0, ${IN.stepGrow});
+const GLOW = vec4f(${IN.glow.sun}, ${IN.glow.toSun}, ${IN.glow.depth}, ${IN.glow.sky}); const GLOW_POW = ${IN.glow.lobe}.0; const GLOW_W = vec2f(${IN.glow.far}, ${IN.glow.out});
+const SCUD = vec3f(${NEAR.scud.dropM}.0, ${NEAR.scud.bandM}.0, ${NEAR.scud.cellM}.0);
+// the veil noise of the last erodeNear call (0 a lane of clear air .. 1 a veil): the march cuts the cloud round an eye inside it by this
+var<private> veilN: f32;
+// the ragged base: a sample low in the cloud reads the density a little above or below itself (sim scudLift), so the flat base
+// undulates and scud hangs under it; gone with the fine tile's fade, so the far key's flat base meets it at the hand-over
+fn scudLift(p: vec3f, t: f32) -> f32 {
+  let k = (1.0 - smoothstep(FINE_FADE.x, FINE_FADE.y, t)) * (1.0 - smoothstep(0.0, SCUD.y, p.y - CL.b.z));
+  if (k <= 0.0) { return 0.0; }
+  let q = (p.xz - vec2f(CL.c.x, CL.c.y)) / SCUD.z;
+  let n = textureSampleLevel(tFine, sRep, vec3f(q.x, 0.31, q.y) / ${FINE.periods[0]}.0, 0.0);
+  let v = n.r * 0.6 + n.g * 0.4;
+  return (smoothstep(${NEAR.scud.bias}, ${NEAR.scud.bias + 0.3}, v) - ${NEAR.scud.up} * smoothstep(${NEAR.scud.bias}, ${NEAR.scud.bias - 0.3}, v)) * SCUD.x * k;
+}
 // coverage under p: a thermal cloud's, the storm cell's, or the weather map's far deck (faded in past THERM_FADE); empty air takes the long step
 fn occupied(p: vec3f) -> bool {
   let tc = textureSampleLevel(tTherm, sLin, (p.xz - CL.i.yz) / THERM_M + 0.5, 0.0).r * CL.i.w;
@@ -121,13 +139,17 @@ fn occupied(p: vec3f) -> bool {
 fn erodeNear(b: Base, t: f32) -> f32 {
   let e = erode(b);
   let k = 1.0 - smoothstep(FINE_FADE.x, FINE_FADE.y, t);
+  veilN = 1.0;
   if (k <= 0.0 || e <= 0.0) { return e; }
   let uq = (b.q + vec3f(0.0, CL.c.z * 2.0, 0.0)) / FINE_M;
   let w = textureSampleLevel(tFine, sRep, uq * 0.37, 0.0);
   let f = textureSampleLevel(tFine, sRep, uq + (w.rgb - 0.5) * (WARP_M / FINE_M), 0.0);
   let fd = f.r * 0.4 + f.g * 0.3 + f.b * 0.2 + f.a * 0.1;
+  veilN = f.r * 0.45 + f.g * 0.55;
   let fm = mix(fd, 1.0 - fd, clamp(b.he * 4.0, 0.0, 1.0));
-  let r = clamp(e - (fm - 0.4) * ${NEAR.fine.amp} * k, 0.0, 1.0);
+  let low = 1.0 - smoothstep(0.0, SCUD.y / CL.b.w, b.h);   // the base's band frays harder: scud and hanging wisps, not a slab
+  let r0 = clamp(e - (fm - 0.4) * ${NEAR.fine.amp} * k * (1.0 + ${NEAR.scud.fray} * low), 0.0, 1.0);
+  let r = mix(r0, smoothstep(${NEAR.scud.firm[0]}, ${NEAR.scud.firm[1]}, r0), low * k * ${NEAR.scud.firmK});
   let crown = smoothstep(CROWN.x, CROWN.y, b.he);
   return mix(r, clamp((r - 0.14) / 0.5, 0.0, 1.0), crown * ${NEAR.fine.edge} * k);
 }
@@ -138,6 +160,13 @@ fn sunOdNear(p: vec3f, s: vec3f, t: f32) -> f32 {
 ${lightTaps().map((tp) => tp.fine
     ? `  od += erodeNear(baseDensity(p + s * ${tp.at.toFixed(2)}), t) * ${tp.len.toFixed(2)};`
     : `  od += baseDensity(p + s * ${tp.at.toFixed(2)}).d * ${tp.len.toFixed(2)};`).join('\n')}
+  return od;
+}
+// the same toward the sun from a sample in the veils round an eye inside the cloud, where the light is the scattered glow and the
+// lobes' own shade is not seen (sim insideTaps): the eroded taps' span at the sample's own coarse density d0, then the coarse span in two taps
+fn sunOdIn(p: vec3f, s: vec3f, d0: f32) -> f32 {
+  var od = d0 * ${insideTaps().own.toFixed(2)};
+${insideTaps().taps.map((tp) => `  od += baseDensity(p + s * ${tp.at.toFixed(2)}).d * ${tp.len.toFixed(2)};`).join('\n')}
   return od;
 }
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
@@ -151,40 +180,60 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
   let sceneD = textureLoad(tQD, q, 0).r;
   var L = vec3f(0.0); var T = 1.0; var tSum = 0.0;
   let th0 = CL.b.w; let base = CL.b.z; let top = base + th0 + CL.e.x;
-  // the slab along the ray, up or down (the key's own rule)
+  // the slab along the ray, up or down (the key's own rule), its floor lowered by the scud's drop
   let dy = select(max(dir.y, 1e-5), dir.y, dir.y < -1e-5);
-  let tBase = (base - ro.y) / dy; let tTop = (top - ro.y) / dy;
+  let tBase = (base - SCUD.x - ro.y) / dy; let tTop = (top - ro.y) / dy;
   var tNear = max(min(tBase, tTop), 0.0); var tFar = max(tBase, tTop);
-  if (ro.y > base && ro.y < top) { tNear = 0.0; }
+  if (ro.y > base - SCUD.x && ro.y < top) { tNear = 0.0; }
+  // the eye's own immersion (sim immersion): 0 in clear air, 1 in the cloud
+  let eyeIn = smoothstep(IN_EYE.x, IN_EYE.y, baseDensity(ro).d);
   let tEnd = min(min(tFar, sceneD), CL.h.z + ${NEAR.blendM}.0);
   if (tEnd > tNear) {
     var li = litBase(ro, cellAt(ro + dir * tNear));
     let s = li.s; let c = dot(dir, s);
     let dens = CL.e.z;
-    var t = tNear + fract(ign(vec2f(q)) + NU.b.z) * EMPTY_STEP;
+    // within the inside range of the eye the steps are short, in a cloud and in the air before it: a ray that crosses a few tens of
+    // metres of a veil takes several samples of it, not one or none by its start's luck (a weave at the veil's edge in a moving view)
+    // (the noise's own pattern moves each frame, NU.c.y: one fixed pattern, only shifted in value, showed through a thin veil as a weave)
+    var t = tNear + fract(ign(vec2f(q) + NU.c.y) + NU.b.z) * mix(max(IN_FIRST.x, min(tNear * IN_FIRST.y, IN_STEP)), EMPTY_STEP, smoothstep(IN_R.x, IN_R.y, tNear));
+    let clear = mix(vec2f(0.0, 20.0), IN_CLEAR, eyeIn);
     var nC = 0;
     for (var it = 0; it < MAX_IT; it++) {
       if (t >= tEnd || T < 0.01 || nC >= MAX_CLOUD) { break; }
       let p = ro + dir * t;
-      if (!occupied(p)) { t += EMPTY_STEP; continue; }
+      let far = smoothstep(IN_R.x, IN_R.y, t);
+      let inStep = max(IN_FIRST.x, min(t * IN_FIRST.y, IN_STEP));   // from the eye the steps grow with the distance: the first veils weigh most
+      if (!occupied(p)) { t += mix(2.0 * inStep, EMPTY_STEP, far); continue; }
       nC++;
-      let dt = STEP0 + t * STEPK;
-      let b = baseDensity(p);
+      // round an eye inside the cloud it is cut to veils with lanes of clearer air between (sim veilCut)
+      let inK = eyeIn * (1.0 - far);
+      let dt = mix(inStep, STEP0, far) + t * STEPK;
+      let b = baseDensity(p + vec3f(0.0, scudLift(p, t), 0.0));
       var d = 0.0;
-      if (b.d > 0.0) { d = erodeNear(b, t) * smoothstep(0.0, 20.0, t) * (1.0 - handW(t)) * (1.0 + 1.6 * cellAt(p) * CL.d.w); }
+      if (b.d > 0.0) {
+        d = erodeNear(b, t) * smoothstep(clear.x, clear.y, t) * (1.0 - handW(t)) * (1.0 + 1.6 * cellAt(p) * CL.d.w);
+        d *= mix(1.0, smoothstep(IN_VEIL.x, IN_VEIL.y, veilN) * IN_THIN, inK);
+      }
       if (d > 0.002) {
-        let od = sunOdNear(p, s, t);
+        var od = 0.0;
+        if (inK > 0.0) { od = sunOdIn(p, s, b.d); } else { od = sunOdNear(p, s, t); }
         let sigma = d * dens;
         let ms = sunScatter(od, dens, c);   // multiple scattering as octaves (clouds.js: the key reads the same in air mode)
         let powder = 1.0 - exp(-sigma * 120.0);
         let sunL = li.sun * ms * mix(0.5, 1.0, powder);
         // the sky above and the ground below by height in the cloud: bases stay dark and modelled
-        let odUp = (baseDensity(p + vec3f(0.0, th0 * 0.06, 0.0)).d + baseDensity(p + vec3f(0.0, th0 * 0.18, 0.0)).d) * th0 * 0.125;
-        let skyVis = max(exp(-odUp * dens), CL.d.w * 0.3);
-        let amb = max(li.top * skyVis * mix(AMB.x, AMB.y, pow(b.h, AMB.z)), li.top * 0.8 * cellAt(p) * CL.d.w * F.rain.x);
+        // (in the veils round an eye inside, the sky's light is the glow's share: no taps upward)
+        var skyVis = CL.d.w * 0.3;
+        if (inK <= 0.0) { skyVis = max(exp(-(baseDensity(p + vec3f(0.0, th0 * 0.06, 0.0)).d + baseDensity(p + vec3f(0.0, th0 * 0.18, 0.0)).d) * th0 * 0.125 * dens), skyVis); }
+        let amb = max(li.top * skyVis * mix(AMB.x, AMB.y, pow(b.h, AMB.z)), li.top * 0.8 * cellAt(p) * CL.d.w * F.rain.x) + li.bot * (1.0 - smoothstep(0.0, ${NEAR.ambient.underH}, b.h)) * ${NEAR.ambient.under};
+        // the light scattered many times through the cloud: it falls off slowly with the depth toward the sun, not as Beer's law
+        // (Bouthors et al. 2008), and is brightest toward the sun; whole round an eye inside (bright white, not a grey wash), a share
+        // of it on a cloud seen from outside (sim insideGlow)
+        let gw = max(eyeIn * mix(GLOW_W.x, 1.0, 1.0 - smoothstep(IN_R.x, IN_R.y * 2.0, t)), GLOW_W.y * (1.0 - smoothstep(FINE_FADE.x, FINE_FADE.y, t)));
+        let glow = (li.sun * (GLOW.x + GLOW.y * pow(max(c, 0.0), GLOW_POW)) / (1.0 + GLOW.z * od * dens) + li.top * GLOW.w) * gw;
         let Tstep = exp(-sigma * dt);
         let a = T * (1.0 - Tstep);
-        L += (sunL + amb) * a; tSum += a * t;
+        L += (sunL + amb + glow) * a; tSum += a * t;
         T *= Tstep;
       }
       t += dt;
@@ -216,26 +265,32 @@ ${NEAR_STRUCT}
 @group(1) @binding(7) var outHD: texture_storage_2d<r32float, write>;
 ${RAY_WGSL}
 const NEW = vec2f(${NEAR.history[0]}, ${NEAR.history[1]});
-const STILL = vec2f(${NEAR.still[0]}, ${NEAR.still[1]});
+const STILL = vec2f(${NEAR.still[0]}, ${NEAR.still[1]}); const FAST = vec3f(${NEAR.fast[0]}.0, ${NEAR.fast[1]}.0, ${NEAR.fast[2]});
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   let q = vec2i(g.xy);
   let qd = vec2i(NU.a.xy);
   if (q.x >= qd.x || q.y >= qd.y) { return; }
   let ph = vec2i(i32(NU.b.x), i32(NU.b.y));
   let drawn = (q.x & 1) == ph.x && (q.y & 1) == ph.y;
-  // the fresh samples in the 3 × 3 round the texel (at least one: the pattern has one in every 2 × 2): their range, mean and nearest cloud
-  var lo = vec4f(1e9); var hi = vec4f(-1e9); var sum = vec4f(0.0); var n = 0.0; var dMin = ${FAR_M}.0;
-  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+  // the fresh samples in the 3 × 3 round the texel (at least one: the pattern has one in every 2 × 2): their mean and nearest cloud;
+  // their range over the 5 × 5 (four to nine samples, whichever texel of the pattern this is: over the 3 × 3 a drawn texel's range was
+  // its own sample alone and its diagonal's four samples wide, and a fast-moving veil showed that as a weave in the pattern)
+  var lo = vec4f(1e9); var hi = vec4f(-1e9); var sum = vec4f(0.0); var n = 0.0; var dMin = ${FAR_M}.0; var wide = vec4f(0.0); var wn = 0.0;
+  for (var j = -2; j <= 2; j++) { for (var i = -2; i <= 2; i++) {
     let p = clamp(q + vec2i(i, j), vec2i(0), qd - vec2i(1));
     if ((p.x & 1) != ph.x || (p.y & 1) != ph.y) { continue; }
     let f = textureLoad(tFresh, p, 0);
-    lo = min(lo, f); hi = max(hi, f); sum += f; n += 1.0;
+    let w = (1.0 - abs(f32(i)) / 3.0) * (1.0 - abs(f32(j)) / 3.0);
+    lo = min(lo, f); hi = max(hi, f); wide += f * w; wn += w;
+    if (abs(i) > 1 || abs(j) > 1) { continue; }
+    sum += f; n += 1.0;
     dMin = min(dMin, textureLoad(tFreshD, p, 0).r);
   } }
   let mean = sum / n;
   let fresh = textureLoad(tFresh, q, 0);
   var col = select(mean, fresh, drawn);
   var dist = select(dMin, textureLoad(tFreshD, q, 0).r, drawn);
+  var hd = ${FAR_M}.0;   // the history's distance where this texel's cloud was
   if (NU.c.x > 0.5) {
     // the history where this texel's cloud was: the eye's ray at the cloud's distance (the far sky at a long one), through last frame's matrix
     let ndc = pxNdc((vec2f(q) + 0.5) * NU.b.w, NU.a.zw);
@@ -252,11 +307,20 @@ const STILL = vec2f(${NEAR.still[0]}, ${NEAR.still[1]});
         let moved = length(uv * vec2f(qd) - (vec2f(q) + 0.5));
         let mv = smoothstep(STILL.x, STILL.y, moved);
         let h = mix(raw, clamp(raw, max(lo - slack, vec4f(0.0)), hi + slack), mv);
-        col = select(h, mix(h, fresh, mix(NEW.x, NEW.y, mv)), drawn);
-        dist = select(textureLoad(tHistD, vec2i(uv * vec2f(qd)), 0).r, dist, drawn);
+        // a drawn texel takes its new sample's share; in a moving view the others take the fresh samples' mean round them at half
+        // that, so a veil's edge crossing the grid shows no row of the pattern ahead of the rest
+        col = mix(h, col, select(NEW.y * 0.5 * mv, mix(NEW.x, NEW.y, mv), drawn));
+        // a veil streaming past the eye crosses many texels a frame, and each texel of the 2 × 2 pattern would show it as it stood
+        // at its own draw, up to three frames apart (a weave): there every texel takes this frame's samples round it, by a tent
+        col = mix(col, wide / wn, FAST.z * smoothstep(FAST.x, FAST.y, moved));
+        hd = textureLoad(tHistD, vec2i(uv * vec2f(qd)), 0).r;
+        dist = select(hd, dist, drawn);
       }
     }
   }
+  // a texel that holds cloud never carries "no cloud" as its distance (a clear new sample, or a clear spot of the history, under a veil
+  // the history still shows): the composite would take the veil for one behind the scene and cut it out, a stipple in the grid's pattern
+  if (dist >= ${FAR_M}.0 && col.a < 0.999) { dist = min(dMin, hd); }
   textureStore(outH, q, vec4f(col.rgb, clamp(col.a, 0.0, 1.0)));
   textureStore(outHD, q, vec4f(dist, 0.0, 0.0, 0.0));
 }`;
@@ -410,7 +474,7 @@ export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruc
       nu.set(prevVP, 0);
       nu[16] = size.qw; nu[17] = size.qh; nu[18] = size.w; nu[19] = size.h;
       nu[20] = px; nu[21] = py; nu[22] = jitter(state.frame); nu[23] = size.s;
-      nu[24] = state.haveHist ? 1 : 0;
+      nu[24] = state.haveHist ? 1 : 0; nu[25] = noiseShift(state.frame);
       device.queue.writeBuffer(nbuf, 0, nu);
       prevVP.set(viewProj);
       stats.rays = Math.ceil(size.qw / 2) * Math.ceil(size.qh / 2);
