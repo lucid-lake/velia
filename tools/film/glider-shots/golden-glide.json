@@ -11,7 +11,7 @@
   "start": "ready",
   "pin": 30,
   "place": { "x": 8000, "z": -1500, "agl": 13, "headingDeg": 300 },
-  "camera": { "kind": "track", "off": [-10, 4, -42], "fov": 30, "tau": 1.2, "aim": [0, 1, 0] },
+  "camera": { "kind": "track", "off": [-7, 3, -30], "fov": 30, "tau": 1.2, "aim": [0, 1, 0] },
   "clean": true,
   "preroll": 15,
   "stills": [1, 2.5, 4]

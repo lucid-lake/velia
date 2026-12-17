@@ -1,11 +1,11 @@
 {
   "name": "thermal",
   "shot": 14,
-  "about": "The thermal: the paraglider circles in the launch's lift column 130 m over the eagle: she climbs to the wing and crosses ahead of it on her own circle, 20 to 30 m off, fair-weather cumulus over the far shore. Sim flight, so a 2 s press of D leaves a held 25 degree bank.",
+  "about": "The lift: the paraglider circles in the launch's lift column with the eagle, in the last of the day's thermals (they die by 20:00): she climbs to the wing and crosses ahead of it on her own circle, 20 to 30 m off. Sim flight, so a 2 s press of D leaves a held 25 degree bank.",
   "duration": 6,
   "fps": 60,
   "size": [1920, 1080],
-  "url": { "birth": "fannette", "hour": 20.25, "weather": "fair", "seed": 1 },
+  "url": { "birth": "fannette", "hour": 19.85, "weather": "fair", "seed": 1 },
   "craft": "para",
   "flight": "sim",
   "start": "ready",
