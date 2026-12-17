@@ -49,6 +49,41 @@ test('a camera ship on the craft: the eye flies its keyed offsets in the craft\'
   for (let i = 1; i < a.length; i++) assert.ok(Math.abs(Math.hypot(...a[i].up) - 1) < 1e-9 && Math.abs(a[i].up.reduce((s, u, j) => s + u * (a[i].target[j] - a[i].pos[j]), 0)) < 1e-6, 'the up is a unit vector square to the lens axis');
 });
 
+test('the roll\'s sign: a right bank leans the frame\'s up to the right of the lens', () => {
+  // a lens looking north, rolled 30° right side down: its up leans east
+  const up = rolledUp([0, 0, -1], 30 * DEG);
+  assert.ok(dist(up, [0.5, Math.cos(30 * DEG), 0]) < 1e-12, `north, + 30°: up ${up}`);
+  assert.ok(dist(rolledUp([3, 0, 0], -90 * DEG), [0, 0, -1]) < 1e-12, 'east, − 90°: the up lies north (the left side down)');
+  // a chase behind a craft flying north and banked right, a ship with a bank share, and a ship's keyed roll
+  const banked = (t) => ({ x: 0, y: 100, z: -V * t, heading: 0, bank: 50 * DEG, vx: 0, vy: 0, vz: -V });
+  const end = (cam) => { const r = new GliderRig(cam); let p; for (let i = 0; i <= 120; i++) p = r.pose(banked(i * DT), i ? DT : 0); return p.up; };
+  const chase = end({ kind: 'chase', off: [0, 0, -10], roll: 1 }), ship = end({ kind: 'ship', bank: 1, keys: [{ t: 0, pos: [0, 0, -10] }] }), key = end({ kind: 'ship', keys: [{ t: 0, pos: [0, 0, -10], roll: 50 }] });
+  for (const [n, u] of [['chase', chase], ['ship', ship], ['keyed', key]]) assert.ok(Math.abs(u[0] - Math.sin(50 * DEG)) < 1e-3 && Math.abs(u[1] - Math.cos(50 * DEG)) < 1e-3, `${n}: behind a 50° right bank the up leans east (${u})`);
+});
+
+test('a ship straight over the craft: the frame\'s top is the way ahead, and the horizon never jumps', () => {
+  const turn = (a, b) => Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) / DEG;
+  const square = (p) => Math.abs(Math.hypot(...p.up) - 1) < 1e-9 && Math.abs(p.up.reduce((s, u, j) => s + u * (p.target[j] - p.pos[j]), 0)) < 1e-6;
+  for (const lag of [0, 0.6]) {
+    const a = fly({ kind: 'ship', frame: 'craft', lag, turn: 0.4, keys: [{ t: 0, pos: [0, 38, 0] }] }, 6);
+    assert.ok(dist(a[0].up, [0, 0, -1]) < 1e-9 && dist(a[100].up, [0, 0, -1]) < 0.01, `lag ${lag}: over a craft flying north the top of the frame is north (${a[0].up})`);
+    assert.ok(a.every(square), `lag ${lag}: a unit up square to the lens at every frame`);
+    let worst = 0; for (let i = 1; i < a.length; i++) worst = Math.max(worst, turn(a[i].up, a[i - 1].up));
+    assert.ok(worst < 1, `lag ${lag}: the frame turns at most ${worst.toFixed(2)}° a frame through the craft's turn`);
+    const h = craftAt(6).heading, top = [Math.sin(h), 0, -Math.cos(h)];
+    assert.ok(turn(a[360].up, top) < 12, `lag ${lag}: 4 s into the turn the top of the frame is the craft's way ahead (${turn(a[360].up, top).toFixed(1)}° off)`);
+  }
+  // the heading's share fades by 20° off the vertical: there and beyond, the world's level horizon (no heading in it)
+  for (const el of [20, 45, 80]) { const d = [Math.sin(el * DEG), -Math.cos(el * DEG), 0]; assert.ok(dist(rolledUp(d, 0, 1.1), rolledUp(d, 0, -2)) < 1e-12 && Math.abs(rolledUp(d, 0, 1.1)[2]) < 1e-12, `${el}° off the vertical`); }
+  // straight up, the same right: the top of the frame is the way back
+  assert.ok(dist(rolledUp([0, 1, 0], 0, 0), [0, 0, 1]) < 1e-12);
+  // where the frame turns over (a steep lens looking back down the heading, the two rights cancelling): the heading's right
+  for (const h of [0, 0.7, 2, -1.3, 3]) {
+    const flat = Math.sin(20 * DEG) / 2, fall = Math.sqrt(1 - flat * flat), back = [-Math.sin(h) * flat, -fall, Math.cos(h) * flat], up = rolledUp(back, 0, h);
+    assert.ok(dist(up, [Math.sin(h) * fall, -flat, -Math.cos(h) * fall]) < 1e-6, `heading ${h}: the turn-over's up ${up}`);
+  }
+});
+
 test('a camera ship\'s polar keys orbit the craft from tail to nose at their radius', () => {
   const a = fly({ kind: 'ship', keys: [{ t: 0, polar: [180, 30, 3] }, { t: 2, polar: [0, 30, 3] }] }, 2);
   const bearing = (i) => { const c = craftAt(i * DT); return Math.atan2(a[i].pos[0] - c.x, -(a[i].pos[2] - c.z)) / DEG; };
@@ -128,14 +163,14 @@ test('one flight, many cameras: a shot taken from one of its cameras, and the fr
   assert.equal(tail.name, 'pass-tail'); assert.deepEqual(tail.camera, { kind: 'chase' }); assert.equal(shot.name, 'pass');
   assert.throws(() => withCamera(shot, 'moon'), /no camera "moon" \(tail, shore\)/);
   // three written frames of a craft flying north-east; b's last frame moved by [dx, dBank]
-  const rec = (name, dx = 0, dBank = 0) => ({ shot: name, frames: [30, 32], fps: 60, speed: 1, flight: [[0, 50, 0, 359.9, 10], [0.2, 50, -0.2, 0.1, 20], [0.4 + dx, 50, -0.4, 0.3, 30 + dBank]].map((r) => flightRow({ x: r[0], y: r[1], z: r[2], heading: r[3] * DEG, bank: r[4] * DEG })) });
-  assert.deepEqual(rec('a').flight[1], [0.2, 50, -0.2, 0.1, 20]);
+  const rec = (name, dx = 0, dBank = 0) => ({ shot: name, frames: [30, 32], fps: 60, speed: 1, track: [[0, 50, 0, 359.9, 10], [0.2, 50, -0.2, 0.1, 20], [0.4 + dx, 50, -0.4, 0.3, 30 + dBank]].map((r) => flightRow({ x: r[0], y: r[1], z: r[2], heading: r[3] * DEG, bank: r[4] * DEG })) });
+  assert.deepEqual(rec('a').track[1], [0.2, 50, -0.2, 0.1, 20]);
   const one = flightMatch([rec('a'), rec('b', 0.004), rec('c', 0, 0.1)]);
   assert.equal(one.same, true); assert.ok(Math.abs(one.m - 0.004) < 1e-9 && Math.abs(one.deg - 0.1) < 1e-9, `the largest differences reported (${one.m} m, ${one.deg}°)`);
   const parted = flightMatch([rec('a'), rec('b', MATCH.m * 1.2)]);
   assert.equal(parted.same, false); assert.match(parted.why, /b is not a's flight: at frame 32 the craft is 0\.300 m/);
   assert.equal(flightMatch([rec('a'), rec('b', 0, MATCH.deg * 2)]).same, false, 'a bank apart');
-  assert.equal(flightMatch([{ ...rec('a'), flight: [[0, 0, 0, 359.95, 0]] }, { ...rec('b'), flight: [[0, 0, 0, 0.05, 0]] }]).same, true, 'a heading compared across north');
+  assert.equal(flightMatch([{ ...rec('a'), track: [[0, 0, 0, 359.95, 0]] }, { ...rec('b'), track: [[0, 0, 0, 0.05, 0]] }]).same, true, 'a heading compared across north');
   assert.equal(flightMatch([rec('a'), { ...rec('b'), frames: [30, 99] }]).same, false);
 });
 

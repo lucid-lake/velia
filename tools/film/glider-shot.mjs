@@ -116,7 +116,7 @@ export function withCamera(shot, name) {
   return { ...shot, name: `${shot.name}-${name}`, camera: shot.cameras[name] };
 }
 
-// a frame's row of a cut log's "flight": the craft's place (m), heading and bank (deg)
+// a frame's row of a cut log's "track": the craft's place (m), heading and bank (deg)
 const DEG = 180 / Math.PI;
 export const flightRow = (c) => [c.x, c.y, c.z, c.heading * DEG, (c.bank ?? 0) * DEG].map((v) => +v.toFixed(3));
 
@@ -131,12 +131,12 @@ export function flightMatch(recs) {
   const [a, ...rest] = recs, turn = (d) => Math.abs(((d + 540) % 360) - 180);
   let m = 0, deg = 0;
   for (const b of rest) {
-    if (b.frames[0] !== a.frames[0] || b.frames[1] !== a.frames[1] || b.fps !== a.fps || b.speed !== a.speed || b.flight.length !== a.flight.length) return { same: false, m, deg, why: `${b.shot}: frames ${b.frames} at ${b.fps} fps × ${b.speed}, ${a.shot}: ${a.frames} at ${a.fps} fps × ${a.speed}` };
-    for (let i = 0; i < a.flight.length; i++) {
-      const p = a.flight[i], q = b.flight[i], dm = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), dd = Math.max(turn(p[3] - q[3]), turn(p[4] - q[4]));
+    if (b.frames[0] !== a.frames[0] || b.frames[1] !== a.frames[1] || b.fps !== a.fps || b.speed !== a.speed || b.track.length !== a.track.length) return { same: false, m, deg, why: `${b.shot}: frames ${b.frames} at ${b.fps} fps × ${b.speed}, ${a.shot}: ${a.frames} at ${a.fps} fps × ${a.speed}` };
+    for (let i = 0; i < a.track.length; i++) {
+      const p = a.track[i], q = b.track[i], dm = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), dd = Math.max(turn(p[3] - q[3]), turn(p[4] - q[4]));
       m = Math.max(m, dm); deg = Math.max(deg, dd);
       if (dm > MATCH.m || dd > MATCH.deg) return { same: false, m, deg, why: `${b.shot} is not ${a.shot}'s flight: at frame ${a.frames[0] + i} the craft is ${dm.toFixed(3)} m and ${dd.toFixed(2)}° apart` };
     }
   }
-  return { same: true, m, deg, why: `${recs.length} takes, one flight: ${a.flight.length} frames, the craft within ${m.toFixed(3)} m and ${deg.toFixed(3)}°` };
+  return { same: true, m, deg, why: `${recs.length} takes, one flight: ${a.track.length} frames, the craft within ${m.toFixed(3)} m and ${deg.toFixed(3)}°` };
 }

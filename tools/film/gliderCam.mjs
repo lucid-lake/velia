@@ -36,6 +36,8 @@
 //       down); "bank" adds that share of the craft's bank. Between keys every value flies a smooth curve through them (a key
 //       with "stop" is reached at rest; before the first and after the last it holds); a value is keyed by the keys that
 //       carry it. "lag" s tows the eye behind its path on a spring.
+//       A ship looking straight down (or up) takes its horizon from its frame's heading: the way ahead is the frame's top
+//       (a "world" ship's: north).
 // Any camera's lens and aim keyed on the take's clock (s from frame 0), as a ship's keys are:
 //   "lens": [ { "t": 0, "fov": 38 }, { "t": 2.5, "fov": 16, "stop": true } ]      a push-in (or a pull-back)
 //   "pan": [ { "t": 0, "yaw": -70 }, { "t": 0.35, "yaw": 0, "stop": true } ]      the aim turned off its mark about the eye, deg
@@ -70,12 +72,21 @@ export function keyed(keys, field) {
     return vec ? out : out[0];
   };
 }
-// a camera's up for the view direction d, rolled r rad about it (+ the right side down: the horizon tilts as a right bank's does)
-export function rolledUp(d, r) {
-  const l = Math.hypot(d[0], d[1], d[2]) || 1, dx = d[0] / l, dy = d[1] / l, dz = d[2] / l;
-  let rx = -dz, rz = dx; const m = Math.hypot(rx, rz) || 1; rx /= m; rz /= m;   // the right: the direction × the world's up
+// A camera's up for the view direction d, rolled r rad about it (+ the right side down: the horizon tilts as a right bank's does).
+// The frame's right is the direction × the world's up; a lens within STEEP of straight down or up has no horizon of its own
+// there (that product shrinks to nothing and swings with the least sway of the eye), so its right eases to the heading h's (rad):
+// straight down, the frame's top is the way ahead. (No frame is smooth over every direction: this one turns over where a steep
+// lens looks back down the heading, 10° off the vertical, as a camera flown over the top of its mark does.)
+const STEEP = Math.sin(20 * DEG);
+export function rolledUp(d, r, h = 0) {
+  const l = Math.hypot(d[0], d[1], d[2]) || 1, dx = d[0] / l, dy = d[1] / l, dz = d[2] / l, hx = Math.cos(h), hz = Math.sin(h);
+  const flat = Math.hypot(dx, dz), w = Math.min(1, flat / STEEP), k = flat > 0 ? w / flat : 0;   // k · (d × up): a unit right away from the vertical, nothing on it
+  let rx = -dz * k + hx * (1 - w), rz = dx * k + hz * (1 - w);
+  if (Math.hypot(rx, rz) < 1e-9) { rx = hx; rz = hz; }   // the two cancel where the frame turns over: the heading's right
+  const along = rx * dx + rz * dz, m = Math.hypot(rx - along * dx, along * dy, rz - along * dz);   // square to the lens axis
+  const ry = -along * dy / m; rx = (rx - along * dx) / m; rz = (rz - along * dz) / m;
   const c = Math.cos(r), s = Math.sin(r);
-  return [-dy * rz * c + rx * s, (rz * dx - rx * dz) * c, dy * rx * c + rz * s];
+  return [(ry * dz - rz * dy) * c + rx * s, (rz * dx - rx * dz) * c + ry * s, (rx * dy - ry * dx) * c + rz * s];
 }
 
 // a tripod's or a fly-by's eye for a craft at the take's first frame: { pos: [x, y, z], agl: m | null }; null for an eye that moves.
@@ -162,7 +173,7 @@ export class GliderRig {
     }
     const out = { pos: [...pos], target: [...target], fov: this.lens ? this.lens(now) : this.fov };
     const roll = ship ? ((this.roll?.(now) ?? 0) * DEG + (K.bank ?? 0) * this.bank) : chase ? (K.roll ?? 0.8) * this.bank : 0;
-    if (ship || chase) out.up = rolledUp(sub(target, pos), roll);
+    if (ship || chase) out.up = rolledUp(sub(target, pos), roll, ship ? F.h ?? 0 : this.head);
     return out;
   }
 }

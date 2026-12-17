@@ -17,7 +17,7 @@
 // <name>.json (the cut log: the URL, the seed, the settings, the frame range, the craft and the camera twice a second, three
 // frames' hashes) and one line appended to cut-log.jsonl.
 // --camera <name>: the take shot from that one of the shot's "cameras" (the same seeded flight from another eye; the files are
-// named <name>-<camera>). The cut log's "flight" is the craft's place, heading and bank at every written frame: the same on every
+// named <name>-<camera>). The cut log's "track" is the craft's place, heading and bank at every written frame: the same on every
 // camera of one flight (glider-cams.mjs renders several and checks it). A shot's "speed" (0.5: slow motion) steps the flight that
 // much of a frame's time a frame; every time in the shot file and on this command line stays in the flight's seconds.
 import { execFileSync } from 'node:child_process';
@@ -60,9 +60,9 @@ async function pin(t, glider, stats, s) {
   const at = await clockT();
   if (at > shot.pin) throw new Error(`the pin: the launch ended at ${at.toFixed(2)} s of sim time, past "pin": ${shot.pin}`);
   // the sim clock runs at the game's speed, so the frames to the pin are counted on the clock itself: quarter seconds, then steps
-  // too short to carry it past
-  while (await t.eval(async (to) => { const c = window.__velia.clock; for (let i = 0; i < 40 && c.t < to - 0.6; i++) await window.__velia.advance(0.25); return c.t < to - 0.6; }, shot.pin, 'the frames to the pin')) { /* on */ }
-  while (await t.eval(async (to) => { const c = window.__velia.clock; for (let i = 0; i < 120 && c.t < to - 1e-6; i++) await window.__velia.advance(1 / 240); return c.t < to - 1e-6; }, shot.pin, 'the last steps to the pin')) { /* on */ }
+  // too short to carry it past; a quarter second (15 frames), then 12 steps, an answer, so a loaded machine's slow frames stay inside a step's budget
+  while (await t.eval(async (to) => { const c = window.__velia.clock; if (c.t < to - 0.6) await window.__velia.advance(0.25); return c.t < to - 0.6; }, shot.pin, 'the frames to the pin')) { /* on */ }
+  while (await t.eval(async (to) => { const c = window.__velia.clock; for (let i = 0; i < 12 && c.t < to - 1e-6; i++) await window.__velia.advance(1 / 240); return c.t < to - 1e-6; }, shot.pin, 'the last steps to the pin')) { /* on */ }
   if (s.course) {
     if (!await glider((g, id) => g.startCourse(id), s.course.id, 'the course begun again')) throw new Error('the pin: the course did not begin again');
     await t.sailFor(0.5);   // into the veil, the old run still on
@@ -234,7 +234,7 @@ try {
   } else if (shot.clean) throw new Error('a card take keeps its UI: "clean" is for flights');
 
   // ---- the frames ----
-  const tRender = Date.now(), flight = [], hashAt = new Set([from, Math.floor((from + total) / 2), total - 1]);
+  const tRender = Date.now(), track = [], hashAt = new Set([from, Math.floor((from + total) / 2), total - 1]);
   let holdLeft = Math.round((shot.holdLoading ?? 0) * fps);
   for (let i = 0; i < total; i++) {
     await due(i * dt);
@@ -247,7 +247,7 @@ try {
     else { await hands(i * dt); craft = await stepFrames(pose); }
     if (i < from) continue;
     await t.page.screenshot({ path: frame(i), type: 'png' });
-    if (craft) flight.push(flightRow(craft));
+    if (craft) track.push(flightRow(craft));
     if (hashAt.has(i)) rec.hashes[i] = createHash('sha256').update(readFileSync(frame(i))).digest('hex').slice(0, 16);
     if (i % (fps / 2) === 0) {
       const s = shot.ui ? null : await stats(), r3 = (v) => v.map((x) => +x.toFixed(2));
@@ -260,7 +260,7 @@ try {
   rec.renderS = +((Date.now() - tRender) / 1000).toFixed(1); rec.errors = t.errors.map((e) => e.slice(0, 300));
   await t.close();
   if (rec.errors.length) { console.error(`page errors:\n${rec.errors.join('\n')}`); code = 1; }
-  Object.assign(rec, { fps: shot.fps ?? 60, speed: shot.speed ?? 1, flight });
+  Object.assign(rec, { fps: shot.fps ?? 60, speed: shot.speed ?? 1, track });
 
   // ---- the stills, the clip, the cut log ----
   const stills = (typeof args.stills === 'string' ? args.stills.split(',').map(Number) : probe ? [+((from + total) / 2 * dt).toFixed(2)] : shot.stills ?? [0.25, 0.5, 0.75].map((k) => +(k * total * dt).toFixed(2)));

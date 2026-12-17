@@ -4,7 +4,7 @@
 //   node tools/film/glider-cams.mjs --shot tools/film/glider-shots/<file>.json --out <dir> [--cameras tail,shore] [--base url]
 //        [any of glider.mjs's own flags: --probe [s], --frames n, --keep-frames, --no-encode, --stills t,t]
 // Without --cameras: every camera of the shot. Exits 1 when a take fails or the flights differ.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ROOT, startVite, onSignals } from '../lib/serve.mjs';
@@ -21,8 +21,9 @@ if (vite) onSignals(vite.stop);
 let code = 0;
 try {
   for (const name of names) {
-    const r = spawnSync(process.execPath, [resolve(ROOT, 'tools/film/glider.mjs'), ...pass, '--camera', name, '--base', val('base') ?? vite.base], { stdio: 'inherit' });
-    if (r.status !== 0) throw new Error(`the take from "${name}" failed`);
+    // awaited, never spawnSync: this process serves the page (its Vite) while the take runs
+    const status = await new Promise((done) => spawn(process.execPath, [resolve(ROOT, 'tools/film/glider.mjs'), ...pass, '--camera', name, '--base', val('base') ?? vite.base], { stdio: 'inherit' }).on('error', () => done(null)).on('exit', done));
+    if (status !== 0) throw new Error(`the take from "${name}" failed`);
   }
   const m = flightMatch(names.map((n) => JSON.parse(readFileSync(resolve(val('out'), `${shot.name}-${n}.json`), 'utf8'))));
   console.log(`frame match: ${m.why}`);
