@@ -21,7 +21,7 @@ test('never toy white: the gelcoat at or under the boats\' new cap; the lake mir
   assert.ok(lum(LOOK.gelcoat) <= BOAT_LOOK.gelcoatMax[0] + 1e-9, `gelcoat ${lum(LOOK.gelcoat).toFixed(3)}`);
   assert.ok(lum(LOOK.lake) < lum(LOOK.land) && lum(LOOK.land) < 0.2, 'the lake under the land, both dark');
   assert.ok(lum(LOOK.anodised) < 0.4 && lum(LOOK.steel) < 0.5, 'dull metal, never chrome');
-  assert.ok(lum(LOOK.podBack) >= 0.03 && lum(LOOK.podBack) < 0.06 && LOOK.podBack[2] < 1.4 * LOOK.podBack[0], `the pod's back a faded charcoal, never black nor a saturated blue: ${LOOK.podBack}`);
+  assert.ok(lum(LOOK.podBack) >= 0.012 && lum(LOOK.podBack) < 0.03 && LOOK.podBack[2] < 1.8 * LOOK.podBack[0], `the pod's back a navy black, never a pale cloth nor a saturated blue: ${LOOK.podBack}`);
 });
 
 test('the contest letters sit on the fin\'s side with a margin: behind its leading edge, ahead of its trailing edge, over the boom, under the stabiliser', () => {
