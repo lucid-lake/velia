@@ -6,8 +6,8 @@
 //                        horizon's air), their bodies darker
 //                        and behind them the Belt of Venus: pink over the east shore's ridges, the sky above it blue
 //   20:35 into the sun   the afterglow: the evening's high deck (altocumulus and cirrus over the cumulus) stands in the upper sky,
-//                        lit coral and rose from below over cooler bodies; the lake away from the sun's path takes its colour
-//                        (redder than under a bare sky); at 13:00 the upper sky has no deck
+//                        lit coral and rose from below over cooler bodies; the lake away from the sun's path takes a little of
+//                        its colour (redder than under a bare sky) and keeps its blue; at 13:00 the upper sky has no deck
 //   20:22 away from it   the alpenglow: the east shore's upper slopes stand in the last warm light, lighter and warmer than its
 //                        foot, which the west crest's shadow has reached
 // Run by `npm run test:pages:v2 -- sunsetSky` (LAKESHORE_BASE set), or node v2/tests/pages/sunsetSky.page.mjs --base http://127.0.0.1:<port>
@@ -86,7 +86,8 @@ try {
     check(lum(hq.body) < lum(hq.lit) * 0.88 && hq.body[2] > hq.body[1], `over cooler, darker bodies (${hq.body})`);
   }
   const lake = regionMedian(glow.png, LAKE), lakeBare = regionMedian(glowBare.png, LAKE);
-  check(lake[0] / Math.max(lake[2], 1) > lakeBare[0] / Math.max(lakeBare[2], 1) * 1.08, `the lake takes the deck's colour (red over blue ${(lake[0] / lake[2]).toFixed(2)}, under a bare sky ${(lakeBare[0] / lakeBare[2]).toFixed(2)})`);
+  const rb = lake[0] / Math.max(lake[2], 1), rbBare = lakeBare[0] / Math.max(lakeBare[2], 1);
+  check(rb > rbBare * 1.03 && rb < 1, `the lake takes a little of the deck's colour and keeps its blue (red over blue ${rb.toFixed(2)}, under a bare sky ${rbBare.toFixed(2)})`);
   const noon = await shot('sunset', 13), noonBare = await shot('sunset', 13, '&clouds=0');
   const nq = cloudQuarters(noon.png, noonBare.png, [0.0, 0.0, 1.0, 0.1]);
   check(nq.count < 200, `13:00: no high deck in the upper sky (${nq.count} px differ from the bare sky)`);

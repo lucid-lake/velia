@@ -486,10 +486,6 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   o.rf = select(vec2f(mx, abs(v.p.z * BW) * sqrt(1.0 + pitch * pitch)), vec2f(yt, 0.0), part == ${PART.apron}u);
   return o;
 }
-fn sunAt(h: f32, s: vec3f) -> vec3f {
-  let r = Rg + F.sky.z + h * 0.001 - F.cam.y * 0.001;
-  return F.sky.x * transAt(r, s.y) * step(0.0, raySphere(vec3f(0.0, r, 0.0), s, Rg) * -1.0) * F.storm.y;
-}
 fn hash2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
 fn vnoise(p: vec2f) -> f32 {
   let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
@@ -828,7 +824,7 @@ ${SHORE_LIGHT_WGSL}
   let horizon = mix(v.sv.x, v.sv.y, clamp((p.y - v.sv.z) / max(v.sv.w - v.sv.z, 1.0), 0.0, 1.0));
   var shadow = 0.0; if (nl > 0.001) { shadow = shadowAt(p, nl) * sunVis * horizon; }
   let eSky = LIGHT.sky.rgb + nightLand();
-  let eSun = sunAt(p.y, s) * nl * shadow;
+  let eSun = sunLand(p, s) * nl * shadow;
   var sk = skyIrr(n); sk = mix(sk, vec3f(dot(sk, vec3f(0.2126, 0.7152, 0.0722))), select(0.0, ${HOUSE.skyNeutral.toFixed(2)}, mat != 0u));
   let trimN = select(1.0, mix(1.0, ${HOUSE.nightAmb.toFixed(2)}, night), mat != 0u);   // at night the walls and roofs sit dark: only the windows and lamps glow
   // the sky's light: the shore's (v1's sky cube, its horizon haze under the eaves) where the ground round the house is in the sun;

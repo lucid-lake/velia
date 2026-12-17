@@ -120,10 +120,6 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   o.uv = v.uv; o.k = vec4f(v.c0.w, v.c1.w, v.c2.w, v.p.y);   // tone, base, top, the scan's own height up its body
   return o;
 }
-fn sunAt(h: f32, s: vec3f) -> vec3f {
-  let r = Rg + F.sky.z + h * 0.001 - F.cam.y * 0.001;
-  return F.sky.x * transAt(r, s.y) * step(0.0, raySphere(vec3f(0.0, r, 0.0), s, Rg) * -1.0) * F.storm.y;
-}
 ${SHORE_LIGHT_WGSL}
 @fragment fn fs(v: VO) -> @location(0) vec4f {
   let p = v.world; let s = normalize(F.sun.xyz); let V = normalize(F.cam.xyz - p); let n = normalize(mix(normalize(v.n), normalize(v.nE), G_ROUND));
@@ -146,7 +142,7 @@ ${SHORE_LIGHT_WGSL}
   let nl = max(dot(n, s), 0.0);
   var shadow = 0.0; if (nl > 0.001) { shadow = shadowAt(p, nl); }
   let eSky = LIGHT.sky.rgb + nightLand();
-  let eSun = sunAt(p.y, s) * nl * shadow;
+  let eSun = sunLand(p, s) * nl * shadow;
   // the sky a block's face sees: half the dome on a side, little under an overhang, less toward the sand it sits in and a neighbour
   let skyAo = mix(0.38, 1.0, smoothstep(-0.7, 0.6, n.y)) * mix(0.6, 1.0, smoothstep(0.0, 0.35, up)) * mix(0.7, 1.0, dc);
   let sky = (skyIrr(n) + eSky * (0.5 + 0.5 * n.y)) * SKY_K * skyAo;
@@ -164,7 +160,7 @@ ${SHORE_LIGHT_WGSL}
     let path = d * (1.0 + 1.0 / cosT);
     lit *= mix(1.0, 0.62, smoothstep(0.0, 0.5, d));   // the algae's dark film under the waterline (the photos: the blocks' feet dark under the turquoise)
     let T = exp(-W_K * path);
-    let glow = W_RINF * (sunAt(0.0, s) * max(s.y, 0.0) + LIGHT.sky.rgb * SKY_K) / PI;
+    let glow = W_RINF * (sunLand(vec3f(p.x, 0.0, p.z), s) * max(s.y, 0.0) + LIGHT.sky.rgb * SKY_K) / PI;
     lit = lit * T + glow * (1.0 - T);
   }
   var out = aerial(lit, v.pos.xy, p);
