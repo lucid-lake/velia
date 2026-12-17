@@ -503,6 +503,11 @@ steady `slC`), the view and the sun. Wind-driven: none under 1.5 m/s of local wi
 behind the crests at dawn and dusk; at noon the sun sits 70° off the view and the face turns toward it, so the glow is gone and
 only the body terms remain (soft).
 
+**The crest's hue at a low sun (fix, 2026-12-16).** The crest blend takes a crest to the scatter hue at the mirror's brightness. Under
+a rose or gold sky the day's blue-cyan hue read as blue flecks over the near water (the afterglow at 20:35, 15 m up: 7.0 % of the
+near water cyan-blue). With the sun low (`duskW`, none over 12°) the blend goes to the sky's own colour through the thin crest
+(the mirror's `skyR` × e^(−K 0.22 m)) instead: 0.6 %, the troughs still navy. Noon is unchanged (`waterSurface.page.mjs`).
+
 **Checks** (the M5 Pro Mac, headless Chrome; `?crest=0&jelly=0` as before):
 - Flicker (60 frames, 1280 × 720): dusk into the sun (19:36, cam B, 8 m/s) tstd 13.25 → 13.72 levels, jumps 4.16 → 4.09 %; the
   noon follow camera 11.54 → 11.45, 0.47 → 0.46 %.
