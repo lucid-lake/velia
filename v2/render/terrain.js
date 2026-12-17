@@ -402,13 +402,13 @@ fn photoAt(xz: vec2f, fp: f32) -> Photo {
 ${DRAPE_FINE_WGSL}
 // the air drape (air mode: the real aerial photo, graded, its own crowns and shade): a tier's layer is a window of tiles round the
 // eye, a tile's place its index modulo the window (terrain/photo.js DRAPE), so the read wraps (the gradients are the pixel's own, never
-// the wrap's); a texel holds its
-// colour premultiplied by its alpha (the tier's own soft edge; 0 where no tile has landed), and the window's weight falls to nothing
+// the wrap's); a texel holds its colour premultiplied by its alpha (the tiles hold it straight and the page premultiplies as it
+// decodes: terrain/premultiply.js; the alpha is the tier's own soft edge, 0 where no tile has landed), and the window's weight falls to nothing
 // over DRAPE.fade texels at its edge. dx, dz: the pixel's steps over the ground (m), so the read is anisotropic: a pixel that spans
 // 0.3 m across the view and 2 m along it (a wing's low, flat look at the ground) keeps the photo's sharpness across it, where one mip
 // for the longer span blurred both. stretch: the texels a steep face is read across (drapeSteep: its drawn-out texels read as their
-// mean, at one mip). Under one read texel across the pixel, the photo's fine structure (render/drapeFine.js), its octaves by the
-// pixel's mean span → the premultiplied rgb (linear), the weight
+// mean, at one mip). Under one of the photo's own texels across the pixel, its fine structure (render/drapeFine.js), its octaves by
+// the pixel's mean span in those texels → the premultiplied rgb (linear), the weight
 fn drapeTier(L: DrapeL, p: vec3f, dx: vec2f, dz: vec2f, stretch: f32) -> vec4f {
   let e = min(min(p.x - L.b.x, p.z - L.b.y), min(L.b.z - p.x, L.b.w - p.z));
   if (e <= 0.0) { return vec4f(0.0); }
@@ -420,10 +420,10 @@ fn drapeTier(L: DrapeL, p: vec3f, dx: vec2f, dz: vec2f, stretch: f32) -> vec4f {
   if (t.a < 0.004) { return vec4f(0.0); }
   let w = t.a * smoothstep(0.0, ${DRAPE.fade.toFixed(1)} / L.a.z, e);
   var rgb = srgbToLin(saturate(t.rgb / t.a));
-  let mag = drapeMag(minor / stretch);
+  let mag = drapeMag(minor);
   if (mag > 0.0) {
     let tm = textureSampleLevel(tPhoto, sPhoto, uv, layer, lod + ${DRAPE_FINE.blur.toFixed(1)});
-    rgb = drapeFine(rgb, srgbToLin(saturate(tm.rgb / max(tm.a, 0.004))), p, sqrt(minor * major) / stretch, stretch / L.a.z, mag);
+    rgb = drapeFine(rgb, srgbToLin(saturate(tm.rgb / max(tm.a, 0.004))), p, sqrt(minor * major), 1.0 / L.a.z, mag);
   }
   return vec4f(rgb * w, w);
 }
