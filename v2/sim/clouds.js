@@ -44,6 +44,7 @@ export const KEY = Object.freeze({
   noise: 64, weather: 256, driftMul: 1.5,        // the 3D noise's side, the weather map's side, the drift's share of the wind (v1's 1.5)
   cutM: 100,                                     // an eye jump past this re-bakes the whole key at once (a camera cut)
   jumpM: 1000,                                   // air mode: only a jump past this in one frame does (a launch, a retry)
+  detailFadeM: [12, 36],                         // air mode: a key texel this wide (m) at the sample takes the detail's mean (cloudDensity fade)
 });
 
 export const keySizeFor = (pixels) => (pixels < KEY.phonePx ? KEY.phone : KEY.desktop);
@@ -181,11 +182,11 @@ export function cloudLightMatch(sunElevDeg, M = LIGHT_MATCH, L = LOW_SUN) {
 //            fields' edges wider by mirrorEdge of the noise's range there; mirrorK its share there: the waves mix it with the
 //            blue between); lakeKm the lake over the sea (render/sky.js SUN.lakeAltKm)
 export const HIGH_DECK = Object.freeze({ deg: [11, 5, -6.5, -9], cover: [0.02, 0.24], drift: 2.5, lakeKm: 1.897,
-  alto: Object.freeze({ km: 4.6, tileM: [64000, 6000, 2100, 900], mix: [0.45, 0.35, 0.2], cells: [0.36, 0.74, 0.35], depthW: 0.45, warpM: [30000, 900], tau: 5.0, lo: 0.46, hi: 0.96 }),
+  alto: Object.freeze({ km: 4.6, tileM: [64000, 6000, 2100, 900], mix: [0.45, 0.35, 0.2], cells: [0.37, 0.89, 0.35], depthW: 0.45, warpM: [30000, 300], tau: 5.0, lo: 0.46, hi: 0.96 }),
   cirrus: Object.freeze({ km: 8.2, tileM: [60000, 26000], fineM: [20000, 6000], breakM: 3500, streak: [0.42, 0.78], warpM: [70000, 3500], turn: 0.5, tau: 0.4, lo: 0.52, hi: 0.92 }),
   gap: Object.freeze({ tint: [0.58, 0.7, 1.0], mu: [0.02, 0.35] }), open: Object.freeze({ mu: [0.03, 0.08], field: 0.07, cells: 0.09, depth: 0.6 }), edgePow: 1.1,
   sun: 0.035, last: [0.06, 0.012], arch: [0.03, 0.009, 0.014], body: 1.7, bodyTint: [0.7, 0.79, 0.97], coreDim: 0.72, bodyOut: 2.0, litCover: 2.0, litPow: 1.6, away: 0.5, awayTint: [2.0, 1.0, 0.8], awaySoft: 0.6, afterK: 0.3,
-  rim: Object.freeze({ m: 260, km: 12, k: 0.8, floor: 0.1, away: 0.3, after: 0.3, afterMirror: 0.5 }),
+  rim: Object.freeze({ m: 260, km: 12, k: 0.8, floor: 0, away: 0.3, after: 0.3, afterMirror: 0.5, at: [1.0, 2.5], gain: 1.5, cone: 1.0, soft: 0.12 }),
   thin: [2.0, 2.3], edgeWarm: [1.12, 0.94, 0.6],
   hue: Object.freeze({ mu: [0.06, 0.02, 0.0, -0.025], col: [[2.3, 0.85, 0.02], [2.4, 0.66, 0.0], [2.5, 0.5, 0.02], [1.9, 0.6, 0.9]] }), fwd: [1.0, 4], farKm: 170, px: 0.0012, mirrorPx: 60, mirrorEdge: 0.12, mirrorK: 0.15 });
 // the deck's share (0–1) for a sun elevation (degrees), the cumulus deck's coverage and the storm
@@ -193,13 +194,26 @@ export function highDeckShare(sunElevDeg, coverage, storm = false, H = HIGH_DECK
   if (storm) return 0;
   return (1 - smooth01(H.deg[1], H.deg[0], sunElevDeg)) * smooth01(H.deg[3], H.deg[2], sunElevDeg) * smooth01(H.cover[0], H.cover[1], coverage);
 }
-// The deck's noise tile: side × side RGBA values in 0..1 (Float32Array), four fields of soft value noise (five octaves from 4
-// cells, each tileable: a lattice of seeded values under a quintic), each stretched to the whole range. Deterministic by the seed.
+// The deck's noise tile: side × side RGBA values in 0..1 (Float32Array), four tileable fields, each stretched to the whole range and
+// deterministic by the seed. R and A soft value noise (five octaves from 4 cells: a lattice of seeded values under a quintic): the
+// deck's broad field and the cirrus's streaks. G and B the altocumulus's cells: a Perlin-Worley slice (five Perlin octaves from 4
+// cells remapped by a three-octave Worley fBm, the Nubis billow), so a cell is a rounded mass with narrow creases between, not the
+// value noise's marbled swirl
 export function highDeckTile(side, seed = 1) {
   const out = new Float32Array(side * side * 4), f = new Float32Array(side * side);
   for (let ch = 0; ch < 4; ch++) {
     f.fill(0);
-    for (let o = 0, a = 0.5; o < 5; o++, a *= 0.5) {
+    if (ch === 1 || ch === 2) {
+      const s = seed * 32 + ch * 8, P = [0, 1, 2, 3, 4].map((o) => perlin2(4 << o, s + o)), Wn = [worley2(4, s + 11), worley2(8, s + 12), worley2(16, s + 13)];
+      for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+        const u = x / side, v = y / side;
+        let pn = 0, a = 0.5, n = 0;
+        for (let o = 0; o < 5; o++) { const p = 4 << o; pn += P[o](u * p, v * p) * a; n += a; a *= 0.5; }
+        pn = pn / n * 0.5 + 0.5;
+        const w = Wn[0](u * 4, v * 4) * 0.625 + Wn[1](u * 8, v * 8) * 0.25 + Wn[2](u * 16, v * 16) * 0.125;
+        f[y * side + x] = w + pn * (1 - w);   // remap(perlin, 0, 1, worley, 1): a dome over each Worley cell, the Perlin between
+      }
+    } else for (let o = 0, a = 0.5; o < 5; o++, a *= 0.5) {
       const p = 4 << o, lat = new Float32Array(p * p), wx = new Float32Array(side), ix = new Int32Array(side);
       for (let j = 0; j < p; j++) for (let i = 0; i < p; i++) lat[j * p + i] = hash3(i, j, 7, seed * 32 + ch * 8 + o);
       for (let x = 0; x < side; x++) { const u = x / side * p; ix[x] = Math.floor(u); wx[x] = fade(u - ix[x]); }
@@ -234,11 +248,12 @@ export function tileHalf(tile, side) {
   return n;
 }
 
-// --- the params record (9 × vec4, 144 B), the uniform every reader and the bake share ---
+// --- the params record (10 × vec4, 160 B), the uniform every reader and the bake share ---
 // air: air mode's sky ({ cx, cz, weight, baseM, thickM }: the thermal map's centre, the thermal clouds' weight, the slab on the
-// ceiling: sim/thermalClouds.js), or null (Sail: the deck as it is, the key over the upper half)
-export const PARAM_FLOATS = 36;
-export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DECK, drift = [0, 0], t = 0, row0 = 0, layer = 0, weather = null, seed = 1, night = 0, match = [1, 1, 1, 0], air = null, near = 0, high = 0 }) {
+// ceiling: sim/thermalClouds.js), or null (Sail: the deck as it is, the key over the upper half); cubic: the thermal map read with the
+// cubic B-spline (air mode at L0-L1: the key's step every frame; L2-L3 keep the bilinear read)
+export const PARAM_FLOATS = 40;
+export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DECK, drift = [0, 0], t = 0, row0 = 0, layer = 0, weather = null, seed = 1, night = 0, match = [1, 1, 1, 0], air = null, near = 0, high = 0, cubic = false }) {
   const w = weather ?? NO_WEATHER;
   out[0] = cur; out[1] = prev; out[2] = fade; out[3] = on;
   out[4] = deck.coverage; out[5] = deck.type; out[6] = air ? air.baseM : deck.base; out[7] = air ? air.thickM : deck.thickness;
@@ -251,6 +266,7 @@ export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DE
   // steering flow, v2/sim/storm.js); 30 the near march's hand-over distance in air mode (m; 0: the key holds the whole ray)
   out[28] = w.on && w.dir ? w.dir[0] : 0; out[29] = w.on && w.dir ? w.dir[1] : 0; out[30] = air ? near : 0; out[31] = w.on ? w.tall : 0;
   out[32] = air ? 1 : 0; out[33] = air ? air.cx : 0; out[34] = air ? air.cz : 0; out[35] = air ? air.weight : 0;
+  out[36] = air && cubic ? 1 : 0; out[37] = 0; out[38] = 0; out[39] = 0;
   return out;
 }
 const NO_WEATHER = createWeatherState();
@@ -293,6 +309,31 @@ export function worley(x, y, z, p, seed) {
   }
   return 1 - Math.min(1, Math.sqrt(d2));
 }
+// gradient noise and inverted Worley on a plane (a 2-D tile, period p cells), each seeded lattice hashed once: perlin2's gradient
+// angles and worley2's feature points, p × p each; perlin2 roughly in [−1, 1]
+function perlin2(p, seed) {
+  const gx = new Float32Array(p * p), gy = new Float32Array(p * p);
+  for (let j = 0; j < p; j++) for (let i = 0; i < p; i++) { const th = hash3(i, j, 0, seed) * 6.283185; gx[j * p + i] = Math.cos(th); gy[j * p + i] = Math.sin(th); }
+  return (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, i0 = wrap(xi, p), i1 = wrap(xi + 1, p), j0 = wrap(yi, p) * p, j1 = wrap(yi + 1, p) * p;
+    const u = fade(fx), v = fade(fy);
+    return lerp(lerp(gx[j0 + i0] * fx + gy[j0 + i0] * fy, gx[j0 + i1] * (fx - 1) + gy[j0 + i1] * fy, u),
+      lerp(gx[j1 + i0] * fx + gy[j1 + i0] * (fy - 1), gx[j1 + i1] * (fx - 1) + gy[j1 + i1] * (fy - 1), u), v) * 1.4;
+  };
+}
+function worley2(p, seed) {
+  const ox = new Float32Array(p * p), oy = new Float32Array(p * p);
+  for (let j = 0; j < p; j++) for (let i = 0; i < p; i++) { ox[j * p + i] = hash3(i, j, 0, seed); oy[j * p + i] = hash3(i, j, 0, seed + 1); }
+  return (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    let d2 = 9;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const k = wrap(yi + j, p) * p + wrap(xi + i, p), dx = xi + i + ox[k] - x, dy = yi + j + oy[k] - y;
+      d2 = Math.min(d2, dx * dx + dy * dy);
+    }
+    return 1 - Math.min(1, Math.sqrt(d2));
+  };
+}
 const remap = (v, a, b, c, d) => c + ((v - a) / (b - a)) * (d - c);
 // the shape (Perlin-Worley billows remapped by a low Worley fBm: the Nubis base) and the detail (a Worley fBm), on the
 // unit cube, before the stretch; v1's clouds-noise.js formulas
@@ -320,8 +361,9 @@ const sat = (x) => Math.min(1, Math.max(0, x));
 import { smooth } from '../../src/sim/core/math.js';
 // the density algebra at one sample (the WGSL's `baseDensity` + `erode`), from the noise values already fetched:
 // shape, detail in 0..1 (stretched), the weather map's coverage and type variations in 0..1, h the height fraction in
-// the slab, the deck's coverage and type; cell: the storm cell's weight here (0 fair). Returns the eroded density 0..1.
-export function cloudDensity({ shape, detail, wR, wG, h, coverage, type, cell = 0, cellCover = 0 }) {
+// the slab, the deck's coverage and type; cell: the storm cell's weight here (0 fair); fade: the detail's share taken by its mean
+// (air mode's key: a texel wider than the detail's cells, KEY.detailFadeM). Returns the eroded density 0..1.
+export function cloudDensity({ shape, detail, wR, wG, h, coverage, type, cell = 0, cellCover = 0, fade = 0 }) {
   if (h <= 0 || h >= 1) return 0;
   // M5e: in the storm cell (v1's hooks): the type toward towers, a flat base, the coverage held under 1
   const mc = cell * (cellCover > 0.001 ? 1 : 0) * sat(cellCover);
@@ -331,7 +373,7 @@ export function cloudDensity({ shape, detail, wR, wG, h, coverage, type, cell = 
   const cov = Math.max(sat(coverage + (wR - 0.5) * 0.7 + cell * cellCover), mc * 0.82);
   const d = sat((shape * grad - (1 - cov)) / Math.max(cov, 0.05)) * sat(cov * 1.5);
   if (d <= 0) return 0;
-  const dm = lerp(detail, 1 - detail, sat(h * 4));   // wispy under, billowy above
+  const dm = lerp(lerp(detail, 1 - detail, sat(h * 4)), 0.5, fade);   // wispy under, billowy above; far, the mean
   return sat((d - dm * 0.3) / 0.7);
 }
 // the two-lobe Henyey-Greenstein phase of v1's march (× 4π, + 0.1 floor)

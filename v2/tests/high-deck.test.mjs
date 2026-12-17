@@ -2,7 +2,7 @@
 // place in the key's extra layer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HIGH_DECK, highDeckShare, highDeckTile, highDeckLevel, tileHalf, halfBits, fillParams, PARAM_FLOATS, DEFAULT_COVER, CLEAR_COVER } from '../sim/clouds.js';
+import { KEY, HIGH_DECK, highDeckShare, highDeckTile, highDeckLevel, tileHalf, halfBits, fillParams, PARAM_FLOATS, DEFAULT_COVER, CLEAR_COVER } from '../sim/clouds.js';
 import { SUN } from '../render/sky.js';
 import { analyticSun } from '../../src/sim/timeOfDay.js';
 
@@ -29,7 +29,7 @@ test('the params carry it (CL.f.w), 0 with the deck off', () => {
 });
 
 test('the tile: four fields over the whole range, seeded, tileable, soft', () => {
-  const S = 64, a = highDeckTile(S, 1), b = highDeckTile(S, 1), c = highDeckTile(S, 2);
+  const S = KEY.phone[1] >> 1, a = highDeckTile(S, 1), b = highDeckTile(S, 1), c = highDeckTile(S, 2);   // the smallest tile the key holds
   assert.deepEqual(a, b, 'the same seed, the same tile');
   let differs = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - c[i]) > 0.05) differs++;
   assert.ok(differs > a.length / 3, 'another seed, another sky');
@@ -43,7 +43,7 @@ test('the tile: four fields over the whole range, seeded, tileable, soft', () =>
     }
     assert.equal(lo, 0); assert.equal(hi, 1);
     assert.ok(mean > 0.35 && mean < 0.65, `field ${ch}: a mean near the middle (${mean.toFixed(2)})`);
-    assert.ok(step < 0.2, `field ${ch}: soft (the largest step between texels ${step.toFixed(3)})`);
+    assert.ok(step < 0.15, `field ${ch}: soft (the largest step between texels ${step.toFixed(3)})`);
     assert.ok(wrapStep <= step * 1.2, `field ${ch}: no seam where it wraps (${wrapStep.toFixed(3)} against ${step.toFixed(3)} inside)`);
   }
   let same = 0; for (let i = 0; i < S * S; i++) if (Math.abs(a[i * 4] - a[i * 4 + 1]) < 0.02) same++;
@@ -62,4 +62,17 @@ test('half floats and the key\'s layer: the tile repeated across and down, each 
   assert.ok(Math.abs(half[0] - (tile[0] + tile[4] + tile[16] + tile[20]) / 4) < 1e-6);
   let m0 = 0, m1 = 0; for (let i = 0; i < tile.length; i += 4) m0 += tile[i] / (S * S); for (let i = 0; i < half.length; i += 4) m1 += half[i] / 4;
   assert.ok(Math.abs(m0 - m1) < 1e-6, 'the mean is kept');
+});
+
+test('the altocumulus\'s cells (G, B) are Perlin-Worley billows: rounded domes and narrow creases; the field and streaks (R, A) stay soft value noise', () => {
+  const S = 128, a = highDeckTile(S, 1);
+  // a billow's creases curve harder than its domes: the 99th percentile of the Laplacian over the 1st's magnitude (value noise ≈ 1)
+  const bend = (ch) => {
+    const g = (i, j) => a[((((j % S) + S) % S) * S + ((i % S) + S) % S) * 4 + ch], lap = [];
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) lap.push(g(x + 1, y) + g(x - 1, y) + g(x, y + 1) + g(x, y - 1) - 4 * g(x, y));
+    lap.sort((p, q) => p - q);
+    return lap[Math.floor(lap.length * 0.99)] / -lap[Math.floor(lap.length * 0.01)];
+  };
+  for (const ch of [1, 2]) assert.ok(bend(ch) > 1.15, `field ${ch}: billows (${bend(ch).toFixed(2)})`);
+  for (const ch of [0, 3]) assert.ok(Math.abs(bend(ch) - 1) < 0.08, `field ${ch}: value noise (${bend(ch).toFixed(2)})`);
 });

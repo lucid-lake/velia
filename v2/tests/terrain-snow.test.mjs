@@ -46,3 +46,31 @@ test('mid-June (?day=normal): the same rule, a lower line (floor 2,600 m)', () =
   assert.equal(at(2590, 'north', 0.2, june, { cavity: -1, noise: [-1, -1, 0] }), 0);
   assert.ok(at(2800, 'north', 0.2, june) > at(2800, 'north', 0.2, july));
 });
+
+test('far away a pixel takes the snow\'s share of its ground: past a 30 m footprint the cover converges to the mean over the gullies, the noise and the slope\'s rise', () => {
+  let worst = 0, where = '';
+  for (const dir of ['north', 'east', 'south']) for (const s1 of [0.1, 0.2, 0.3, 0.4]) for (let e = 2700; e <= 3300; e += 50) for (const fp of [30, 60, 120]) {
+    const n = face(dir, s1), rise = fp * Math.hypot(n[0], n[2]) / n[1];
+    let m = 0, N = 0;   // the mean of the fine rule over the footprint: the gully (cavity), the 30 m and 4 m noise, the ground's rise across it
+    for (let a = 0; a < 9; a++) for (let b = 0; b < 9; b++) for (let c = 0; c < 5; c++) for (let d = 0; d < 7; d++) {
+      m += snowCover({ elev: e + (d / 6 - 0.5) * rise, n, cavity: a / 4 - 1, noise: [0, b / 4 - 1, c / 2 - 1] }, july); N++;
+    }
+    m /= N;
+    for (const cav of [-1, 0, 1]) {
+      const v = snowCover({ elev: e, n, cavity: cav, noise: [0, cav, -cav], fp }, july);
+      if (Math.abs(v - m) > worst) { worst = Math.abs(v - m); where = `${dir} ${s1} ${e} m, ${fp} m footprint: ${v.toFixed(2)} against ${m.toFixed(2)}`; }
+    }
+  }
+  assert.ok(worst < 0.1, `the far cover within 0.1 of the mean (worst ${where})`);
+});
+
+test('no hairline: a sub-pixel gully at a 30 m footprint reads as its ridge does (no 1 px white streak); near, the gully still holds it lower', () => {
+  let far = 0, close = 0;
+  for (let e = 2750; e <= 3300; e += 10) for (const dir of ['north', 'east']) {
+    far = Math.max(far, Math.abs(at(e, dir, 0.2, july, { cavity: -1, fp: 30 }) - at(e, dir, 0.2, july, { cavity: 1, fp: 30 })));
+    close = Math.max(close, at(e, dir, 0.2, july, { cavity: -1, fp: 2 }) - at(e, dir, 0.2, july, { cavity: 1, fp: 2 }));
+  }
+  assert.ok(far < 0.02, `the gully against its ridge at 30 m: ${far.toFixed(3)}`);
+  assert.ok(close > 0.5, `at 2 m the gully keeps its own snow: ${close.toFixed(2)}`);
+  assert.equal(at(2740, 'north', 0.2, july, { cavity: -1, noise: [-1, -1, -1], fp: 200 }), 0, 'never under the floor, however far');
+});

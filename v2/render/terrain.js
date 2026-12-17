@@ -320,7 +320,7 @@ fn coverAt(x: f32, z: f32) -> array<f32, 11> {
 }
 // the meadow's share of the last groundAlbedo's ground (NLCD's grass and herbaceous wetland, off the cliffs, the snow and the beach)
 var<private> gMeadow: f32;
-fn groundAlbedo(p: vec2f, h: f32, n: vec3f) -> vec4f {
+fn groundAlbedo(p: vec2f, h: f32, n: vec3f, fp: f32) -> vec4f {
   gMeadow = 0.0;
   if (h < 0.0) {   // the lake bed: decomposed-granite sand, silt below 25 m
     return vec4f(mix(${v3(ALBEDO.bed)}, ${v3(ALBEDO.silt)}, smoothstep(4.0, 25.0, -h)) * (0.85 + 0.3 * vnoise(p * 0.15)), 0.0);
@@ -346,7 +346,7 @@ fn groundAlbedo(p: vec2f, h: f32, n: vec3f) -> vec4f {
   let cliff = smoothstep(0.85, 1.2, steep);
   forest *= 1.0 - cliff; shrub *= 1.0 - cliff; grass *= 1.0 - cliff; rock = min(1.0, rock + cliff * (1.0 - rock));
   // the season's snow (v2/terrain/snow.js: the day's line, north faces and gullies lower, patchy, none on cliffs)
-  let snow = snowCover(elev, n, 0.0, p, TU.season.x);
+  let snow = snowCover(elev, n, 0.0, p, TU.season.x, fp);   // fp: the bake's texel (m)
   // beaches: low, gentle ground at the water (v1's rule without the shore-distance grid)
   let beach = (1.0 - smoothstep(0.06, 0.16, steep)) * (1.0 - smoothstep(0.8, 1.8, h)) * (1.0 - min(urban, 1.0));
   let keep = 1.0 - max(snow, beach);
@@ -755,7 +755,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let elev = h + TU.season2.w;
     // the summer snow (v2/terrain/snow.js): the day's line (TU.season.x: 3,000 m in July), north faces and the bake's
     // gullies lower (never under the line − 250 m), patchy, none past 1 − n.y ≈ 0.32–0.5 (the cliffs stay granite)
-    let snow = snowCover(elev, n, m.n.w, p.xz, TU.season.x);
+    let snow = snowCover(elev, n, m.n.w, p.xz, TU.season.x, fp);   // fp: the pixel's footprint: far, the snow's share of it
     // the air drape (air mode: render/ground.js loadDrape): where it has landed it carries the ground's colour, its crowns and their gaps
     // as flown; the air floor and the canopy's crowns stay off it (below), the detail's grain rides on it near the eye
     var dr = vec4f(0.0);
@@ -1367,7 +1367,7 @@ fn at(i: i32, j: i32) -> f32 { return f32(textureLoad(src, vec2i(clamp(i, 0, i32
   let l = at(i - 1, j); let r = at(i + 1, j); let u = at(i, j - 1); let d = at(i, j + 1); let c = at(i, j);
   let n = normalize(vec3f(-(r - l) / (2.0 * P.step), 1.0, -(d - u) / (2.0 * P.step)));
   let cav = clamp(((l + r + u + d) * 0.25 - c) / max(P.step, 1.0) * 1.5, -1.0, 1.0);
-  let A = groundAlbedo(vec2f(P.x0 + f32(i) * P.step, P.z0 + f32(j) * P.step), c + P.hoff, n);
+  let A = groundAlbedo(vec2f(P.x0 + f32(i) * P.step, P.z0 + f32(j) * P.step), c + P.hoff, n, P.step);
   textureStore(dstM, vec2i(i, j), vec4f(n.x * 0.5 + 0.5, clamp(gMeadow, 0.0, 1.0), n.z * 0.5 + 0.5, -cav * 0.5 + 0.5));   // (the normal's y: the meadow's share)
   textureStore(dstM, vec2i(i + i32(P.w), j), vec4f(sqrt(clamp(A.rgb, vec3f(0.0), vec3f(1.0))), clamp(A.a, 0.0, 1.0)));
 }`;
@@ -1452,7 +1452,7 @@ var<workgroup> first: array<atomic<u32>, ${REFLECT.bins}>;
     let steep = length(n.xz) / max(n.y, 1e-4);
     let elev = h + TU.season2.w;
     let rockW = max(smoothstep(TU.season2.z - 250.0, TU.season2.z, elev), smoothstep(0.85, 1.2, steep));
-    let snow = snowCover(elev, n, 0.0, xz, TU.season.x);   // the summer snow (v2/terrain/snow.js), as the land's
+    let snow = snowCover(elev, n, 0.0, xz, TU.season.x, e);   // the summer snow (v2/terrain/snow.js), as the land's, at the sample's spacing
     var A = mix(${v3(ALBEDO.forest)} * 1.3, ${v3(ALBEDO.rock)}, rockW);
     A = mix(A, ${v3(ALBEDO.snow)}, snow);
     // the forest's crowns stand upright: at a low sun behind the eye they catch it face-on whatever the slope under them, and the
