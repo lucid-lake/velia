@@ -368,13 +368,17 @@ The world was built for an eye 2 m over the water; from a wing the trees leaned,
 blurred photo. Everything here runs only while the glider flies (`update(..., { air })`, the terrain's `TU.cmap2.x`): Sail draws
 what it drew before, byte for byte.
 
-- **The canopy surface and the cards' reach** (forest/lod.js `AIR_CARDS`, `airCardsK`, `airReach`; render/terrain.js, the canopy
-  blanket). From a wing the cards' rounded crowns, thousands of them to the far ridge, read as
-  lumpy broccoli, while the far hills past them (the terrain's own canopy, lit by its slope) read calm and real. So from the air the
-  forest is that surface, and the cards draw only near the eye: as the eye rises from 25 to 80 m over the ground (`airCardsK`, smooth)
-  their reach falls by the same share a metre from the ground's (thin 2,000, fade 3,500, far 5,000 m) to fade 140 and far 240 m. The
-  picker, the cull and the terrain's floor ↔ canopy blend read that reach (`airReach`: the terrain's `TU.forest.w` is 1 + the
-  weight); in a low glide along a shore, and on the boat, the reach is the ground's, so a shore seen from the water is unchanged.
+- **The canopy surface and the cards' reach** (forest/lod.js `AIR_CARDS`, `AIR_VIEW`, `airViewK`, `airReach`; render/terrain.js
+  `airAt`, the canopy blanket). From a wing the cards' rounded crowns seen from above read as lumpy broccoli, while the ground
+  under them (the aerial photo, or the terrain's own canopy lit by its slope) reads calm and real. So from the air the forest a player
+  looks down on is that surface, and the trees seen from the side are cards: each tree's weight is the view's angle to its foot
+  (`airViewK`: the sine of the angle under the eye, 0 at 0.07 or less, 1 at 0.2 or more, smooth), and its reach falls by that weight
+  from the ground's (thin 2,500, fade 6,000, far 8,000 m) to fade 140 and far 240 m. The cull reads it per tree, the terrain's floor
+  ↔ canopy blend per pixel (`airAt`, the same rule: `TU.forest.w` is 2 while the glider flies), and the picker skips a tile every
+  tree of which is seen from above past 240 m. A tree's weight moves only as the angle to it does, so no climb or descent moves one
+  edge across the whole land: the eye's height over the ground once set one reach for every tree (25 to 80 m), and a descent over
+  Emerald Bay swept the cards' edge from 240 m to 8 km across the west wall in 2 s (the ring take's 18.7 to 20.7 s). A wall above
+  the eye, a skyline and a shore seen from a low glide keep the ground's cards; the slopes under a high eye are the photo.
   The surface draws no crown at any height. Where no aerial photo lies over it (past the drape below, before a tile lands, or on a
   device that has no drape) it is a calm tone, as the far mountains are: the terrain's own slope under the sun (the canopy grid's
   8 m slopes are left out of the normal in the air), the forest's dark olive on it, varied by the stand's 230 m tone and the

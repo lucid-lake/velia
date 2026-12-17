@@ -110,13 +110,18 @@ export function keepAt(d, u, L, shrub = false, air = null) {
   if (d > L.fade) keep *= 1 - (d - L.fade) / (L.far - L.fade);
   return u < keep ? widen : 0;
 }
-// From the air the forest is the terrain's canopy surface (render/terrain.js: crowns and gaps lit by the land's slope, as the far
-// hills'), and the cards draw only near the eye: as the eye rises from h[0] to h[1] m over the ground the reach falls from the
-// ground's (L) to fade / far m (by the same share a metre). On the boat and in a low glide along a shore, the ground's reach.
-export const AIR_CARDS = Object.freeze({ h: Object.freeze([25, 80]), fade: 140, far: 240 });
-// the air reach's weight at an eye agl m over the ground (0 to 1, smooth)
-export function airCardsK(agl) {
-  const t = Math.min(1, Math.max(0, (agl - AIR_CARDS.h[0]) / (AIR_CARDS.h[1] - AIR_CARDS.h[0])));
+// From the air the forest is the terrain's canopy surface where the eye looks down on it (render/terrain.js: the aerial photo, or
+// crowns and gaps lit by the land's slope, as the far hills'), and the cards where it sees the trees from the side. Each tree takes
+// its own weight from the view's elevation to its foot (airViewK: the sine of the angle under the eye, AIR_VIEW.sin), and its reach
+// falls by that weight from the ground's (L) to fade / far m (airReach, by the same share a metre). So the weight of a tree moves
+// only as the angle to it does: a shore seen from a low glide keeps the ground's reach, a slope seen from above is the photo, and
+// a climb or a descent never moves one edge for the whole land at once (an eye-height weight swept the cards' edge from 240 m to
+// 8 km in two seconds of a descent). The cull and the terrain's floor ↔ canopy blend read the same weight.
+export const AIR_CARDS = Object.freeze({ fade: 140, far: 240 });
+export const AIR_VIEW = Object.freeze({ sin: Object.freeze([0.07, 0.2]) });
+// the air weight of a point dy m under the eye at distance d m (0: seen from the side, the ground's reach; 1: from above)
+export function airViewK(dy, d) {
+  const t = Math.min(1, Math.max(0, (dy / Math.max(d, 1) - AIR_VIEW.sin[0]) / (AIR_VIEW.sin[1] - AIR_VIEW.sin[0])));
   return t * t * (3 - 2 * t);
 }
 // the reach drawn at weight k (into out): thin, fade, far and shrubFar; wmax and cap the ground's; air: k (the terrain's canopy
@@ -147,6 +152,14 @@ export function createTilePicker({ L, yardL = L, ground, boxInFrustum, offsets =
   let count = 0, tested = 0, overflow = 0;
   let far2 = 0, shrub2 = 0;   // read from L at each pick (a quality level may change the reach live)
   function push(first, n, s) { if (count >= MAX_TILES) { overflow++; return; } const o = count * 4; out[o] = first; out[o + 1] = n; out[o + 2] = s; out[o + 3] = 0; count++; }
+  // air mode: a box every tree of which the eye sees from above past the air reach (airViewK 1 at its farthest corner and highest
+  // ground, so at every tree in it) holds no card to draw
+  function above(eye, x0, z0, x1, z1, top) {
+    if (!L.flying) return false;
+    const dy = eye[1] - top; if (!(dy > 0)) return false;
+    const dx = Math.max(Math.abs(eye[0] - x0), Math.abs(eye[0] - x1)), dz = Math.max(Math.abs(eye[2] - z0), Math.abs(eye[2] - z1));
+    return d2box(eye[0], eye[2], x0, z0, x1, z1) > AIR_CARDS.far * AIR_CARDS.far && airViewK(dy, Math.hypot(dx, dz, dy)) >= 1;
+  }
   function d2box(ex, ez, x0, z0, x1, z1) { const dx = ex < x0 ? x0 - ex : ex > x1 ? ex - x1 : 0, dz = ez < z0 ? z0 - ez : ez > z1 ? ez - z1 : 0; return dx * dx + dz * dz; }
   return {
     out, src,
@@ -169,6 +182,7 @@ export function createTilePicker({ L, yardL = L, ground, boxInFrustum, offsets =
           ground(bx0, bz0, bx0 + tile, bz0 + tile, gb);
           if (!(gb[0] <= gb[1])) continue;
           tested++;
+          if (above(eye, bx0, bz0, bx0 + tile, bz0 + tile, gb[1])) continue;
           if (!boxInFrustum(planes, bx0, gb[0] - 1, bz0, bx0 + tile, gb[1] + TREE_TOP, bz0 + tile)) continue;
           if (nt) push(T.start[k], nt, SOURCE.trees);
           if (ns && d2 < shrub2) push(S.start[k] + offsets.shrubs, ns, SOURCE.shrubs);
@@ -195,6 +209,7 @@ export function createTilePicker({ L, yardL = L, ground, boxInFrustum, offsets =
           ground(bx0, bz0, bx0 + R.tile, bz0 + R.tile, gb);
           if (!(gb[0] <= gb[1]) || gb[1] < 2.5) continue;   // no data, or all lake: no rule tree stands there
           tested++;
+          if (above(eye, bx0, bz0, bx0 + R.tile, bz0 + R.tile, gb[1])) continue;
           if (!boxInFrustum(planes, bx0, gb[0] - 1, bz0, bx0 + R.tile, gb[1] + TREE_TOP, bz0 + R.tile)) continue;
           push(base + (j * R.tw + i) * per, per, SOURCE.region);
         }
