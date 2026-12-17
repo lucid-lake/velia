@@ -1,12 +1,11 @@
 // The forest from above reads as a forest (render/forest.js ABOVE, TOP_CROWN_WGSL; scatter.js AIR_FILL; render/terrain.js the stand's floor):
 // over the dense pines above South Lake Tahoe (living/airScene.js forest) in air mode,
 //   100 m straight down at noon: a crown carries its needle tufts, lit on their tops and dark between, not a smooth blur: the mean step
-//     of the brightness between neighbouring pixels inside the crowns (dark green) is over BOUGH_MIN;
-//     and each crown has a sun side and a shade side: the crowns' brightness spreads (a standard deviation) over SPREAD_OVER of the
-//     aerial photo's own there, the drape's tiles drawn at the frame's scale and heading (the cards' crowns add their lit and shaded
-//     sides to the photo's soft ones; flat crowns or pale ghosts under them would not. A fixed 21 levels judged the cards on a dark
-//     plain bed; the ground is now the photo, whose spread at this scale is what its source resolves: 12 here from 1.25 m, 21 on
-//     the west shore from 0.6 m);
+//     of the brightness between neighbouring pixels inside the crowns (the trees' own dark green pixels: where the frame differs from
+//     the same frame without the forest) is over BOUGH_MIN (the photo under them 1.6: the whole frame's dark greens are the photo's);
+//     and each crown has a sun side and a shade side: the trees' own pixels (where the frame differs from the same frame drawn without
+//     the forest, ?layers) spread in brightness (a standard deviation) over SPREAD_OVER of that frame's dark greens (the aerial photo as
+//     the game draws it: its soft crowns; flat crowns or pale ghosts over them would not add their lit and shaded sides);
 //     and the floor between them is duff in shade, not a pale tan: the pale share of that frame is under PALE_NEAR;
 //   30 m straight down at noon: no near meshes (seen from above a mesh's crown is its boughs' star; the cards' crowns are rounded);
 //   300 m straight down at noon: the forest is the terrain's canopy surface, not cards (from that high the cards draw only near the eye,
@@ -30,10 +29,12 @@
 //     pixel to the mean of the 31 px (13 m) round it is under CALM_MAX levels;
 //   800 m straight down at noon: the stand closes (the fill reaches that far, the crowns widen, the floor between them is the stand's
 //     shade): the pale bare floor is under PALE_MAX of the frame, where it was a third;
-//     and no lime or yellow patches among the dark conifer greens: the lime share of the frame is under LIME_MAX (it was 4 %; the orthomosaic of Emerald Point, its sunlit tops, 3.2 %);
-//   100 m, 32 deg down, at 19:00: the forest is not near black under a low sun: the crowns' (the green pixels') mean brightness is over
-//     GOLD_MIN (no aerial photo is flown that late, so the limit is the game's own: 36 with the cards' lighter crowns; the near pines
-//     now carry the photo's dark needles, 2.8 levels less in this frame, so 33. The drape too dark read 30).
+//     and the forest adds no lime or yellow patches to the aerial photo's own: the lime share of the frame is under the same frame's
+//     without the forest plus LIME_MAX (the photo's sunlit tops are its own: 8.6 % here as the game draws it);
+//   100 m, 32 deg down, at 19:00: the stand sits in the aerial photo's own value under the low sun, never pale over it nor near black:
+//     the green pixels' mean brightness is GOLD of the same frame's without the forest (the pines read 1.17 of it with their light
+//     lifted 5.4 x: pale sage crowns over the photo's dark stand);
+//     and no pale pole: the bright grey pixels (a bleached snag, a sunlit bare stem) are under STEMS_MAX of the frame.
 // Run by `npm run test:pages:v2 -- forestBoughs` (LAKESHORE_BASE set), or node v2/tests/pages/forestBoughs.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -46,14 +47,15 @@ const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : nul
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const W = 1280, H = 720, LATTICE_MAX = 2.3, RING = 1.25, CALM_MAX = 2.0, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_MATCH = [0.85, 1.1], LIT_R = 250, BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD_MIN = 33, LIME_MAX = 0.03, SPREAD_OVER = 1.5, PALE_NEAR = 0.06;
+const W = 1280, H = 720, LATTICE_MAX = 2.3, RING = 1.25, CALM_MAX = 2.0, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_MATCH = [0.85, 1.1], LIT_R = 250, BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD = [0.75, 1.05], STEMS_MAX = 0.0005, LIME_MAX = 0.005, SPREAD_OVER = 1.1, PALE_NEAR = 0.06;
 const S = AIR_SCENES.forest;
 const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
 // the crowns' detail: the mean step of the brightness between horizontal neighbours, over the pixels of the crowns (dark and green)
-function boughs(p) {
+function boughs(p, only = null) {
   let sum = 0, n = 0;
   for (let y = 0; y < H; y++) for (let x = 0; x < W - 1; x++) {
     const i = (y * W + x) * 4, j = i + 4;
+    if (only && !(only[i >> 2] && only[j >> 2])) continue;
     if (luma(p.data, i) > 90 || luma(p.data, j) > 90 || p.data[i + 1] < p.data[i]) continue;
     sum += Math.abs(luma(p.data, i) - luma(p.data, j)); n++;
   }
@@ -70,6 +72,27 @@ function lime(p) {
   let n = 0;
   for (let i = 0; i < p.data.length; i += 4) { const r = p.data[i], g = p.data[i + 1], b = p.data[i + 2]; if (g > r && r > 0.8 * g && g > 70 && b < 0.6 * g) n++; }
   return n / (H * W);
+}
+// a pale stem or snag: a bright pixel with little colour (a bleached pole among the dark crowns), as a share of the frame
+function paleStems(p) {
+  let n = 0;
+  for (let i = 0; i < p.data.length; i += 4) { const r = p.data[i], g = p.data[i + 1], b = p.data[i + 2]; if (luma(p.data, i) > 140 && Math.max(r, g, b) - Math.min(r, g, b) < 70) n++; }
+  return n / (H * W);
+}
+// the trees' own pixels: where the frame differs from the same frame without the forest by 24 levels or more (a flag a pixel)
+function treeMask(a, b) {
+  const m = new Uint8Array(W * H);
+  for (let i = 0; i < a.data.length; i += 4) m[i >> 2] = Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) >= 24 ? 1 : 0;
+  return m;
+}
+// the trees' own pixels' spread: where the frame differs from the same frame without the forest, the standard deviation of their brightness
+function treeSpread(a, b) {
+  let n = 0, s = 0, s2 = 0;
+  for (let i = 0; i < a.data.length; i += 4) {
+    if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) < 24) continue;
+    const L = luma(a.data, i); n++; s += L; s2 += L * L;
+  }
+  return Math.sqrt(s2 / Math.max(n, 1) - (s / Math.max(n, 1)) ** 2);
 }
 // the crowns' (dark green pixels') spread: the standard deviation of their brightness (a lit side and a shaded one)
 function spread(p) {
@@ -163,12 +186,12 @@ async function photoOf(page, agl) {
   return { ...PNG.sync.read(Buffer.from(o.png, 'base64')), flown: 1 / Math.min(1.6, Math.max(0.6, 1 / (1 + o.strength * (lam - 1)))) };
 }
 // the scene in air mode at the hour, then the camera pinned: agl m over the scene, pitch deg down (90: straight down), a frame each
-async function views(hour, list, { drape = true } = {}) {
+async function views(hour, list, { drape = true, layers = '' } = {}) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   const seen = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
   await page.addInitScript((v) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(v)); } catch { /* blocked */ } }, seen);
-  await page.goto(`${BASE}/?birth=${S.birth}&hour=${hour}&weather=fair&wind=2&wlook=clear&seed=1&birds=0&headless=1`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/?birth=${S.birth}&hour=${hour}&weather=fair&wind=2&wlook=clear&seed=1&birds=0${layers ? `&layers=${layers}` : ''}&headless=1`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
   await page.evaluate(async ([x, z, hd, keep]) => {
     const V = window.__velia;
@@ -220,21 +243,26 @@ try {
   // (the factor is on linear light: on the tiles' sRGB brightness its 1 / 2.2 power)
   const lit = canopy(d300, LIT_R).mean, flown = canopy(photos.d300, LIT_R).mean * photos.d300.flown ** (1 / 2.2);
   check(lit > LIT_MATCH[0] * flown && lit < LIT_MATCH[1] * flown, `300 m straight down: the canopy's mean brightness ${lit.toFixed(1)}, the aerial photo's as flown ${flown.toFixed(1)} (${LIT_MATCH[0]} to ${LIT_MATCH[1]} of it)`);
-  const b = boughs(d100), pl = pale(d800);
-  check(b.n > 20000 && b.step > BOUGH_MIN, `100 m straight down: the crowns' boughs step ${b.step.toFixed(2)} levels between pixels over ${b.n} crown pixels (over ${BOUGH_MIN})`);
+  const pl = pale(d800);
   check(pl < PALE_MAX, `800 m straight down: the bare pale floor is ${(100 * pl).toFixed(1)} % of the frame (under ${100 * PALE_MAX} %)`);
-  const sp = spread(d100), pn = pale(d100);
-  const sp0 = spread(photos.d100);
-  check(sp > SPREAD_OVER * sp0, `100 m straight down: the crowns' brightness spreads ${sp.toFixed(1)} levels, the aerial photo's ${sp0.toFixed(1)} (over ${SPREAD_OVER} of it): a sun side and a shade side`);
+  const pn = pale(d100);
   check(pn < PALE_NEAR, `100 m straight down: the pale floor is ${(100 * pn).toFixed(1)} % of the frame (under ${100 * PALE_NEAR} %)`);
-  const li = lime(d800);
-  check(li < LIME_MAX, `800 m straight down: lime and yellow patches are ${(100 * li).toFixed(1)} % of the frame (under ${100 * LIME_MAX} %)`);
+  // the same frames without the forest: the aerial photo as the game draws it
+  const [n100, n800] = await views(12, [[100, 90, 'n100'], [800, 90, 'n800']], { layers: 'terrain,sky,water' });
+  const crowns = treeMask(d100, n100), b = boughs(d100, crowns);
+  check(b.n > 20000 && b.step > BOUGH_MIN, `100 m straight down: the crowns' boughs step ${b.step.toFixed(2)} levels between pixels over ${b.n} crown pixels (over ${BOUGH_MIN})`);
+  const sp = treeSpread(d100, n100), sp0 = spread(n100);
+  check(sp > SPREAD_OVER * sp0, `100 m straight down: the crowns' brightness spreads ${sp.toFixed(1)} levels, the aerial photo's ${sp0.toFixed(1)} (over ${SPREAD_OVER} of it): a sun side and a shade side`);
+  const li = lime(d800), li0 = lime(n800);
+  check(li < li0 + LIME_MAX, `800 m straight down: lime and yellow patches are ${(100 * li).toFixed(1)} % of the frame, the aerial photo's own ${(100 * li0).toFixed(1)} % (the forest adds under ${100 * LIME_MAX} %)`);
   const [bare] = await views(12, [[300, 90, 'bare300']], { drape: false });
   const cs = crownScale(bare);
   check(cs.share > 0.5 && cs.step < CALM_MAX, `300 m straight down, no aerial photo: a calm tone over the canopy (${(100 * cs.share).toFixed(0)} % of the frame), ${cs.step.toFixed(2)} levels at a crown's scale (under ${CALM_MAX})`);
   const [g100] = await views(19, [[100, 32, 'g100']]);
-  const m = greens(g100);
-  check(m > GOLD_MIN, `100 m, 32 deg down at 19:00: the crowns' mean brightness ${m.toFixed(1)} (over ${GOLD_MIN})`);
+  const [o100] = await views(19, [[100, 32, 'o100']], { layers: 'terrain,sky,water' });
+  const m = greens(g100), mo = greens(o100), ps = paleStems(g100);
+  check(m > GOLD[0] * mo && m < GOLD[1] * mo, `100 m, 32 deg down at 19:00: the crowns' mean brightness ${m.toFixed(1)}, the aerial photo's own ${mo.toFixed(1)} (${GOLD[0]} to ${GOLD[1]} of it)`);
+  check(ps < STEMS_MAX, `100 m, 32 deg down at 19:00: pale stems and snags are ${(100 * ps).toFixed(3)} % of the frame (under ${100 * STEMS_MAX} %)`);
 } finally { await browser.close(); }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

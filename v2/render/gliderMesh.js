@@ -6,7 +6,10 @@
 // over it (polars.js wingUpM), the pilot hangs prone under the hang point (x 0, z 0) with the chest just over the basetube.
 // Not published, estimated here: the tip chord 0.75 m (so the root chord is 1.96 m from the area), the keel 2.45 m, the camber (7 %
 // inboard, 4 % at the tip, at 35 % chord), 11° of washout, 1.5° of anhedral, the control frame (1.70 m downtubes, a 1.40 m
-// basetube raked 12° forward), 13 top battens a side. The batten pockets are the model's; the seams and the scrim the shader's.
+// basetube raked 12° forward), 13 top battens a side, the double surface a shallow pocket under 2 % of the chord deep
+// closing at 55 % of the chord and at the tip panel (a modern topless wing's lower surface ends at about 50 to 65 % of the chord). The sail is cloth millimetres
+// thick: a single sheet aft of the lower surface (a crisp trailing edge), the tip closed over tipM (m) by the tip wand's thin cloth;
+// only the leading edge's tube (leR) is round. The batten pockets are the model's; the seams and the scrim the shader's.
 // A vertex: position (3), normal (3), material slot (1), span u (−1 left tip … 1 right tip; 0 off the sail), chord c (0 the leading
 // edge … 1 the trailing edge; the flex reads both: the frame and the pilot have u = 0 and never move), ambient occlusion (1: open
 // sky; less where the craft hides it: baked by Blender).
@@ -22,8 +25,8 @@ export const HANG = Object.freeze({
   spanM: 9.9, areaM2: 13.4, noseDeg: 130,
   tipChordM: 0.75, keelM: 2.45, keelY: 1.3, noseZ: -1.30,
   camber: Object.freeze({ root: 0.07, tip: 0.04, at: 0.35 }), washoutDeg: 11, anhedralDeg: 1.5,
-  lower: Object.freeze({ spanShare: 0.92, closeAt: 0.65, depth: 0.055 }),
-  leR: 0.032, battens: 13,
+  lower: Object.freeze({ spanShare: 0.86, closeAt: 0.55, depth: 0.018 }),
+  leR: 0.032, battens: 13, tipM: 0.008,
   frame: Object.freeze({ top: Object.freeze([0.05, 1.27, -0.05]), base: Object.freeze([0.70, -0.27, -0.38]), dt: Object.freeze([0.035, 0.013]), bt: Object.freeze([0.030, 0.012]) }),
   wireR: 0.0015,
 });
@@ -33,14 +36,19 @@ export const SLOT = Object.freeze({ film: 0, dacronLE: 1, dacronTE: 2, under: 3,
   face: 33, capCloth: 34, shades: 35 });   // 20 on: the sailplane's (render/sailplaneMesh.js); 33 to 35 its pilot's head (render/pilotHead.js)
 export const WIRE = 8;   // floats a wire: (x, y, z, u) at each end
 // the top surface's panels by chord c: the leading-edge Dacron to le0 at the root and le0 − leTip at the tip, the trailing-edge Dacron
-// from te; the cloth's sag between the battens (m); the share of the sun through each cloth (under: the lower surface's Dacron), and
+// from te; the cloth's billow between the battens (sagM, m: a taut sail is flat over the battens' run and lifts a few millimetres
+// between them only over the trailing edge's free cloth, from billow[0] to billow[1] of the chord); pocket: the share of the light a
+// batten's sewn pocket takes on top (a faint line, never a dark rib: from above a modern sail reads as one smooth taut sheet); hem: the
+// share the trailing edge's hem tape takes in its last centimetre (a crisp thin edge, never a dark rim that reads as a thick slab); the
+// share of the sun through each cloth (under: the lower surface's Dacron; the cream laminate and Dacron glow warm against a low sun,
+// the navy, le and the tip panel, lets through a fifth as much or less), and
 // the share the double surface (ahead of lower.closeAt) lets through of what the top did. The sail's colours (dye, gliderLook.js DYE):
 // the top's leading-edge Dacron navy, the film laminate and the trailing-edge Dacron cream, a navy tip panel outboard of tipS of the
 // half span over all three; under, cream with navy outer panels and a navy band behind the leading edge, the keel's pocket and the
 // seams' piping navy; tint: each top panel's colour on the light through it
 const HANG_DYE = Object.freeze({ le: DYE.navy, film: DYE.cream, te: DYE.cream, tip: DYE.navy, under: DYE.cream, outer: DYE.navy, band: DYE.navy, keel: DYE.navy, pipe: DYE.navy });
-export const PANELS = Object.freeze({ le0: 0.45, leTip: 0.18, te: 0.74, tipS: 0.86, sagM: 0.06,
-  transmit: Object.freeze({ film: 0.38, le: 0.20, te: 0.28, under: 0.30 }), ds: 0.30, dye: HANG_DYE,
+export const PANELS = Object.freeze({ le0: 0.45, leTip: 0.18, te: 0.74, tipS: 0.86, sagM: 0.004, billow: Object.freeze([0.62, 0.92]), pocket: 0.07, hem: 0.05,
+  transmit: Object.freeze({ film: 0.55, le: 0.08, te: 0.45, under: 0.30 }), ds: 0.30, dye: HANG_DYE,
   tint: Object.freeze({ le: throughTint(HANG_DYE.le), film: throughTint(HANG_DYE.film), te: throughTint(HANG_DYE.te), tip: throughTint(HANG_DYE.tip) }) });
 // the pilot's hips (the pivot the body swings upright about for a landing) and the hands' and shoulders' places (the arms bend between)
 // and the helmet, a full-face hang-gliding helmet's (the Charly Insider's and the Icaro Divo's published shapes: a close-fitting shell
@@ -85,11 +93,15 @@ const DEG = Math.PI / 180;
 export const chordAt = (u) => HANG.tipChordM * u + (2 * HANG.areaM2 / HANG.spanM - HANG.tipChordM) * (1 - u);   // u: 0 the root … 1 the tip
 export const leZ = (u) => HANG.noseZ + u * (HANG.spanM / 2) * Math.tan((90 - HANG.noseDeg / 2) * DEG);
 // the planform's outline (x, z): the nose, the right tip's leading and trailing edges, the root's trailing edge, the left tip's
+// the crossbar inside the sail (a topless wing's: no kingpost): from the keel at the hang point (z0) out to the leading edge's tube at
+// span u, where the side wires meet it (x, z: that end in the wing frame; r: the tube's half width, m)
+const XB_U = 0.56;
+export const CROSSBAR = Object.freeze({ u: XB_U, z0: 0.0, x: XB_U * HANG.spanM / 2, z: leZ(XB_U) + HANG.leR, r: 0.025 });
 export const PLANFORM = Object.freeze([[0, HANG.noseZ], [HANG.spanM / 2, leZ(1)], [HANG.spanM / 2, leZ(1) + chordAt(1)], [0, leZ(0) + chordAt(0)], [-HANG.spanM / 2, leZ(1) + chordAt(1)], [-HANG.spanM / 2, leZ(1)]].map(Object.freeze));
 // the trailing edge's scallop between the batten tips (m of chord taken back): a shallow arc in each bay, the cloth pulled to a soft
 // point at each batten's tip (the model's top surface draws the arc in nine straight pieces a bay, a few degrees' turn at each), the
 // arc easing out over the last bay into the tip's own straight edge
-const SCALLOP_M = 0.03;
+const SCALLOP_M = 0.02;
 const scallop = (u) => { const f = (u * HANG.battens) % 1, t = Math.min(1, Math.max(0, (u - 0.86) / 0.13)); return SCALLOP_M * Math.sin(Math.PI * f) * (1 - t * t * (3 - 2 * t)); };
 
 // the sail's top surface at span u (0 root … 1 tip) and chord c (0 … 1), x ≥ 0
@@ -182,7 +194,7 @@ export function buildHangMesh(glb) {
   // the wires (3 mm, black coated): from each basetube corner a nose wire, a rear wire to the keel's end and two side wires up to the
   // leading edge at the crossbar's junction; the leading-edge ends follow the wing's flex at their span
   const le = (u) => { const p = sailTop(u, 0); return [p[0], p[1] - H.leR, p[2] + H.leR]; };
-  const nose = [0, H.keelY - 0.03, H.noseZ + 0.03], tail = [0, H.keelY - 0.03, H.noseZ + H.keelM - 0.02], uLE = 0.56;
+  const nose = [0, H.keelY - 0.03, H.noseZ + 0.03], tail = [0, H.keelY - 0.03, H.noseZ + H.keelM - 0.02], uLE = CROSSBAR.u;
   const W = [];
   for (const s of [1, -1]) {
     const b = base(s), l = le(uLE), side = [s * l[0], l[1], l[2]];
