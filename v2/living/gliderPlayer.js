@@ -91,10 +91,12 @@ import { endCardModel, createEndCard } from '../ui/endCard.js';
 import { mountFlightDials } from '../ui/aircraftDial.js';
 import { MOTES_MAX } from '../render/glider.js';
 import { CRAFTS, CRAFT_MARKS, flightOf, flightWord } from '../ui/crafts.js';
-import { courseOf, nextCourse, goalOf } from '../sim/flightCourses.js';
+import { courseOf, nextCourse, goalOf, medalOf } from '../sim/flightCourses.js';
+import { startsFor, createRingWatch } from '../sim/glider/startRings.js';
+import { createRingNames } from '../ui/startRings.js';
 import { createGame, newBest } from '../sim/glider/game.js';
 import { createCoursePilot } from '../sim/glider/coursePilot.js';
-import { createCourseAir, courseWind } from '../sim/glider/courseAir.js';
+import { createCourseAir, courseWind, easedAir } from '../sim/glider/courseAir.js';
 import { createCourseHud, courseEndModel, bestKey } from '../ui/gliderGame.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
 import { smooth } from '../../src/sim/core/math.js';
@@ -113,7 +115,9 @@ export const PLAY = Object.freeze({ downS: 2.0, downDeg: 100,   // the paraglide
   retryOut: 0.2, retryIn: 0.25, retryFromS: 0.4,   // Try again: dark in 0.2 s, aloft, the veil off in 0.25 s; R from 0.4 s after a crash
   // a course (sim/glider/game.js): a ring run's crash holds on the hit beatS, then the respawn at the last gate under the retry's quick
   // veil (about 1.5 s from the hit to flying); a proximity run's or a landing's end card endS after its crash
-  course: Object.freeze({ beatS: 0.8, endS: 1.2 }),
+  // easeS: a course begun through its start ring flies from the lake's air into its own, and the clock turns to its hour, within the
+  // countdown; flyOnS: its end card, the craft still aloft, gives way to free flight again
+  course: Object.freeze({ beatS: 0.8, endS: 1.2, easeS: 2.5, flyOnS: 8 }),
   boatFarM: 2000, settleVeilS: 0.8, eagleOverM: 8, pendingS: 8, treesWaitS: 1.5, runOutMs2: 3,
   eagle: Object.freeze({ side: 1, bankDeg: 30, orbitM: 30, leadDeg: 30 }),   // the eagle's circle: clockwise; her 30° circle's time; 30° ahead of her (in her chase view, about 40 m from its camera: the birds' floor)
   motes: Object.freeze({ perThermal: 40, nearM: 450, upM: 40, rise: 0.9, rM: Object.freeze([8, 30]) }),
@@ -132,6 +136,8 @@ export const TIPS = Object.freeze({
   run: Object.freeze({ kind: 'tip.glider.run', keys: 'Run: hold W.', touch: 'Run: drag up.', again: 'Run: hold W. R or Space: already flying.', afterS: 0.8 }),
   // lined up on the runway for the winch, from the second launch on (the first is seen whole)
   winch: Object.freeze({ kind: 'tip.glider.winch', keys: 'R or Space: already flying.', touch: 'Tap: already flying.', afterS: 0.8 }),
+  // a course's start ring within reach in free flight, once the bank's line has had its time
+  ring: Object.freeze({ kind: 'tip.glider.ring', keys: 'Fly through a ring to start its course.', touch: 'Fly through a ring to start its course.', afterS: 5, withinM: 600 }),
   // the arcade's brake, once the bank's line has had its time (none in Sim: the real wing has no brake)
   brake: Object.freeze({ kind: 'tip.glider.brake', keys: 'Arcade: hold Space to drop.', touch: 'Arcade: hold a second finger down to drop.', afterS: 9 }),
 });
@@ -200,7 +206,8 @@ export function createGliderPlayer(ctx) {
   let finger = null, ring = null, padLook = null;   // the flying finger { id, x0, y0, x, y, brake, brakeId (a second finger down: the brake) }; its ring; the pad's look since the last camera frame
   const S = { winch: null, active: false, pro: false, down: 0, gear: 1, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, diveTip: true, veilT: null, lift: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null, startTo: null, start: null, carried: true,
     tFlight: 0, retryT: -Infinity, retries: 0, showing: false,
-    said: null, game: null, tones: [], course: null, picked: '', beat: null, landed: null, endAt: null, auto: false, pilot: null, run: null, shown: null };
+    said: null, game: null, tones: [], course: null, picked: '', beat: null, landed: null, endAt: null, auto: false, pilot: null, run: null, shown: null,
+    starts: [], marks: true, ease: null, toRing: null, ringTip: false, hourBack: null };
   const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0, gw: 0, near: Infinity }, ctl = { pitch: 0, roll: 0, flare: 0, brake: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0, pitch: 0, airspeed: 0, vTrim: 12, vTop: 0 };
   const sound = { airspeed: 0, vTrim: 12, vTop: 0, flow: 0, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false, craft: 'hang', brake: 0, hOver: Infinity, shots: [], hiss: 0, cut: 0 };
   // the trees' top under a point (NaN where none stand), the crown swishes it gives a low pass, the feet's place for them
@@ -229,6 +236,12 @@ export function createGliderPlayer(ctx) {
   const svc = () => ctx.services?.() ?? null;
   // the game: the course flown (sim/flightCourses.js, game.js), its HUD (ui/gliderGame.js), its world cues (render/gates.js) and the
   // scripted pilot's hands (sim/glider/coursePilot.js: autopilot, the page test's and the captures')
+  // free flight's start rings (sim/glider/startRings.js): the courses flown here in the craft flown, their names (ui/startRings.js),
+  // and the watch for the craft flying through one; none during a course, nor with the marks off (self.marks). The names are words on
+  // the page, so they show only over the flight itself: not under the menu card, nor over a crash's show, a landing or its end card
+  const names = doc ? createRingNames({ doc }) : null, watch = createRingWatch(), NO_RINGS = Object.freeze([]), RING_VIEW = Object.freeze({ next: 0 });
+  const rings = () => (S.game || !S.marks ? NO_RINGS : S.starts);
+  const named = (starts) => ((land.state === 'aloft' || land.state === 'flare') && !ctx.card?.() ? starts : NO_RINGS);
   const hud = doc ? createCourseHud({ doc }) : null, courseIn = { x: 0, y: 0, z: 0, near: Infinity, hOver: 0, landed: null }, autoCtl = { pitch: 0, roll: 0, brake: 0 };
 
   // ---- the keys: a base layer of the focus stack while you fly ----
@@ -348,7 +361,8 @@ export function createGliderPlayer(ctx) {
     const p = L.at.p;
     polar = L.polar;
     // the air: a course's own (L.airs, its fixed wind and hour), else the lake's
-    S.pro = !!L.pro; S.said = flightOf(S.pro); FM = S.pro ? PRO_FLIGHT : ARCADE_FLIGHT; air = S.pro ? (L.airs ?? airs).pro : (L.airs ?? airs).arcade;
+    S.pro = !!L.pro; S.said = flightOf(S.pro); FM = S.pro ? PRO_FLIGHT : ARCADE_FLIGHT; air = S.pro ? (L.airs ?? airs).pro : (L.airs ?? airs).arcade; S.ease = null;
+    S.starts = startsFor(polar.id, (k) => ctx.courseHere?.(k) ?? true); watch.reset();
     // the view kept across the crafts: the same view, else the one in its place in the other craft's order
     const next = camOf(polar.id);
     if (next !== cam) { next.view(next.views.includes(cam.mode) ? cam.mode : next.views[cam.views.indexOf(cam.mode)] ?? next.views[0]); cam = next; }
@@ -500,9 +514,46 @@ export function createGliderPlayer(ctx) {
     endCard?.hide();
     ctx.glideHour?.(course.air.hour, 0);
     begin({ ...base, airs: airsOf(course), polar: next, pro, hourTo: null, keepTrail: false, ramp: null, winch: null, at: { p: { x, y, z }, heading: course.start.heading * DEG, speedMs } });
-    S.game = createGame(course, { craft: id }).start(); S.tones = []; S.course = course; S.picked = course.id; S.beat = null; S.landed = null; S.endAt = null;
+    startGame(course);
+  }
+  // the game's countdown in the craft flown (from: a start ring's join, sim/glider/game.js start), its HUD and its world cues
+  function startGame(course, from) {
+    S.game = createGame(course, { craft: polar.id }).start(from); S.tones = []; S.course = course; S.beat = null; S.landed = null; S.endAt = null;
     S.pilot = createCoursePilot(course, { surfaceAt: surface });
-    hud?.show(course); ctx.gates?.()?.setCourse(course);
+    hud?.show(course); ctx.gates?.()?.setCourse(S.marks ? course : null, S.game.view.next);
+  }
+  // the air eased from the one flown into `to` over PLAY.course.easeS (sim/glider/courseAir.js easedAir), then `to` itself
+  function easeTo(to) {
+    const t0 = tReal, s = PLAY.course.easeS;
+    air = easedAir(air, to, () => smooth(0, s, tReal - t0)); S.ease = { at: t0 + s, to };
+  }
+  // a course begun through its start ring in free flight: flown on from where the craft is, no cut: the game's countdown from the gate
+  // the ring joins it at, the lake's air eased into the course's own and the clock turned to its hour within the countdown, so from the
+  // go the air and the light are the course's, as from its own start; the menu card's pick stays free flight. The hour it was is kept
+  // for the free flight after it (flyOn)
+  function joinCourse(ring) {
+    const course = courseOf(ring.id), A = airsOf(course);
+    endCard?.hide(); S.endShown = false;
+    for (const t of Object.values(TIPS)) svc()?.get?.('hint')?.drop?.(t.kind);   // a flight tip up or waiting goes: the HUD has the top centre
+    S.hourBack = ctx.hour(); ctx.glideHour?.(course.air.hour, PLAY.course.easeS);
+    easeTo(S.pro ? A.pro : A.arcade); S.launch = { ...S.launch, airs: A };
+    startGame(course, { next: ring.join, clock: course.joins[polar.id] ?? 0, from: ring });
+  }
+  // that course over (its card's Next, or the craft flown on past it): free flight again where the craft is, the lake's air and the
+  // hour it was joined at eased back in, the start rings back; down or crashed, a fresh launch at that hour (again: the clock back at
+  // once, as the veil comes down, so the ramp is the flight's own again)
+  function flyOn() {
+    endCard?.hide();
+    if (land.state !== 'aloft' && land.state !== 'flare') { self.again(); return; }
+    hourHome(PLAY.course.easeS);
+    dropCourse(); S.endShown = false;
+    easeTo(S.pro ? airs.pro : airs.arcade); S.launch = { ...S.launch, airs: null };
+  }
+  // the clock back to the hour a start ring's course was joined at, over s seconds (0: at once, for a cut under the veil), once: every
+  // way out of that course (its card's Next, a fresh launch, another craft from the ground, the boat) leaves the day where it was
+  function hourHome(s) {
+    if (S.hourBack == null) return;
+    ctx.glideHour?.(S.hourBack, s); S.hourBack = null;
   }
   function dropCourse() {
     if (!S.game) return;
@@ -525,6 +576,7 @@ export function createGliderPlayer(ctx) {
     // the end (the finish, a landing's score, or a crash's: courseDown) shows its card at once, or endS after a crash's hit
     if (G.view.state === 'end' && S.endAt == null) S.endAt = tReal + (land.state === 'crash' ? PLAY.course.endS : 0);
     if (S.endAt != null && tReal >= S.endAt && !S.endShown) courseCard();
+    if (G.view.state === 'end' && S.picked === '' && land.state === 'aloft' && tReal >= S.endAt + PLAY.course.flyOnS) { flyOn(); return; }
     const v = G.view, best = (ctx.bests?.() ?? {})[bestKey(S.course.id, G.craft, flightOf(S.pro))];
     hud?.paint(v, goalOf(S.course, G.craft, best ?? null));
     ctx.gates?.()?.setNext(v.state === 'end' ? -1 : v.next, dt);   // the next gate; a passed one fades on the step
@@ -545,7 +597,7 @@ export function createGliderPlayer(ctx) {
   // the flight picked up again after a cut (Try again, a respawn): the show, the landing and the hands cleared, the drawn pose the craft's
   function afterCut(c) {
     show.end(); sound.cut = 0; dials?.show(true);
-    land.reset(); ramp.reset(); held.clear(); poses.clear(); swing.reset(); cam.reset();
+    land.reset(); ramp.reset(); held.clear(); poses.clear(); swing.reset(); cam.reset(); watch.reset();
     S.down = 0; S.endShown = false; S.acc = 0;
     FM.poseOf(c, prev); FM.poseOf(c, cur); Object.assign(drawn, cur); fillDrawPose();
     lastCam.pos = null;
@@ -557,11 +609,11 @@ export function createGliderPlayer(ctx) {
     const G = S.game, v = G.view, key = bestKey(S.course.id, G.craft, flightOf(S.pro)), old = (ctx.bests?.() ?? {})[key] ?? null;
     const fresh = newBest(S.course, v, old);
     if (fresh) ctx.saveBest?.(key, v.result);
-    cardOf().show(courseEndModel({ course: S.course, view: v, best: fresh ? v.result : old, fresh, mode: flightOf(S.pro) }));
+    cardOf().show(courseEndModel({ course: S.course, view: v, best: fresh ? v.result : old, fresh, mode: flightOf(S.pro), free: S.picked === '' }));
   }
   const cardOf = () => (endCard ??= createEndCard({ onAgain: (m, other) => {
     endCard.hide();
-    if (m?.course) { if (other === 'next') self.startCourse(nextCourse(m.course).id); else self.retry(); }
+    if (m?.course) { if (other !== 'next') self.retry(); else if (S.picked === '') flyOn(); else self.startCourse(nextCourse(m.course).id); }
     else if (m?.crash && other == null) self.retry();
     else self.again(other === 'launch' ? null : other);
   }, onMenu: () => { endCard.hide(); ctx.openMenu?.(); } }));
@@ -595,6 +647,7 @@ export function createGliderPlayer(ctx) {
     doc?.documentElement?.toggleAttribute('data-glider-play', on);
     markShow();
     dials?.show(on);
+    if (!on) names?.paint(NO_RINGS);   // the frame paints them only while she flies
     svc()?.get?.('hint')?.away?.(on, (kind) => /(^|\.)glider(\.|$)/.test(kind ?? ''));
     svc()?.get?.('vesselPick')?.set?.(on ? 'glider' : 'halcyon', { quiet: true });
     if (!on) svc()?.get?.('calm')?.wake?.('all');
@@ -643,8 +696,10 @@ export function createGliderPlayer(ctx) {
     ramp.step(dt, held, keyCtl);
     touchFly(finger, globalThis.innerWidth ?? 1280, globalThis.innerHeight ?? 720, fingerCtl);
     mergeHands(ctl, keyCtl, padIn, fingerCtl);
-    // the scripted pilot's hands in a course (the arcade's only): the page test's and the captures'
-    if (S.auto && S.game && !S.pro && !off) { S.pilot.control(c, S.game.view, autoCtl); ctl.pitch = autoCtl.pitch; ctl.roll = autoCtl.roll; ctl.brake = autoCtl.brake; }
+    // the scripted pilot's hands in a course, or to a start ring in free flight (the arcade's only): the page test's and the captures'
+    const pilot = S.auto && !S.pro && !off ? (S.game ? S.pilot : S.toRing) : null;
+    if (pilot) { pilot.control(c, S.game?.view ?? RING_VIEW, autoCtl); ctl.pitch = autoCtl.pitch; ctl.roll = autoCtl.roll; ctl.brake = autoCtl.brake; }
+    if (S.ease && tReal >= S.ease.at) { air = S.ease.to; S.ease = null; }
     if (S.run) { stepRun(dt); return; }
     if (S.winch) { stepWinch(dt); return; }
     const sHeld = ctl.pitch <= -0.5;
@@ -722,6 +777,9 @@ export function createGliderPlayer(ctx) {
     if (land.cardDue(tReal) && !S.endShown && !S.game) { endCardShow(); if (ctx.veil && (land.end?.grade === 'settle' || land.end?.grade === 'water')) ctx.veil(0, PLAY.veilIn); }
     if (land.state === 'crash') { show.step(dt, tReal); if (show.cardDue && !S.endShown && !S.game) endCardShow(); }
     else if (land.state === 'aloft' || land.state === 'flare') { S.tFlight += dt; retries.push(c, S.tFlight); trail.step(dt, c.p.x, c.p.z); }
+    // free flight: the craft flown through a start ring begins its course
+    const through = land.state === 'aloft' && !S.veilT ? watch.step(rings(), c.p) : (watch.reset(), null);
+    if (through) joinCourse(through);
     if (S.game) {
       stepCourse(dt, c);
       // the hit's beat over: back at the last gate, already flying, under the retry's quick veil
@@ -749,7 +807,7 @@ export function createGliderPlayer(ctx) {
   }
   // on the ramp: a camera behind the pilot and over the wing, looking down the deck and out over the slope it falls to
   // back: within the ground kept clear behind the deck's top (HILL.backM: no car park there)
-  const RUN_CAM = Object.freeze({ back: 9, up: 3.6, ahead: 14, down: 4, fov: 55, clearM: 3 }), runCamRec = { pos: [0, 0, 0], target: [0, 0, 0], up: [0, 1, 0], fov: RUN_CAM.fov, near: 0.3 };
+  const RUN_CAM = Object.freeze({ back: 9, up: 3.6, ahead: 14, down: 1, fov: 60, clearM: 3 }), runCamRec = { pos: [0, 0, 0], target: [0, 0, 0], up: [0, 1, 0], fov: RUN_CAM.fov, near: 0.3 };
   function runCam() {
     const fx = Math.sin(drawn.heading), fz = -Math.cos(drawn.heading), C = RUN_CAM, R = runCamRec;
     R.pos[0] = drawn.x - fx * C.back; R.pos[2] = drawn.z - fz * C.back;
@@ -918,7 +976,7 @@ export function createGliderPlayer(ctx) {
       const up = land.state === 'aloft' || land.state === 'flare';
       endCard?.hide();
       if (up) veiled(() => begin(inPlace(POLARS[id])));
-      else veiled(() => begin(launch()));   // the search under the veil
+      else { hourHome(0); veiled(() => begin(launch())); }   // the search under the veil
       return true;
     },
     setView(to) { if (S.active && to !== cam.mode && cam.views.includes(to)) veiled(() => cam.view(to), PLAY.dipOut, PLAY.dipIn); },
@@ -950,7 +1008,7 @@ export function createGliderPlayer(ctx) {
       ctx.birds?.()?.setAir?.(null); ctx.birds?.()?.ridgeBeat?.(null);
       ctx.heli?.()?.glider?.(null);
       thermals.clearPins();
-      endCard?.hide(); show.end(); sound.cut = 0; dropCourse();
+      endCard?.hide(); show.end(); sound.cut = 0; dropCourse(); hourHome(0);
       apply(false); held.clear(); dropFinger(); padLook = null;
       // a relaunch or a change of view still under the veil is dropped with the flight; the veil it was lowering still lifts
       const falling = S.veilT != null || S.lift != null;
@@ -993,11 +1051,13 @@ export function createGliderPlayer(ctx) {
       veiled(() => beginCourse(c));
       return true;
     },
-    autopilot(on) { S.auto = !!on; },
+    // the scripted pilot's hands: in a course, and (ring: a course's id) to that course's start ring in free flight
+    autopilot(on, ring = null) { S.auto = !!on; const g = on && ring ? S.starts.find((q) => q.id === ring) : null; S.toRing = g ? createCoursePilot({ type: 'ring', gates: [g] }, { surfaceAt: surface }) : null; },
     runNow() { if (S.run) S.run.going = true; },   // the run down the ramp started, as a held W starts it (the page tests, the captures)   // the scripted pilot flies the course (the page test, the captures)
     again(other = null) {
       if (!S.active) return false;
       if (other) ctx.setCraft?.(other);
+      hourHome(0);   // a ring course's hour goes first: the search reads the lake's wind at the flight's own hour for its ramp
       veiled(() => { dropCourse(); begin(launch()); });   // the search under the veil, once the screen is dark
       return true;
     },
@@ -1027,6 +1087,7 @@ export function createGliderPlayer(ctx) {
       if (S.tip > 0 && !S.run && !S.winch) { S.tip -= dt; if (S.tip <= 0) tip(TIPS.bank); }   // the first flight's lines once flying
       if (S.brakeTip > 0 && !S.run && !S.winch) { S.brakeTip -= dt; if (S.brakeTip <= 0) tip(TIPS.brake); }
       const c = S.craft, V = FM.airspeed(c);
+      if (!S.ringTip && S.tFlight >= TIPS.ring.afterS && rings().some((g) => Math.hypot(g.at[0] - c.p.x, g.at[1] - c.p.y, g.at[2] - c.p.z) < TIPS.ring.withinM)) { S.ringTip = true; tip(TIPS.ring); }
       if (!S.flareTip && !S.winch && land.state === 'aloft' && sound.hAgl < TIPS.flare.belowM && !sound.overWater) { S.flareTip = true; tip(TIPS.flare); }
       if (!S.diveTip && c.p.y - S.launch.at.p.y >= TIPS.dive.climbM) { S.diveTip = true; tip(TIPS.dive); }
       S.climb += (c.v.y + c.w.y - S.climb) * (1 - Math.exp(-dt / 10));   // her climb over the last 10 s (the helicopter's aim)
@@ -1044,6 +1105,11 @@ export function createGliderPlayer(ctx) {
       S.shown = pose;
       ctx.render?.()?.update(pose, motes, nFx, lastCam.pos ?? undefined, (ctx.screenH?.() ?? 720) / 2 / Math.tan(((lastCam.fov ?? 50) * DEG) / 2));
       stepSmoke(dt, c);
+      // free flight's start rings and their names, from this frame's eye
+      const starts = rings();
+      ctx.gates?.()?.setStarts(starts);
+      names?.paint(named(starts), lastCam, ctx.aspect?.() ?? 16 / 9, globalThis.innerWidth ?? 1280, globalThis.innerHeight ?? 720,
+        (id) => medalOf(courseOf(id), polar.id, (ctx.bests?.() ?? {})[bestKey(id, polar.id, flightOf(S.pro))] ?? null));
       // the gusts the wing feels, drawn on the lake and the meadows from this frame's eye (render/gustDraw.js)
       const gd = ctx.gusts?.();
       if (gd) {
@@ -1128,7 +1194,7 @@ export function createGliderPlayer(ctx) {
       S.run = null; S.winch = null;   // flying from the pose: off any ramp or runway
       const c = S.craft, V = FM.airspeed(c), h = Math.sqrt(Math.max(0, V * V - climb * climb)); c.p.x = x; c.p.y = y; c.p.z = z; c.heading = heading; c.bank = bank; c.held = null; if (!S.pro) c.drop = 0;
       c.v.x = Math.sin(heading) * h; c.v.y = climb; c.v.z = -Math.cos(heading) * h;
-      FM.poseOf(c, prev); FM.poseOf(c, cur); Object.assign(drawn, cur); fillDrawPose(); cam.reset(); land.reset(); S.endShown = false;
+      FM.poseOf(c, prev); FM.poseOf(c, cur); Object.assign(drawn, cur); fillDrawPose(); cam.reset(); land.reset(); S.endShown = false; watch.reset();
       show.end(); endCard?.hide(); sound.cut = 0; dials?.show(S.active); poses.clear(); retries.clear(); S.tFlight = 0; retries.push(c, 0);
       return true;
     },
@@ -1143,9 +1209,9 @@ export function createGliderPlayer(ctx) {
       const v = run >= 0 ? [Math.sin(drawn.heading) * run, 0, -Math.cos(drawn.heading) * run] : [k.v.x + k.w.x * wn, k.v.y + k.w.y * wn, k.v.z + k.w.z * wn];
       return { x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, vx: v[0], vy: v[1], vz: v[2] };
     },
-    // a film take's course without its world marks (the gates, the banners, the target's rings: render/gates.js), or with them
-    // again; the course flies and scores on
-    marks(on) { if (ctx.film && S.course) ctx.gates?.()?.setCourse(on ? S.course : null); },
+    // a film take without the courses' world marks (a course's gates, banners and target rings: render/gates.js; free flight's start
+    // rings and their names, which then begin no course), or with them again; a course flies and scores on
+    marks(on) { if (!ctx.film) return; S.marks = !!on; if (S.course) ctx.gates?.()?.setCourse(on ? S.course : null, Math.max(0, S.game.view.next)); },
     hold(keys) { const c = held.has('KeyC'); held.clear(); for (const k of keys ?? []) held.add(k); if (!c && held.has('KeyC')) S.viewEdge = true; },   // the page tests' and captures' hands (C pressed: the next view)
     get hands() { return { roll: +ctl.roll.toFixed(3), pitch: +ctl.pitch.toFixed(3), finger: !!finger, pad: { roll: padIn.roll, pitch: padIn.pitch } }; },   // the merged command and its sources (the page tests)
     column: (y) => columnAt(y),   // the launch column's centre at height y (where the eagle circles), or null
@@ -1161,7 +1227,8 @@ export function createGliderPlayer(ctx) {
         crash: show.stats(), tFlight: +S.tFlight.toFixed(2), retries: S.retries, kept: retries.count, trees: canopy.trees,
         shown: S.shown ? { x: +S.shown.x.toFixed(1), y: +S.shown.y.toFixed(1), z: +S.shown.z.toFixed(1) } : null,
         eye: lastCam.pos ? { pos: [...lastCam.pos], target: [...lastCam.target], up: [...lastCam.up], fov: lastCam.fov } : null,
-        course: S.game ? { id: S.course.id, craft: S.game.craft, beat: !!S.beat, tones: [...S.tones], ...S.game.view } : null, gates: ctx.gates?.()?.stats ?? null,
+        course: S.game ? { id: S.course.id, craft: S.game.craft, beat: !!S.beat, tones: [...S.tones], joined: S.picked === '', ...S.game.view } : null, gates: ctx.gates?.()?.stats ?? null,
+        starts: rings().map((g) => g.id), names: names?.stats() ?? null,
         smoke: { on: smokeOn(), ...(ctx.smoke?.()?.stats ?? {}) } };
     },
   };

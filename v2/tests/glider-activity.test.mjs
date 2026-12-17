@@ -377,8 +377,9 @@ test('the menu card: a Glider row in the activity legend (its vignette, its line
 test('the first flight\'s lines: each kind a once-ever tip on the skipper\'s line, in the keys\' words and a finger\'s; the camera ▾ rows', () => {
   for (const t of Object.values(TIPS)) {
     assert.equal(LEAN_CLASS[t.kind], TIP_CLASS, `${t.kind}: a tip row`);
-    assert.ok(t.keys && t.touch && t.keys !== t.touch, `${t.kind}: both hands' words`);
+    assert.ok(t.keys && t.touch && (t.keys !== t.touch || t === TIPS.ring), `${t.kind}: both hands' words`);
   }
+  assert.equal(TIPS.ring.keys, 'Fly through a ring to start its course.'); assert.equal(TIPS.ring.touch, TIPS.ring.keys, 'the ring\'s line names no key: the same for a finger');
   assert.match(TIPS.bank.keys, /^A and D/); assert.match(TIPS.bank.touch, /right/); assert.match(TIPS.flare.keys, /hold S/); assert.match(TIPS.flare.touch, /drag down/); assert.match(TIPS.dive.keys, /^W to dive/); assert.match(TIPS.brake.keys, /^Arcade: hold Space to drop/); assert.match(TIPS.brake.touch, /second finger/);
   assert.deepEqual(viewsOf('hang').map((v) => v[0]), [...GCAM.views], 'the camera ▾ lists the rig\'s views');
 });
