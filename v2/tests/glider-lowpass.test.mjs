@@ -53,6 +53,19 @@ test('the lens: 56° low and fast, 50° at trim, 50° above 60 m, 50° under Red
   for (const hz of [30, 120]) { const o = run(hz, { V: 21 }, forest, 3); assert.ok(Math.abs(o.fov - ref.fov) < 0.02 && Math.abs(o.pos[1] - ref.pos[1]) < 0.05 && Math.abs(o.pos[2] - ref.pos[2]) < 0.05, `${hz} Hz`); }
 });
 
+test('a position jump skips the intervening forest and resumes at the new wing', () => {
+  const sw = createCrownSwish();
+  let reads = 0;
+  const top = () => { reads++; return 130; };
+  const fly = (x, z) => sw.step(1 / 30, { x, y: 131, z, vx: 0, vz: -30 }, top);
+  fly(-7000, 5000);
+  assert.equal(fly(3900, 2400).length, 0);
+  assert.equal(reads, 0);
+  let shots = 0;
+  for (let i = 1; i <= 60; i++) shots += fly(3900, 2400 - i).length;
+  assert.ok(reads > 0 && shots > 0);
+});
+
 test('the crown swish: one shot a crown abeam within 8 m, louder nearer, panned to its side; at most 6 a second; none over bare ground or high', () => {
   const fly = (y, top, s = 4, V = 20.8) => {
     const sw = createCrownSwish(), shots = [], out = [];

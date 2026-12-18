@@ -80,6 +80,13 @@ export function createCrownSwish(W = SWISH) {
       t += dt;
       const vh = Math.hypot(wing.vx, wing.vz);
       if (!last || !(vh > 0.5)) { last = { x: wing.x, z: wing.z }; return out; }
+      // A retry or a placement can skip kilometres. Only sweep the
+      // continuous track, allowing one cell for the step accumulator.
+      if (Math.hypot(wing.x - last.x, wing.z - last.z) > vh * dt + W.cellM) {
+        last.x = wing.x; last.z = wing.z;
+        times.fill(-Infinity);
+        return out;
+      }
       const ux = wing.vx / vh, uz = wing.vz / vh, C = W.cellM, R = W.nearM;
       const x0 = Math.min(last.x, wing.x) - R, x1 = Math.max(last.x, wing.x) + R, z0 = Math.min(last.z, wing.z) - R, z1 = Math.max(last.z, wing.z) + R;
       for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) {
