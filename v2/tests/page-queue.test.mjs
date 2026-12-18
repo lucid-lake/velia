@@ -48,3 +48,15 @@ test('time-sensitive pages finish alone before shared GPU work begins', async ()
   assert.deepEqual(order.slice(0, 4), ['msaaLive.page.mjs', 'end msaaLive.page.mjs', 'loadingFeel.page.mjs', 'end loadingFeel.page.mjs']);
   assert.deepEqual(out, inputs);
 });
+
+test('cost hints start slow files first without changing shards, isolation or the result order', async () => {
+  const files = ['short', 'medium', 'keyHelp.page.mjs', 'slow', 'new'];
+  const costs = new Map([['short', 2], ['medium', 20], ['slow', 90]]);
+  const order = [];
+  const result = await runQueue(files, 2, async f => { order.push(f); return f; }, costs);
+  assert.deepEqual(order, ['keyHelp.page.mjs', 'slow', 'medium', 'short', 'new']);
+  assert.deepEqual(result, files);
+  const serial = [];
+  await runQueue(files, 1, async f => serial.push(f), costs);
+  assert.deepEqual(serial, files);
+});

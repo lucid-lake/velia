@@ -25,11 +25,11 @@ fi
 BASE= TWICE= PAGES= REL=
 while [ $# -gt 0 ]; do
   case "$1" in
-    --base) BASE="$2"; shift ;;
+    --base) BASE="${2:?--base requires a revision}"; shift ;;
     --twice) TWICE="--twice --references" ;;
     --release) REL=1 ;;
     --v1|--no-v1|--skip-goldens) ;;   # the merge gate never runs v1 or goldens; --release always does
-    --pages) PAGES="$2"; shift ;;
+    --pages) PAGES="${2:?--pages requires selectors}"; shift ;;
     *) echo "gate: unknown argument $1"; exit 2 ;;
   esac
   shift
@@ -53,12 +53,24 @@ if [ -z "$BASE" ]; then
   fi
 fi
 MODE=merge; [ -n "$REL" ] && MODE=release
-mkdir -p renders
-n=$(ls renders/postmerge-[0-9][0-9][0-9].log 2>/dev/null | sed -E 's/.*-([0-9]{3})\.log/\1/' | sort -n | tail -1)
-n=$(printf '%03d' $((10#${n:-0} + 1)))
-LOG="renders/postmerge-$n.log"
-LANES="renders/postmerge-$n.lanes"   # one log and one result file per lane, joined into LOG at the end
-rm -rf "$LANES"; mkdir -p "$LANES"
+# Count exactly the files the runner will execute. An unmatched literal must
+# fail before launching the CPU lanes, even if it resembles a shell glob.
+page_args=(--app v2)
+if [ -n "$PAGES" ] && [ -z "$REL" ]; then
+  read -r -a selectors <<< "$PAGES"
+  if [ "${#selectors[@]}" = 0 ]; then echo "gate: empty page selection"; exit 2; fi
+  for word in "${selectors[@]}"; do
+    case "$word" in -*) echo "gate: invalid page selector $word"; exit 2 ;; esac
+  done
+  page_args+=("${selectors[@]}")
+fi
+if [ -n "$PAGES" ] || [ -n "$REL" ]; then
+  listing=$(node tools/test_pages.mjs --list "${page_args[@]}") || exit 2
+  npages=$(printf '%s\n' "$listing" | wc -l)
+fi
+prefix=$(node tools/lib/gateRun.mjs) || exit 2
+LOG="$prefix.log"
+LANES="$prefix.lanes"
 echo "gate: $(git log --oneline -1 | cut -c1-80) ($MODE) → $LOG"
 echo "== gate $(date '+%F %T') ${START_SHA:0:8} base $BASE $MODE" > "$LOG"
 echo "uptime: $(uptime)" | tee -a "$LOG"
@@ -101,20 +113,19 @@ BUILD_PID=$!
 wait $BUILD_PID
 if grep -q PASS "$LANES/build_v2.res"; then run dist-smoke $LANE_S node tools/dist-smoke.mjs dist-v2; else skip dist-smoke; fi
 if [ -n "$REL" ]; then run goldens:v1 $LANE_S node tools/goldens.mjs; fi
-if [ -n "$REL" ]; then   # every page file
-  npages=$(ls v2/tests/pages/*.page.mjs | wc -l)
-  run pages $(( (npages + 1) * PAGE_S )) node tools/test_pages.mjs --app v2 --jobs="$PAGE_JOBS" --rerun-failed
-elif [ -n "$PAGES" ]; then
-  npages=$(ls v2/tests/pages/*.page.mjs | grep -cE "$(echo $PAGES | tr ' ' '|')")
-  run pages $(( (npages + 1) * PAGE_S )) node tools/test_pages.mjs --app v2 --jobs="$PAGE_JOBS" --rerun-failed $PAGES
+if [ -n "$PAGES" ] || [ -n "$REL" ]; then
+  run pages $(( (npages + 1) * PAGE_S )) node tools/test_pages.mjs --jobs="$PAGE_JOBS" --rerun-failed "${page_args[@]}"
 fi
 wait $NODE_PID
 
 SUMMARY= FAILED=0
-for lane in test:v2 goldens:v2 build:v2 scrub air-pack dist-smoke v1 classic goldens:v1 pages; do
+required="test:v2 build:v2 scrub air-pack dist-smoke"
+if [ -n "$REL" ]; then required="$required goldens:v2 v1 classic goldens:v1"; fi
+if [ -n "$PAGES" ] || [ -n "$REL" ]; then required="$required pages"; fi
+for lane in $required; do
   f="$LANES/${lane//:/_}"
   [ -f "$f.log" ] && cat "$f.log" >> "$LOG"
-  [ -f "$f.res" ] || continue
+  if [ ! -s "$f.res" ]; then FAILED=1; SUMMARY="$SUMMARY $lane MISSING ·"; continue; fi
   res=$(cat "$f.res")
   case "$res" in *" PASS "*|*" SKIP") ;; *) FAILED=1 ;; esac
   SUMMARY="$SUMMARY $res ·"
