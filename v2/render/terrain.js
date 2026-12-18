@@ -52,7 +52,7 @@ import { ROCK_DETAIL_WGSL } from './rockDetail.js';
 import { DRAPE_FINE, DRAPE_FINE_WGSL } from './drapeFine.js';   // the air drape near the eye: the photo's own fine structure
 import { MEADOW_WGSL } from './meadow.js';   // the meadows' ground layer (kinds, gaps, sheen, the gusts' waves)   // feat/v2-look-ponlai: the close rock (hex-tiled CC0 rock inside 40 m)
 import { GUST_DRAW_WGSL, createGustDraw } from './gustDraw.js';
-import { fieldClearings } from '../sim/glider/airfield.js';   // Lake Tahoe Airport's field and its club's yard: mown grass to the trees   // the glider's gusts on the meadows (zero while nothing flies)
+import { fieldClearings } from '../sim/airfieldGround.js';   // Lake Tahoe Airport's field and its club's yard: mown grass to the trees   // the glider's gusts on the meadows (zero while nothing flies)
 import { DRAPE } from '../terrain/photo.js';   // the air drape's tier records (render/ground.js loadDrape)
 
 // M5d (2026-11-13): v1's granite relief (src/terrain-mesh.js normalNode: a 3-D noise's gradient bends the rock's normal
@@ -68,7 +68,7 @@ const ROCK_LIFT_FACE = Object.freeze([0.6, 0.9]);
 // slabs and domes of the west shore's peaks lie at those slopes, while the soil that read as old snow lies lower and gentler
 const ROCK_LIFT_HIGH = Object.freeze({ slope: Object.freeze([0.25, 0.5]), h: Object.freeze([300, 500]) });
 
-// Lake Tahoe Airport's cleared ground (sim/glider/airfield.js fieldClearings: the field threshold to threshold and the club's yard):
+// Lake Tahoe Airport's cleared ground (sim/airfieldGround.js fieldClearings: the field threshold to threshold and the club's yard):
 // the trees stand only past its edge, so all of it inside is the field's mown grass, never the forest floor or the pines' duff the
 // cover and the photo would give it, and its banks up to the stand too (the open embankment past the taxiway read as a grey strip of
 // floor); edge: the grass fades into the ground beyond from edge[0] m inside the clearing's edge to edge[1] m past it, under the
