@@ -37,7 +37,6 @@ export const SETTINGS = {
   glider: 'hang',            // the glider the Glider activity flies (v2: the menu card's craft row, v2/ui/chart/panelPlan.js): hang | para | sailplane
   gliderCourse: 'narrows',   // the glider's course picked on the menu card (v2/sim/flightCourses.js ids; v2/ui/chart/panelPlan.js): '' free flight; a first visit flies The Narrows' ring run
   gliderBests: {},           // the glider courses' bests on this device, { 'course:craft': s or points } (v2/ui/gliderGame.js bestKey)
-  gliderSmoke: false,        // the glider's wingtip smoke, G in flight (v2/render/wingSmoke.js): off until the player turns it on
   launchRun: false,          // the glider's run down the ramp was seen once (v2/sim/hillLaunch.js; living/gliderPlayer.js release sets it): from then on R or Space during the run releases at once
   launchWinch: false,        // the sailplane's winch launch was seen once (v2/sim/glider/airfield.js): from then on R or Space starts already flying
   birthplace: '',            // where a sail starts (v2/sim/birthplace.js): '' none picked yet (the first visit's row, Off Fannette; an old 'tessie' reads as it), or a row id of the waters' birthplaces (an old 'random' reads as the first); ?birth= wins for one load

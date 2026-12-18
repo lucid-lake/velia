@@ -3,7 +3,7 @@
 // the production build, each frame's interval recorded, reported as the median, the 95th percentile and the counts over 33 ms and
 // 100 ms. The air layers' frame contract (each from-above layer measured alone, A against B on the same path) reads it.
 //   node tools/air-budget.mjs [--browser chrome|safari] [--scenes forest,lake,emerald,town] [--seconds 30] [--off forest]
-//                             [--dist dist-v2] [--headless] [--quality <level>] [--smoke] [--gpu] [--passes cloud-key,water] [--query clouds=0] [--out renders/air-budget/<name>.json]
+//                             [--dist dist-v2] [--headless] [--quality <level>] [--gpu] [--passes cloud-key,water] [--query clouds=0] [--out renders/air-budget/<name>.json]
 //   --off <layer,...>   measurement only: the same path flown twice in the same page, all layers, then those scene draws dropped
 //                       (__velia.setLayers, main.js ?layers=), so a layer's cost is the difference; never a player's setting
 //                       (the forest's air parts apart: canopymap, the map's rebuilds and the terrain's read of it; airfloor, the
@@ -11,7 +11,6 @@
 //                       depth and long wakes)
 //   --query <a=b&c=d>   measurement only: rows added to every scene's URL (an A/B of a page flag, ?clouds=0: the clouds' cost)
 //   --quality <level>   the ladder pinned at a level (?quality=; 2 is a tablet's Battery, the iPad tier)
-//   --smoke             the glider's wingtip smoke on (the player's G choice saved), so --off smoke measures its draw
 //   --gpu               the GPU timer on (?gputime=1): each run also reports the GPU's work a frame, sampled every 50 ms (median, p25,
 //                       mean); with --off, a last run flips the layers every 400 ms and books the work to each side (the A/B
 //                       under the same GPU clocks: the timer's frames swing by milliseconds with the clock, a layer's cost does not)
@@ -35,17 +34,17 @@ const argv = process.argv.slice(2);
 const opt = (k, d = null) => { const i = argv.indexOf(`--${k}`); return i < 0 ? d : argv[i + 1]; };
 const BROWSER = opt('browser', 'chrome'), SECONDS = +opt('seconds', 30), DIST = resolve(ROOT, opt('dist', 'dist-v2'));
 const SCENES = (opt('scenes') ?? Object.keys(AIR_SCENES).join(',')).split(',').filter((s) => AIR_SCENES[s]);
-const OFF = (opt('off') ?? '').split(',').filter(Boolean), QUALITY = opt('quality'), SMOKE = argv.includes('--smoke'), GPU = argv.includes('--gpu'), QUERY = opt('query');
+const OFF = (opt('off') ?? '').split(',').filter(Boolean), QUALITY = opt('quality'), GPU = argv.includes('--gpu'), QUERY = opt('query');
 const PASSES = (opt('passes') ?? '').split(',').filter(Boolean);
 for (const l of OFF) if (!LAYERS.includes(l)) { console.error(`air-budget: no layer ${l} (${LAYERS.join(', ')})`); process.exit(2); }
 if (!existsSync(resolve(DIST, 'index.html'))) { console.error(`air-budget: no build in ${DIST} (npm run build:v2 first)`); process.exit(2); }
 if (BROWSER === 'chrome') needChrome('air-budget');
 
 // the recorder, as the page's first script
-function recorder(o) {
+function recorder() {
   try { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }); } catch { /* kept */ }
   // the settings under both spellings of their key (the build stores them under its public one)
-  const seen = JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, ...(o.smoke ? { gliderSmoke: true } : {}) });
+  const seen = JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true });
   try { for (const k of ['lakeshore.settings.v1', 'velia.settings.v1']) localStorage.setItem(k, seen); } catch { /* blocked */ }
   const N = 1 << 17, T = new Float64Array(N); let n = 0;
   const R = window.__rec = { marks: {}, beats: [], errors: [] };
@@ -66,7 +65,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 const server = createServer((req, res) => {
   let path;
   try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
-  if (path === '/__rec.js') { res.writeHead(200, { 'content-type': TYPES['.js'], 'cache-control': 'no-store' }); res.end(`(${recorder})(${JSON.stringify({ smoke: SMOKE })});`); return; }
+  if (path === '/__rec.js') { res.writeHead(200, { 'content-type': TYPES['.js'], 'cache-control': 'no-store' }); res.end(`(${recorder})();`); return; }
   if (path.endsWith('/')) path += 'index.html';
   const file = resolve(DIST, '.' + path);
   if (!(file.startsWith(DIST + sep)) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404).end(); return; }

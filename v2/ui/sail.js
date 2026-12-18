@@ -748,10 +748,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     music: music ? () => music.player : () => null,
     radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
     sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => saveMute(music.core.toggleMute(), settings) } : null,   // the sheet's sound on/off (M went)
-    // the craft in the sub-mode's place while a played thing flies one of its crafts: its mark and word, its menu the crafts, then
-    // the wingtip smoke's on/off row
-    craft: { now: () => ownCrafts()?.craftId ?? null, list: () => (ownCrafts()?.crafts ?? []).map(([id, word, mark]) => [id, word, markPaths(mark)]), go: (id) => ownCrafts()?.switchCraft(id),
-      smoke: () => ownCrafts()?.smoking ?? null, toggleSmoke: () => ownCrafts()?.toggleSmoke() },   // the wingtip smoke's row, lit while it smokes (G)
+    // the craft in the sub-mode's place while a played thing flies one of its crafts: its mark and word, its menu the crafts
+    craft: { now: () => ownCrafts()?.craftId ?? null, list: () => (ownCrafts()?.crafts ?? []).map(([id, word, mark]) => [id, word, markPaths(mark)]), go: (id) => ownCrafts()?.switchCraft(id) },
     swap: feature('extraModes').on && { home: true, to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() && !services.get('played')?.played },   // Sail ⇄ Cruise in place; dropped in a race and while another thing is played
     wind: () => ownCrafts()?.courseWind ?? bayWind() });   // the bay's wind (the levels' own reference, the debug line's); a glider course's own while one is flown
   // the conditions the panel's float plan reads and sets (ui/chart/panelPlan.js): the ship's clock, the weather and the wind, the

@@ -68,11 +68,9 @@ test('no removed key on any tab, and no key twice on one tab', () => {
   const GONE = ['KeyG', 'KeyK', 'KeyU', 'KeyL', 'KeyO', 'KeyV', 'Backquote', 'Slash', 'Digit0', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'];
   for (const [name, rows] of Object.entries(tabs)) {
     const codes = rows.flatMap((r) => r.codes);
-    for (const c of GONE) if (!(name === 'glider' && c === 'KeyG')) assert.ok(!codes.includes(c), `${name}: no ${c}`);   // G is the glider's smoke alone
+    for (const c of GONE) assert.ok(!codes.includes(c), `${name}: no ${c}`);
     assert.deepEqual(codes.filter((c, i) => codes.indexOf(c) !== i), [], `${name}: each key once`);
   }
-  assert.ok(tabs.glider.some((r) => r.id === 'g-smoke' && r.codes.join() === 'KeyG'), 'G: the glider\'s wingtip smoke');
-  assert.match(tabs.glider.find((r) => r.id === 'g-smoke')?.g ?? '', /off until you turn it on/, 'G: the smoke off until the player turns it on, in a course too');
   assert.ok(tabs.sail.some((r) => r.codes.includes('KeyM')), 'M: the moor');
   assert.ok(tabs.sail.some((r) => r.id === 'nav' && r.codes.join() === 'KeyN'), 'N: NAV');
   assert.ok(!tabs.sail.some((r) => r.codes.includes('Digit1')), 'no 1 in Sail (1 is her dash)');
@@ -134,9 +132,9 @@ test('v2 no longer reads v1\'s keys sheet', () => {
   assert.deepEqual(hits.map((f) => f.slice(V2.length + 1)), []);
 });
 
-test('the glider\'s tab: its keys (bank, dive and climb, the way down, view, smoke, try again) and T where it is playable, first when it is played; a finger\'s and a pad\'s way beside them', () => {
+test('the glider\'s tab: its keys (bank, dive and climb, the way down, view, try again) and T where it is playable, first when it is played; a finger\'s and a pad\'s way beside them', () => {
   for (const r of KEY_GLIDER.rows) for (const c of r.codes) assert.ok(GLIDER_KEYS.has(c), `${r.id} ${c}: a key the glider takes`);
-  assert.deepEqual(KEY_GLIDER.rows.map((r) => `${r.k.join(' ')} ${r.v}`), ['A D bank', 'W S dive, climb', 'Space come down', 'C next camera', 'G wingtip smoke', 'R try again']);
+  assert.deepEqual(KEY_GLIDER.rows.map((r) => `${r.k.join(' ')} ${r.v}`), ['A D bank', 'W S dive, climb', 'Space come down', 'C next camera', 'R try again']);
   assert.match(rowById('g-pitch').g, /dive buys speed.*S flares/);
   assert.match(rowById('g-brake').g, /airbrakes.*drogue.*big ears/);
   const off = keysPageHtml({ tessie: true });
@@ -144,7 +142,7 @@ test('the glider\'s tab: its keys (bank, dive and climb, the way down, view, smo
   assert.deepEqual(keyTable({ glider: true }).foot.map((r) => r.id), ['menu', 'help', 'switch'], 'T in the foot where only the glider is playable');
   const on = keysPageHtml({ tessie: true, glider: true });
   assert.match(on, /id="tab-keys-glider"[^>]*>Glider</);
-  for (const id of ['g-bank', 'g-pitch', 'g-brake', 'g-view', 'g-smoke', 'g-again']) assert.match(on, new RegExp(`data-row="${id}"`));
+  for (const id of ['g-bank', 'g-pitch', 'g-brake', 'g-view', 'g-again']) assert.match(on, new RegExp(`data-row="${id}"`));
   assert.ok(/aria-selected="true" data-tab="keys"/.test(on), 'Sail first on the boat');
   const flying = keysPageHtml({ tessie: true, glider: true, played: 'glider' });
   assert.ok(/aria-selected="true" data-tab="glider"/.test(flying) && /data-tp="glider">/.test(flying), 'the glider\'s tab first while it is flown');

@@ -1,40 +1,6 @@
-// The wingtip smoke (G while you fly, or the craft menu's Wingtip smoke row; off until the player turns it on): from each wingtip of the
-// flown craft (the paraglider's two canopy tips) a thin, near-black thread, as an air show's smoke cartridges lay it. The trail lies
-// in the air the wing flew through: each point drifts with the wind it was laid in (the air's mean wind and a share of its gust), sinks a
-// little with the tip vortex, curls as it ages (layered smooth noise along the trail: straight from the tip, then fine, dense, uneven
-// crinkles that grow over 1 to 12 s, cells 0.3 to 3.5 m and a reach of 5 to 13 cm each, plus a jagged wobble sized in screen pixels (smokeScreen) and a ragged edge (smokeRag) so the
-// character survives chase and far range, the two finest with straight sides and corners, the fine ones first, no
-// large meander; the longest cells shared by both tips), puffs and breaks up along its length (its width in cells down to 0.35 m, its
-// density and its edge's ragged width in cells of 0.13 and 1.1 m, the finest dropped where they fall under a pixel), thickens to about
-// four times its birth width and fades out 22 to 38 s after it was laid; near the ring's capacity its oldest points fade so a
-// fast craft's trail never ends in a hard cut. Lit by the sky and a dimmed sun whose forward scattering is capped, its light and the
-// haze in front of it both greyed to a neutral, so a backlit or golden trail stays dark grey, never orange or tan; the land's
-// share of the aerial perspective (as the ground behind it). Drawn as a soft line: an opaque, near-black core of at most maxPx a side at
-// any depth and a feathered edge that alone the grain and the rag thin, so it reads dark over the forest and against a bright sky; the stretch nearest the eye keeps most of its alpha (smokeNear)
-// and its width capped, so a chase camera sees a dark thread, never a band; far off, thinner than its floor, it fades by a low power of the share it covers, so a distant thread
-// stays a faint dark line. Its blend leaves the share of the frame it does not cover in the frame's alpha, and the sun's rays (render/sunRays.js)
-// add their light scaled by that alpha: the rays are drawn after the scene from its depth, which the smoke does not write, so
-// without it the haze behind a backlit thread was lit over it (a solid black thread read 0.75 of the sky).
-// ONE pipeline ('glider-smoke', in the glider's group) and one instanced draw of every segment of both tips' ribbons, each segment
-// drawn as SMOKE.sub pieces so the curls are round; the points live in a GPU ring (SMOKE.slots a tip), each written once as it is laid
-// (one small writeBuffer), and every motion above is computed in the vertex shader from the point's age, so the CPU steps no particle.
-// Nothing is recorded once the last trail has faded.
-//   wingTips(pose, out) → out   pure: the two tips' world points [lx, ly, lz, rx, ry, rz] for a drawn pose (render/glider.js update's)
-//   smokeWidth(age) → m, smokePuff(s, k) → { w, a }, smokeLit(sky, sun, mu) → [r, g, b], smokeKink(s, age, k) → [across, up] m, smokeScreen(s, age, k, mpp, k720) → [across, up] m, smokeRag(s, k, mpp, k720) → { a, edge },
-//   smokeInk(s0, s1, age, k) → 0..1, smokeGrain(s, k, fine) → { a, edge }, smokeFine(px) → 0..1, smokePx(w, depth, fy, resY) → { half, wide, alpha }, smokeNear(dist) → 0..1,
-//   smokeSeen(lit, T, inS) → [r, g, b]
-//                        the shader's twins (the tests hold them): the trail's width at an age (s); the width and alpha factors of its
-//                        puffs at s m along tip k's trail; its lit colour before the air (sky: LIGHT.sky.rgb, sun: the sun's light
-//                        there, mu: the cosine between the view and the sun); the wobble's offset at s m along tip k's trail (smokeScreen: the one sized on the screen, a pixel mpp m across there); the alpha
-//                        a piece of it keeps as the wobble stretches it; its drawn core half width and its whole half width (the
-//                        feather too) in pixels at a view depth (fy: the projection's y scale) and the alpha its floor leaves; the
-//                        share of its alpha kept at dist m from the eye; its colour through the air; the density and edge factors of its grain; the share
-//                        of the finest grain kept
-//   const S = createWingSmoke({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat })
-//   S.update(now, lay)   each frame: now the flight's clock (s); lay { tips, s, dir, drift } while it smokes, else null: tips the
-//                        wingTips points, s the distance flown through the air (m), dir the trail's axis [x, z] (unit, the way the
-//                        wing flies through the air), drift the wind the new point drifts with [x, z] (m/s)
-//   S.draw(pass, c)      scene.clear, frame bind group 0 already set     S.free()   air mode left: the ring given back      S.stats
+// Short-lived wingtip condensation. The two tip positions, wind and strength at
+// deposition travel together in a GPU ring. Old wisps drift and dissipate even
+// after roll-out. The internal smoke layer remains available for A/B captures.
 import { ATMO_WGSL, SKY_READ, AP_READ, LAND_LOOK } from './sky.js';
 import { poseRows } from '../sim/kayak-clip.js';
 import { canopyRows, SAIL_FLEX, FLEX } from './glider.js';
@@ -44,39 +10,26 @@ import { wingAt } from './sailplaneMesh.js';
 
 const BUF = globalThis.GPUBufferUsage ?? { COPY_DST: 8, UNIFORM: 64, STORAGE: 128 };
 const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
-// slots: points a tip in the ring; spacingM: a point each spacingM flown through the air, perFrame at most in one frame; sub: the pieces
-// each segment is drawn in (the curls evaluated along it); breakM: a jump this far (a relaunch, a retry) starts a new trail; lifeS: its
-// fade's end, varying along the trail over lifeM; w: the width (m) from w[0] to w[1] with time constant wS, its alpha falling as (w[0] / w)
-// to the power spread as it widens; alpha: the core's opacity (opaque: the puffs thin it, the grain and the rag its feather);
-// tail: the oldest share of the ring that fades out; curl: the layered smooth noise the trail wobbles with (each layer's
-// cells lambda m apart along the trail, its reach m, grown over s seconds; the layers from sharedM up are the same for both tips, the
-// finer ones each tip's own, their strength varying along the trail over patchM); screen: a jagged wobble sized on the screen, so it survives
-// distance: cells lambda m long (straight sides and corners), each at most px pixels (at 720 lines) of reach and at most slope of its cell's length, kept only while its cell is between showPx[0] and
-// showPx[1] pixels long and again hidden from hidePx[0] to hidePx[1] (finer is sub-pixel, coarser a meander), grown over s seconds; puff: the density
-// along the trail (two layers lambda m apart, weights k), the width from w[0] to w[1] times and the alpha from a[0] to a[1] times as it
-// thins and puffs; sink: the vortex's
-// descent (m/s, decaying over tauS); gust: the share of the air's gust a point keeps; albedo (linear): the smoke's near-black neutral grey; g:
-// its forward scattering, the phase capped at hgMax; sun0 + sunK × phase: the sun's share; nearM: the trail fades in
-// between these two distances from the eye; minPx, maxPx: its core's half width floor (its alpha
-// falls under it, as the share it covers to the power thinPow) and ceiling in pixels at 720 lines, so the near end by a chase camera
-// stays a line, never a band, and a far thread a faint dark line; featherPx: the soft edge beyond the core, flat × the core the share of it that is
-// full; grain: the density (lambda m cells, weights k, alpha a[0] to a[1] times) and the core's width (edge[0] to edge[1] times) breaking up
-// along the trail, rag: the edge's ragged width (edge) and the density (a) varying by that share in cells of px pixels, whatever the range;
-// finepx the on-screen size (px) of its finest cell between which that layer fades in; nearMin: the share of its alpha kept at the eye; jagged: the finest curl
-// layers with straight sides; inkMin: the least share of
-// its alpha a piece keeps as its curls stretch it (smokeInk); air: the share of the aerial perspective it takes (the land's)
-export const SMOKE = Object.freeze({ slots: 3072, spacingM: 0.5, perFrame: 64, sub: 4, breakM: 30, lifeS: Object.freeze([22, 38]), lifeM: 70,
-  w: Object.freeze([0.08, 0.3]), wS: 10, spread: 0.2, alpha: 1, tail: 0.2,
-  curl: Object.freeze({ lambda: Object.freeze([0.3, 0.5, 0.8, 1.5, 3.5]), m: Object.freeze([0.05, 0.08, 0.12, 0.13, 0.08]),
-    s: Object.freeze([1, 2, 4, 7, 12]), sharedM: 3, patchM: 23, jagged: 2 }),
-  screen: Object.freeze({ lambda: Object.freeze([0.3, 0.6, 1.2, 2.4, 4.8, 9.6]), px: 5, slope: 0.7, showPx: Object.freeze([1.5, 3]), hidePx: Object.freeze([24, 48]), s: 0.25 }),
+// A visual proxy for low pressure over a loaded wing. Rain lowers the
+// threshold. A gust or shallow course correction alone should leave no trace.
+export function vaporTarget(bank, load = 1, weather) {
+  const wet = weather?.on > 0.5 ? Math.min(1, Math.max(0, weather.rain ?? 0)) : 0;
+  const turn = smooth(28 - 9 * wet, 41 - 6 * wet, Math.abs(bank) * 180 / Math.PI);
+  const pull = smooth(1.38 - 0.15 * wet, 1.85 - 0.2 * wet, load);
+  return Math.max(turn * smooth(0.65, 1.05, load), pull) * (0.72 + 0.28 * wet);
+}
+
+export const SMOKE = Object.freeze({ slots: 512, spacingM: 0.5, perFrame: 64, sub: 2, breakM: 30, lifeS: Object.freeze([1.8, 3.6]), lifeM: 7,
+  w: Object.freeze([0.085, 0.46]), wS: 1.15, spread: 0.46, alpha: 0.28, tail: 0.2,
+  curl: Object.freeze({ lambda: Object.freeze([0.85, 1.8, 4.5]), m: Object.freeze([0.07, 0.15, 0.2]),
+    s: Object.freeze([0.9, 1.3, 1.8]), sharedM: 3, patchM: 14 }),
   rag: Object.freeze({ px: 3, edge: 0.3, a: 0.15 }),
   grain: Object.freeze({ lambda: Object.freeze([0.13, 1.1]), k: Object.freeze([0.6, 0.4]), a: Object.freeze([0.8, 1]), edge: Object.freeze([0.75, 1]) }),
-  puff: Object.freeze({ lambda: Object.freeze([0.35, 1.1, 3.7]), k: Object.freeze([0.35, 0.4, 0.25]), w: Object.freeze([0.8, 1.25]), a: Object.freeze([0.92, 1]) }),
+  puff: Object.freeze({ lambda: Object.freeze([0.6, 1.6, 3.7]), k: Object.freeze([0.35, 0.4, 0.25]), w: Object.freeze([0.66, 1.5]), a: Object.freeze([0.38, 1]) }),
   sink: Object.freeze({ ms: 0.45, tauS: 9 }), gust: 0.3,
-  albedo: Object.freeze([0.008, 0.008, 0.008]), g: 0.35, hgMax: 0.1, sun0: 0.015, sunK: 0.25, nearM: Object.freeze([3, 10]), nearMin: 0.85,
-  minPx: 1.6, maxPx: 2.5, thinPow: 0.12, inkMin: 0.6, featherPx: 1.4, flat: 0.8, finepx: Object.freeze([0.8, 2.5]), air: LAND_LOOK.hazeK });
-const REC = 4;   // vec4s a slot: (left point, t0), (left drift x z, s, dir angle + break), the same for the right
+  albedo: Object.freeze([0.78, 0.87, 0.98]), g: 0.35, hgMax: 0.1, sun0: 0.15, sunK: 1.4, nearM: Object.freeze([3, 10]), nearMin: 0.04,
+  minPx: 0.65, maxPx: 3.5, thinPow: 0.85, inkMin: 0.6, featherPx: 1.4, flat: 0, finepx: Object.freeze([0.8, 2.5]), air: LAND_LOOK.hazeK });
+const REC = 5;   // vec4s a slot: (left point, t0), (left drift x z, s, dir angle + break), the same for the right, shared strength
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
 
 // each craft's right tip in its wing frame (x out, y up, z aft): the hang glider's tip at its mid chord, the paraglider's canopy tip on
@@ -131,21 +84,8 @@ export function smokeKink(s, age, k, S = SMOKE) {
   const C = S.curl, tip = 131 * k, patchy = 0.65 + 0.35 * curl1(s / C.patchM + tip + 5), o = [0, 0];
   C.lambda.forEach((l, i) => {
     const own = l < C.sharedM, seed = (own ? tip : 0) + 17 * i, g = C.m[i] * (1 - Math.exp(-age / C.s[i])) * (own ? patchy : 1);
-    const n = i < C.jagged ? lin1 : curl1;
+    const n = curl1;
     o[0] += n(s / l + seed) * g; o[1] += n(s / l + seed + 61) * g;
-  });
-  return o;
-}
-// the screen-sized wobble's offset (across, up; m) at s m along tip k's trail at an age (s), where a pixel is mpp m across at that depth
-// (k720: the lines over 720, at least 1): each octave's reach is a fixed count of pixels, so it reads the same at any range, and it is kept only
-// while its cells are a few to a few tens of pixels long: the shader's screenKink
-export function smokeScreen(s, age, k, mpp, k720 = 1, S = SMOKE) {
-  const C = S.screen, tip = 131 * k, o = [0, 0], grow = 1 - Math.exp(-age / C.s);
-  C.lambda.forEach((l, i) => {
-    const c = l / (mpp * k720), w = smooth(C.showPx[0], C.showPx[1], c) * (1 - smooth(C.hidePx[0], C.hidePx[1], c));
-    if (w <= 0) return;
-    const seed = tip + 23 * i + 200, g = w * Math.min(C.px, C.slope * c) * k720 * mpp * grow;
-    o[0] += lin1(s / l + seed) * g; o[1] += lin1(s / l + seed + 61) * g;
   });
   return o;
 }
@@ -188,7 +128,7 @@ export const smokeNear = (dist, S = SMOKE) => { const t = Math.min(Math.max((dis
 // shader's last line
 export const smokeSeen = (lit, T, inS, S = SMOKE) => { const t = lumOf(T), g = lumOf(inS); return lit.map((v) => v * (1 + (t - 1) * S.air) + g * S.air); };
 
-const CURL = SMOKE.curl, SCREEN = SMOKE.screen, RAG = SMOKE.rag, PUFF = SMOKE.puff, GRAIN = SMOKE.grain;
+const CURL = SMOKE.curl, RAG = SMOKE.rag, PUFF = SMOKE.puff, GRAIN = SMOKE.grain;
 export const SMOKE_WGSL = (fs) => `diagnostic(off, derivative_uniformity);
 ${fs}
 @group(0) @binding(0) var<uniform> F: Frame;
@@ -225,18 +165,10 @@ fn kinkAt(s: f32, age: f32, k: u32) -> vec2f {
   var o = vec2f(0.0);
 ${CURL.lambda.map((l, i) => {
     const own = l < CURL.sharedM, seed = own ? `tip + ${f(17 * i)}` : f(17 * i);
-    const n = i < CURL.jagged ? 'lin1' : 'curl1';
+    const n = 'curl1';
     return `  o += vec2f(${n}(s / ${f(l)} + ${seed}), ${n}(s / ${f(l)} + ${seed} + 61.0)) * ${f(CURL.m[i])}`
       + ` * (1.0 - exp(-age / ${f(CURL.s[i])}))${own ? ' * patchy' : ''};`;
   }).join('\n')}
-  return o;
-}
-// the screen-sized wobble (across, up; m) at s m along tip k's trail, a pixel being mpp m across there (k720: the lines over 720)
-fn screenKink(s: f32, age: f32, k: u32, mpp: f32, k720: f32) -> vec2f {
-  let tip = 131.0 * f32(k); let grow = 1.0 - exp(-age / ${f(SCREEN.s)});
-  var o = vec2f(0.0);
-${SCREEN.lambda.map((l, i) => `  { let c = ${f(l)} / (mpp * k720); let w = smoothstep(${f(SCREEN.showPx[0])}, ${f(SCREEN.showPx[1])}, c) * (1.0 - smoothstep(${f(SCREEN.hidePx[0])}, ${f(SCREEN.hidePx[1])}, c));
-    if (w > 0.0) { let q = s / ${f(l)} + tip + ${f(23 * i + 200)}; o += vec2f(lin1(q), lin1(q + 61.0)) * (w * min(${f(SCREEN.px)}, ${f(SCREEN.slope)} * c) * k720 * mpp * grow); } }`).join('\n')}
   return o;
 }
 // the puffs at s m along tip k's trail: (width, alpha) factors, denser where wider
@@ -273,7 +205,7 @@ fn pointAt(k: u32, j: u32) -> Pt {
   let life = ${f(SMOKE.lifeS[0])} + ${f(SMOKE.lifeS[1] - SMOKE.lifeS[0])} * (0.5 + 0.5 * curl1(o.s / ${f(SMOKE.lifeM)} + tip));
   let n = u32(U.now.z);
   let back = f32((u32(U.now.y) + n - j) % n) / f32(n);
-  o.a = ${f(SMOKE.alpha)} * pow(${f(SMOKE.w[0])} / o.w, ${f(SMOKE.spread)}) * (1.0 - smoothstep(0.55 * life, life, o.age)) * (1.0 - smoothstep(${f(1 - SMOKE.tail)}, 1.0, back)) * step(1e-3, A.w);
+  o.a = P[${REC}u * j + 4u].x * ${f(SMOKE.alpha)} * pow(${f(SMOKE.w[0])} / o.w, ${f(SMOKE.spread)}) * (1.0 - smoothstep(0.28 * life, life, o.age)) * (1.0 - smoothstep(${f(1 - SMOKE.tail)}, 1.0, back)) * step(1e-3, A.w);
   return o;
 }
 fn lensY() -> f32 { return length(vec3f(F.viewProj[0][1], F.viewProj[1][1], F.viewProj[2][1])); }
@@ -283,29 +215,21 @@ fn placed(a: Pt, b: Pt, f: f32, k: u32) -> vec3f {
   let c = kinkAt(mix(a.s, b.s, f), mix(a.age, b.age, f), k);
   return mix(a.p, b.p, f) + e1 * c.x + vec3f(0.0, c.y, 0.0);
 }
-// the same place with the screen-sized wobble added, its pixel's size taken at that depth
-fn lensed(p: vec3f, a: Pt, b: Pt, f: f32, k: u32) -> vec3f {
-  let ax = vec3f(cos(a.ang), 0.0, sin(a.ang)); let e1 = vec3f(-ax.z, 0.0, ax.x);
-  let mpp = distance(p, F.cam.xyz) / (0.5 * F.res.y * lensY());
-  let c = screenKink(mix(a.s, b.s, f), mix(a.age, b.age, f), k, mpp, max(1.0, F.res.y / 720.0));
-  return p + e1 * c.x + vec3f(0.0, c.y, 0.0);
-}
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> SV {
   var o: SV;
   let n = u32(U.now.z); let k = ii / n; let j = ii % n; let head = u32(U.now.y);
   let a = pointAt(k, j);
   var b: Pt;
   if (j == head) {   // the newest point joins the tip itself while it smokes
-    b.p = select(U.tipL.xyz, U.tipR.xyz, k == 1u); b.w = ${f(SMOKE.w[0])}; b.a = ${f(SMOKE.alpha)}; b.t0 = U.now.x; b.cut = U.now.w < 0.5;
+    b.p = select(U.tipL.xyz, U.tipR.xyz, k == 1u); b.w = ${f(SMOKE.w[0])}; b.a = U.now.w * ${f(SMOKE.alpha)}; b.t0 = U.now.x; b.cut = U.now.w <= 0.0;
     b.age = 0.0; b.s = a.s + distance(a.p, b.p); b.ang = a.ang;
   } else { b = pointAt(k, (j + 1u) % n); }
   if (b.cut || a.t0 <= 0.0 || b.t0 <= a.t0 || a.a + b.a <= 0.0) { o.pos = vec4f(0.0, 0.0, -2.0, 1.0); return o; }
   // this vertex's piece of the segment: from f0 to f1 of the way from a to b
   let q = vi / 6u; let f0 = f32(q) / ${f(SMOKE.sub)}; let f1 = f32(q + 1u) / ${f(SMOKE.sub)};
   let w0 = placed(a, b, f0, k); let w1 = placed(a, b, f1, k);
-  // the smoke laid along this piece spread over its wobbled length (the metres' wobble: the screen-sized one is a few pixels, never a stretch)
   let ink = clamp(distance(a.p, b.p) / ${f(SMOKE.sub)} / max(distance(w0, w1), 1e-4), ${f(SMOKE.inkMin)}, 1.0);
-  let p0 = lensed(w0, a, b, f0, k); let p1 = lensed(w1, a, b, f1, k);
+  let p0 = w0; let p1 = w1;
   var A = F.viewProj * vec4f(p0, 1.0); var B = F.viewProj * vec4f(p1, 1.0);
   let eps = 0.05;   // the near clip in w (reversed z: w is the view depth)
   if (A.w < eps && B.w < eps) { o.pos = vec4f(0.0, 0.0, -2.0, 1.0); return o; }
@@ -335,8 +259,7 @@ fn lensed(p: vec3f, a: Pt, b: Pt, f: f32, k: u32) -> vec3f {
   return o;
 }
 @fragment fn fs(v: SV) -> @location(0) vec4f {
-  // an opaque core, even across, feathered out over featherPx beyond it (across: pixels from the line's middle); the grain and the rag
-  // thin the feather only, so the core stays near-black against a bright sky and the edge stays fuzzy
+  // Diffuse across the full width. Break up the centre as well as the edges.
   let k720 = max(1.0, F.res.y / 720.0);
   let fy = lensY();
   let cellPx = ${f(GRAIN.lambda[0])} * 0.5 * F.res.y * fy / max(distance(v.world, F.cam.xyz), 1e-3);
@@ -345,10 +268,10 @@ fn lensed(p: vec3f, a: Pt, b: Pt, f: f32, k: u32) -> vec3f {
   let rg = rag(v.sk.x, v.sk.y, distance(v.world, F.cam.xyz) / (0.5 * F.res.y * fy), k720);
   let ew = v.core * gr.y * rg.y;
   let fall = smoothstep(${f(SMOKE.flat)} * ew, ew + ${f(SMOKE.featherPx)} * k720, abs(v.across));
-  let a = v.alpha * (1.0 - fall) * mix(1.0, gr.x * rg.x, min(3.0 * fall, 1.0));
+  let a = v.alpha * (1.0 - fall) * gr.x * rg.x;
   if (a <= 1e-4) { discard; }
   let V = normalize(v.world - F.cam.xyz); let mu = dot(V, normalize(F.sun.xyz));
-  // the forward scattering capped; the light and the haze in front greyed: a backlit or golden trail stays dark grey, never orange or tan
+  // the forward scattering capped; the light and the haze in front greyed: keep a cool tint even at sunset
   let g = ${f(SMOKE.g)}; let hg = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) / ${f(4 * Math.PI)}, ${f(SMOKE.hgMax)});
   let L = LIGHT.sky.rgb / PI + sunPerp() * (${f(SMOKE.sun0)} + ${f(SMOKE.sunK)} * hg);
   let lum = vec3f(0.2126, 0.7152, 0.0722);
@@ -394,6 +317,8 @@ export function createWingSmoke({ device, reg, frameBGL, frameStruct, sky, hdrTa
     let n = 0;
     for (; nextS <= L.s && n < SMOKE.perFrame; nextS += SMOKE.spacingM, n++) {
       const k = cut || L.s <= prev.s ? 1 : (nextS - prev.s) / (L.s - prev.s), o = n * REC * 4;
+      const strength = L.strength ?? 1;
+      stage[o + 16] = cut ? strength : prev.strength + (strength - prev.strength) * k;
       for (let side = 0; side < 2; side++) {
         const q = o + side * 8;
         for (let r = 0; r < 3; r++) stage[q + r] = cut ? L.tips[side * 3 + r] : prev.tips[side * 3 + r] + (L.tips[side * 3 + r] - prev.tips[side * 3 + r]) * k;
@@ -403,7 +328,7 @@ export function createWingSmoke({ device, reg, frameBGL, frameStruct, sky, hdrTa
     }
     if (n) { flush(from, n); head = (from + n - 1) % slots; lastT = t; stats.points = Math.min(slots, stats.points + n); }
     if (nextS <= L.s) nextS = L.s + SMOKE.spacingM;   // more than a frame's points: the rest of the step skipped
-    prev = { t, s: L.s, tips: Array.from(L.tips) };
+    prev = { t, strength: L.strength ?? 1, s: L.s, tips: Array.from(L.tips) };
   }
   return {
     stats,
@@ -412,10 +337,10 @@ export function createWingSmoke({ device, reg, frameBGL, frameStruct, sky, hdrTa
       const t = now + 1;
       stats.on = !!L;
       if (L) { bufs(); lay(t, L); } else prev = null;
-      stats.alive = lastT != null && t - lastT < SMOKE.lifeS[1];
+      stats.alive = lastT != null && t < lastT + SMOKE.lifeS[1];
       stats.head = head;
       if (!stats.alive) return;
-      u[0] = t; u[1] = head; u[2] = slots; u[3] = L ? 1 : 0;
+      u[0] = t; u[1] = head; u[2] = slots; u[3] = L ? (L.strength ?? 1) : 0;
       if (L) { u.set(L.tips.slice(0, 3), 4); u.set(L.tips.slice(3, 6), 8); }
       device.queue.writeBuffer(ubuf, 0, u);
     },
