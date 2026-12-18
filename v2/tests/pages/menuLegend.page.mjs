@@ -7,7 +7,7 @@
 //             true to the pick; nothing on the card sits above its title with any column picked
 //   6 rows    three rows appended to the activity table (page.route on engine/activities.js: no card code): the legend folds into two
 //             columns, the chosen one's line in the caption under it, a new row's go word, and the go button stays high on a 1280 x 720 card
-//   iPad      (its UA, a finger) columns of 44 px or more; the Glider's flight switch and course tiles 44 px or more; the four page links
+//   iPad      (its UA, a finger) columns of 44 px or more; the Glider's course tiles 44 px or more; the four page links
 //             keep 12 px between words (the divider 6 px from each) in the column
 // Run by `npm run test:pages:v2 -- menuLegend` (LAKESHORE_BASE set), or node v2/tests/pages/menuLegend.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -58,10 +58,10 @@ const read = (page) => page.evaluate(() => {
         .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}${e.dataset.lr ? `[${e.dataset.lr}]` : ''}`); })() };
 });
 const near = (a, b, tol = 3) => Math.abs(a - b) <= tol;
-// the glider's course list as laid out: its flight switch's and tiles' heights, the tiles' ids and any cut word
+// the glider's course list as laid out: its tiles' heights, the tiles' ids and any cut word
 const courses = (page) => page.evaluate(() => { const l = document.querySelector('#lk-load .lk-ledger [data-lr=course]'); if (!l || l.hidden) return null;
   const tiles = [...l.querySelectorAll('[data-cs]')];
-  return { fm: Math.round(l.querySelector('.fms').getBoundingClientRect().height), tiles: tiles.map((b) => Math.round(b.getBoundingClientRect().height)), ids: tiles.map((b) => b.dataset.cs),
+  return { flightSwitch: !!l.querySelector('.fms'), tiles: tiles.map((b) => Math.round(b.getBoundingClientRect().height)), ids: tiles.map((b) => b.dataset.cs),
     cut: tiles.flatMap((b) => [...b.querySelectorAll('.nm b, .nm i')].filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent)) }; });
 try {
   {
@@ -149,7 +149,8 @@ try {
     const gaps = links.slice(1).map((l, i) => l[1] - links[i][2]);
     await page.tap('#lk-load .lk-ledger [data-vb=glider]'); await page.waitForTimeout(400);
     const C = await courses(page);
-    check(!!C && C.fm >= 44 && C.tiles.every((h) => h >= 44), `iPad: the Glider's flight switch and course tiles 44 px or more (${C?.fm}; ${C?.tiles.join(', ')})`);
+    check(!!C && !C.flightSwitch && C.tiles.length === 5 && C.tiles.every((h) => h >= 44),
+      `iPad: one flight model, five course tiles 44 px or more (${C?.tiles.join(', ')})`);
     check(links.length === 4 && gaps.every((g) => g >= 12) && links.at(-1)[2] <= L.place.x + L.place.w + 1, `iPad: the page links keep 12 px or more between words, inside the card's column (${links.map((l) => l[0]).join(' | ')}: ${gaps.join(', ')})`);
     check(!errors.length, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();

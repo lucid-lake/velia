@@ -19,6 +19,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { harness, SEEN } from './lib/harness.mjs';
+import { AIR_STILLS } from '../../ui/airLoading.js';
 import { AIR_PACK } from '../../living/airPack.js';
 import { DRAPE, drapeGpuBytes } from '../../terrain/photo.js';
 
@@ -95,7 +96,8 @@ try {
       const el = document.querySelector('body > div[data-veil="page"] .lk-air'), p = el?.querySelector('.lk-air-pic');
       ok({ L: window.__velia.airLoading(), op: el ? +getComputedStyle(el).opacity : 0, bg: p ? getComputedStyle(p).backgroundImage.slice(0, 30) : '', place: el?.querySelector('.lk-air-place b')?.textContent ?? '' });
     })), null, 'the screen at the pick');
-    check(/^glide/.test(pic0.L?.still ?? '') && ['inline', 'full'].includes(pic0.L?.pic) && pic0.op === 1 && /data:image\/webp/.test(pic0.bg) && pic0.place.length > 0,
+    const hangPrint = AIR_STILLS.some((a) => a.craft === 'hang' && a.id === pic0.L?.still);
+    check(hangPrint && ['inline', 'full'].includes(pic0.L?.pic) && pic0.op === 1 && /data:image\/webp/.test(pic0.bg) && pic0.place.length > 0,
       `the glider's still on the veil within 0.5 s of the pick, its inlined copy painted (${JSON.stringify(pic0)})`);
     const seen = { shown: false, retry: false, line: null, moved: null };
     for (let i = 0; i < 400; i++) {
