@@ -18,7 +18,7 @@ const DT = 1 / 60, DEG = Math.PI / 180;
 const shot = { url: { birth: 'fannette', hour: 6.75, wind: 2, seed: 1 } };
 
 try {
-  const t = await h.boot({ viewport: [1280, 720], query: takeQuery(shot).replace(/&testclock=1$/, ''), person: true, settings: { ...SEEN, launchRun: false },
+  const t = await h.boot({ viewport: [1280, 720], query: takeQuery(shot).replace(/&testclock=1$/, ''), person: true, settings: { ...SEEN, glider: 'hang', launchRun: false },
     ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
   await t.pause(1200);
   await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);

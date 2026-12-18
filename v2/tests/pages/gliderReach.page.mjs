@@ -20,7 +20,7 @@ const STRICT = process.env.LAKESHORE_STRICT === '1';
 const budget = (v, limit, what) => { if (STRICT) check(v < limit, `${what}: ${v} ms (budget ${limit} ms)`); else console.log(`${v < limit ? 'time' : 'over budget, not gated (--strict on a quiet machine)'}: ${what}: ${v} ms (budget ${limit} ms)`); };
 const maybe = async (page, fn, ms, what, arg = null) => { try { await page.waitForFunction(fn, arg, { timeout: ms, polling: 16 }); return true; } catch { console.log(`WARN  ${what}: not within ${ms} ms`); return false; } };
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
-const SEEN = () => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, gliderCourse: '' })); } catch {} };
+const SEEN = () => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, glider: 'hang', gliderCourse: '' })); } catch {} };
 // a standard-mapping gamepad the test moves: window.__pad.axes, window.__pad.down (a Set of button indices)
 const PAD = () => {
   const pad = { axes: [0, 0, 0, 0], down: new Set() };

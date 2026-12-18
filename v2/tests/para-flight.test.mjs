@@ -109,14 +109,14 @@ test('its sound: the rush sits lower; the brakes flutter the canopy; the hang gl
   assert.deepEqual(gliderWind(o(), { ...s, craft: 'hang', brake: 1 }), hang, 'the hang glider has no brakes to flutter');
 });
 
-test('the craft is a setting: hang or para, kept across a reload, a bad value refused, a broken store falls back to the hang glider', () => {
+test('the craft is a setting: kept across a reload, a bad value refused, a broken store falls back to the sailplane', () => {
   const box = new Map(), storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
   assert.deepEqual(GLIDERS, Object.keys(POLARS));
   const s = createSettings({ storage });
-  assert.equal(s.get('glider'), 'hang');
+  assert.equal(s.get('glider'), 'sailplane');
   s.set('glider', 'para'); s.set('glider', 'wingsuit');
   assert.equal(createSettings({ storage }).get('glider'), 'para');
   box.set('lakeshore.settings.v1', JSON.stringify({ _v: 2, glider: 'speed' }));
-  assert.equal(createSettings({ storage }).get('glider'), 'hang');
-  assert.equal(createSettings({ storage: { getItem: () => { throw new Error('blocked'); } } }).get('glider'), 'hang');
+  assert.equal(createSettings({ storage }).get('glider'), 'sailplane');
+  assert.equal(createSettings({ storage: { getItem: () => { throw new Error('blocked'); } } }).get('glider'), 'sailplane');
 });

@@ -14,7 +14,7 @@ const DT = 1 / 60, DEG = Math.PI / 180, FOOT = 1;   // the hang glider's feet ha
 
 try {
   const query = takeQuery({ url: { birth: 'fannette', hour: 12, seed: 1 } }).replace(/&testclock=1$/, '');
-  const t = await h.boot({ viewport: [1280, 720], query, person: true, settings: { ...SEEN, launchRun: false },
+  const t = await h.boot({ viewport: [1280, 720], query, person: true, settings: { ...SEEN, glider: 'hang', launchRun: false },
     ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
   await t.pause(1200);
   await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);

@@ -92,7 +92,7 @@ import { endCardModel, createEndCard } from '../ui/endCard.js';
 import { mountFlightDials } from '../ui/aircraftDial.js';
 import { MOTES_MAX } from '../render/glider.js';
 import { CRAFTS, CRAFT_MARKS } from '../ui/crafts.js';
-import { courseOf, nextCourse, goalOf, medalOf } from '../sim/flightCourses.js';
+import { craftForCourse, courseOf, nextCourse, goalOf, medalOf } from '../sim/flightCourses.js';
 import { startsFor, createRingWatch } from '../sim/glider/startRings.js';
 import { createRingNames } from '../ui/startRings.js';
 import { createGame, newBest, GAME } from '../sim/glider/game.js';
@@ -556,7 +556,7 @@ export function createGliderPlayer(ctx) {
   };
   function beginCourse(course, base = S.launch ?? launch()) {
     if (ctx.farCourse?.(course)) return;   // over another start's detail level: the page reloads into it and flies the course there
-    const id = course.crafts.includes(pick()) ? pick() : course.crafts[0];
+    const id = craftForCourse(course, pick());
     if (id !== pick()) ctx.setCraft?.(id);
     const next = POLARS[id], [x, y, z] = course.start.p, speedMs = trimMs(next, y);
     endCard?.hide();

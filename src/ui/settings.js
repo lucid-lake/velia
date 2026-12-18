@@ -34,8 +34,8 @@ export const SETTINGS = {
   lang: 'en',                // the language (LANGS; the picker is the chip on the loading card, src/ui/loading.js setLang; P2: Chinese)
   vessel: 'halcyon',         // the chosen vessel (src/vessels/); ?vessel= wins
   lastMode: '',              // v2's panel (modeSelects): the mode last entered (cruise | sail | regatta), lit first on the entrance; '' none yet (Sail)
-  glider: 'hang',            // the glider the Glider activity flies (v2: the menu card's craft row, v2/ui/chart/panelPlan.js): hang | para | sailplane
-  gliderCourse: 'narrows',   // the glider's course picked on the menu card (v2/sim/flightCourses.js ids; v2/ui/chart/panelPlan.js): '' free flight; a first visit flies The Narrows' ring run
+  glider: 'sailplane',       // the glider the Glider activity flies (v2: the menu card's craft row, v2/ui/chart/panelPlan.js): hang | para | sailplane
+  gliderCourse: '',          // Free flight. A saved course uses its v2/sim/flightCourses.js id.
   gliderBests: {},           // the glider courses' bests on this device, { 'course:craft': s or points } (v2/ui/gliderGame.js bestKey)
   launchRun: false,          // the glider's run down the ramp was seen once (v2/sim/hillLaunch.js; living/gliderPlayer.js release sets it): from then on R or Space during the run releases at once
   launchWinch: false,        // the sailplane's winch launch was seen once (v2/sim/glider/airfield.js): from then on R or Space starts already flying
@@ -72,7 +72,7 @@ export function createSettings({ storage = globalThis.localStorage } = {}) {
     v[k] = saved[k]; chosen.add(k);
   }
   if (!QUALITY.includes(v.quality)) v.quality = 'auto';
-  if (!GLIDERS.includes(v.glider)) v.glider = 'hang';
+  if (!GLIDERS.includes(v.glider)) v.glider = SETTINGS.glider;
   if (!v.gliderBests || Array.isArray(v.gliderBests) || !Object.values(v.gliderBests).every(Number.isFinite)) v.gliderBests = {};
   // a best kept per flight ('course:craft:mode', the two flights the glider had) is dropped, once, and the store written without it:
   // the one flight's times do not compare with them

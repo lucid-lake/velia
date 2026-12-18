@@ -89,6 +89,11 @@ export const COURSES = freeze([
 export const START_RING = Object.freeze({ r: 20 });
 export const startRingOf = (c) => { const g = c.ring ?? { at: c.start.p, heading: c.start.heading }; return { id: c.id, at: g.at, heading: g.heading, r: START_RING.r, join: g.join ?? 0 }; };
 
+// A saved course may predate the current default aircraft. Show and launch
+// the same eligible craft without overwriting a preference while browsing.
+export const craftForCourse = (course, craft) =>
+  course && !course.crafts.includes(craft) ? course.crafts[0] : craft;
+
 export const courseOf = (id) => COURSES.find((c) => c.id === id) ?? null;
 // the course after this one in the list (the end card's Next), the first after the last
 export const nextCourse = (id) => { const i = COURSES.findIndex((c) => c.id === id); return COURSES[(i + 1) % COURSES.length]; };

@@ -333,7 +333,7 @@ icon in a small cartouche over its name, the chosen one's cartouche amber (`ui/a
 and the prone pilot, the sailplane from above with its long wing and T-tail, the arched canopy with its lines and the seated pilot;
 `ui/crafts.js` `CRAFTS`, `craftsHtml`), and the Glider cartouche draws the craft picked (`ui/activityArt.js`
 `craftArt`: the paraglider's canopy, the sailplane's long wing, else the delta). A press saves the settings' `glider` (`hang` | `para` |
-`sailplane`, the hang glider on a first visit); the next Launch flies it, T and the wheel fly the last picked, the end card's Launch
+`sailplane`, the sailplane on a first visit); the next Launch flies it, T and the wheel fly the last picked, the end card's Launch
 re-flies it and its other buttons fly each other craft (saved: "Launch · Sailplane · Paraglider · Menu"), and a change made on the card
 in flight relaunches when the card closes (`living/gliderPlayer.js`).
 **The option row and the starts on the card.** An activity's options sit under the legend as one segmented control, so they read as
@@ -353,8 +353,9 @@ in `sim/flightCourses.js` order and Free flight last. A tile: its ring (amber wh
 the shore of its start in italic ("Ring run · Emerald Bay"; a craft it does not allow: the crafts it does), its best and medal at the
 right (one set per course and craft: `ui/gliderGame.js` `bestKey`). A course's tile is its place: a pick selects its start's pin on the map (`birthplace.pick`; one on another level is saved
 and the page reloads into it on Launch), and the Start row shows only under Free flight, indented as its own line. The go button names
-the pick (Fly The Narrows; Free flight: Launch; in flight Resume, or the new pick's word: `vesselPick.go`, `.changed`). The settings'
-`gliderCourse` is `narrows` on a first visit (with the hang glider); a returning player's last pick wins ('' Free flight).
+the pick (Fly The Narrows; Free flight: Launch; in flight Resume, or the new pick's word: `vesselPick.go`, `.changed`). First launch opens
+the sailplane cockpit in Free flight. Saved selections take precedence. Selecting an incompatible aircraft returns to Free flight.
+Choosing a course selects a compatible aircraft before launch. The camera stays under manual control after the first view change.
 The arrows walk each radio group and pick. Tests: `v2/tests/panel-plates.test.mjs`, `glider-menu.test.mjs`, `menu-legend.test.mjs`,
 `v2/tests/pages/gliderMenu.page.mjs`, `menuLegend.page.mjs`, `gliderCourse.page.mjs`.
 While you fly, the top bar's sub-mode slot holds the craft control (`ui/topBar.js` `craft`, wired in `ui/sail.js` from the played thing's

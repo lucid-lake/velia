@@ -45,7 +45,7 @@ import { PANEL_ON } from './panelCss.js';
 import { homeId, isRace, swapRow } from '../../engine/modes.js';
 import { pageSettings } from '../settingsStore.js';
 import { CRAFTS } from '../crafts.js';
-import { COURSES, courseOf, medalOf } from '../../sim/flightCourses.js';
+import { COURSES, courseOf, craftForCourse, medalOf } from '../../sim/flightCourses.js';
 import { bestKey, resultWords } from '../gliderGame.js';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -424,7 +424,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     tcap.setAttribute('role', 'group'); tcap.setAttribute('aria-label', 'Glider'); tcap.setAttribute('aria-description', cap);
     tcap.innerHTML = gliderStripHtml(craftOn());
   }
-  const craftOn = () => store()?.get?.('glider') ?? CRAFTS[0][0];   // the settings refuse an unknown craft (src/ui/settings.js GLIDERS)
+  const craftOn = () => craftForCourse(courseOf(courseOn()), store()?.get?.('glider') ?? 'sailplane');
   // the Glider row's cartouche shows the craft picked (ui/activityArt.js craftArt), so the pick reads from the legend too
   function paintCraftArt() {
     const b = led.querySelector('[data-vb=glider]'), row = activityRow('glider'), svg = b?.querySelector('svg.vg');
@@ -437,7 +437,10 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   tcap?.addEventListener('click', (e) => {
     const b = e.target.closest?.('button[data-craft]'); if (!b) return;
     e.stopPropagation();
-    store()?.set?.('glider', b.dataset.craft);
+    const craft = b.dataset.craft;
+    store()?.set?.('glider', craft);
+    const current = courseOf(courseOn());
+    if (current && !current.crafts.includes(craft)) store()?.set?.('gliderCourse', '');
     paintCaption(); paintCraftArt(); paint(); goPaint();
     tcap.querySelector(`[data-craft=${b.dataset.craft}]`)?.focus({ preventScroll: true });
   });
@@ -466,7 +469,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   function courseRows() {
     const craft = craftOn(), bests = store()?.get?.('gliderBests') ?? {};
     return [...COURSES.map((c) => {
-      const ok = c.crafts.includes(craft), flown = ok ? craft : c.crafts[0];
+      const flown = craftForCourse(c, craft), ok = flown === craft;
       const line = ok ? [COURSE_KINDS[c.type], shoreOf(c.birth)].filter(Boolean).join(' · ')
         : CRAFTS.filter(([id]) => c.crafts.includes(id)).map(([, w]) => w).join(', ');
       const best = bests[bestKey(c.id, flown)] ?? null;
@@ -493,6 +496,10 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     if (s.list?.().some((r) => r.id === c.birth && !r.locked)) s.pick(c.birth);
   }
   function pickCourse(id) {
+    // Resolve an incompatible pairing at selection time, before Launch.
+    const pick = store()?.get?.('glider');
+    const flown = craftForCourse(courseOf(id), pick);
+    if (flown !== pick) store()?.set?.('glider', flown);
     store()?.set?.('gliderCourse', id === 'free' ? '' : id);   // flown on Launch, or when the card closes in flight
     courseStart(); paint(); goPaint();
   }
