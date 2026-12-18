@@ -196,10 +196,10 @@ ${P} .lk-ledger .cl .lk-fm[aria-checked=true]{background:rgb(var(--lk-amber));co
 ${P} .lk-ledger .cl .lk-fm:focus-visible{outline:2px solid var(--navy);outline-offset:-4px;border-radius:999px}
 ${T} .lk-ledger .cl .ct{height:48px}
 ${T} .lk-ledger .cl .fms{height:46px}   /* its cells 44 px inside the hairline */
-${P} .lk-ledger .cl .css{display:flex;flex-direction:column}
+${P} .lk-ledger .cl .css{display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}   /* fitLists */
 ${P} .lk-ledger .cl .cs{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:22px minmax(0,1fr) auto;
   align-items:center;column-gap:10px;
-  height:42px;padding:0 6px 0 0;cursor:pointer;border-radius:6px;color:rgb(28 35 64 / .82)}
+  flex:none;height:42px;padding:0 6px 0 0;cursor:pointer;border-radius:6px;color:rgb(28 35 64 / .82)}
 ${P} .lk-ledger .cl .cs + .cs::before{content:'';position:absolute;left:32px;right:0;top:0;height:1px;background:rgb(28 35 64 / .16)}
 ${P} .lk-ledger .cl .cs:hover{color:rgb(28 35 64);background:rgb(var(--ink3) / .1)}
 ${P} .lk-ledger .cl .cs[aria-checked=true]{color:rgb(28 35 64);background:rgb(var(--lk-amber) / .24)}
@@ -220,7 +220,7 @@ ${P} .lk-ledger .cl .mw[data-medal=silver]{background:#C3C7CC}
 ${P} .lk-ledger .cl .mw[data-medal=bronze]{background:#B87A4B}
 /* the starts: tiles in the courses' language (hairlines between, a soft amber wash on the chosen), each the start's pin as the chart
    draws it (its head amber when chosen) beside its name over its shore; under the glider's Free flight indented to the courses' names; a
-   long list scrolls inside the card (fitStarts) */
+   long list scrolls inside the card (fitLists) */
 ${P} .lk-ledger .lr.sl{display:block;min-height:0;margin:0 0 4px;padding:0;border-top:1px solid rgb(var(--ink3) / .14);cursor:default}
 ${P} .lk-ledger .lr.sl:hover{background:none}
 ${P} .lk-ledger .lr.sl[hidden]{display:none}
@@ -702,25 +702,42 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     const d = startRows(), s = bp();
     el.hidden = !d;
     el.toggleAttribute('data-sub', boat === 'glider');
-    if (!d) return;
+    if (!d) { fitLists(); return; }
     const html = startsHtml({ ...d, chosen: s ? (s.current ?? s.chosen) : null });
     if (html !== startsKey) {
       const f = el.contains(doc.activeElement) ? doc.activeElement?.dataset?.st : null;
       startsKey = html; el.innerHTML = html;
       if (f) el.querySelector(`[data-st="${f}"]`)?.focus({ preventScroll: true });
     }
-    fitStarts();   // each paint: the rows above it change with the activity, the mode and the course
+    fitLists();   // each paint: the rows above it change with the activity, the mode and the course
   }
-  // the start list never pushes the page links under the foot: past the room it scrolls inside the card (1.5 tiles at least, so a cut tile shows there is more)
-  function fitStarts() {
-    const el = R('place'), list = el?.querySelector('.sts'); if (!list || el.hidden) return;
-    list.style.maxHeight = '';
+  // the card's lists never push the go button, the page links or the foot off the card: past the room the start tiles scroll inside
+  // their own area (down to one tile), then the courses' (down to two), so the whole card shows at 1280 x 720 in every activity and mode
+  function fitLists() {
+    const lists = [[R('place'), '.sts', 1], [R('course'), '.css', 2]]
+      .map(([el, sel, n]) => [el && !el.hidden ? el.querySelector(sel) : null, n]).filter(([l]) => l);
     const links = [...root.querySelectorAll('.lk-links > .lk-link:not(.lk-go)')].filter((x) => x.getClientRects().length).pop();
-    const foot = root.querySelector('.lk-foot'); if (!links || !foot) return;
-    // the room: above the foot, and the foot itself inside the card (a tall list pushes the foot past the card's bottom before it is fitted)
+    const foot = root.querySelector('.lk-foot'); if (!lists.length || !links || !foot) return;
+    // the room: above the foot, and the foot itself inside the card (a tall list pushes the foot past the card's bottom before it is fitted).
+    // Measured with the cuts in place (each list's hidden part added back), so a fitted list keeps its height and its scroll from paint to paint
     const fr = foot.getBoundingClientRect(), bottom = Math.min(card.getBoundingClientRect().bottom, win.innerHeight || Infinity);
-    const over = links.getBoundingClientRect().bottom - (Math.min(fr.top, bottom - fr.height - 12) - 8);
-    if (over > 0) list.style.maxHeight = `${Math.max(Math.round(list.firstElementChild?.offsetHeight * 1.5 || 63), list.scrollHeight - Math.ceil(over))}px`;
+    let over = Math.ceil(links.getBoundingClientRect().bottom - (Math.min(fr.top, bottom - fr.height - 12) - 8))
+      + lists.reduce((a, [l]) => a + (l.style.maxHeight ? l.scrollHeight - l.clientHeight : 0), 0);
+    for (const [l, n] of lists) {
+      const floor = Math.round((l.firstElementChild?.offsetHeight || 42) * n);
+      const cut = over > 0 ? Math.min(over, Math.max(0, l.scrollHeight - floor)) : 0, want = cut > 0 ? `${l.scrollHeight - cut}px` : '';
+      if (l.style.maxHeight !== want) l.style.maxHeight = want;
+      over -= cut;
+    }
+    // the chosen tile in view: once each time a list's room or its pick changes (a player's own scroll is left alone between)
+    for (const [l] of lists) {
+      const lit = l.querySelector('[aria-checked=true]'), key = `${l.style.maxHeight}|${lit?.dataset.cs ?? lit?.dataset.st ?? ''}`;
+      if (l.dataset.fit === key) continue;
+      l.dataset.fit = key;
+      if (!lit) continue;
+      const lr = l.getBoundingClientRect(), tr = lit.getBoundingClientRect();
+      if (tr.top < lr.top) l.scrollTop -= lr.top - tr.top; else if (tr.bottom > lr.bottom) l.scrollTop += tr.bottom - lr.bottom;
+    }
   }
   // the words: the hidden voyage line keeps the waters, vessel and place (home.js paint); the clock and the wind from 'conditions'
   const text = (sel) => sum?.querySelector(sel)?.textContent?.trim() ?? '';
@@ -786,7 +803,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   }
   const mo = win.MutationObserver && sum ? new win.MutationObserver(paint) : null;
   mo?.observe(sum, { subtree: true, childList: true, characterData: true });
-  const ro = win.ResizeObserver ? new win.ResizeObserver(() => { fitStarts(); fitArt(); if (!pl.hidden) placePlate(); }) : null;
+  const ro = win.ResizeObserver ? new win.ResizeObserver(() => { fitLists(); fitArt(); if (!pl.hidden) placePlate(); }) : null;
   const onMode = () => win.setTimeout(paint, 0);   // a mode picked: its starts
   pill?.addEventListener('click', onMode);
   ro?.observe(card); { const ln = root.querySelector('.lk-links'); if (ln) ro?.observe(ln); }

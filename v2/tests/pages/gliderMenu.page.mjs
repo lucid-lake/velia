@@ -59,6 +59,13 @@ try {
   check(lit(G) === 'narrows' && G.birth === 'fannette', `The Narrows again: Off Fannette (${G.birth})`);
   await t.page.click('#lk-load .lk-ledger [data-cs=free]'); await t.pause(400); G = await read(t);
   check(lit(G) === 'free' && G.place?.sub && /Off Fannette/.test(G.place.text) && /^Launch$/i.test(G.go), `Free flight: the Start row under it (${JSON.stringify(G.place)}), the go button ${G.go}`);
+  // the whole card on screen at 1280 x 720 with Free flight's seven starts: the lists scroll inside their own areas, the go button, the
+  // page links and the foot (Support Velia, GitHub, the version) stay inside the window
+  const fit = await t.eval(() => { const q = (s) => document.querySelector(`#lk-load ${s}`)?.getBoundingClientRect(), sts = document.querySelector('#lk-load .sl .sts');
+    const links = [...document.querySelectorAll('#lk-load .lk-links > .lk-link:not(.lk-go)')].filter((x) => x.getClientRects().length).pop()?.getBoundingClientRect();
+    return { h: innerHeight, go: Math.round(q('.lk-links .lk-go').bottom), links: Math.round(links?.bottom ?? 1e9), foot: Math.round(q('.lk-foot').bottom), starts: [sts.clientHeight, sts.scrollHeight] }; }, null, 'the card\'s fit');
+  check(fit.go <= fit.h && fit.links <= fit.h && fit.foot <= fit.h && fit.starts[1] > fit.starts[0],
+    `Free flight at 1280 x 720: the go button, the links and the foot on screen (${fit.go}, ${fit.links}, ${fit.foot} of ${fit.h}), the starts scroll in their area (${fit.starts.join(' of ')} px)`);
   // the keys: the arrows pick the next tile
   await t.page.click('#lk-load .lk-ledger [data-cs=narrows]'); await t.pause(300);
   await t.page.focus('#lk-load .lk-ledger [data-cs=narrows]'); await t.page.keyboard.press('ArrowDown'); await t.pause(300); G = await read(t);
