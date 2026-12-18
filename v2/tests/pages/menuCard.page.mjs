@@ -61,7 +61,7 @@ try {
       // order down the panel; the go button names the pick in its own text (no CSS word)
       const menu = () => page.evaluate(() => {
         const R = document.getElementById('lk-load'), picks = [...R.querySelectorAll('.lk-ledger .lk-row.plan .lk-pick')];
-        const tabs = [...R.querySelectorAll('.lk-ledger [data-vb][tabindex="0"], .lk-ledger .lk-pick, .lk-ledger [data-lr=place], .lk-ledger [data-lr=cond]')].map((e) => e.dataset.vb ?? e.dataset.mode ?? e.dataset.lr);
+        const tabs = [...R.querySelectorAll('.lk-ledger [data-vb][tabindex="0"], .lk-ledger .lk-pick, .lk-ledger [data-lr=place] [data-st][tabindex="0"], .lk-ledger [data-lr=cond]')].map((e) => (e.dataset.st ? 'place' : e.dataset.vb ?? e.dataset.mode ?? e.dataset.lr));
         return { picks: picks.map((b) => `${b.dataset.mode}:${b.textContent.trim()}`), titles: picks.map((b) => b.title || ''), desc: picks.map((b) => b.getAttribute('aria-description') || ''), order: tabs,
           go: R.querySelector('.lk-go .pq')?.textContent.trim(), goLabel: R.querySelector('.lk-go')?.getAttribute('aria-label'), after: getComputedStyle(R.querySelector('.lk-go .pq'), '::after').content,
           act: [...R.querySelectorAll('.lk-ledger [data-lr=vessel] [data-vb]')].map((b) => b.getAttribute('aria-label')).join('|'), group: R.querySelector('.lk-ledger [data-lr=vessel]')?.getAttribute('aria-label') };

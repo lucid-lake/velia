@@ -1,31 +1,38 @@
-// The panel's side plates' words and markup (v2/ui/chart/panelPlates.js): Start is an engraved list of the starts (pin, name, shore);
-// the conditions are the in-game sheet's three strips under their captions; the glider's courses are no plate but a list on the card itself
-// (coursesHtml: the flight switch, then a tile per course with its medal and best, Free flight last).
+// The panel's side plate and the card's lists (v2/ui/chart/panelPlates.js): the conditions are the in-game sheet's three strips under their
+// captions; the starts and the glider's courses are no plate but lists on the card itself: startsHtml (a tile per start the activity can
+// use, or one fixed line where the mode sets its own start) and coursesHtml (the flight switch, then a tile per course, Free flight last).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plateHtml, coursesHtml, KIND_OF, CAPTIONS, SHORES, COURSE_KINDS } from '../ui/chart/panelPlates.js';
+import { plateHtml, coursesHtml, startsHtml, KIND_OF, CAPTIONS, SHORES, COURSE_KINDS } from '../ui/chart/panelPlates.js';
 
 const keys = (html) => [...html.matchAll(/data-pc="([^"]+)"/g)].map((m) => m[1]);
 
-test('every ledger row opens a plate kind; one conditions row (owner, 2026-11-20)', () => {
-  assert.deepEqual(KIND_OF, { place: 'start', cond: 'cond' });   // the vessel row has no plate (two buttons in the row); the courses are on the card
-  const h = plateHtml('start', { births: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B', disabled: true }] });
-  assert.match(h, /data-pc="start:b"[^>]* disabled/, 'a shallow pin is greyed while Tessie is picked');
-  assert.doesNotMatch(h, /data-pc="start:a"[^>]* disabled/);
+test('one ledger row opens a plate: the conditions (owner, 2026-11-20); the starts and courses are on the card', () => {
+  assert.deepEqual(KIND_OF, { cond: 'cond' });
+  assert.equal(plateHtml('start', {}), '', 'no start plate');
 });
 
-test('Start: one row per start, its pin, its name as on the map, its shore; no Surprise me', () => {
-  const h = plateHtml('start', { births: [{ id: 'fannette', name: 'Off Fannette', mark: 'Tessie', region: 'emerald-bay' },
-    { id: 'harbour', name: 'Lakeside Marina', region: 'south-lake', harbour: true }, { id: 'sand-harbor', name: 'Sand Harbor', region: 'sand-harbor' }] });
-  assert.deepEqual(keys(h), ['start:fannette', 'start:harbour', 'start:sand-harbor']);
-  assert.match(h, /role="radiogroup" data-own-keys="arrows" aria-label="Where she starts"/);
-  assert.equal((h.match(/class="st"/g) ?? []).length, 3);
-  assert.equal((h.match(/<svg class="pn"[^>]*aria-hidden="true"/g) ?? []).length, 3, 'each row wears the chart\'s start pin');
-  assert.match(h, /Off Fannette <svg class="tg"[^>]*aria-label="Tessie's water"/, 'Tessie\'s tiny mark beside the name');
+test('the starts: a tile per start, its pin, its name as on the map over its shore, the chosen one lit and the tab stop; a fixed line where the mode sets the start', () => {
+  const rows = [{ id: 'fannette', name: 'Off Fannette', mark: 'Tessie', region: 'emerald-bay' },
+    { id: 'harbour', name: 'Lakeside Marina', region: 'south-lake', harbour: true }, { id: 'sand-harbor', name: 'Sand Harbor', region: 'sand-harbor' }];
+  const h = startsHtml({ rows, chosen: 'harbour' });
+  assert.deepEqual([...h.matchAll(/data-st="([\w-]+)" aria-checked="(\w+)" tabindex="(-?\d)"/g)].map((m) => m.slice(1)),
+    [['fannette', 'false', '-1'], ['harbour', 'true', '0'], ['sand-harbor', 'false', '-1']]);
+  assert.match(h, /^<div class="sts" role="radiogroup" data-own-keys="arrows" aria-label="Where she starts">/);
+  assert.equal((h.match(/<svg class="pn"[^>]*aria-hidden="true"/g) ?? []).length, 3, 'each tile wears the chart\'s start pin');
+  assert.match(h, /<b>Off Fannette <svg class="tg"[^>]*aria-label="Tessie's water"/, 'Tessie\'s tiny mark beside the name');
   assert.equal((h.match(/class="tg"/g) ?? []).length, 1); assert.doesNotMatch(h, />Tessie</, 'the mark, not the word');
-  assert.match(h, /<i class="rg">Emerald Bay<\/i>/); assert.match(h, /<i class="rg">East shore<\/i>/);
+  assert.match(h, /<i>Emerald Bay<\/i>/); assert.match(h, /<i>East shore<\/i>/);
+  assert.match(h, /data-st="sand-harbor"[^>]*aria-label="Sand Harbor, East shore"/);
   assert.equal(SHORES['zephyr-cove'], 'East shore');
   assert.doesNotMatch(h, /Surprise/);
+  const none = startsHtml({ rows, chosen: 'tahoe-city' });
+  assert.deepEqual([...none.matchAll(/aria-checked="(\w+)" tabindex="(-?\d)"/g)].map((m) => m.slice(1)), [['false', '0'], ['false', '-1'], ['false', '-1']],
+    'a start this activity cannot use: none lit, the first the tab stop');
+  const fixed = startsHtml({ fixed: { name: 'The race\u2019s own start line', line: 'Set by the race you pick in Regatta' } });
+  assert.match(fixed, /^<p class="sfx"><svg class="pn"[^]*?<\/svg><span class="nm"><b>The race’s own start line<\/b><i>Set by the race you pick in Regatta<\/i><\/span><\/p>$/);
+  assert.doesNotMatch(fixed, /<button/, 'one fixed line, not a picker');
+  assert.doesNotMatch(startsHtml({ rows: [{ id: 'x', name: '<b>x', region: '' }] }), /<b><b>x/, 'names escaped');
 });
 
 test('conditions: a caption over each strip, each strip one radio group under the same name', () => {
@@ -56,6 +63,4 @@ test('the glider\'s courses: the flight switch (Arcade · Sim, one radio group) 
   assert.doesNotMatch(coursesHtml({ rows: [{ id: 'x', name: '<b>', line: '', medal: '', best: '' }] }), /<b><b>/, 'names escaped');
 });
 
-test('names are escaped', () => {
-  assert.doesNotMatch(plateHtml('start', { births: [{ id: 'x', name: '<b>' }] }), /<b>/);
-});
+
