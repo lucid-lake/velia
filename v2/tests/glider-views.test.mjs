@@ -232,3 +232,33 @@ test('the top bar\'s craft switch: aloft, the next craft flies on from the same 
   const L = G.stats();
   assert.equal(L.craftId, 'hang'); assert.equal(L.state, 'aloft', 'a fresh Launch'); assert.ok(L.craft.y - 50 >= LAUNCH.clearM, `aloft at ${L.craft.y} m`);
 });
+
+test('sailplane gaze leads turns symmetrically, settles straight and yields to manual look', () => {
+  const cam = createGliderCam(GCAM_SAIL);
+  cam.view('eye');
+  function glance(rate, dt, look = null, reduced = false) {
+    const pose = flight(0, { turnDegS: rate, bankDeg: rate * 2 });
+    const { pos, target } = cam.step(dt, pose, look, { reduced });
+    return Math.atan2(target[0] - pos[0], pos[2] - target[2]) / DEG - rate * dt;
+  }
+  function hold(rate, fps) {
+    let angle;
+    for (let i = 0; i < fps; i++) angle = glance(rate, 1 / fps);
+    return angle;
+  }
+  assert.ok(Math.abs(hold(0.9, 60)) < 1e-8);
+  const right = hold(20, 30);
+  assert.ok(right > 7 && right < 8);
+  cam.reset();
+  const left = hold(-20, 120);
+  assert.ok(Math.abs(left + right) < 1e-8);
+  assert.ok(Math.abs(glance(-20, 0, [-DEG, 0]) - left - 1) < 1e-8);
+  assert.ok(Math.abs(hold(-20, 60) - left - 1) < 1e-8);
+  cam.reset();
+  assert.ok(Math.abs(glance(20, 0)) < 1e-8);
+  hold(20, 60);
+  assert.ok(Math.abs(hold(0, 60)) < 0.4);
+  assert.ok(Math.abs(glance(20, 1 / 60, null, true)) < 1e-8);
+  cam.view('chase'); cam.view('eye');
+  assert.ok(Math.abs(glance(0, 0)) < 1e-8);
+});
