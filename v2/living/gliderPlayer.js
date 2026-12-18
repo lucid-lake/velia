@@ -1074,7 +1074,9 @@ export function createGliderPlayer(ctx) {
       if (S.lift != null) { ctx.veil?.(0, S.lift); S.lift = null; }
       if (S.veilT) { S.veilT.t -= dt; if (S.veilT.t <= 0) { const v = S.veilT; S.veilT = null; v.fn?.(); S.lift = v.inS; } }
       if (S.pending && !S.active) {
-        if (tReal - S.pending.t > PLAY.pendingS || ctx.played?.() !== 'boat') S.pending = null;   // too late (the boat keeps her keys), or another pick
+        // too late (the boat keeps her keys: a T swap waits PLAY.pendingS at most), or another pick; a menu entry (the card's go button,
+        // a reload that carried the glider) waits under the switch's veil as long as the pipelines and the trees take: the player chose it
+        if ((S.pending.entry !== 'menu' && tReal - S.pending.t > PLAY.pendingS) || ctx.played?.() !== 'boat') S.pending = null;
         else { readTrees(); if (ctx.render?.() && treesIn()) self.swap(S.pending.entry); }
       }
       // a start picked in flight, once the card is gone; before a craft's relaunch below, as the start's Launch flies the craft picked

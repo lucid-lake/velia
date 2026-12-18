@@ -104,3 +104,22 @@ test('the app manifest: valid, named Velia: Lake Tahoe Sim (short name Velia), f
   for (const re of [/<link rel="manifest" href="\/brand\/app\/velia\.webmanifest"/, /<link rel="apple-touch-icon"[^>]*href="\/brand\/app\/velia-icon-180\.png"/, /name="apple-mobile-web-app-capable" content="yes"/, /name="theme-color" content="#1C2340"/, /viewport-fit=cover/])
     assert.match(html, re);
 });
+
+test('the browser\'s install prompt is kept only where our Install button can show it (a phone): a desk leaves it alone, so no "Banner not shown" on load', async () => {
+  const fake = (search) => {
+    const ls = new Map(), on = {};
+    const win = { location: { search }, innerWidth: 1440, innerHeight: 900, screen: { width: 1440, height: 900 }, navigator: { userAgent: 'test', maxTouchPoints: 0 },
+      matchMedia: (q) => ({ matches: /fine|hover: hover/.test(q) && !/coarse/.test(q) }), localStorage: { getItem: (k) => ls.get(k) ?? null, setItem: (k, v) => ls.set(k, v) },
+      addEventListener: (k, f) => { on[k] = f; }, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1 };
+    const doc = { documentElement: { dataset: {}, classList: { contains: () => false, toggle() {}, add() {} }, setAttribute() {}, toggleAttribute() {} }, addEventListener() {}, visibilityState: 'visible', querySelector: () => null, querySelectorAll: () => [], getElementById: () => null };
+    return { win, doc, on };
+  };
+  for (const [search, kept] of [['', false], ['?profile=form:phone', true]]) {
+    const { installHomeScreen } = await import(`../ui/install.js?${kept ? 'phone' : 'desk'}`);
+    const { win, doc, on } = fake(search);
+    installHomeScreen({ win, doc, flag: '0', now: () => 0 });   // ?install=0: no card timer (the prompt's rule is the same)
+    let prevented = false;
+    on.beforeinstallprompt?.({ preventDefault: () => { prevented = true; } });
+    assert.equal(prevented, kept, `${search || 'a desk'}: the prompt ${kept ? 'kept for the Install button' : 'left to the browser'}`);
+  }
+});
