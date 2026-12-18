@@ -578,6 +578,13 @@ fn isleCell(q: vec2f) -> IsleCell {
   }
   var out: IsleCell; out.f1 = sqrt(d1); out.gap = sqrt(d2) - sqrt(d1); out.id = id; out.toC = toC; return out;
 }
+// The satellite green includes canopies hanging over bare rock. Keep their
+// colour in the distance. Up close, soil can collect on ledges above the wash.
+fn isleCover(photo: f32, steep: f32, height: f32, detail: f32, breakup: f32) -> f32 {
+  let ledge = (1.0 - smoothstep(0.32, 1.25, steep)) * smoothstep(0.65, 2.3, height);
+  let foliage = smoothstep(0.22, 0.76, photo + (breakup - 0.5) * 0.95);
+  return mix(photo, foliage * ledge, detail);
+}
 fn isleGranite(p: vec3f, steep: f32, dist: f32, fp: f32, snow: f32, A: ptr<function, vec3f>, n: ptr<function, vec3f>) {
   let k = isleShare(p, snow);
   if (k < 0.001) { return; }
@@ -612,7 +619,7 @@ fn isleGranite(p: vec3f, steep: f32, dist: f32, fp: f32, snow: f32, A: ptr<funct
   let bigCrack = (1.0 - smoothstep(0.03, 0.13, bc.gap)) * mix(1.0, 0.25, gentle) * smoothstep(0.3, 0.55, vnoise(bq * 0.6 + vec2f(1.0, 13.0)));
   let bE = smoothstep(0.0, 0.12, bc.gap);   // the block's own tone and lean ease to the mean at its edge (above)
   G = G * mix(1.0, 0.8 + 0.3 * bc.id, (1.0 - 0.6 * gentle) * bE) * (1.0 - 0.55 * bigCrack);
-  G = G * (1.0 - 0.32 * streak) * edge * (1.0 - 0.6 * crack);
+  G = G * (1.0 - 0.32 * streak) * edge * (1.0 - 0.6 * crack * (1.0 - 0.65 * near));
   G = G * clamp(0.75 + 0.5 * dot(a, vec3f(0.3, 0.55, 0.15)) / 0.16, 0.7, 1.2);   // a little of the photo's light and dark (shade of the crowns)
   // the shoreline's boulders, bleached by the lake's rise and fall: a pale band in the first 2 m over the water
   G = mix(G, G_ROCK * (1.12 + 0.2 * c.id) * (1.0 - 0.4 * crack), 1.0 - smoothstep(1.0, 2.4, p.y));
@@ -620,7 +627,18 @@ fn isleGranite(p: vec3f, steep: f32, dist: f32, fp: f32, snow: f32, A: ptr<funct
   let brush = smoothstep(0.5, 0.7, vnoise(p.xz / 6.0 + vec2f(3.7, 1.9))) * (1.0 - smoothstep(0.45, 1.1, steep)) * smoothstep(0.2, 0.6, c.gap + 0.3);
   // the photo's green as clumps (its 2 m pixels smear the shrubs into lawns): granite between them, as the island from above
   let clump = smoothstep(0.38, 0.62, vnoise(p.xz / 3.2 + vec2f(1.7, 0.0)) * 0.7 + vnoise(p.xz / 9.0 + vec2f(5.5, 2.2)) * 0.45);
-  let g = max(isleGreen(a) * clump, brush * 0.85);
+  let photoCover = max(isleGreen(a) * clump, brush * 0.85);
+  // Different projections keep the grain from stretching up a vertical face.
+  // Both scales fade to their mean as the pixel footprint overtakes them.
+  var grit = 0.5;
+  var flake = 0.5;
+  if (fine > 0.0) {
+    grit += (vnoise(p.xz * 3.7 + vec2f(p.y * 2.5, p.y * -1.9)) - 0.5) * fine;
+    let resolve = 1.0 - smoothstep(0.014, 0.085, fp);
+    flake += (vnoise(p.zx * 13.0 + vec2f(p.y * 8.1, p.y * 6.7)) - 0.5) * resolve;
+  }
+  let g = isleCover(photoCover, steep, p.y, near, grit * 0.7 + flake * 0.3);
+  G *= 1.0 + 0.22 * (grit - 0.5) + 0.34 * (flake - 0.5);
   let shrubC = G_SHRUB * (0.55 + 0.8 * vnoise(p.xz / 1.3)) * (0.8 + 0.4 * vnoise(p.xz / 4.0 + vec2f(1.3, 8.2)));   // clumps, darker hearts
   *A = mix(a, mix(G, shrubC, g), k);
   // each boulder's dome: the face tilts out from its centre (the gap's slope), strongest near, none on the green

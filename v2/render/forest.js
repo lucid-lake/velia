@@ -1246,17 +1246,35 @@ struct DO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   if (bark) {
     // the bark's plates per pixel (the bake's rule); the stem seen close: its plates stand proud of deep fissures (the plates'
     // own noise as relief, the fissures dark and shut off from the sky)
-    let pm = v.bp * MODEL_H[layer]; let pq = pm * vec3f(3.2, 0.85, 3.2) + vec3f(f32(layer) * 7.0);
-    let p0 = vn3(pq); let fis0 = smoothstep(0.08, 0.2, abs(p0 - 0.5) * (1.0 + vn3(pq * 2.3)));
-    tone = saturate((0.25 + 0.75 * fis0) * (0.65 + 0.45 * vn3(pq * 0.5 + vec3f(5.0))) * (0.85 + 0.3 * vn3(pm * 14.0)));
+    let pm = v.bp * MODEL_H[layer];
+    // The baked bark is broad enough to survive on a card. On a resolved
+    // conifer stem split it into long, narrow plates along the grain.
+    let stem = sd < -0.5 && sd > -1.5 && layer != ${ASPEN_LAYER}u && layer != ${ASPEN_PLACE_LAYER}u;
+    let footprint = max(length(dpdx(pm)), length(dpdy(pm)));
+    let relief = select(0.0, 1.0 - smoothstep(0.006, 0.032, footprint), stem);
+    let pq = pm * vec3f(3.2, 0.85, 3.2) + vec3f(f32(layer) * 7.0);
+    let plates = pm * vec3f(27.0, 4.0, 27.0) + vec3f(f32(layer) * 7.0);
+    let wide = vn3(pq);
+    let split = abs(wide - 0.5) * (1.0 + vn3(pq * 2.3));
+    let fis0 = smoothstep(0.08, 0.2, split);
+    let coarseTone = 0.65 + 0.45 * vn3(pq * 0.5 + vec3f(5.0));
+    let grain = vn3(pm * 14.0);
+    tone = saturate((0.25 + 0.75 * fis0) * coarseTone * (0.85 + 0.3 * grain));
     if (sd < -1.5) { tone = 0.08 + 0.12 * vn3(pm * 6.0); }
     if (layer == ${ASPEN_LAYER}u || layer == ${ASPEN_PLACE_LAYER}u) { tone = (0.78 + 0.22 * vn3(pm * vec3f(2.0, 0.6, 2.0))) * (1.0 - 0.8 * smoothstep(0.74, 0.84, vn3(pm * vec3f(7.0, 2.2, 7.0) + vec3f(9.0)))); }   // the aspen's smooth white bark (treeSurf's rule)
-    else if (sd < -0.5 && sd > -1.5) {
-      let e = 0.06;
-      let g = vec3f(vn3(pq + vec3f(e, 0.0, 0.0)) - p0, vn3(pq + vec3f(0.0, e, 0.0)) - p0, vn3(pq + vec3f(0.0, 0.0, e)) - p0) / e;
-      let fis = smoothstep(0.07, 0.3, abs(p0 - 0.5) * (1.0 + vn3(pq * 2.3)));
-      N = normalize(N - 0.12 * sign(p0 - 0.5) * (g - N * dot(g, N)));
-      tone = tone * (0.35 + 0.65 * fis); ao = ao * (0.45 + 0.55 * fis);
+    else if (stem) {
+      // Surface gradient from neighbouring pixels, with no extra noise reads.
+      let p0 = vn3(plates + vec3f(0.65 * grain));
+      let dx = dpdx(pm); let dy = dpdy(pm);
+      let ax = cross(dy, N); let ay = cross(N, dx);
+      let det = dot(dx, ax);
+      let grad = (ax * dpdx(p0) + ay * dpdy(p0)) * sign(det) / max(abs(det), 1e-7);
+      let cut = 1.0 - smoothstep(0.14, 0.49, p0);
+      N = normalize(N - clamp(grad * 0.014, vec3f(-0.26), vec3f(0.26)) * relief);
+      let fissure = smoothstep(0.07, 0.3, split);
+      let plateTone = coarseTone * (0.44 + 0.5 * p0 + 0.24 * (grain - 0.5)) * (1.0 - 0.45 * cut);
+      tone = mix(tone * (0.35 + 0.65 * fissure), plateTone, relief);
+      ao *= mix(0.45 + 0.55 * fissure, 0.91 - 0.36 * cut, relief) * mix(0.68, 1.0, smoothstep(0.0, 0.85, pm.y));
     }
   }
   let sxz = v.tr.z; let h = v.tr.w;

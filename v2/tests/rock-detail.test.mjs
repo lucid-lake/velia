@@ -52,3 +52,22 @@ test('the shader: an empty function off; on, it reads the two layers past v1\'s 
   assert.equal(ROCK_FILES[0].layer0, ROCK.layer); assert.equal(ROCK_FILES[1].layer0, ROCK.layer + 1);
   assert.equal(detailLayers(false), 12); assert.equal(detailLayers(true), 14);
 });
+
+test('the island keeps green on ledges, clears steep faces and preserves distant photo coverage', async () => {
+  const { TERRAIN_DRAW_WGSL } = await import('../render/terrain.js');
+  const { wgslScope } = await import('./helpers/wgslEval.mjs');
+  const src = TERRAIN_DRAW_WGSL('');
+  const cover = (steep, height, detail, photo, breakup) => {
+    const shader = wgslScope(src, 'fn isleCover(');
+    shader.lets(['ledge', 'foliage'], { steep, height, photo, breakup });
+    return shader.expr('return ', { photo, detail });
+  };
+  for (const breakup of [0, 0.5, 1]) for (const photo of [0, 0.35, 1]) {
+    assert.equal(cover(2, 5, 1, photo, breakup), 0);
+    assert.equal(cover(0, 0.45, 1, photo, breakup), 0);
+    assert.equal(cover(2, 5, 0, photo, breakup), photo);
+    assert.equal(cover(2, 5, 0.5, photo, breakup), photo * 0.5);
+  }
+  assert.equal(cover(0.1, 4, 1, 1, 0.5), 1);
+  assert.ok(cover(0.1, 4, 1, 0.5, 0.8) > cover(0.1, 4, 1, 0.5, 0.2));
+});
