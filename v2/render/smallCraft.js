@@ -106,7 +106,8 @@ fn litC(v: CV) -> vec3f {
         alb = mix(mix(alb, p1.rgb, st), vec3f(0.9), pl * 0.85);
       } else { alb = mix(p0.rgb, p1.rgb, band); }
       if (classic) {
-        let rise = 0.2 * pow(max(0.0, 1.0 - (lp.z + 3.3) / 4.092), 2.0);
+        let station = (lp.z / ${f(RB_HULLS.classic.L)} + 0.5) / ${f(RB_HULLS.classic.sheerRun)};
+        let rise = ${f(RB_HULLS.classic.sheerBow)} * pow(max(0.0, 1.0 - station), 1.8);
         let wood = launchWood(lp.y - rise, lp.z + lp.x * 0.22, false);
         let paint = smoothstep(0.046 - aaY, 0.055 + aaY, lp.y);
         alb = mix(vec3f(0.024, 0.038, 0.051), mix(wood, vec3f(0.83, 0.71, 0.49), band), paint);

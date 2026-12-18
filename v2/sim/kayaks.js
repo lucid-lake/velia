@@ -78,7 +78,9 @@ export function linear(hex) {
   return c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
 }
 
-export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat = () => null, heightAt = () => 0, hour = () => 13, wind = () => 0, storm = () => false, phone = false, mode = 'on', clips = null, say = null, draft = 0.12, residents = [], dayOff = false, residentHours = [8, 20], launcher = null, launchOk = () => true, player = null, tessie = () => null, popM = 900, vesselSlope = null }) {
+export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat = () => null, heightAt = () => 0, hour = () => 13,
+  wind = () => 0, storm = () => false, phone = false, mode = 'on', clips = null, say = null, draft = 0.12, residents = [], dayOff = false, residentHours = [8, 20],
+  launcher = null, launchOk = () => true, player = null, tessie = () => null, popM = 900, vesselSlope = null }) {
   const LODQ = lodFor(phone ? { phone: true } : null);
   const b0 = boat(), start = start0 ?? (b0 && Number.isFinite(b0.x) ? { x: b0.x, z: b0.z, heading: b0.heading } : null);   // v1: the boat at the fleet's attach (Sail's start)
   const slots = mode === 'off' || dayOff ? [] : planFleet({ seed, terrain, start });

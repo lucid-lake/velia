@@ -40,7 +40,8 @@ try {
     check(!errors.length, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     const keys = Object.keys(s?.render?.groups ?? {});
     check(keys.some((k) => /^power:bowrider-L[0-3]$/.test(k)), `South Lake's runabouts draw as the runabout's kit and levels (${keys.join(' ')})`);
-    check(keys.every((k) => /^power:(bowrider|wake|classic|cruiser|pontoon)-L[0-3]$|^jetski-(near|far)$/.test(k)), 'no old runabout mesh (the kits: bowrider, wake, classic, the charter cruiser, the pontoon)');
+    check(keys.every((k) => /^power:(bowrider|wake|classic|cruiser|pontoon)-L[0-3]$|^jetski-(near|far)$/.test(k)),
+      'no old runabout mesh (the kits: bowrider, wake, classic, the charter cruiser, the pontoon)');
     check((s?.live ?? 0) >= 2, `the traffic out at 13:00 (${s?.live} live)`);
     await page.close();
   }

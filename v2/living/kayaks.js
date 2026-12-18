@@ -121,7 +121,13 @@ export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, sh
     render: R, get fleet() { return fleet; }, get lake() { return lake; },
     loadAsset,   // the paddler asset alone (the glass boat's paddlers: v2/living/tourBoat.js) → the clips
     lakeReady: () => loadShoreOnce().then(lakeOf),   // v1's lake terrain (the birds' places read its shore distance)
-    attach(o) { ({ B, water, clock, windField, vessel } = o); ui = o.ui ?? null; hold = o.hold ?? null; startPose = o.start; evening = o.evening ?? (() => false); storm = o.storm ?? (() => false); firstPair = o.firstPair ?? (() => true); residents = o.residents ?? null; launch = o.launch ?? null; tessieSim = o.tessie ?? (() => null); U?.attach({ clock, water, storm: () => !!storm(), tessie: () => tessieSim(), loaded: sup.loaded, seed: P.seed }); return self; },
+    attach(o) {
+      ({ B, water, clock, windField, vessel } = o); ui = o.ui ?? null; hold = o.hold ?? null; startPose = o.start;
+      evening = o.evening ?? (() => false); storm = o.storm ?? (() => false); firstPair = o.firstPair ?? (() => true);
+      residents = o.residents ?? null; launch = o.launch ?? null; tessieSim = o.tessie ?? (() => null);
+      U?.attach({ clock, water, storm: () => !!storm(), tessie: () => tessieSim(), loaded: sup.loaded, seed: P.seed });
+      return self;
+    },
     async prime(view) {
       const [shore] = await loadAll();
       makeFleet(shore);

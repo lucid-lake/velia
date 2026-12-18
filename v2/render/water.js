@@ -806,7 +806,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     hullLight = hullSun(hG.x, dot(hG.yz, sunDir.xz), sunDir.y);
   }
   let eSky = LIGHT.sky.rgb; let eSun = LIGHT.sun.rgb * hullLight;
-  let eSkyB = eSky + vec3f(0.86, 0.92, 1.0) * dot(eSky, vec3f(0.2126, 0.7152, 0.0722)) * ((STORM_BODY_V1 - 1.0) * F.storm.x * F.storm.z);   // the frame's light, once (the aerial pass); #18: the body's sky light under the storm's dark. v1's approach (2026-11-18): the overcast's extra light is grey, as the boat's (render/boat.js STORM_BOAT_SKY), not the fair sky's blue × 15 (that read a saturated blue lake under a storm sky)
+  let eSkyB = eSky + vec3f(0.86, 0.92, 1.0) * dot(eSky, vec3f(0.2126, 0.7152, 0.0722)) * ((STORM_BODY_V1 - 1.0) * F.storm.x * F.storm.z);
   let s = sunDir;
   let rCam = Rg + F.sky.z;
   let sunPerp = hullLight * F.sky.x * transAt(rCam, s.y) * step(0.0, raySphere(vec3f(0.0, rCam, 0.0), s, Rg) * -1.0) * F.storm.y;   // M5e: the cell's shade on the glint

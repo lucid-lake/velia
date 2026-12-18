@@ -21,6 +21,11 @@ const DEG = Math.PI / 180;
 
 // the hulls (render/loft.js hullAt's shape); cove: the stripe 0.17 m under the sheer, 0.10 m wide (the cruiser's 0.16 m)
 export const HULLS = Object.freeze({
+  // Finer entry, a low transom and a narrower gold cove. The length and
+  // beam keep the existing route's manoeuvring and contact envelope.
+  classic: Object.freeze({ L: 6.6, B: 2.5, sheer: 0.69, sheerBow: 0.27, sheerRun: 0.68, keel: -0.32,
+    forefoot: 0.48, footRun: 0.28, deadrise: 15, deadriseBow: 46, chine: 0.83, entry: 0.49, chineEntry: 0.66,
+    rake: 0.6, round: 0.13, crown: 0.07, cove: Object.freeze([0.079, 0.112]), strakes: false }),
   bowrider: Object.freeze({ L: 6.6, B: 2.5, sheer: 0.78, sheerBow: 0.2, sheerRun: 0.62, keel: -0.3, forefoot: 0.5, footRun: 0.34, deadrise: 20, deadriseBow: 50, chine: 0.88, entry: 0.44, chineEntry: 0.6, rake: 0.8, round: 0.1, crown: 0.06, cove: Object.freeze([0.12, 0.22]), strakes: true }),
   wake: Object.freeze({ L: 7.0, B: 2.59, sheer: 0.9, sheerBow: 0.2, sheerRun: 0.55, keel: -0.34, forefoot: 0.46, footRun: 0.3, deadrise: 21, deadriseBow: 46, chine: 0.9, entry: 0.5, chineEntry: 0.62, rake: 0.5, round: 0.12, crown: 0.06, cove: Object.freeze([0.1, 0.2]), strakes: true }),
   cruiser: Object.freeze({ L: 8.8, B: 2.95, sheer: 1.05, sheerBow: 0.4, sheerRun: 0.6, keel: -0.5, forefoot: 0.62, footRun: 0.32, deadrise: 19, deadriseBow: 50, chine: 0.88, entry: 0.5, chineEntry: 0.66, rake: 0.7, round: 0.13, crown: 0.08, cove: Object.freeze([0.14, 0.3]), strakes: true }),
@@ -28,14 +33,18 @@ export const HULLS = Object.freeze({
 // the cruiser's radar arch: its station (a share of her length), its place along her (m, z aft), its crossbar's centre height (m over her
 // waterline) and the crossbar's half length; Regatta's committee boat steps her signal mast on it (render/raceProps.js)
 export const CRUISER_ARCH = Object.freeze({ u: 0.64, z: zAt(HULLS.cruiser, 0.64), y: hullAt(HULLS.cruiser, 0.64).ys + 1.38, half: hullAt(HULLS.cruiser, 0.64).hb - 0.46 });
-export const HULL_OF = Object.freeze({ classic: 'bowrider', bowrider: 'bowrider', covered: 'bowrider', wake: 'wake', cruiser: 'cruiser' });
+export const HULL_OF = Object.freeze({ classic: 'classic', bowrider: 'bowrider', covered: 'bowrider', wake: 'wake', cruiser: 'cruiser' });
 const WELLS = {
+  classic: [{ u0: 0.335, u1: 0.87, depth: 0.52, cap: 0.13 }],
   bowrider: [{ u0: 0.08, u1: 0.27, depth: 0.48, cap: 0.12 }, { u0: 0.335, u1: 0.87, depth: 0.58, cap: 0.13 }],
   wake: [{ u0: 0.08, u1: 0.28, depth: 0.52, cap: 0.13 }, { u0: 0.335, u1: 0.84, depth: 0.64, cap: 0.14 }],
   cruiser: [{ u0: 0.47, u1: 0.9, depth: 0.55, cap: 0.16 }],
 };
 // each kit's length and beam (m, the mesh's) and its shader band (the cruiser's boot stripe over the water; none on the others)
-export const DIMS = Object.freeze(Object.fromEntries([...KITS, 'classic'].map((k) => { const H = HULLS[HULL_OF[k]]; return [k, Object.freeze({ L: H.L, B: H.B, band: k === 'cruiser' ? Object.freeze([0.04, 0.1]) : Object.freeze([-1, -1]) })]; })));
+export const DIMS = Object.freeze(Object.fromEntries(Object.keys(HULL_OF).map((k) => {
+  const H = HULLS[HULL_OF[k]];
+  return [k, Object.freeze({ L: H.L, B: H.B, band: k === 'cruiser' ? Object.freeze([0.04, 0.1]) : Object.freeze([-1, -1]) })];
+})));
 
 // the levels: their outer edges (m; the binoculars divide the distance by their power), the L0 cap (the nearest few only), the
 // hysteresis, and each level's triangle budget (the base kits; the cruiser's)
@@ -312,7 +321,8 @@ function bowSeats(B, H, W, lod) {
 // the open boat's cockpit: the bowrider's (consoles both sides, buckets, the stern bench, bow seats) or the wake boat's (the helm, a
 // companion seat, L-lounges, the bench, the bow lounge, the sun pad over the engine); returns the helm's places for the skipper
 function cockpit(B, kit, H, lod) {
-  const [Wb, Wm] = WELLS[HULL_OF[kit]], sole = (u) => hullAt(H, u).ys - Wm.depth, wake = kit === 'wake';
+  const wells = WELLS[HULL_OF[kit]], Wb = wells[0], Wm = wells.at(-1);
+  const sole = (u) => hullAt(H, u).ys - Wm.depth, wake = kit === 'wake';
   const uc = wake ? 0.39 : 0.4, us = wake ? 0.5 : 0.535;
   windscreen(B, H, 0.3, { h: 0.42, lod });
   const wc = consoleAt(B, H, 0.6, uc, sole(uc), { helm: true, lod });
@@ -457,7 +467,7 @@ export function buildRunabout(kit, { lod = 0, use = 'moored' } = {}) {
   const B = builder(), H = HULLS[HULL_OF[kit]], moored = use === 'moored', open = kit !== 'covered';
   const nRows = [28, 12, 5, 2][lod], detail = lod === 0 ? 2 : lod === 1 ? 1 : 0;
   const classic = kit === 'classic';
-  const wells = open && lod < 2 ? WELLS[HULL_OF[kit]].slice(classic ? 1 : 0) : [];
+  const wells = open && lod < 2 ? WELLS[HULL_OF[kit]] : [];
   hull(B, H, { n: nRows, detail, wells, deck: !(kit === 'covered' && lod === 3) });
   let helm = null, ckit = null, tower = null;
   if (kit === 'cruiser') ckit = cruiserKit(B, H, lod);
@@ -467,7 +477,8 @@ export function buildRunabout(kit, { lod = 0, use = 'moored' } = {}) {
   if (kit === 'wake') tower = wakeGear(B, H, lod);
   if (kit === 'cruiser' || classic) sterndrive(B, H, lod);
   else if (kit !== 'wake') outboard(B, H, lod);
-  if (lod < 2) hardware(B, H, lod, { rails: open && !classic && kit !== 'cruiser', ladderX: kit === 'wake' || kit === 'cruiser' ? -0.75 : -0.72, ladderY: kit === 'wake' ? 0.25 : kit === 'cruiser' ? 0.27 : 0.24, poleU: kit === 'cruiser' ? 0.9 : 0.95 });
+  if (lod < 2) hardware(B, H, lod, { rails: open && !classic && kit !== 'cruiser',
+    ladderX: kit === 'wake' || kit === 'cruiser' ? -0.75 : -0.72, ladderY: kit === 'wake' ? 0.25 : kit === 'cruiser' ? 0.27 : 0.24, poleU: kit === 'cruiser' ? 0.9 : 0.95 });
   if (lod < 2 && !classic && kit !== 'wake' && kit !== 'cruiser') for (const sx of [-1, 1]) {   // the outboard boat's stern steps either side of the motor
     const x0 = sx * 0.42, x1 = sx * 1.0, z0 = H.L / 2 - 0.02, z1 = H.L / 2 + 0.36, y0 = 0.1, y1 = 0.24, lo = Math.min(x0, x1), hi = Math.max(x0, x1);
     B.box(lo, y0, z0, hi, y1, z1, SLOT.hull, { top: false }); B.quad([lo, y1, z0], [lo, y1, z1], [hi, y1, z1], [hi, y1, z0], SLOT.deck);
