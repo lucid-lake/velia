@@ -56,7 +56,7 @@ async function handsOff(page, craft, first) {
     for (let i = 0; i < 120 * 60; i++) {
       g.step(1 / 60);
       const st = g.stats().state;
-      if (st === 'crash') { crash = st; break; }
+      if (st === 'crash') { const e = g.stats().end; crash = `${e?.kind} ${e?.cause ?? ''} at ${c.p.x.toFixed(0)},${c.p.y.toFixed(0)},${c.p.z.toFixed(0)} t ${(i / 60).toFixed(1)}`; break; }
       if (st !== 'aloft' && st !== 'flare') { down = { state: st, t: +(i / 60).toFixed(1) }; break; }
       const over = c.p.y - foot - g.surface(c.p.x, c.p.z), wet = V.terrain.field.height(c.p.x, c.p.z) < 0;
       if (slot && wet) { wetOnce = true; continue; }
