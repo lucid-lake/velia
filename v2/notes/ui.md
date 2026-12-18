@@ -345,7 +345,8 @@ listed on the card as tiles (`ui/chart/panelPlates.js` `startsHtml`: the start's
 wash with its pin's head amber; a pick selects its pin on the map), only those the activity and mode can use (`panelPlan.js` `startRows`,
 the mode table's rows): Sail's home mode every start; Cruise every start but the harbour's slip; a race one fixed line (its race sets the
 start); Tessie the starts in 10 m of water or more; the glider's Free flight every start, indented under its tile; a course none. Past the
-card's room the list scrolls inside the card (`fitStarts`, 1.5 tiles at least), never the page. The Start plate is gone.
+card's room the start tiles scroll inside their own area (`fitLists`, down to one tile), then the course tiles (down to two), so the go
+button, the page links and the foot stay on the card at 1280 x 720 in every activity and mode; never the page. The Start plate is gone.
 **The courses on the card** (an event list, as racing and flight games show their events: a tile each with its type, place, medal and
 best, the difficulty a switch beside it; `ui/chart/panelPlates.js` `coursesHtml`, mounted by `panelPlan.js`): under the crafts, a head
 (COURSES, and the flight switch ARCADE | SIM: two cells on a navy hairline, the lit one amber, saved as `proMode`), then a tile per course
