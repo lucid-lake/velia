@@ -1,17 +1,25 @@
 // Blender's profiles (tools/cockpit-fittings.py), turned once at load time.
 // Radius, axial distance in mm, radial and axial normals. The local Y axis is
-// the spindle. The wheel's sockets and cuffs share one polished metal draw.
+// the spindle. The wheel's blades and cuffs share one polished metal draw.
 import profiles from './fittings.json' with { type: 'json' };
 import { composeNodes, setRotation } from './asset.js';
 import { appendParts } from './append.js';
 
-function turn(g, profile, angle = 0, x = 0, y = 0, z = 0, steps = 10) {
+export function turn(g, profile, angle = 0, x = 0, y = 0, z = 0, steps = 10, fork = 0) {
   const c = Math.cos(angle), s = Math.sin(angle), start = g.p.length / 3, stride = profile.length;
   for (let i = 0; i < steps; i++) {
     const u = Math.cos(i * 2 * Math.PI / steps), v = -Math.sin(i * 2 * Math.PI / steps);
     for (const [r, h, nr, nh] of profile) {
-      g.p.push((x + c * u * r + s * h) / 1000, (y - s * u * r + c * h) / 1000, (z + v * r) / 1000);
-      g.n.push(c * u * nr + s * nh, -s * u * nr + c * nh, v * nr);
+      // Bow each half of the spoke outward, then rejoin inside the rim.
+      // Apply the inverse transpose of that shear to the Blender normals.
+      const phase = (h - 40) * Math.PI / 340;
+      const w = u * r + (fork ? fork * (7 + 19 * Math.sin(phase)) : 0);
+      const slope = fork ? fork * 19 * Math.PI / 340 * Math.cos(phase) : 0;
+      const axial = nh - nr * (u * slope + v * Math.abs(fork) * 0.05);
+      const length = Math.hypot(nr, axial);
+      g.p.push((x + c * w + s * h) / 1000, (y - s * w + c * h) / 1000,
+        (z + v * r + Math.abs(fork) * (h - 380) * 0.05) / 1000);
+      g.n.push((c * u * nr + s * axial) / length, (-s * u * nr + c * axial) / length, v * nr / length);
     }
     for (let k = 0; k < stride - 1; k++) {
       const a = start + i * stride + k, b = start + (i + 1) % steps * stride + k;
@@ -34,7 +42,55 @@ function leadSheet(asset, side, tail) {
   }
 }
 
-export function fitControls(asset) {
+function sculptWheel(asset, wheel) {
+  const { nodes, meshes, materials } = asset.json, { position: p } = asset.streams;
+  const mesh = name => meshes.find(m => nodes[m.node].name === name);
+  // Both bakes combine the old spokes and the two hub cylinders. Keep
+  // the hub triangles in their draw range, leaving adjacent ranges intact.
+  const hub = mesh('wheel_rim');
+  const onHub = i => Math.hypot(p[3 * i], p[3 * i + 1]) < 0.06 &&
+    (p[3 * i + 2] > 0 || p[3 * i + 2] < -0.045);
+  const idx = asset.indices;
+  let end = hub.first;
+  for (let i = hub.first; i < hub.first + hub.count; i += 3) {
+    if (onHub(idx[i]) && onHub(idx[i + 1]) && onHub(idx[i + 2])) {
+      idx.copyWithin(end, i, i + 3);
+      end += 3;
+    }
+  }
+  hub.count = end - hub.first;
+
+  // Thicken the grip inward at the three spoke junctions. The original
+  // outer radius and wheel hit circle remain fixed.
+  const leather = mesh('wheel_leather');
+  materials[leather.mat].color = [0.014, 0.026, 0.042];
+  for (let i = 3 * leather.vfirst; i < 3 * (leather.vfirst + leather.vcount); i += 3) {
+    const r = Math.hypot(p[i], p[i + 1]), a = Math.atan2(p[i], p[i + 1]);
+    const gain = 1.2 + 0.38 * ((1 - Math.cos(3 * a)) / 2) ** 8;
+    const scale = (0.4089 + (r - 0.4089) * gain) / r;
+    p[i] *= scale;
+    p[i + 1] *= scale;
+    p[i + 2] *= gain;
+  }
+  const knot = mesh('wheel_turks');
+  materials[knot.mat].color = [0.92, 0.78, 0.49];
+  for (let i = 3 * knot.vfirst; i < 3 * (knot.vfirst + knot.vcount); i += 3) {
+    p[i] *= 1.85;
+    p[i + 1] = 0.386 + (p[i + 1] - 0.3904) * 1.22;
+    p[i + 2] *= 1.22;
+  }
+  for (const side of [-1, 1]) {
+    const mark = side * 0.115;
+    turn(wheel, profiles.ferrule, mark + Math.PI / 2, 386 * Math.sin(mark), 386 * Math.cos(mark));
+    for (let i = 0; i < 3; i++) {
+      const a = (2 * i + 1) * Math.PI / 3, t = a + side * 0.10;
+      turn(wheel, profiles.blade, a, 0, 0, 0, 12, side);
+      turn(wheel, profiles.band, t + Math.PI / 2, 381 * Math.sin(t), 381 * Math.cos(t));
+    }
+  }
+}
+
+export function fitControls(asset, extraParts = []) {
   const { nodes, roles, materials, meshes } = asset.json;
   const steel = materials.findIndex(m => m.name === 'ck_stainless');
   const parts = [];
@@ -44,21 +100,8 @@ export function fitControls(asset) {
     return g;
   }
   const rim = nodes.findIndex(n => n.name === 'wheel_rim');
-  const wheel = part(rim, steel);
-  // Terminate the six stainless spokes in the leather rather than projecting
-  // past the rim. The wheel's hit circle is still the same diameter.
-  const spoke = meshes.find(m => m.node === rim), p = asset.streams.position;
-  for (let i = 3 * spoke.vfirst; i < 3 * (spoke.vfirst + spoke.vcount); i += 3) {
-    const r = Math.hypot(p[i], p[i + 1]);
-    if (r > 0.41) { p[i] *= 0.401 / r; p[i + 1] *= 0.401 / r; }
-  }
-  for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI / 3;
-    turn(wheel, profiles.socket, a, 0, 0, -4);
-    for (const t of [a - 0.085, a + 0.085]) {
-      turn(wheel, profiles.band, t + Math.PI / 2, 391 * Math.sin(t), 391 * Math.cos(t));
-    }
-  }
+  sculptWheel(asset, part(rim, steel));
+  const p = asset.streams.position;
   // Reuse the existing grip draws and transforms, including the lift when
   // letting fly. The control projection and the touch radius stay unchanged.
   const leads = part(roles.content, steel);
@@ -86,5 +129,6 @@ export function fitControls(asset) {
   for (const toggle of [...Object.values(roles.toggles), roles.pro.toggle]) {
     if (!toggle.rotary) turn(part(toggle.pivot, steel), profiles.bat);
   }
-  return appendParts(asset, parts);
+  // Repack the planar buffers once for all hardware.
+  return appendParts(asset, parts.concat(extraParts));
 }

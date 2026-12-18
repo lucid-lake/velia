@@ -17,6 +17,7 @@ import { parseCockpit } from './cockpit/asset.js';
 import { createCockpitRig } from './cockpit/rig.js';
 import { trimCockpit } from './cockpit/trim.js';
 import { moveMoor } from './cockpit/moor.js';
+import { quadrantParts } from './cockpit/quadrant.js';
 import { fitControls } from './cockpit/fittings.js';
 import { seatSwitches } from './cockpit/switches.js';
 import { addLens, dropConsoleTools } from './cockpit/lens.js';
@@ -35,7 +36,7 @@ const kindOf = (m) => {
   if (n === 'ck_teak_sole') return CK_KIND.teakSole;
   if (n === 'ck_winch') return CK_KIND.winch;
   if (n === 'lens_peek') return CK_KIND.peek;
-  if (n === 'ck_nameplate') return CK_KIND.plate;   // her name on the cap (render/cockpit/plate.js), its face in the spare face texture   // the binoculars' eyepieces (render/cockpit/lens.js): the water ahead, magnified
+  if (n === 'ck_nameplate') return CK_KIND.plate;
   if (/^ck_stainless/.test(n)) return CK_KIND.steel;
   if (n === 'ck_powder') return CK_KIND.powder;
   if (n === 'ck_glass') return CK_KIND.glass;
@@ -135,9 +136,25 @@ struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f3
     s.alb = mix(c, vec3f(lum * 1.8 + 1e-3), sheen); s.unlit = true; s.alpha = 1.0;
   }
   else if (kind == ${CK_KIND.plate}) {
-    let t = textureSample(tFaceC, sAtlas, vec2f(v.uv.x, v.uv.y * ${PLATE.band.toFixed(3)}));
-    s.alb = srgbToLinear(t.rgb); let gold = smoothstep(0.25, 0.5, t.r - t.b);   // the gold leaf: a metal; the navy ground: a lacquer
-    s.emit = gold * vec3f(0.11, 0.052, 0.012); s.metal = gold * 0.7; s.rough = mix(0.3, 0.32, gold); s.coat = (1.0 - gold) * 0.5; s.coatRough = 0.1;
+    var t = textureSample(tFaceC, sAtlas, vec2f(v.uv.x, v.uv.y * ${PLATE.band.toFixed(3)}));
+    // Two padded half-turns below the name in the same static atlas. Fixed LOD across north and south.
+    let aperture = (v.uv - vec2f(0.5, 0.69)) / vec2f(0.88, 0.40);
+    if (all(abs(aperture) < vec2f(0.5))) {
+      let halfTurns = 2.0 * fract(CKU.cam.w / 6.2831853 + aperture.x / 3.0);
+      let st = vec2f((1.0 + 10.0 * fract(halfTurns)) / 12.0, 0.5 + 0.25 * floor(halfTurns) + aperture.y / 8.0);
+      let tape = textureSampleLevel(tFaceC, sAtlas, st, 0.0);
+      // Fade both letters together before a diagonal heading can clip to a false cardinal.
+      let labelX = aperture.x + (round(halfTurns * 4.0) - halfTurns * 4.0) * 0.375;
+      let tickFade = smoothstep(0.42, 0.5, abs(aperture.x));
+      let labelFade = smoothstep(0.375, 0.41, abs(labelX));
+      t = mix(t, tape, 1.0 - select(tickFade, labelFade, aperture.y > -0.10));
+      s.alb = srgbToLinear(t.rgb);
+      s.emit = s.alb * mix(0.65, 0.32, CKU.misc.y);
+      s.rough = 0.43;
+    } else {
+      s.alb = srgbToLinear(t.rgb); let gold = smoothstep(0.25, 0.5, t.r - t.b);   // the gold leaf: a metal; the navy ground: a lacquer
+      s.emit = gold * vec3f(0.11, 0.052, 0.012); s.metal = gold * 0.7; s.rough = mix(0.3, 0.32, gold); s.coat = (1.0 - gold) * 0.5; s.coatRough = 0.1;
+    }
   }
   else if (kind == ${CK_KIND.faceChart} || kind == ${CK_KIND.faceWind}) {
     let fuv = vec2f(v.uv.x, 1.0 - v.uv.y);
@@ -183,6 +200,13 @@ struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f3
     let ws = smoothstep(0.74, 0.82, noise3(p * 55.0 + 3.3) * 0.5 + 0.5) * smoothstep(0.0, 0.6, noise3(p * 5.0 + 1.7));
     s.alb = mix(s.alb * (0.95 + brush * 0.08), vec3f(0.66, 0.66, 0.64), ws * 0.4);
     s.rough = s.rough + brush * 0.05 + ws * 0.2;
+    if (kind == ${CK_KIND.winch}) {
+      // A satin drum between the polished shoulders, with recessed collar seams.
+      let drum = smoothstep(0.084, 0.090, p.y) * (1.0 - smoothstep(0.182, 0.188, p.y));
+      let seam = 1.0 - smoothstep(0.002, 0.006, min(abs(p.y - 0.081), abs(p.y - 0.191)));
+      s.alb *= vec3f(1.0 - 0.38 * drum - 0.62 * seam);
+      s.rough += drum * 0.12;
+    }
   }
   else if (kind == ${CK_KIND.powder}) {
     let peel = noise3(p * 260.0) * 0.5 + 0.5;
@@ -244,7 +268,7 @@ export function editCockpit(a, { trim = true } = {}) {
   dropConsoleTools(a, trim ? {} : { ids: ['radio'], fold: false });
   out.moor = moveMoor(a);   // DAWN's button and placard (MOOR's before the windlass buttons) clear REEF's numbers
   out.switches = seatSwitches(a);   // each toggle's bat above its word, clear of it on and off
-  out.fittings = fitControls(a);
+  out.fittings = fitControls(a, quadrantParts(a));
   if (trim) { out.trim = trimCockpit(a); out.lens = addLens(a); out.plate = addPlate(a); }   // ?dials=cockpit|top: the old coaming
   return out;
 }
