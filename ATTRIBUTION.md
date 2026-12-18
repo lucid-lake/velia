@@ -394,6 +394,8 @@ Everything is made in code on the kayakers' figure: no texture, model or third-p
 
 The flight model, the air, the hang glider, the paraglider and the sailplane are our own code from published figures and maths, their models built by our own Blender scripts (`tools/gliders/`): no third-party code, model or texture. All three pilots are the kayakers' figure (credited with the kayaks).
 
+[Tailfin by Felix Yang](https://github.com/felixpy/tailfin) (MIT, revision `c135a211`, studied 2026-12-17) inspired the cockpit view, terrain seen from the air, cloud crossings and storm effects.
+
 | Fact or method | Source | Licence | Fetched | Used for |
 |---|---|---|---|---|
 | The thermal updraft profile, radii, downdraft ring and environment sink, and the check case | M. J. Allen, "Updraft Model for Development of Autonomous Soaring Uninhabited Air Vehicles", NASA (2006), [ntrs.nasa.gov/citations/20060004052](https://ntrs.nasa.gov/citations/20060004052) | public domain (a NASA report; the maths implemented from the paper) | 2026-12-10 | `v2/sim/thermals.js` allenW |
