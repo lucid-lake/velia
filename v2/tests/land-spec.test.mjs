@@ -29,10 +29,10 @@ test('a ridgelet toward a low sun, seen near edge-on: its sheen near the ground\
   assert.ok(masked < 2 * diffuse, `masked ${masked.toFixed(4)} vs diffuse ${diffuse.toFixed(4)}`);
 });
 
-test('a face seen and lit from high keeps its lobe; the mask falls as the view grazes', () => {
-  assert.ok(coverMask(1, 1) > 0.99);
-  assert.ok(coverMask(0.8, 0.8) > 0.85, 'a slope from a wing at midday');
+test('a face seen and lit from high keeps its whole lobe; the mask falls only as the view or the sun grazes', () => {
+  // the canopy straight down at noon, a slope from a wing at midday, a face lit from high seen at 30 deg: unmasked
+  for (const [nv, nl] of [[1, 1], [1, 0.9], [0.8, 0.8], [0.5, 0.9], [0.9, 0.5]]) assert.equal(coverMask(nv, nl), 1, `seen at ${nv}, lit at ${nl}`);
   let last = 1;
-  for (const c of [0.9, 0.6, 0.3, 0.1, 0.02]) { const m = coverMask(c, 0.8); assert.ok(m < last, `falls at ${c}`); last = m; }
+  for (const c of [0.4, 0.3, 0.2, 0.1, 0.02]) { const m = coverMask(c, 0.8); assert.ok(m < last, `falls at ${c}`); last = m; }
   assert.equal(coverMask(0, 0.8), 0);
 });

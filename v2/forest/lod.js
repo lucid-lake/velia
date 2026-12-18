@@ -119,6 +119,20 @@ export function keepAt(d, u, L, shrub = false, air = null) {
 // 8 km in two seconds of a descent). The cull and the terrain's floor ↔ canopy blend read the same weight.
 export const AIR_CARDS = Object.freeze({ fade: 140, far: 240 });
 export const AIR_VIEW = Object.freeze({ sin: Object.freeze([0.07, 0.2]) });
+// in air mode a tree the eye's move hands over (its view's angle, its distance, the thinning, the fill's edge) never appears or
+// goes at once: each tree's share eases toward its rule's over s seconds (the card's dissolve), and inside margin of its hash
+// either side of the rule's share its target stays where it was, so an edge the eye keeps crossing never flickers (render/forest.js
+// decide, a state per instance)
+export const AIR_FADE = Object.freeze({ s: 1.5, margin: 0.04 });
+// one frame of it: was { share, target } (null: a tree new to the cull), u its hash, kk the rule's share, hard the rules its hash
+// does not decide, dt the frame (s; 0: a capture) → { share, target }
+export function airFadeStep(was, u, kk, hard, dt) {
+  let target = hard && u < kk - AIR_FADE.margin ? 1 : 0;
+  if (was && dt > 0 && hard && Math.abs(u - kk) <= AIR_FADE.margin) target = was.target;
+  if (!was || !(dt > 0)) return { share: target, target };
+  const st = dt / AIR_FADE.s;
+  return { share: Math.min(1, Math.max(0, was.share + Math.min(st, Math.max(-st, target - was.share)))), target };
+}
 // the air weight of a point dy m under the eye at distance d m (0: seen from the side, the ground's reach; 1: from above)
 export function airViewK(dy, d) {
   const t = Math.min(1, Math.max(0, (dy / Math.max(d, 1) - AIR_VIEW.sin[0]) / (AIR_VIEW.sin[1] - AIR_VIEW.sin[0])));
@@ -158,7 +172,9 @@ export function createTilePicker({ L, yardL = L, ground, boxInFrustum, offsets =
     if (!L.flying) return false;
     const dy = eye[1] - top; if (!(dy > 0)) return false;
     const dx = Math.max(Math.abs(eye[0] - x0), Math.abs(eye[0] - x1)), dz = Math.max(Math.abs(eye[2] - z0), Math.abs(eye[2] - z1));
-    return d2box(eye[0], eye[2], x0, z0, x1, z1) > AIR_CARDS.far * AIR_CARDS.far && airViewK(dy, Math.hypot(dx, dz, dy)) >= 1;
+    // (with room for a tree still fading out: AIR_FADE.s of flight at 60 m/s past the reach, and 30 m of the eye's fall)
+    const dyS = dy - 30; if (!(dyS > 0)) return false;
+    return d2box(eye[0], eye[2], x0, z0, x1, z1) > (AIR_CARDS.far + 90) ** 2 && airViewK(dyS, Math.hypot(dx, dz, dyS)) >= 1;
   }
   function d2box(ex, ez, x0, z0, x1, z1) { const dx = ex < x0 ? x0 - ex : ex > x1 ? ex - x1 : 0, dz = ez < z0 ? z0 - ez : ez > z1 ? ez - z1 : 0; return dx * dx + dz * dz; }
   return {

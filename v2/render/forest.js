@@ -23,7 +23,7 @@ import { wgslStruct } from '../engine/uniforms.js';
 import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY, LAND_LOOK } from './sky.js';
 import { TERRAIN_BIND, TERRAIN_HEIGHT, COVER_BIND, GROUND_WGSL } from './terrain.js';
 import { frustumPlanes, boxInFrustum, TREE } from '../terrain/quadtree.js';
-import { FOREST, REGION, regionSlots, MAX_TILES, createTilePicker, AIR_THIN, SOURCE, airReach, AIR_CARDS, AIR_VIEW } from '../forest/lod.js';
+import { FOREST, REGION, regionSlots, MAX_TILES, createTilePicker, AIR_THIN, SOURCE, airReach, AIR_CARDS, AIR_VIEW, AIR_FADE } from '../forest/lod.js';
 import { scatterWgsl, AIR_FILL, airFillRegion, airFillReach, airFillWindow } from '../forest/scatter.js';
 import { N_LAYERS, packBits } from '../forest/format.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';   // M5c: the terrain's shadow on the cards
@@ -609,6 +609,7 @@ var<workgroup> part: array<u32, 256>;
 fn nearJoin(rec: vec4f, slot: u32, idx: u32) -> vec4f {
   if (U.sway.w <= 0.0) { return rec; }
   let p = bitcast<u32>(rec.w);
+  if (U.air.x > 0.0 && (p >> 29u) < 7u) { return rec; }   // a tree fading in or out (air mode) stays a card
   let h = f32(p & 1023u) * 0.1; let r = f32((p >> 10u) & 255u) * 0.1;
   let d = distance(U.eye.xyz, vec3f(rec.x, rec.z + 0.5 * h, rec.y));
   // looking steeply down in the air the band is ABOVE.nearUp × bigger on the screen: a mesh's crown from above is its boughs' star,
@@ -635,7 +636,7 @@ fn nearJoin(rec: vec4f, slot: u32, idx: u32) -> vec4f {
 // reach's outer share (fillE: the distance, each axis, over the reach), so neither the eye's move nor the window's adds a row at once
 // yard: a yard tree's (forest/lod.js SOURCE.yard): it fades over the ground's reach (U.fade.w, U.air.w), the cards' own from the air
 fn airViewK(dy: f32, d: f32) -> f32 { return smoothstep(${f(AIR_VIEW.sin[0])}, ${f(AIR_VIEW.sin[1])}, dy / max(d, 1.0)); }
-fn decide(rec0: vec4f, guard: bool, fill: bool, yard: bool, out: ptr<function, vec4f>) -> bool {
+fn decide(rec0: vec4f, idx: u32, guard: bool, fill: bool, yard: bool, out: ptr<function, vec4f>) -> bool {
   var rec = rec0;
   var p = bitcast<u32>(rec.w);
   if (((p >> 23u) & 1u) == 0u) { return false; }
@@ -649,9 +650,10 @@ fn decide(rec0: vec4f, guard: bool, fill: bool, yard: bool, out: ptr<function, v
   let fade = fade0 * pow(${f(AIR_CARDS.fade)} / fade0, ka); let far = far0 * pow(${f(AIR_CARDS.far)} / far0, ka);
   let thin = min(U.lod.x * pow(${f(AIR_CARDS.fade)} / U.lod.x, ka), fade); let wmax = U.lod.w;
   let u = hash01(treeSeed(rec.x, rec.y) ^ 0x5bd1e995u);
-  var widen = 1.0; var keep = false;
+  // kk: the share of trees kept here (a tree is kept when its hash u is under it); hard: the rules a tree's hash does not decide
+  var widen = 1.0; var kk = 0.0;
   if (shrub) {
-    keep = d < U.lod2.x && u < (U.lod2.x - d) / (0.3 * U.lod2.x);
+    kk = select(0.0, (U.lod2.x - d) / (0.3 * U.lod2.x), d < U.lod2.x);
   } else if (d < far) {
     var k = select(1.0, (thin / d) * (thin / d), d > thin);
     // air mode: by the crown's footprint on the screen too (forest/lod.js AIR_THIN): a crown U.air.y px across or more is never thinned
@@ -659,16 +661,38 @@ fn decide(rec0: vec4f, guard: bool, fill: bool, yard: bool, out: ptr<function, v
     k = select(k, max(k, kAir), U.air.x > 0.0);
     widen = min(wmax, 1.0 / sqrt(k));
     if (d > fade) { k *= 1.0 - (d - fade) / (far - fade); }
-    keep = u < k;
+    kk = k;
   }
-  keep = keep && h * U.lod2.y > 0.8 * d;   // a card under 0.8 px tall is dropped
+  var hard = h * U.lod2.y > 0.8 * d;   // a card under 0.8 px tall is dropped
   let fillE = max(abs(rec.x - U.eye.x), abs(rec.y - U.eye.z)) / ${f(airFillReach(REGION))};
-  if (fill) { keep = keep && hash01(treeSeed(rec.x, rec.y) ^ 0x2c1b3c6du) < 1.0 - smoothstep(${f(1 - AIR_FILL.fade)}, 1.0, fillE); }
+  if (fill) { hard = hard && hash01(treeSeed(rec.x, rec.y) ^ 0x2c1b3c6du) < 1.0 - smoothstep(${f(1 - AIR_FILL.fade)}, 1.0, fillE); }
+  var keep = hard && u < kk;
+  // air mode: each tree fades in and out over time (forest/lod.js AIR_FADE, airFadeStep), never at once: its target is the rule's
+  // with a margin either side of its hash (inside it the target stays where it was: no flicker at an edge the eye's move keeps
+  // crossing), its share moved toward it by a frame's step; the count pass steps it, the write pass reads the count's. A tree new to
+  // the cull (its tile just picked, or a capture) takes its target at once
+  var share = select(0.0, 1.0, keep);
+  if (FADE_ON == 1u && U.air.x > 0.0) {
+    let at = FADE_AT + idx; let was = hand[at]; let seed = treeSeed(rec.x, rec.y) ^ 0x7f4a7c15u; let frame = u32(U.fade.z);
+    let known = was.x == seed && U.fade.y < 0.5;
+    if (known && was.y == frame) { share = f32(was.z) / 65535.0; }
+    else {
+      var tgt = select(0u, 1u, hard && u < kk - ${f(AIR_FADE.margin)});
+      let fresh = known && (was.y + 1u) % ${1 << 24}u == frame;
+      if (fresh && hard && abs(u - kk) <= ${f(AIR_FADE.margin)}) { tgt = was.w; }
+      share = f32(tgt);
+      if (fresh) { let s0 = f32(was.z) / 65535.0; let st = U.fade.x * ${f(NEAR_FADE_S / AIR_FADE.s)}; share = clamp(s0 + clamp(f32(tgt) - s0, -st, st), 0.0, 1.0); }
+      if (guard) { hand[at] = vec4u(seed, frame, u32(round(share * 65535.0)), tgt); }
+    }
+    keep = share > 0.0;
+  }
   let rad = max(0.6 * h, 1.7 * r * widen);   // the frustum: a sphere round the crown
   for (var q = 0u; q < 5u; q++) { keep = keep && dot(U.planes[q].xyz, c) + U.planes[q].w > -rad; }
   // the guard: never a tree in the lake (the place pass drops those; this counts any that slipped through)
   if (keep && rec.z < ${LIDAR_MIN_Y.toFixed(2)}) { if (guard) { atomicAdd(&args.guard, 1u); } return false; }
-  if (keep) { p = (p & 0x00ffffffu) | (u32(round(clamp(widen - 1.0, 0.0, 1.0) * 255.0)) << 24u); rec.w = bitcast<f32>(p); *out = rec; }
+  // bits 24-31: the widening (in air mode its 5 low bits, and the tree's share in sevenths in the top 3: the card's dissolve)
+  let wq = select(u32(round(clamp(widen - 1.0, 0.0, 1.0) * 255.0)), u32(round(clamp(widen - 1.0, 0.0, 1.0) * 31.0)) | (max(1u, u32(round(share * 7.0))) << 5u), U.air.x > 0.0);
+  if (keep) { p = (p & 0x00ffffffu) | (wq << 24u); rec.w = bitcast<f32>(p); *out = rec; }
   return keep;
 }
 @compute @workgroup_size(64) fn countTiles(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u32) {
@@ -676,7 +700,7 @@ fn decide(rec0: vec4f, guard: bool, fill: bool, yard: bool, out: ptr<function, v
   let cnt = workgroupUniformLoad(&wn);
   let T = tiles[wg.x];
   var mine = 0u; var rec: vec4f;
-  for (var i = li; i < cnt; i += 64u) { if (decide(inst[T.first + i], true, T.src == ${SOURCE.fill}u, T.src == ${SOURCE.yard}u, &rec)) { mine++; } }
+  for (var i = li; i < cnt; i += 64u) { if (decide(inst[T.first + i], T.first + i, true, T.src == ${SOURCE.fill}u, T.src == ${SOURCE.yard}u, &rec)) { mine++; } }
   part[li] = mine;
   workgroupBarrier();
   if (li == 0u) { var t = 0u; for (var k = 0u; k < 64u; k++) { t += part[k]; } tcount[wg.x] = t; }
@@ -700,7 +724,7 @@ fn decide(rec0: vec4f, guard: bool, fill: bool, yard: bool, out: ptr<function, v
   for (var b = 0u; b < cnt; b += 64u) {
     let i = b + li;
     var rec: vec4f; var keep = false;
-    if (i < cnt) { keep = decide(inst[T.first + i], false, T.src == ${SOURCE.fill}u, T.src == ${SOURCE.yard}u, &rec); }
+    if (i < cnt) { keep = decide(inst[T.first + i], T.first + i, false, T.src == ${SOURCE.fill}u, T.src == ${SOURCE.yard}u, &rec); }
     flags[li] = select(0u, 1u, keep);
     workgroupBarrier();
     var rank = 0u; for (var k = 0u; k < li; k++) { rank += flags[k]; }
@@ -875,7 +899,8 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   let rec = vis[ii]; let p = bitcast<u32>(rec.w);
   let h = f32(p & 1023u) * 0.1; let r = f32((p >> 10u) & 255u) * 0.1; let dl = (p >> 18u) & 15u;
   let meshed = ((p >> 23u) & 1u) == 0u && U.sway.w > 0.0;   // on the near list: bits 24-31 its mesh's weight, not a widening
-  let widen = select(1.0 + f32(p >> 24u) / 255.0, 1.0, meshed);
+  let airQ = U.air.x > 0.0;   // air mode: bits 24-28 the widening, 29-31 the tree's share (decide)
+  let widen = select(select(1.0 + f32(p >> 24u) / 255.0, 1.0 + f32((p >> 24u) & 31u) / 31.0, airQ), 1.0, meshed);
   let seed = treeSeed(rec.x, rec.y);
   let layer = treeOf(dl, CROWN * r / max(h, 0.1), hash01(seed ^ ${VARIANT_SALT}u), rec.x, rec.y);   // T1: the atlas layer (a variant of the species)
   let S = SH[layer];
@@ -934,7 +959,7 @@ fn frameUV(q: vec3f, fa: u32, fe: u32, R: f32) -> vec2f {
   o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topK, topW) * standK(rec.xy, distance(F.cam.xyz, vec3f(rec.x, rec.z, rec.y)))${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
   // the near trees: a tree on the near list hands over to its mesh by the cull's weight; wholly the mesh: the card is not
   // drawn at all (its vertices off the screen)
-  o.nf = select(1.0, cardShare(f32(p >> 24u) / 255.0), meshed);
+  o.nf = select(select(1.0, f32(p >> 29u) / 7.0, airQ), cardShare(f32(p >> 24u) / 255.0), meshed);
   if (o.nf <= 0.0) { o.pos = vec4f(2.0, 2.0, 2.0, 1.0); }
   return o;
 }
@@ -1306,7 +1331,9 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   if (merged) { device.queue.writeBuffer(nearV, 0, merged.V); device.queue.writeBuffer(nearI, 0, merged.I); }
   const nearBuf = device.createBuffer({ label: 'forest-near-keys', size: 16 + NEAR_CAP_MAX * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
   // the near trees' hand-over, a state per instance (the cull's nearJoin; one unused record when there are no near trees)
-  const handBuf = device.createBuffer({ label: 'forest-near-hand', size: (merged ? nInst : 1) * 16, usage: GPUBufferUsage.STORAGE });
+  // and air mode's fades (decide: a state per instance after the near ones), where air mode can run
+  const FADE_AT = merged ? nInst : 1, fadeOn = canopyMapTier !== 'off';
+  const handBuf = device.createBuffer({ label: 'forest-near-hand', size: (FADE_AT + (fadeOn ? nInst : 0)) * 16, usage: GPUBufferUsage.STORAGE });
   let frameNo = 0;
   const nearList = merged && device.createBuffer({ label: 'forest-near-list', size: NEAR_CAP_MAX * 16, usage: GPUBufferUsage.STORAGE });
   const nearArgs = merged && device.createBuffer({ label: 'forest-near-args', size: ATLAS_LAYERS * 20, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_SRC });
@@ -1398,7 +1425,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   const fillBGOf = () => fillR && device.createBindGroup({ layout: scatterBGL, entries: [{ binding: 0, resource: { buffer: fillParams } }, { binding: 1, resource: { buffer: inst } }, { binding: 2, resource: { buffer: townsBuf } }] });
   let fillBG = fillBGOf();
   if (fillR) reg.add('forest-fill', { layout: pl(terrain.hbgl, terrain.coverBGL, scatterBGL), compute: { module: reg.shader('forest-fill', scatterPassWgsl(fillR, AIR_FILL.tiles)), entryPoint: 'scatterMain' } });
-  const mCull = reg.shader('forest-cull', CULL_WGSL);
+  const mCull = reg.shader('forest-cull', `const FADE_AT = ${FADE_AT}u; const FADE_ON = ${fadeOn ? 1 : 0}u;\n${CULL_WGSL}`);
   for (const e of ['reset', 'countTiles', 'scanTiles', 'writeTiles']) reg.add(`forest-${e}`, { layout: pl(cullBGL), compute: { module: mCull, entryPoint: e } });
   // #31 (MSAA live): the cut changes with the sample count (alpha to coverage under MSAA, a plain cut without), so the draw is
   // declared as a function of the count: the registry makes each count's module at load and builds each count's pipeline

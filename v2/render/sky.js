@@ -98,13 +98,17 @@ export const LAND_LOOK = Object.freeze({
   cavitySky: 0.8,      // the sky's share by the bake's cavity (−1 gully … +1 ridge): v1's skyline occlusion on the ground
   rough: 0.9,          // the ground's roughness for its specular (v1's layers 0.8–1, MeshStandardMaterial)
   coverRough: 0.5,     // the cover's own relief over the ground (crowns, brush, boulders): a coarse second roughness (coverMask)
+  coverGraze: [0.15, 0.45],   // the mask's reach: whole under the lower of nv and nl at 0.15 (8.6 deg), none past 0.45 (27 deg)
 });
 // the cover's masking and shadowing of the ground's sun lobe: the Smith G1 of a coarse surface (LAND_LOOK.coverRough) at the view and
 // at the sun. Seen near edge-on toward a low sun, a ridgelet lit through its shadow lies behind the crowns and boulders on it; without
 // this the sun's lobe there (Fresnel near 1 at that grazing) shone ten times the ground's diffuse, in hairline streaks along the crests
+// Only near grazing: as the view and the sun both leave it (the lower of their cosines past LAND_LOOK.coverGraze) the mask fades out,
+// so a face seen and lit from high, the canopy straight down at noon, keeps its whole lobe
 export const coverMask = (nv, nl, a = LAND_LOOK.coverRough) => {
   const g1 = (c) => { const x = Math.max(c, 0); return 2 * x / (x + Math.sqrt(a * a + (1 - a * a) * x * x) + 1e-6); };
-  return g1(nv) * g1(nl);
+  const [g0, g1c] = LAND_LOOK.coverGraze, t = Math.min(1, Math.max(0, (Math.min(nv, nl) - g0) / (g1c - g0))), off = t * t * (3 - 2 * t);
+  return g1(nv) * g1(nl) * (1 - off) + off;
 };
 // the far ridges' haze (landHaze): near m with none, L m its e-folding past near, H m the air's scale height (the ray's mean height
 // is half the land's), dusk the golden hour's gain (× duskW), sun the low sun's gain toward its bearing (lobe the power; lowDeg the
@@ -787,7 +791,7 @@ fn landDfg(rough: f32, nv: f32) -> vec2f {
   return vec2f(-1.04, 1.04) * a004 + r.zw;
 }
 fn coverG1(c: f32) -> f32 { let x = max(c, 0.0); let a2 = ${(LAND_LOOK.coverRough ** 2).toFixed(4)}; return 2.0 * x / (x + sqrt(a2 + (1.0 - a2) * x * x) + 1e-6); }
-fn coverMask(nv: f32, nl: f32) -> f32 { return coverG1(nv) * coverG1(nl); }   // (coverMask in JS)
+fn coverMask(nv: f32, nl: f32) -> f32 { let off = smoothstep(${LAND_LOOK.coverGraze[0].toFixed(3)}, ${LAND_LOOK.coverGraze[1].toFixed(3)}, min(nv, nl)); return mix(coverG1(nv) * coverG1(nl), 1.0, off); }   // (coverMask in JS)
 fn landSpec(n: vec3f, V: vec3f, s: vec3f, eSun: vec3f, rough: f32) -> vec3f {
   let nv = clamp(dot(n, V), 1e-4, 1.0);
   let H = normalize(V + s); let nh = clamp(dot(n, H), 0.0, 1.0); let vh = clamp(dot(V, H), 0.0, 1.0); let nl = clamp(dot(n, s), 0.0, 1.0);

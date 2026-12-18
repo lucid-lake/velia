@@ -4,7 +4,7 @@
 // round the eye, young trees and shrubs, the same rules (never in the lake, the box or on snow), none where the cells are fine.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FOREST, REGIONS, keepAt, coverNear, AIR_THIN, AIR_CARDS, AIR_VIEW, airViewK, airReach, inBox, createTilePicker, SOURCE } from '../forest/lod.js';
+import { FOREST, REGIONS, keepAt, coverNear, AIR_THIN, AIR_CARDS, AIR_VIEW, AIR_FADE, airFadeStep, airViewK, airReach, inBox, createTilePicker, SOURCE } from '../forest/lod.js';
 import { AIR_FILL, airFillRegion, airFillReach, airFillWindow, scatterSlot, RULES } from '../forest/scatter.js';
 import { CULL_WGSL, CROWN_K, ABOVE, CARD_DRAW_WGSL, NEAR_DRAW_WGSL, ATLAS, SHAPES } from '../render/forest.js';
 import { wgslStruct } from '../engine/uniforms.js';
@@ -101,7 +101,7 @@ test('air mode: the cull lifts the keep share by the footprint only in the air, 
 test('the fill fades out over the outer share of its reach by its own hash (the cull\'s edge, evaluated), and it reaches past the cards\' air reach', () => {
   const R = REGIONS['south-lake'];
   assert.ok(airFillReach(R) >= AIR_CARDS.far, `the fill reaches ${airFillReach(R)} m from the eye`);
-  const shown = (hv, fillE) => wgslScope(CULL_WGSL, 'fn decide(').expr('if (fill) { keep = keep && ', { hash01: () => hv, treeSeed: () => 1, rec: { x: 0, y: 0 }, fillE });
+  const shown = (hv, fillE) => wgslScope(CULL_WGSL, 'fn decide(').expr('if (fill) { hard = hard && ', { hash01: () => hv, treeSeed: () => 1, rec: { x: 0, y: 0 }, fillE });
   for (const fillE of [0, 0.3, 0.6, 0.7, 0.8, 0.9, 0.99, 1]) for (const hv of [0.05, 0.3, 0.5, 0.8, 0.95]) {
     const k = Math.min(1, Math.max(0, (fillE - (1 - AIR_FILL.fade)) / AIR_FILL.fade));
     assert.equal(shown(hv, fillE), hv < 1 - k * k * (3 - 2 * k), `fillE ${fillE} hash ${hv}`);
@@ -208,4 +208,37 @@ test('air mode: the needles\' light lifted under a low sun, none on the boat or 
   assert.ok(low(1, 0.2) > 0 && low(1, 0.2) < low(1, 0.1));
   // the sun's lift stays under the sky's: a lit side warm, never lime
   assert.ok(ABOVE.lift.sun < ABOVE.lift.sky && ABOVE.lift.sun <= 1);
+});
+
+test('in flight a tree the eye hands over fades over AIR_FADE.s, never at once, and an edge the eye keeps crossing never flickers', () => {
+  const dt = 1 / 60;
+  // the rule's share at the tree sweeps from keep to drop and back as the eye moves: the tree's share never steps more than a
+  // frame's share of AIR_FADE.s, and it takes about AIR_FADE.s to go
+  let st = airFadeStep(null, 0.5, 0.9, true, dt), worst = 0, frames = 0;
+  for (let i = 0; i < 600; i++) {
+    const kk = 0.5 + 0.4 * Math.cos(i / 100);
+    const nx = airFadeStep(st, 0.5, kk, true, dt);
+    worst = Math.max(worst, Math.abs(nx.share - st.share)); if (nx.share > 0 && nx.share < 1) frames++;
+    st = nx;
+  }
+  assert.ok(worst <= dt / AIR_FADE.s + 1e-9, `a frame stepped the share by ${worst}`);
+  assert.ok(frames >= 1.8 * AIR_FADE.s * 60, `${frames} frames between whole and gone over a fade out and in`);
+  // the rule's share wobbling round the tree's hash inside the margin: the target holds
+  st = { share: 1, target: 1 };
+  for (let i = 0; i < 300; i++) { st = airFadeStep(st, 0.5, 0.5 + 0.9 * AIR_FADE.margin * Math.sin(i), true, dt); assert.equal(st.target, 1); }
+  // a capture (dt 0) and a tree new to the cull take the rule at once
+  assert.deepEqual(airFadeStep({ share: 1, target: 1 }, 0.5, 0.1, true, 0), { share: 0, target: 0 });
+  assert.equal(airFadeStep(null, 0.2, 0.9, true, dt).share, 1);
+});
+
+test('the cull steps each tree\'s fade by the same rule (decide, evaluated against airFadeStep)', () => {
+  const W = () => wgslScope(CULL_WGSL, 'fn decide(');
+  // the count pass's new share for a known tree one frame on: the WGSL's clamp step against the JS twin's
+  for (const [s0, tgt] of [[0, 1], [0.5, 0], [1, 1], [0.98, 1], [0.01, 0]]) {
+    const step = 1 / 60 / 0.4;   // U.fade.x: a frame's dt over NEAR_FADE_S
+    const v = W().expr('let s0 = f32(was.z) / 65535.0; let st = ', { U: { fade: { x: step } } });
+    const js = airFadeStep({ share: s0, target: tgt }, tgt ? 0 : 1, 0.5, true, 1 / 60).share;
+    const wg = Math.min(1, Math.max(0, s0 + Math.min(v, Math.max(-v, tgt - s0))));
+    assert.ok(Math.abs(wg - js) < 1e-9, `from ${s0} toward ${tgt}: WGSL ${wg}, JS ${js}`);
+  }
 });
