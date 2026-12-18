@@ -1041,7 +1041,9 @@ ${lite ? '' : `  // the lake from above (render/waterAir.js): the column's cobal
   if (awK > 0.0) {
     let tA = awTint(depth) * awTn; let tn = mix(vec3f(1.0), tA, awK);
     let tB = awBedTint(depth, select(1.0, F.look.x, F.look.x > 0.0));
-    colLift = body * awK * max(tA - tB, vec3f(0.0)) * (1.0 - exp(-WK * depth * awPath(V.y, s.y))); body *= tn; deep = max(deep, awK * awCover(depth));
+    // Dry terrain can stand hundreds of metres above the grid. Negative path lengths overflow exp,
+    // leaving NaNs even after multiplying by zero shoreline opacity.
+    colLift = body * awK * max(tA - tB, vec3f(0.0)) * (1.0 - exp(-WK * max(depth, 0.0) * awPath(V.y, s.y))); body *= tn; deep = max(deep, awK * awCover(depth));
   }
   // feat/v2-look-ponlai: the far body takes the hue of the sky over the horizon ahead (WATER_FAR), its luminance kept
   // at a low sun only the path toward it takes the band's warm hue: the rest of the lake keeps its deep blue
