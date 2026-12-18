@@ -9,7 +9,7 @@ import { profileOf, readFacts, forcedOf } from '../../src/core/profile.js';
 import { DEVICES } from '../../tests/helpers/devices.mjs';
 import { activityRow, listed } from '../engine/activities.js';
 import { createGliderCam, GCAM } from '../sim/gliderCam.js';
-import { createKeyRamp, KEY_RAMP, readGliderPad, touchFly, inFlyZone, mergeHands, GPAD, FLY } from '../sim/gliderInput.js';
+import { createKeyRamp, readGliderPad, touchFly, inFlyZone, mergeHands, GPAD, FLY } from '../sim/gliderInput.js';
 import { gliderWind } from '../audio/gliderMix.js';
 import { createBirdSim, KEEP_M } from '../sim/birds.js';
 import { clearLeg, SKIPPER_LOOP } from '../sim/glider/skipperLoop.js';
@@ -163,19 +163,26 @@ test('the rig carries last frame\'s pose forward by this frame\'s dt (no judder 
   assert.ok(Math.abs(back - GCAM.chase.back) < 1e-6, `the eye ${back} m behind the carried pose`);
 });
 
-test('the keys: 0 → 1 in 0.4 s held, back in 0.2 s; opposite keys cancel; the same at any frame rate', () => {
-  for (const hz of [30, 60, 120]) {
-    const r = createKeyRamp(), o = {};
-    let n = 0; while (o.pitch !== 1 && n < 1000) { r.step(1 / hz, new Set(['KeyW']), o); n++; }
-    assert.ok(Math.abs(n / hz - KEY_RAMP.upS) <= 1 / hz + 1e-9, `${hz} Hz up in ${n / hz} s`);
-    n = 0; while (o.pitch !== 0 && n < 1000) { r.step(1 / hz, new Set(), o); n++; }
-    assert.ok(Math.abs(n / hz - KEY_RAMP.downS) <= 1 / hz + 1e-9, `${hz} Hz down in ${n / hz} s`);
+test('the keys: a held key eases on and settles back to exactly 0 when let go; opposite keys cancel; the same at any frame rate', () => {
+  const runAt = (hz) => {
+    const r = createKeyRamp(), o = {}, xs = [];
+    for (let i = 0; i < hz * 1.2; i++) { r.step(1 / hz, new Set(['KeyW']), o); xs.push(o.pitch); }
+    const held = o.pitch;
+    let n = 0; while (o.pitch !== 0 && n < hz * 3) { r.step(1 / hz, new Set(), o); n++; }
+    return { held, back: n / hz, xs };
+  };
+  const [a, b, c] = [30, 60, 120].map(runAt);
+  for (const r of [a, b, c]) {
+    assert.ok(r.held > 0.97 && r.held <= 1, `held 1.2 s: ${r.held}`);
+    assert.ok(r.back > 0.5 && r.back < 1.5, `back to exactly 0 in ${r.back} s`);
+    assert.ok(r.xs.every((x, i) => i === 0 || x >= r.xs[i - 1]), 'never back while held');
   }
+  assert.ok(Math.abs(a.held - c.held) < 1e-3 && Math.abs(a.back - c.back) <= 1 / 30 + 1e-9, `30 Hz and 120 Hz alike: ${a.held} ${c.held}, ${a.back} ${c.back} s`);
   const r = createKeyRamp(), o = {};
   for (let i = 0; i < 60; i++) r.step(1 / 60, new Set(['KeyA', 'KeyD']), o);
   assert.equal(o.roll, 0);
-  for (let i = 0; i < 60; i++) r.step(1 / 60, new Set(['ArrowLeft']), o);
-  assert.equal(o.roll, -1);
+  for (let i = 0; i < 300; i++) r.step(1 / 60, new Set(['ArrowLeft']), o);
+  assert.ok(o.roll < -0.99, `ArrowLeft held 5 s: ${o.roll}`);
 });
 
 test('the flying ear: louder and brighter with airspeed, thinner at the stall; no lap at 30 m over the water, no shore birds at 150 m', () => {

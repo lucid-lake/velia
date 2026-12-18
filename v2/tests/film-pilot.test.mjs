@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPilot, feather, pitchFor, PILOT_KEYS } from '../../tools/film/pilot.mjs';
 import { cardSteps, frameSize } from '../../tools/film/glider-shot.mjs';
-import { createKeyRamp } from '../sim/gliderInput.js';
+import { createKeyRamp, keyAxis, KEY_FEEL } from '../sim/gliderInput.js';
 import * as ARCADE from '../sim/glider/arcade.js';
 import { ARC } from '../sim/glider/arcade.js';
 
@@ -50,11 +50,13 @@ function fly(plan, { y = 40, heading = 90, speedMs = 17, s = 10, gates = null, x
   return { log: out.filter((r) => r.beat !== undefined), gatesLog: out.filter((r) => r.gate != null), touch: out.find((r) => r.touch)?.touch ?? null, againAt, c, next: game.next };
 }
 
-test('the thumbs: the key whose ramp step comes nearest the command', () => {
-  assert.equal(feather(0, 1, DT), 1);
-  assert.equal(feather(0, -0.5, DT), -1);
-  assert.equal(feather(0.5, 0.5, DT), 0 === feather(0.5, 0.5, DT) ? 0 : 1);   // a held command: the key stays or eases
-  assert.equal(feather(-0.3, 0.2, DT), 0, 'off a negative command, letting go is the faster way up');
+test('the thumbs: the key whose preview comes nearest the command', () => {
+  const R = KEY_FEEL.hang.roll, at = (x, h, dir = Math.sign(x)) => Object.assign(keyAxis(), { x, h, dir });
+  assert.equal(feather(keyAxis(), 1, DT, R), 1);
+  assert.equal(feather(keyAxis(), -0.5, DT, R), -1);
+  assert.equal(feather(at(0.5, 1), 0.5, DT, R), 1, 'a moderate bank held: the key stays down');
+  assert.equal(feather(at(-0.3, 1), 0.2, DT, R), 1, 'off a negative command, the other key');
+  assert.equal(feather(at(0.5, 1), 0.4, DT, R), 0, 'let go to ease off');
   assert.equal(pitchFor(-4.5, 4.5), 0, 'the hands-off glide');
   assert.equal(pitchFor(-ARC.downDeg, 4.5), 1);
   assert.equal(pitchFor(ARC.upDeg, 4.5), -1);
@@ -63,7 +65,7 @@ test('the thumbs: the key whose ramp step comes nearest the command', () => {
 test('a carve: rolls to the bank asked, holds it within 4° through the turn with only A or D, rolls out level', () => {
   const { log } = fly([{ do: 'carve', side: 'right', bankDeg: 45, turnDeg: 120, agl: 40 }, { do: 'glide', s: 1, agl: 40 }], { s: 8 });
   const reach = log.findIndex((r) => Math.abs(r.bank - 45) < 3);
-  assert.ok(reach > 0 && reach * DT < 0.9, `the bank reached in ${(reach * DT).toFixed(2)} s`);
+  assert.ok(reach > 0 && reach * DT < 3.5, `the bank reached (past the keys' moderate bank: held on) in ${(reach * DT).toFixed(2)} s`);
   const held = log.filter((r) => r.beat === '0 carve').slice(reach + 6, reach + 50);
   assert.ok(held.length > 30 && held.every((r) => Math.abs(r.bank - 45) < 4), `held: ${held.map((r) => r.bank.toFixed(1)).join(' ')}`);
   assert.ok(log.some((r) => r.keys.includes(PILOT_KEYS.right)) && log.every((r) => r.keys.every((k) => Object.values(PILOT_KEYS).includes(k))), 'only the player\'s keys');

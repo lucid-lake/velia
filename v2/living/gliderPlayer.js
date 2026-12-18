@@ -698,7 +698,7 @@ export function createGliderPlayer(ctx) {
     // the hands: keys ramped, the pad and the finger added; hands off under the menu card or the wheel
     const off = !!ctx.card?.() || !!ctx.wheelOpen?.();
     if (off) { held.clear(); dropFinger(); }
-    ramp.step(dt, held, keyCtl);
+    ramp.step(dt, held, keyCtl, polar.id, S.pro);
     touchFly(finger, globalThis.innerWidth ?? 1280, globalThis.innerHeight ?? 720, fingerCtl);
     mergeHands(ctl, keyCtl, padIn, fingerCtl);
     // the scripted pilot's hands in a course, or to a start ring in free flight (the arcade's only): the page test's and the captures'
