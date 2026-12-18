@@ -298,3 +298,16 @@ test('air mode: a deck cloud is a dome, its top falling toward its outline; the 
   assert.ok(top(0.9, 1) > 0.95 * top(0.99, 1), 'the storm cell\'s towers: flat-topped columns');
   assert.ok(top(0.9, 0, false) > 0.93 * top(0.99, 0, false), 'Sail\'s deck as before');
 });
+
+test('only the flying storm lowers the cloud march to include the outflow shelf', () => {
+  const weather = createWeatherState(), air = { cx: 0, cz: 0, weight: 1, baseM: 1100, thickM: 900 };
+  const out = new Float32Array(PARAM_FLOATS);
+  weather.on = 1; weather.shelfDrop = 460;
+  fillParams(out, { weather, air });
+  assert.equal(out[37], 460);
+  fillParams(out, { weather });
+  assert.equal(out[37], 0);
+  weather.on = 0;
+  fillParams(out, { weather, air });
+  assert.equal(out[37], 0);
+});

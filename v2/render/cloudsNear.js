@@ -130,7 +130,7 @@ fn scudLift(p: vec3f, t: f32) -> f32 {
 fn occupied(p: vec3f) -> bool {
   let tc = textureSampleLevel(tTherm, sLin, (p.xz - CL.i.yz) / THERM_M + 0.5, 0.0).r * CL.i.w;
   let far = smoothstep(THERM_FADE.x, THERM_FADE.y, length(p.xz - CL.i.yz));
-  return tc > 0.0 || far > 0.0 || cellAt(p) * step(0.001, CL.d.w + CL.e.x) > 0.0;
+  return tc > 0.0 || far > 0.0 || shelfAt(p) > 0.0 || cellAt(p) * step(0.001, CL.d.w + CL.e.x) > 0.0;
 }
 // the key's erosion and, within the fine tile's fade, the finer Worley octaves: wisps the wing passes, not a blur. The fine tile is read
 // at a spot swirled by its own coarsest octaves (a domain warp), so the rim frays into curls rather than cells; the edge rule (sim
@@ -181,9 +181,9 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
   let th0 = CL.b.w; let base = CL.b.z; let top = base + th0 + CL.e.x;
   // the slab along the ray, up or down (the key's own rule), its floor lowered by the scud's drop
   let dy = select(max(dir.y, 1e-5), dir.y, dir.y < -1e-5);
-  let tBase = (base - SCUD.x - ro.y) / dy; let tTop = (top - ro.y) / dy;
+  let tBase = (base - CL.j.y - SCUD.x - ro.y) / dy; let tTop = (top - ro.y) / dy;
   var tNear = max(min(tBase, tTop), 0.0); var tFar = max(tBase, tTop);
-  if (ro.y > base - SCUD.x && ro.y < top) { tNear = 0.0; }
+  if (ro.y > base - CL.j.y - SCUD.x && ro.y < top) { tNear = 0.0; }
   // the eye's own immersion (sim immersion): 0 in clear air, 1 in the cloud
   let eyeIn = smoothstep(IN_EYE.x, IN_EYE.y, baseDensity(ro).d);
   let tEnd = min(min(tFar, sceneD), CL.h.z + ${NEAR.blendM}.0);

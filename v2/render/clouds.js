@@ -129,6 +129,17 @@ fn cellAt(p: vec3f) -> f32 {
   let rel2 = rel + vec2f(DIRX, DIRZ) * (min(a, 0.0) * -0.45);
   return (1.0 - smoothstep(0.38, 1.0, length(rel2) / (CL.d.z * (anvil + 1.0)))) * step(0.001, CL.d.w + CL.e.x);
 }
+// The leading shelf rolls across the same ragged outflow line as the
+// wave front and the wing. The broader trailing side leads into the cell.
+fn shelfAt(p: vec3f) -> f32 {
+  if (CL.j.y <= 0.0 || p.y > CL.b.z + 650.0) { return 0.0; }
+  let delta = p.xz - F.front.xy;
+  let across = dot(delta, vec2f(-CL.h.y, CL.h.x));
+  let edge = dot(delta, CL.h.xy) - F.front.z + sin(across / 310.0 + 1.3) * 60.0 + sin(across / 130.0 - 0.4) * 35.0;
+  let extent = 1.0 - smoothstep(CL.d.z, CL.d.z * 1.7, abs(across));
+  let width = select(1750.0, 490.0, edge > 0.0);
+  return (1.0 - smoothstep(0.0, width, abs(edge))) * extent * F.front.w;
+}
 // the thermal map at uv by the cubic B-spline in four bilinear taps (each pair of texels' weights folded into one tap's place:
 // Sigg and Hadwiger, GPU Gems 2 ch. 20)
 fn thermMap(uv: vec2f) -> vec2f {
@@ -207,6 +218,13 @@ fn baseDensity(p: vec3f) -> Base {
   var d = clamp((shape * grad - (1.0 - cov)) / max(cov, 0.05), 0.0, 1.0) * clamp(cov * 1.5, 0.0, 1.0);
   let inside = step(CL.b.z, p.y) * step(p.y, CL.b.z + th);
   o.d = d * inside; o.h = h; o.q = q;
+  if (CL.j.y > 0.0 && p.y <= CL.b.z + 650.0) {
+    let shelf = shelfAt(p);
+    let lip = CL.b.z - shelf * CL.j.y;
+    let band = smoothstep(lip, lip + 135.0, p.y) * (1.0 - smoothstep(CL.b.z + 160.0, CL.b.z + 650.0, p.y));
+    let grow = smoothstep(0.0, 400.0, CL.j.y);
+    o.d = max(o.d, clamp(broad - 0.26, 0.0, 1.0) * band * shelf * grow);
+  }
   o.he = max(h, mc);   // #18: v1's height hook: billowy erosion in the cell
   return o;
 }
@@ -359,9 +377,9 @@ fn marchSeg(ro: vec3f, dir: vec3f, s: vec3f, t0: f32, t1: f32, n: i32, jit: f32,
   let th0 = CL.b.w; let base = CL.b.z; let top = base + th0 + CL.e.x;
   // the slab along the ray, up or (air mode) down: a ray under the horizon from above the base meets its top, then its base
   let dy = select(max(dir.y, 1e-5), dir.y, dir.y < -1e-5);
-  let tBase = (base - ro.y) / dy; let tTop = (top - ro.y) / dy;
+  let tBase = (base - CL.j.y - ro.y) / dy; let tTop = (top - ro.y) / dy;
   var tNear = max(min(tBase, tTop), 0.0); var tFar = max(tBase, tTop);
-  if (ro.y > base && ro.y < top) { tNear = 0.0; }
+  if (ro.y > base - CL.j.y && ro.y < top) { tNear = 0.0; }
   tFar = min(tFar, MAXD);
   if (CL.h.z > 0.0) { tNear = max(tNear, CL.h.z - ${NEAR.blendM}.0); }   // the near march holds the ray up to the hand-over
   if (tFar > tNear && (dir.y > 1e-5 || CL.i.x > 0.5)) {
