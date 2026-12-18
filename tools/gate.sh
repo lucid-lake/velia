@@ -26,7 +26,7 @@ BASE= TWICE= PAGES= REL=
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) BASE="$2"; shift ;;
-    --twice) TWICE=--twice ;;
+    --twice) TWICE="--twice --references" ;;
     --release) REL=1 ;;
     --v1|--no-v1|--skip-goldens) ;;   # the merge gate never runs v1 or goldens; --release always does
     --pages) PAGES="$2"; shift ;;
