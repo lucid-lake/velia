@@ -1,16 +1,18 @@
 // The glider's craft choice and cameras on the real page (live, not a capture):
-//   desktop   Glider picked: its three crafts on one line right under its row, across the card's width; Paraglider draws the canopy in
+//   desktop   Glider picked: its three crafts on one segmented line right under the activities' row, across the card's text column; Paraglider draws the canopy in
 //             the Glider cartouche; Launch flies it; the top bar's camera ▾ lists the paraglider's four views; C walks them in order
 //             (each under the dip) back to the chase; down in the lake the end card offers the other two crafts beside Launch, and the
 //             hang glider's press flies it (saved, the card's strip lit on it), the view kept
 //   iPad      the crafts on one line of 44 px buttons under the Glider row, none cut
 // Run by `npm run test:pages:v2 -- gliderViews` (LAKESHORE_BASE set), or node v2/tests/pages/gliderViews.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { CRAFTS } from '../../ui/crafts.js';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
+const lit = (on) => CRAFTS.map(([id]) => `${id}:${id === on}`).join();   // the row in the menu's order (ui/crafts.js), the one lit
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
 const SEEN = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, gliderCourse: '' })); sessionStorage.setItem('seeded', '1'); } } catch {} };
@@ -35,8 +37,10 @@ const strip = (page) => page.evaluate(() => {
   const box = (e) => { const b = e.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), h: Math.round(b.height), b: Math.round(b.bottom), r: Math.round(b.right) }; };
   const row = document.querySelector('#lk-load .lk-ledger [data-vb=glider]');
   const cs = [...document.querySelectorAll('#lk-load .lk-row.plan .lk-craft')].filter((b) => b.getClientRects().length);
-  return { row: box(row), card: box(document.querySelector('#lk-load .lk-card')), art: row.querySelector('svg.vg')?.dataset.craft ?? null,
-    crafts: cs.map((b) => ({ id: b.dataset.craft, on: b.getAttribute('aria-checked') === 'true', lines: (() => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size; })(), ...box(b) })) };
+  // lines: the craft's word's lines (its icon stands over it); edge: the card's text column (the title's box)
+  const word = (b) => { const r = document.createRange(); r.selectNodeContents(b.querySelector('span') ?? b); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size; };
+  return { row: box(row), card: box(document.querySelector('#lk-load .lk-card')), edge: box(document.querySelector('#lk-load .lk-word')), art: row.querySelector('svg.vg')?.dataset.craft ?? null,
+    crafts: cs.map((b) => ({ id: b.dataset.craft, on: b.getAttribute('aria-checked') === 'true', lines: word(b), ...box(b) })) };
 });
 const flying = (page, craft) => page.waitForFunction((c) => { const g = window.__velia.played.get?.('glider')?.stats?.(); return window.__velia.played.as === 'glider' && g?.active && g.state === 'aloft' && g.craftId === c; }, craft, { timeout: 45000, polling: 16 });
 const view = (page) => page.evaluate(() => window.__velia.played.get('glider').stats().view);
@@ -44,9 +48,11 @@ try {
   {
     const { ctx, page, errors, tap } = await open();
     let s = await strip(page);
-    check(s.crafts.map((c) => `${c.id}:${c.on}`).join() === 'hang:true,para:false,sailplane:false', `the hang glider lit on a first visit (${s.crafts.map((c) => `${c.id}:${c.on}`).join()})`);
-    check(s.crafts.every((c) => Math.abs(c.y - s.crafts[0].y) <= 1 && Math.abs(c.y - s.row.b) <= 4 && c.h >= 36), `the crafts on one line right under the Glider row (${JSON.stringify(s.crafts)}, row ends ${s.row.b})`);
-    check(Math.abs(s.crafts[0].x - s.row.x) <= 4 && s.crafts.at(-1).r <= s.card.r && s.crafts.every((c) => c.lines === 1), `across the card from the row's edge, inside it, none wrapped (first at ${s.crafts[0].x}, row at ${s.row.x}, card ends ${s.card.r})`);
+    check(s.crafts.map((c) => `${c.id}:${c.on}`).join() === lit('hang'), `the hang glider lit on a first visit (${s.crafts.map((c) => `${c.id}:${c.on}`).join()})`);
+    // the option row (ui/chart/panelPlan.js): one segmented row under the activities' row, its caption's air (8 px) between them
+    check(s.crafts.every((c) => Math.abs(c.y - s.crafts[0].y) <= 1 && c.y - s.row.b >= 0 && c.y - s.row.b <= 8 && c.h >= 36), `the crafts on one line right under the Glider row (${JSON.stringify(s.crafts)}, row ends ${s.row.b})`);
+    check(Math.abs(s.crafts[0].x - s.edge.x) <= 4 && Math.abs(s.crafts.at(-1).r - s.edge.r) <= 4 && s.crafts.at(-1).r <= s.card.r && s.crafts.every((c) => c.lines === 1),
+      `across the card's text column, inside the card, no word wrapped (first at ${s.crafts[0].x}, last ends ${s.crafts.at(-1).r}, the column ${s.edge.x} to ${s.edge.r}, card ends ${s.card.r})`);
     await tap('#lk-load .lk-craft[data-craft=para]'); await page.waitForTimeout(400);
     s = await strip(page);
     check(s.art === 'para' && s.crafts.find((c) => c.id === 'para').on, `Paraglider: lit, the canopy drawn in the Glider cartouche (${s.art})`);

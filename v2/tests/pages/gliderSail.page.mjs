@@ -1,5 +1,5 @@
-// The sailplane on the real page (live, not a capture): the menu card's third craft and the flight it picks.
-//   desktop   the Glider tab's row holds three words, each inside its own place (HANG GLIDER · PARAGLIDER · SAILPLANE); a press on
+// The sailplane on the real page (live, not a capture): the menu card's second craft and the flight it picks.
+//   desktop   the Glider tab's row holds three words, each inside its own place (HANG GLIDER · SAILPLANE · PARAGLIDER, ui/crafts.js); a press on
 //             Sailplane lights it and saves it; Launch flies the sailplane from the tow's release over the lake at 700 m (or along the ridge
 //             line low over the trees, where its circling pilot would still climb): drawn at the near
 //             level with its pilot under the glass, the dial's face to 140 kn with the sailplane's mark on the map; C puts the eye in the
@@ -7,11 +7,13 @@
 //   iPad      the same row and the sailplane flies (a tablet stacks the dials)
 // Run by `npm run test:pages:v2 -- gliderSail` (LAKESHORE_BASE set), or node v2/tests/pages/gliderSail.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { CRAFTS } from '../../ui/crafts.js';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
+const lit = (on) => CRAFTS.map(([id]) => `${id}:${id === on}`).join();   // the row in the menu's order (ui/crafts.js), the one lit
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
 const SEEN = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, gliderCourse: '' })); sessionStorage.setItem('seeded', '1'); } } catch {} };
@@ -49,7 +51,7 @@ try {
     check(f.n === 3 && f.inside && f.oneRow && f.gaps.every((g) => g >= 6), `three words on one row, each inside its place, apart (${JSON.stringify(f)})`);
     await page.click('#lk-load .lk-craft[data-craft=sailplane]'); await page.waitForTimeout(300);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}').glider);
-    check((await row(page)) === 'hang:false,para:false,sailplane:true' && saved === 'sailplane', `Sailplane lit and saved (${await row(page)}, ${saved})`);
+    check((await row(page)) === lit('sailplane') && saved === 'sailplane', `Sailplane lit and saved (${await row(page)}, ${saved})`);
     await page.click('#lk-load .lk-links .lk-go'); await flying(page); await page.waitForTimeout(1500);
     const s = await page.evaluate(() => { const V = window.__velia, g = V.stats().glider ?? null, at = g?.launch?.at;
       return { craft: g?.craftId, ridge: !!g?.launch?.ridge, at: at ? { y: at.y, ground: V.terrain.field.height(at.x, at.z) } : null, render: g?.render ? { craft: g.render.craft, lod: g.render.lod, pilot: g.render.pilot?.drawn, calls: g.render.calls, cockpit: g.render.cockpit } : null,
@@ -72,7 +74,7 @@ try {
   {
     const { ctx, page, errors } = await open(true);
     await page.tap('#lk-load .lk-craft[data-craft=sailplane]'); await page.waitForTimeout(300);
-    check((await row(page)) === 'hang:false,para:false,sailplane:true', `iPad: the craft row picks with a tap (${await row(page)})`);
+    check((await row(page)) === lit('sailplane'), `iPad: the craft row picks with a tap (${await row(page)})`);
     await page.tap('#lk-load .lk-links .lk-go'); await flying(page); await page.waitForTimeout(800);
     check((await page.evaluate(() => window.__velia.stats().glider?.craftId)) === 'sailplane', 'iPad: the sailplane flies');
     check(errors.length === 0, `iPad: no page errors (${errors[0] ?? 'none'})`);
