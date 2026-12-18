@@ -8,6 +8,8 @@
 //                                               stills) stays in the flight's own seconds
 //     "url": { "birth": "fannette", "hour": 6.5, "wind": 2, "seed": 1, … },   the page (a start by its birth; the hour is the take's light,
 //                                                a course's too: its wind and lift stay the course's own)
+//     "light": "default",                       in place of the URL's hour: the take is lit as the game lights it (a course: its own
+//                                               hour), with no pin to set an hour
 //     "settings": { "launchRun": false },      settings seeded before the load, over a welcomed player's (the first run and winch play in full when unset)
 //     "craft": "hang" | "para" | "sailplane", "course": "narrows" | … | null,
 //                                               clicked on the menu card: a Launch reads the card, not the settings

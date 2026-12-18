@@ -74,11 +74,14 @@ test('the pose asked a frame early: the craft one frame on at its velocity', () 
 const SHOTS = new URL('../tools/film/glider-shots/', import.meta.url);
 const shots = readdirSync(SHOTS).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(new URL(f, SHOTS), 'utf8')));
 
-test('every glider shot file pins its page: a birth, the hour, the seed, the test clock, the film camera, no attract; 1080p60', () => {
+test('every glider shot file pins its page: a birth, the hour (or the game\'s own light, declared), the seed, the test clock, the film camera, no attract; 1080p60', () => {
   assert.ok(shots.length >= 1);
   for (const s of shots) {
     const q = new URLSearchParams(takeQuery(s));
-    for (const k of ['birth', 'hour', 'seed']) assert.ok(q.has(k), `${s.name}: ${k}`);
+    for (const k of ['birth', 'seed']) assert.ok(q.has(k), `${s.name}: ${k}`);
+    // the light: the URL's hour, or "light": "default" (the game's own, a course's hour) with no hour and no pin to set one
+    if (s.light != null) assert.ok(s.light === 'default' && !q.has('hour') && s.pin == null, `${s.name}: "light": "default" in place of an hour, unpinned`);
+    else assert.ok(q.has('hour'), `${s.name}: hour`);
     assert.ok(!q.has('start'), `${s.name}: a start by its birth`);
     assert.deepEqual([q.get('testclock'), q.get('filmcam'), q.get('attract'), q.get('mute')], ['1', '1', '0', '1'], s.name);
     assert.deepEqual([s.size, s.fps ?? 60], [[1920, 1080], 60], s.name);
@@ -87,13 +90,16 @@ test('every glider shot file pins its page: a birth, the hour, the seed, the tes
   }
 });
 
-test('the film\'s 18 shots, each one a file: numbered 1 to 18, a game view by its name, the clocks pinned on every flight, a free flight placed', () => {
-  assert.deepEqual(shots.map((s) => s.shot).sort((a, b) => a - b), Array.from({ length: 18 }, (_, i) => i + 1));
+test('the film\'s 18 shots, each one a file: numbered 1 to 18, a game view by its name, the clocks pinned on every flight, a free flight placed; a named take beside them', () => {
+  // the film's shots carry their number; a take of its own (no number: ring8) is checked by the same rules
+  assert.deepEqual(shots.filter((s) => s.shot != null).map((s) => s.shot).sort((a, b) => a - b), Array.from({ length: 18 }, (_, i) => i + 1));
   assert.equal(new Set(shots.map((s) => s.name)).size, shots.length, 'one name each');
   for (const s of shots) {
     if (s.view != null) assert.match(s.view, /^(chase|eye|tip|side|front)$/, `${s.name}: the game's view`);
     if (s.ui) { assert.ok(!s.pin && !s.clean, `${s.name}: a card take`); continue; }
-    assert.ok(s.pin >= 20, `${s.name}: the clocks pinned past the Launch's load`);
+    // the clocks pinned past the Launch's load; a course in the game's own light is the course's from its countdown instead
+    if (s.light === 'default') assert.ok(s.course && s.start === 'course', `${s.name}: the game's light on a course from its start`);
+    else assert.ok(s.pin >= 20, `${s.name}: the clocks pinned past the Launch's load`);
     assert.ok(s.clean === true || s.clean?.keep?.every((k) => KEEP[k]), `${s.name}: a clean frame`);
     if (!s.course && s.start === 'ready') assert.ok(s.place && (s.place.x != null || s.place.column != null || s.place.cloud != null), `${s.name}: a free flight placed in the world`);
     if (s.marks === false) assert.ok(s.course, `${s.name}: marks are a course's`);

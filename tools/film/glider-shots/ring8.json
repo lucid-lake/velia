@@ -11,6 +11,7 @@
     "birth": "fannette",
     "seed": 1
   },
+  "light": "default",
   "craft": "hang",
   "course": "narrows",
   "start": "course",
