@@ -188,7 +188,7 @@ try {
     if (shot.flight) { await t.page.click(`#lk-load .lk-fm[data-fm=${shot.flight === 'sim' ? 'pro' : 'arcade'}]`); await t.pause(300); }
     await t.page.click(`#lk-load .lk-ledger [data-cs="${shot.course ?? 'free'}"]`); await t.pause(300);   // a shot with no course: a free flight
     // the Glider page applies its default course's start; a free flight picks the URL's birth again, so Launch flies here, no reload
-    if (!shot.course && shot.url?.birth) { await t.page.click('#lk-load .lk-ledger [data-lr=place]'); await t.pause(400); await t.page.click(`[data-pc="start:${shot.url.birth}"]`); await t.pause(400); }
+    if (!shot.course && shot.url?.birth) { await t.page.click(`#lk-load .lk-ledger [data-st="${shot.url.birth}"]`); await t.pause(400); }
     await t.page.click('#lk-load .lk-links .lk-go');
     const start = shot.start ?? (shot.course ? 'course' : 'aloft');
     await t.until((want) => {
