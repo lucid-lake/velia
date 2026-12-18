@@ -379,6 +379,18 @@ what it drew before, byte for byte.
   edge across the whole land: the eye's height over the ground once set one reach for every tree (25 to 80 m), and a descent over
   Emerald Bay swept the cards' edge from 240 m to 8 km across the west wall in 2 s (the ring take's 18.7 to 20.7 s). A wall above
   the eye, a skyline and a shore seen from a low glide keep the ground's cards; the slopes under a high eye are the photo.
+  A tree whose side still stands tall in the view (its height across the line of sight over its distance 0.04 to 0.08 rad, about
+  40 to 80 px at 1080p; `AIR_VIEW.side`) stays a tree, unless the view is steep (`AIR_VIEW.top`: the sine 0.5 to 0.8): a stand beside
+  and ahead of a low wing keeps its trees; straight down the photo is the stand. The terrain's `airAt` assumes a tree of `hRef` 18 m.
+- **No tree appears or goes at once in flight** (forest/lod.js `AIR_FADE`, `airFadeStep`; render/forest.js `decide`). The cull keeps a
+  tree when its hash is under the rule's share, so a rule the eye's move carries across a tree flipped it in one frame: in the ring
+  take 205 such pops in 79 s (102 of 20 px or more), whole pines beside the pilot over the launch slope. In flight each tree has a
+  state (the near hand-over's buffer, after its records): its share eases toward its target over 1.5 s (the card dissolves by it,
+  in sevenths in bits 29-31 of its record, the widening in 24-28), and within 0.04 of its hash either side of the rule's share the
+  target stays where it was, so an edge the eye keeps crossing never flickers. A state lasts 120 frames out of the pick; a tree new to
+  the cull (its tile just come into the view at its edge), a capture and air mode's first 90 frames take the rule at once. A tree
+  fading stays a card (no near mesh). The picker skips a tile seen wholly from above only 90 m past the air reach and with 30 m of
+  the eye's fall to spare, so no tree still fading loses its tile.
   The surface draws no crown at any height. Where no aerial photo lies over it (past the drape below, before a tile lands, or on a
   device that has no drape) it is a calm tone, as the far mountains are: the terrain's own slope under the sun (the canopy grid's
   8 m slopes are left out of the normal in the air), the forest's dark olive on it, varied by the stand's 230 m tone and the
