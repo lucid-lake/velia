@@ -31,7 +31,14 @@ try {
     const cdp = touch ? await ctx.newCDPSession(page) : null;
     const look = () => page.evaluate(() => {
       const root = document.getElementById('lk-load'), pg = root.querySelector('.pg.on'), body = pg?.querySelector(':scope > .pg-b');
-      const r = (el) => { const b = el?.getBoundingClientRect(); return b ? [Math.round(b.left), Math.round(b.top)] : null; };
+      // The phone card can move a pixel as a unit. Measure the fixed
+      // controls against their card while the panel scrolls inside it.
+      const origin = document.documentElement.dataset.fPhoneCard === 'on'
+        ? root.querySelector('.lk-card').getBoundingClientRect() : { left: 0, top: 0 };
+      const r = (el) => {
+        const b = el?.getBoundingClientRect();
+        return b?.width ? [Math.round(b.left - origin.left), Math.round(b.top - origin.top)] : null;
+      };
       return { pg: root.dataset.pg, tabs: pg?.querySelectorAll('[role=tab]').length ?? -1, scr: !!pg?.classList.contains('scr'),
         top: body?.scrollTop ?? -1, max: body ? body.scrollHeight - body.clientHeight : -1, more: !!body?.hasAttribute('data-more'),
         nav: r(root.querySelector('.hnav .hn[aria-current=page]')), title: r(pg?.querySelector('h2')), esc: r(pg?.querySelector('.pg-esc')),
@@ -104,6 +111,8 @@ try {
     a = await look();
     check(a.pg === 'credits' && a.scr && a.tabs === 0 && a.heads.length >= 5, `${vn}: Credits is one page grouped by topic, no pills (${a.heads.join(' · ')})`);
     check(a.top === 0 && a.max > 0 && a.more, `${vn}: Credits opens at the top with the fade on (${a.max} px below)`);
+    const tailfin = page.locator('#lk-load .pg.on .credit a[href="https://github.com/felixpy/tailfin"]');
+    check(await tailfin.isVisible() && await tailfin.innerText() === 'Tailfin by Felix Yang', `${vn}: Credits links to Tailfin by Felix Yang`);
     await lakeCheck('Credits');
     await swipe(400);
     s = await look();

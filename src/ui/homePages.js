@@ -99,7 +99,12 @@ export const welcomeHtml = () => [
 ].join('');
 
 // Credits: one scrolling page, the opening line, then a heading per topic (credits.js CREDIT_TOPICS) over its lines
-const creditRow = (c) => `<div class="credit"><span class="w">${esc(c.what)}</span><span><span class="n">${esc(c.who)}</span><span class="d">${esc(c.note)}</span></span></div>`;
+function creditRow(c) {
+  const who = c.projectUrl
+    ? `<a class="n" href="${esc(c.projectUrl)}" target="_blank" rel="noopener noreferrer">${esc(c.who)}</a>`
+    : `<span class="n">${esc(c.who)}</span>`;
+  return `<div class="credit"><span class="w">${esc(c.what)}</span><span>${who}<span class="d">${esc(c.note)}</span></span></div>`;
+}
 function creditsHtml(list = CREDITS, lake = null) {
   return `<p>Velia: Lake Tahoe Sim, by Lucid Lake Studio.${lake ? ` The lake is real: ${esc(lake.region)}.` : ''}</p>`
     + CREDIT_TOPICS.map(([k, head]) => { const rows = list.filter((c) => c.topic === k); return rows.length ? `<div class="cgrp" data-topic="${k}"><h3 class="ch3">${esc(head)}</h3>${rows.map(creditRow).join('')}</div>` : ''; }).join('');
@@ -325,6 +330,7 @@ export const PAGES_CSS = `
 #lk-load .studio .lk-mk{flex:none;width:3.4em;height:auto;color:var(--navy)}
 #lk-load .studio .by{line-height:1.45}
 #lk-load .credit{display:grid;grid-template-columns:8.4em 1fr;column-gap:.9em;padding:.5em 0;border-top:1px solid rgb(var(--lk-cream) / .3)}
+#lk-load .credit a.n{color:inherit;text-decoration:underline;text-underline-offset:.18em}
 #lk-load .credit .w{font-size:.84em;letter-spacing:.1em;text-transform:uppercase;padding-top:.15em}
 #lk-load .credit .d{display:block;font-size:.88em;line-height:1.45;margin-top:.15em}
 #lk-load .stamp-b{margin:.8em 0 0;font-size:.7em;letter-spacing:.12em;opacity:.55;text-align:right}
