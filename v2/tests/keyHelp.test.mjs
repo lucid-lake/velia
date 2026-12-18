@@ -63,14 +63,18 @@ test('a card with no keys of its own, a book or the menu card: no rows (Esc clos
   for (const [ctx, list] of Object.entries(KEY_PANEL)) assert.ok(!list.some((p) => p.ref === 'menu' && p.word === 'close'), `${ctx}: no "close Esc" row`);
 });
 
-test('the glider\'s panel: its flight keys (bank, dive and climb, the way down, view, smoke, try again, back to the boat), the same with the boat\'s PRO on or off, then how to read its flight dial', () => {
+test('the glider\'s panel: its flight keys (bank, dive and climb, the craft\'s own way down, view, smoke, try again, back to the boat), the same with the boat\'s PRO on or off, then how to read its flight dial', () => {
   const pro = helpModel(['base', 'glider'], { played: 'glider', pro: true });
   assert.deepEqual(pro.rows, helpModel(['base', 'glider'], { played: 'glider' }).rows, 'one flight: the boat\'s PRO changes nothing');
   assert.ok(pro.rows.some((r) => r.tip && /speed needle/.test(r.word)) && !pro.rows.some((r) => r.tip && /flow/.test(r.word)), 'the needle\'s tip, no flow');
   const m = helpModel(['base', 'glider'], { played: 'glider' });
   assert.equal(m.ctx, 'glider');
   const keys = m.rows.filter((r) => !r.tip), tips = m.rows.filter((r) => r.tip);
-  assert.deepEqual(keys.map((r) => `${r.word} ${r.caps.join('')}`), ['bank AD', 'dive, climb WS', 'come down SPC', 'view C', 'smoke G', 'try again R', 'back to the boat T']);
+  assert.deepEqual(keys.map((r) => `${r.word} ${r.caps.join('')}`), ['bank AD', 'dive, climb WS', 'drogue SPC', 'view C', 'smoke G', 'try again R', 'back to the boat T']);
+  for (const [craft, word] of [['hang', 'drogue'], ['para', 'big ears'], ['sailplane', 'airbrakes']]) {
+    const space = helpModel(['base', 'glider'], { played: 'glider', craft }).rows.filter((r) => r.codes?.includes('Space'));
+    assert.deepEqual(space.map((r) => r.word), [word], `${craft}: Space names its own tool`);
+  }
   assert.ok(tips.length >= 3 && tips.every((r) => r.caps.length === 0 && r.codes.length === 0), 'tips carry no key');
   assert.ok(tips.some((r) => /lift/i.test(r.word)) && tips.some((r) => /speed/i.test(r.word)) && tips.some((r) => /into the wind/i.test(r.word)), tips.map((r) => r.word).join(' | '));
   assert.ok(m.rows.indexOf(tips[0]) > m.rows.indexOf(keys.at(-1)) && tips[0].gap, 'the tips after the keys, a group gap between');

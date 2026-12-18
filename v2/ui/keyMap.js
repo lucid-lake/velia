@@ -99,7 +99,8 @@ export const KEY_GLIDER = { id: 'glider', title: 'Glider',
 
 // The keys panel (ui/keyHelp.js): per context, the rows it shows, each the Keys page's row by id (its caps and codes) with the panel's
 // short word. gap: the group gap before it; lit: the moment that lights its cap ('shore' the shore near);
-// pro: true listed only while PRO is on (the key works either way), false only while it is off; feature: shown only where that feature is on; 'mark': the double-click
+// pro: true listed only while PRO is on (the key works either way), false only while it is off; craft: listed only while that glider
+// craft is flown (the Space row names each craft's own way down); feature: shown only where that feature is on; 'mark': the double-click
 // (KEY_MARK), the one mouse row; tip: a line of help with no key (the glider's: how to read its flight dial, ui/aircraftDial.js).
 // HELP.maxRows at most (keyHelp.js throws past it). The contexts: the boat (Sail, a race too), the passenger (Cruise), Tessie, the
 // glider, the menu's map, the binoculars, and any other card. No row says Esc closes: every card closes on Esc, so a card with no keys of
@@ -114,7 +115,8 @@ export const KEY_PANEL = Object.freeze({
     { ref: 'c-play', word: 'music' }, { ref: 'c-next', word: 'next' }, { ref: 'bino', word: 'binoculars', gap: true }],
   tessie: [{ ref: 't-swim', word: 'swim' }, { ref: 't-dash', word: 'dash' }, { ref: 't-bite', word: 'bite' }, { ref: 't-updown', word: 'up, down' }, { ref: 't-view', word: 'view' },
     { ref: 'switch', word: 'back to the boat', gap: true }],
-  glider: [{ ref: 'g-bank', word: 'bank' }, { ref: 'g-pitch', word: 'dive, climb' }, { ref: 'g-brake', word: 'come down' },
+  glider: [{ ref: 'g-bank', word: 'bank' }, { ref: 'g-pitch', word: 'dive, climb' },
+    { ref: 'g-brake', word: 'airbrakes', craft: 'sailplane' }, { ref: 'g-brake', word: 'drogue', craft: 'hang' }, { ref: 'g-brake', word: 'big ears', craft: 'para' },
     { ref: 'g-view', word: 'view' }, { ref: 'g-smoke', word: 'smoke' }, { ref: 'g-again', word: 'try again' }, { ref: 'switch', word: 'back to the boat', gap: true },
     { tip: 'Climb in amber: you are in lift. Circle in it.', gap: true }, { tip: 'Keep the speed needle on the solid arc.' },
     { tip: 'Land into the wind, on a beach or a field.' }],

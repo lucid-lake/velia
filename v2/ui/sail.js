@@ -769,8 +769,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // out: the loading card went straight to play; data-glider-show: a glider crash's replay and word, a glider end card (living/gliderPlayer.js)
     hidden: () => { const st = loadState(); return (st !== 'gone' && st !== 'out' && st !== 'menu') || H.hasAttribute(LAKE_ATTR) || H.hasAttribute('data-glider-show')
       || !!services.get('activities')?.covering; },
-    // pro: the boat's PRO
-    facts: () => ({ played: services.get('played')?.played ? services.get('played').as : null, cruise: !sailing(), pro, wheel: !!services.get('activities')?.open, sailing: sailing() && !services.get('played')?.played }) });
+    // pro: the boat's PRO; craft: the glider's craft flown (its Space row's word)
+    facts: () => ({ played: services.get('played')?.played ? services.get('played').as : null, cruise: !sailing(), pro, craft: ownCrafts()?.craftId ?? null, wheel: !!services.get('activities')?.open, sailing: sailing() && !services.get('played')?.played }) });
   services.provide('keyHelp', keyHelp);
   if (!services.get('passage')) services.provide('passage', createPassage({ services }));   // the nav column went (PRO's numbers live on the dials); the passage service stays
 
