@@ -682,12 +682,11 @@ fn decide(rec0: vec4f, idx: u32, guard: bool, fill: bool, yard: bool, out: ptr<f
     else {
       var tgt = select(0u, 1u, hard && u < kk - ${f(AIR_FADE.margin)});
       // seen within the last AIR_FADE.stale frames (a tile out of the pick for a moment keeps its trees' states); a tree new to the
-      // cull comes in from nothing (a capture, and air mode's first frames, take the rule at once: U.fade.y)
+      // cull (its tile just come into the view at its edge, a capture) takes its target at once
       let fresh = known && (frame + ${1 << 24}u - was.y) % ${1 << 24}u <= ${AIR_FADE.stale}u;
       if (fresh && hard && abs(u - kk) <= ${f(AIR_FADE.margin)}) { tgt = was.w; }
-      share = select(f32(tgt), 0.0, U.fade.y < 0.5);
-      let s0 = select(0.0, f32(was.z) / 65535.0, fresh); let st = U.fade.x * ${f(NEAR_FADE_S / AIR_FADE.s)};
-      if (U.fade.y < 0.5) { share = clamp(s0 + clamp(f32(tgt) - s0, -st, st), 0.0, 1.0); }
+      share = f32(tgt);
+      if (fresh) { let s0 = f32(was.z) / 65535.0; let st = U.fade.x * ${f(NEAR_FADE_S / AIR_FADE.s)}; share = clamp(s0 + clamp(f32(tgt) - s0, -st, st), 0.0, 1.0); }
       if (guard) { hand[at] = vec4u(seed, frame, u32(round(share * 65535.0)), tgt); }
     }
     keep = share > 0.0;

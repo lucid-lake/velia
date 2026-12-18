@@ -128,14 +128,14 @@ export const AIR_VIEW = Object.freeze({ sin: Object.freeze([0.07, 0.2]), side: O
 // either side of the rule's share its target stays where it was, so an edge the eye keeps crossing never flickers (render/forest.js
 // decide, a state per instance)
 export const AIR_FADE = Object.freeze({ s: 1.5, margin: 0.04, stale: 120, settle: 90 });   // stale, settle: frames (render/forest.js decide)
-// one frame of it: was { share, target } (null: a tree new to the cull, which comes in from nothing), u its hash, kk the rule's
+// one frame of it: was { share, target } (null: a tree new to the cull, which takes its target at once), u its hash, kk the rule's
 // share, hard the rules its hash does not decide, dt the frame (s; 0: a capture, or air mode's first AIR_FADE.settle frames) → { share, target }
 export function airFadeStep(was, u, kk, hard, dt) {
   let target = hard && u < kk - AIR_FADE.margin ? 1 : 0;
   if (was && dt > 0 && hard && Math.abs(u - kk) <= AIR_FADE.margin) target = was.target;
-  if (!(dt > 0)) return { share: target, target };
-  const st = dt / AIR_FADE.s, s0 = was ? was.share : 0;   // (a tree new to the cull comes in from nothing)
-  return { share: Math.min(1, Math.max(0, s0 + Math.min(st, Math.max(-st, target - s0)))), target };
+  if (!was || !(dt > 0)) return { share: target, target };   // (a tree new to the cull: its tile just come into the view at its edge)
+  const st = dt / AIR_FADE.s;
+  return { share: Math.min(1, Math.max(0, was.share + Math.min(st, Math.max(-st, target - was.share)))), target };
 }
 // the air weight of a tree h m tall whose foot is dy m under the eye at distance d m (0: seen from the side, the ground's reach;
 // 1: from above): the view's steepness, less where the tree's side still stands tall in the view

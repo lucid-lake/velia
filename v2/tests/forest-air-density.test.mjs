@@ -229,7 +229,7 @@ test('in flight a tree the eye hands over fades over AIR_FADE.s, never at once, 
   for (let i = 0; i < 300; i++) { st = airFadeStep(st, 0.5, 0.5 + 0.9 * AIR_FADE.margin * Math.sin(i), true, dt); assert.equal(st.target, 1); }
   // a capture (dt 0) and a tree new to the cull take the rule at once
   assert.deepEqual(airFadeStep({ share: 1, target: 1 }, 0.5, 0.1, true, 0), { share: 0, target: 0 });
-  assert.ok(Math.abs(airFadeStep(null, 0.2, 0.9, true, dt).share - dt / AIR_FADE.s) < 1e-12, 'a tree new to the cull comes in from nothing');
+  assert.equal(airFadeStep(null, 0.2, 0.9, true, dt).share, 1, 'a tree new to the cull (its tile at the view\'s edge) takes its target');
 });
 
 test('the cull steps each tree\'s fade by the same rule (decide, evaluated against airFadeStep)', () => {
