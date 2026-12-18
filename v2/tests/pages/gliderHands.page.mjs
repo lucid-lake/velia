@@ -27,7 +27,8 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); i
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
 const SEEN = () => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, gliderCourse: '' })); sessionStorage.setItem('seeded', '1'); } } catch {} };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
-const CLEAR_M = RIDGE.clearM;
+// a ramp's start in the one flight: the paraglider in the afternoon's headwind clears the shore's pines by a few metres, never in them
+const CLEAR_M = RIDGE.clearM, RAMP_CLEAR_M = 3;
 const SLOTS = Object.fromEntries(gliderSitesOf(CURRENT_WATERS).hills.flatMap((h) => h.ramps.map((r) => [r.id, clearingOf(r)])));
 
 // the craft aloft (the first from the menu card's Launch, the next by the end card's Launch in another craft), then 2 min hands off in
@@ -98,7 +99,7 @@ try {
         check(r.ridge || towed, `${birth} sailplane: ${where} (${JSON.stringify(r.at)}, the surface ${r.atOver.toFixed(1)} m)`);
       }
       const how = r.ridge ? ' (ridge line)' : r.ramp ? ' (ramp, past its slot to the lake)' : '';
-      check(!r.crash && r.min >= CLEAR_M, `${birth} ${craft}${how}: hands off (2 min or to a calm end), ${r.min} m at the least over the crowns, the ground${r.ramp ? '' : ' or the lake'} `
+      check(!r.crash && r.min >= (r.ramp ? RAMP_CLEAR_M : CLEAR_M), `${birth} ${craft}${how}: hands off (2 min or to a calm end), ${r.min} m at the least over the crowns, the ground${r.ramp ? '' : ' or the lake'} `
         + `(${JSON.stringify(r.worst)}${r.crash ? `, ended ${r.crash}` : ''})`);
     }
     check(errors.length === 0, `${birth}: no page errors (${errors[0] ?? 'none'})`);

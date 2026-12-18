@@ -61,7 +61,7 @@ try {
   check(g1.gates?.course === 'narrows' && g1.gates.next === 0 && g1.gates.count > 30 && g1.gates.draws > 0, `the gates drawn: ${JSON.stringify(g1.gates)}`);
   // flown to the end: every gate in order
   const seen = [];
-  await t.until(() => { const c = window.__velia.played.get('glider').stats().course; return c?.state === 'end' ? true : (window.__seen ??= new Set()).add(c?.next) && false; }, null, { what: 'the finish', within: 150, step: 0.25 });
+  await t.until(() => { const c = window.__velia.played.get('glider').stats().course; return c?.state === 'end' ? true : (window.__seen ??= new Set()).add(c?.next) && false; }, null, { what: 'the finish', within: 150, step: 0.25, timeout: 300000 });   // The Narrows: about two minutes of flight
   seen.push(...await t.eval(() => [...window.__seen], null, 'the gates passed'));
   const end = (await G(t)).course;
   check(end.ended === 'finish' && end.next === 8 && end.result > 50 && end.result < 120, `The Narrows finished in ${end.result} s, ${end.next} of 8 gates, medal ${end.medal}`);
