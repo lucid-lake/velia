@@ -35,7 +35,7 @@ export const HELI = {
     },
     'audio.late': (h, c, audio) => h.setAudio(audio),
     'camera.sail': (h, c, pose, dt, input) => h.look(dt, pose, input),   // the look up at a passing helicopter (Sail's follow camera)
-    'fill.boats': (h, c, f) => h.fill(f.eye, f.sun.elevDeg, { race: f.race }),
+    'fill.boats': (h, c, f) => h.fill(f.eye, f.sun.elevDeg, { race: f.race, view: f.view }),
     'night.lights': (h, c, n, out, o) => (o.on && !c.regatta?.on ? n + h.lights(out, n * 8, { sunElevDeg: o.sunElevDeg }) : n),
     'scene.solid2': (h, c, pass, cc, s) => { if (!s.race && !s.uw && c.PG.boatfx) h.draw(pass, cc); },
     'scene.clear': (h, c, pass, cc, s) => { if (!s.race && !s.uw && c.PG.boatfx) h.drawRotors(pass, cc); },

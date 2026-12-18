@@ -2,23 +2,27 @@
 //   'heli-solid'  lit, opaque: the body (one draw a helicopter: the LOD for its distance). White paint under a clear coat (the sky's
 //                 mirror at a grazing view, the sun's sharp highlight), the livery's swept stripe (deep red and navy; the second
 //                 helicopter the reverse), the doors' seams and handles, the cowl's louvres, the engine bay's open underside, the tail
-//                 cone's rivet rows, the belly's grime and the exhaust's soot, the recesses' occlusion; the glass a real pane (Fresnel:
-//                 the sky above and the lit ground below in it, a light tint) over the cabin seen through it (seats, the console, the
-//                 pilot and a passenger, the far windows: ray-cast in the local frame within 260 m); the skids' dull aluminium in the
-//                 cabin's shadow; the rotor head turned with the blades; the lamps' lenses (lit at night, the beacon flashing)
-//   'heli-rotor'  premultiplied blend, depth-tested, no depth written: the main and the tail rotor's discs, each cut into two blades
-//                 (a sharp black blade with a light tip stripe and a short blur behind it, turning by the sim's angle at 408 and 2,550
-//                 rpm); their width kept to at least a pixel's worth (fwidth), so far off they fade into a faint disc
+//                 cone's rivet rows, the belly's grime and the exhaust's soot, the recesses' occlusion. Near: the hull open at the
+//                 windows (its far side's lining seen through them) and the cabin's inside lit through the bubble (seats, console,
+//                 the pilot and a passenger); mid and far: the glass painted on the skin (Fresnel over the cabin's average). The skids'
+//                 dull aluminium in the cabin's shadow; the rotor head turned with the blades; the lamps' lenses (the position lights
+//                 at night, the beacon flashing day and night, the landing lights in flight)
+//   'heli-rotor'  premultiplied blend, depth-tested, no depth written: the near glass (a clear pane: the sky and the sun by Fresnel,
+//                 a light tint), then the main and the tail rotor's discs, each cut into two blades
+//                 as a 60 fps camera sees them (fsRotor: shutter fans on a faint disc, the tail a blurred striped disc, the sky's
+//                 sheen and a thicker look edge on); far off they average into a faint disc
 // Lit as the kayaks and the boats (render/kayaks.js COMMON: the sun, the sky light, the sky in the paint); aerial perspective as
 // every far thing (finish), so a helicopter 5 km off sits in the haze.
 //   const HR = createHeliRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier })
 //   HR.update(helis, { eye, sunElevDeg })   once a frame (helis: the sim's; poses with on = false are not drawn)
-//   HR.draw(pass, c)       the bodies (opaque)            HR.drawRotors(pass, c)   the discs (blended, after the sky)
+//   HR.draw(pass, c)       the bodies (opaque)            HR.drawRotors(pass, c)   the glass and the discs (blended, after the sky)
+//   HR.ready               the model's load (HR.stats.ready once it is drawn; fetchFn: the tests' file reader)
 import { COMMON } from './kayaks.js';
-import { buildHeliMeshes, VF, SLOT, DRAW_M, lodFor, HUB, TAIL_HUB, prof } from './helicopterMesh.js';
+import { buildHeliMeshes, HELI_FILE, VF, SLOT, DRAW_M, lodFor, HUB, TAIL_HUB, PROFILE, prof } from './helicopterMesh.js';
 import { poseRows } from '../sim/kayak-clip.js';
 import { navLevel } from '../sim/night.js';
 
+export const BEACON_DAY = 0.6;   // the beacon's flash by day, a share of its night strength (its lens far brighter than the paint)
 const REC = 4, MAX = 4;   // vec4 per record (three pose rows; rotor angle, tail angle, night, livery + 2 × the beacon's flash); records
 const f = (x) => x.toFixed(4);
 
@@ -27,8 +31,7 @@ const PZ0 = -2.43, PZ1 = 3.1, PN = 48;
 const PROF_WGSL = `const PROF = array<vec4f, ${PN}>(${Array.from({ length: PN }, (_, i) => { const z = PZ0 + (PZ1 - PZ0) * i / (PN - 1); return `vec4f(${f(prof.top(z))}, ${f(prof.bot(z))}, ${f(prof.hw(z))}, ${f(prof.sh(z))})`; }).join(', ')});
 fn profAt(z: f32) -> vec4f { let u = clamp((z - ${f(PZ0)}) / ${f(PZ1 - PZ0)}, 0.0, 1.0) * ${PN - 1}.0; let i = min(u32(u), ${PN - 2}u); return mix(PROF[i], PROF[i + 1u], u - f32(i)); }`;
 
-const HELI_WGSL = (fs, lite = false) => `${COMMON(fs)}
-const CABIN_M = ${lite ? '0.0' : '260.0'};   // m: the cabin ray-cast behind the glass within this (lite: none, the average)
+const HELI_WGSL = (fs) => `${COMMON(fs)}
 @group(2) @binding(0) var<storage, read> HI: array<vec4f>;
 ${PROF_WGSL}
 struct HV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) lp: vec3f, @location(3) @interpolate(flat) slot: u32, @location(4) @interpolate(flat) inst: u32 }
@@ -57,6 +60,7 @@ fn line(d: f32, wd: f32, aa: f32) -> f32 { let w = max(wd, aa); return (1.0 - sm
 // a rounded rectangle's depth inside (m; < 0 outside) in a plane: centre c, half-size h, corner radius r
 fn rrIn(p: vec2f, c: vec2f, h: vec2f, r: f32) -> f32 { let q = abs(p - c) - h + vec2f(r); return -(length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r); }
 // the environment a mirror sees: the sky above, the lit ground and lake below (the photographed glass's horizon line)
+const GLASS_TINT = vec3f(0.70, 0.77, 0.75);   // the canopy's light grey-green tint
 fn envAt(R: vec3f) -> vec3f {
   let sky = skyMirror(normalize(vec3f(R.x, max(R.y, 0.015), R.z)));
   let gnd = ambientAt(vec3f(0.0, 1.0, 0.0)) * vec3f(0.055, 0.07, 0.065) / PI + sunPerp() * max(normalize(F.sun.xyz).y, 0.0) * vec3f(0.05, 0.06, 0.055) / PI;
@@ -67,7 +71,7 @@ fn envAt(R: vec3f) -> vec3f {
 fn zPost(y: f32) -> f32 { return -0.98 - 0.30 * smoothstep(1.55, 2.26, y); }   // the door's front edge, curving forward over the windscreen
 fn yScreen(z: f32) -> f32 { return 1.13 - 0.06 * (1.0 - smoothstep(-2.3, -1.2, z)); }   // the windscreen's foot
 fn paneIn(lp: vec3f, P: vec4f) -> f32 {
-  let ax = abs(lp.x); let tip = length(lp.yz - vec2f(1.06, -2.43));
+  let ax = abs(lp.x); let tip = length(lp.yz - vec2f(${f(PROFILE[0][4])}, ${f(PROFILE[0][0])}));
   var d = min(min(zPost(lp.y) - lp.z, lp.y - yScreen(lp.z)), min(ax - 0.018, tip - 0.10));
   d = max(d, min(min(-1.62 - lp.z, yScreen(lp.z) - 0.085 - lp.y), min(min(lp.y - (P.y + 0.11), ax - 0.085), tip - 0.13)));
   let side = smoothstep(0.42, 0.5, ax / max(P.z, 0.05));
@@ -77,62 +81,11 @@ fn paneIn(lp: vec3f, P: vec4f) -> f32 {
   d = max(d, mix(-1.0, max(fd, rd), side));
   return d;
 }
-// the cabin's inside, seen through the glass (local frame): boxes (centre, half-size, colour), the two torsos and the two heads
-const NB = 12u;   // boxes; then the two torsos (ellipsoids)
-const BX = array<vec4f, 42>(
-  vec4f(0.0, 0.6, -0.75, 0.0), vec4f(0.62, 0.04, 1.75, 0.0), vec4f(0.05, 0.05, 0.055, 0.0),        // the floor (the pedals' well forward)
-  vec4f(0.0, 1.45, 1.0, 0.0), vec4f(0.62, 0.85, 0.03, 0.0), vec4f(0.11, 0.11, 0.115, 0.0),         // the bulkhead behind the rear seats
-  vec4f(0.32, 1.25, -0.10, 0.0), vec4f(0.21, 0.42, 0.06, 0.0), vec4f(0.27, 0.22, 0.17, 0.0),      // the front seats' backs (tan leather)
-  vec4f(-0.32, 1.25, -0.10, 0.0), vec4f(0.21, 0.42, 0.06, 0.0), vec4f(0.27, 0.22, 0.17, 0.0),
-  vec4f(0.32, 0.92, -0.38, 0.0), vec4f(0.21, 0.06, 0.26, 0.0), vec4f(0.27, 0.22, 0.17, 0.0),
-  vec4f(-0.32, 0.92, -0.38, 0.0), vec4f(0.21, 0.06, 0.26, 0.0), vec4f(0.27, 0.22, 0.17, 0.0),
-  vec4f(0.32, 1.22, 0.90, 0.0), vec4f(0.22, 0.45, 0.06, 0.0), vec4f(0.27, 0.22, 0.17, 0.0),       // the rear seats' backs
-  vec4f(-0.32, 1.22, 0.90, 0.0), vec4f(0.22, 0.45, 0.06, 0.0), vec4f(0.27, 0.22, 0.17, 0.0),
-  vec4f(0.0, 0.86, -1.32, 0.0), vec4f(0.12, 0.26, 0.30, 0.0), vec4f(0.025, 0.025, 0.028, 0.0),    // the centre console
-  vec4f(0.0, 1.08, -1.55, 0.0), vec4f(0.36, 0.07, 0.17, 0.0), vec4f(0.02, 0.02, 0.022, 0.0),      // the instrument panel and its glare shield
-  vec4f(0.32, 1.02, -0.58, 0.0), vec4f(0.15, 0.07, 0.22, 0.0), vec4f(0.10, 0.10, 0.11, 0.0),      // his legs
-  vec4f(-0.32, 1.02, -0.58, 0.0), vec4f(0.15, 0.07, 0.22, 0.0), vec4f(0.16, 0.15, 0.14, 0.0),
-  vec4f(0.32, 1.36, -0.27, 0.0), vec4f(0.20, 0.30, 0.13, 0.0), vec4f(0.05, 0.065, 0.11, 0.0),     // the pilot's torso (right seat, an ellipsoid): navy shirt
-  vec4f(-0.32, 1.34, -0.28, 0.0), vec4f(0.19, 0.29, 0.13, 0.0), vec4f(0.42, 0.13, 0.08, 0.0),    // the passenger's (left seat): a red jacket
-);
-fn boxHit(o: vec3f, d: vec3f, c: vec3f, h: vec3f, nOut: ptr<function, vec3f>) -> f32 {
-  let inv = 1.0 / select(d, vec3f(1e-5), abs(d) < vec3f(1e-5));
-  let t0 = (c - h - o) * inv; let t1 = (c + h - o) * inv;
-  let tmin = min(t0, t1); let tmax = max(t0, t1);
-  let tn = max(max(tmin.x, tmin.y), tmin.z); let tf = min(min(tmax.x, tmax.y), tmax.z);
-  if (tf < max(tn, 0.0)) { return 1e9; }
-  if (tn == tmin.x) { *nOut = vec3f(-sign(d.x), 0.0, 0.0); } else if (tn == tmin.y) { *nOut = vec3f(0.0, -sign(d.y), 0.0); } else { *nOut = vec3f(0.0, 0.0, -sign(d.z)); }
-  return select(1e9, tn, tn > 0.0);
-}
-fn ballHit(o: vec3f, d: vec3f, c: vec3f, r: f32) -> f32 { let oc = o - c; let b = dot(oc, d); let q = b * b - dot(oc, oc) + r * r; if (q < 0.0) { return 1e9; } let t = -b - sqrt(q); return select(1e9, t, t > 0.0); }
-// the light inside: the sky through the bubble, the sun through it (the roof shades a high sun); dW the view ray (world), dL its local
-fn cabin(lp: vec3f, dL: vec3f, dW: vec3f, sL: vec3f) -> vec3f {
-  var t = 1e9; var nh = vec3f(0.0, 1.0, 0.0); var alb = vec3f(0.0); var hit = false;
-  let o = lp + dL * 0.01;
-  for (var i = 0u; i < NB; i++) { var nn = vec3f(0.0); let th = boxHit(o, dL, BX[i * 3u].xyz, BX[i * 3u + 1u].xyz, &nn); if (th < t) { t = th; nh = nn; alb = BX[i * 3u + 2u].xyz; hit = true; } }
-  for (var k = 0u; k < 2u; k++) {   // the torsos: ellipsoids (shoulders, not boxes)
-    let c = BX[(NB + k) * 3u].xyz; let er = BX[(NB + k) * 3u + 1u].xyz;
-    let oe = (o - c) / er; let de = dL / er; let a = dot(de, de); let b = dot(oe, de); let q = b * b - a * (dot(oe, oe) - 1.0);
-    if (q > 0.0) { let th = (-b - sqrt(q)) / a; if (th > 0.0 && th < t) { t = th; nh = normalize((o + dL * th - c) / (er * er)); alb = BX[(NB + k) * 3u + 2u].xyz; hit = true; } }
-  }
-  for (var k = 0u; k < 2u; k++) {
-    let c = select(vec3f(-0.33, 1.74, -0.33), vec3f(0.32, 1.77, -0.31), k == 0u); let r = select(0.095, 0.10, k == 0u);
-    let th = ballHit(o, dL, c, r);
-    if (th < t) { t = th; nh = normalize(o + dL * th - c); hit = true; alb = select(vec3f(0.42, 0.29, 0.21), vec3f(0.03, 0.03, 0.032), nh.y > 0.35 || (k == 0u && abs(nh.x) > 0.8)); }   // skin; the hair and the pilot's headset
-  }
-  // out the far side: the far glass (the sky or the ground behind, through two panes) or the roof's lining
-  let ec = vec3f(0.0, 1.40, -0.45); let er = vec3f(0.62, 0.88, 1.9);
-  let oe = (o - ec) / er; let de = dL / er; let a = dot(de, de); let b = dot(oe, de); let cc = dot(oe, oe) - 1.0;
-  let tex = (-b + sqrt(max(b * b - a * cc, 0.0))) / a;
-  let eSky = ambientAt(vec3f(0.0, 1.0, 0.0)); let eSun = sunPerp() * (1.0 - 0.75 * smoothstep(0.55, 0.85, sL.y));
-  if (!hit || t > tex) {
-    let pe = o + dL * tex;
-    let glass = pe.z < -1.0 || (pe.y > 1.08 && pe.y < 2.1 && pe.z < 0.86);
-    // the far glass: what lies behind is mostly the shore and the hills low down (the scene is not sampled), the sky higher up
-    if (glass) { let far = mix(envAt(vec3f(dW.x, -0.2, dW.z)), envAt(dW), smoothstep(0.08, 0.35, dW.y)); return far * vec3f(0.42, 0.47, 0.45); }
-    return vec3f(0.10, 0.10, 0.105) / PI * (eSky * 0.35 + eSun * 0.15);
-  }
-  return alb / PI * (eSky * (0.16 + 0.12 * nh.y) + eSun * max(dot(nh, sL), 0.0) * 0.45);
+// the cabin's inside lit through the bubble: the sky's light through the glass, the sun through it (the roof shades a high sun: sUp
+// the sun's height in the helicopter's frame); n and sW in the world
+fn cabinLit(alb: vec3f, n: vec3f, sW: vec3f, sUp: f32) -> vec3f {
+  let eSky = ambientAt(vec3f(0.0, 1.0, 0.0)); let eSun = sunPerp() * (1.0 - 0.75 * smoothstep(0.55, 0.85, sUp));
+  return alb / PI * (eSky * (0.22 + 0.14 * n.y) * GLASS_TINT + eSun * max(dot(n, sW), 0.0) * 0.55 * GLASS_TINT);
 }
 // the paint: a matte base with a clear coat over it (the sky's mirror at a grazing view, the sun's sharp highlight); ao the recesses'
 // sky light, sh the sun's share (self-shadow)
@@ -160,7 +113,7 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
   if (q < 0.0) { return 1.0; }
   let t = (-b + sqrt(q)) / a; return select(1.0, 1.0 - smoothstep(-0.2, 0.25, q / a) * 0.92, t > 0.0);
 }
-@fragment fn fsSolid(v: HV) -> @location(0) vec4f {
+@fragment fn fsSolid(v: HV, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let lp = v.lp; let ib = v.inst * ${REC}u; let p3 = HI[ib + 3u];
   let r0 = HI[ib].xyz; let r1 = HI[ib + 1u].xyz; let r2 = HI[ib + 2u].xyz;
   let liv = (p3.w % 2.0) > 0.5; let beacon = p3.w > 1.5;
@@ -174,8 +127,13 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
   let trim2 = select(vec3f(0.022, 0.05, 0.15), vec3f(0.36, 0.03, 0.028), liv);  // the pinstripe: navy (red)
   let white = vec3f(0.80, 0.80, 0.78);
   var col = vec3f(0.0);
+  // the near hull: seen from inside (through the far window), its lining; from outside, the windows open (the glass is drawn over)
+  if (v.slot == ${SLOT.hull}u) {
+    if (lp.z < 0.95 && paneIn(lp, profAt(lp.z)) > 0.0) { discard; }
+    if (!ff) { return finish(cabinLit(vec3f(0.07, 0.07, 0.075), n, sW, sL.y), v.pos.xy, v.world); }
+  }
   switch (v.slot) {
-    case ${SLOT.body}u, ${SLOT.red}u: {
+    case ${SLOT.body}u, ${SLOT.red}u, ${SLOT.hull}u: {
       var alb = white * (0.985 + 0.015 * hi); var ao = 1.0;
       let P = profAt(lp.z); let ax = abs(lp.x);
       let onBoom = lp.z > 2.95; let boomY = mix(1.83, 1.985, clamp((lp.z - 2.95) / 3.17, 0.0, 1.0));
@@ -248,21 +206,31 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
       }
       // the glass: the windscreen, the chin windows, the doors' windows; their black seals
       var pane = -1.0;
-      if (v.slot == ${SLOT.body}u && !onBoom && lp.z < 0.95) { pane = paneIn(lp, P); }
+      if (v.slot != ${SLOT.red}u && !onBoom && lp.z < 0.95) { pane = paneIn(lp, P); }
       let pw = max(fwidth(pane), 1e-4);
-      let gK = smoothstep(-pw, pw, pane);
+      let gK = select(smoothstep(-pw, pw, pane), 0.0, v.slot == ${SLOT.hull}u);
       let sealK = smoothstep(-0.03 - pw, -0.03 + pw, pane) * (1.0 - gK);
       alb = mix(alb, vec3f(0.025, 0.025, 0.027), sealK);
       col = paint(v.world, n, alb, mix(0.42, 0.6, sealK), mix(0.75, 0.1, sealK), ao, 1.0);
       if (gK > 0.0) {
-        let dW = -V; let dL = normalize(dW.x * r0 + dW.y * r1 + dW.z * r2);
         let nv = max(dot(n, V), 0.0); let fr = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
-        var inside = vec3f(0.02, 0.022, 0.024) * (ambientAt(vec3f(0.0, 1.0, 0.0)) / PI) * 2.0;   // far off: the cabin's average
-        if (dist < CABIN_M) { inside = cabin(lp, dL, dW, sL); }
-        let tint = vec3f(0.70, 0.77, 0.75);   // a light grey-green tint
-        let gl = envAt(reflect(-V, n)) * fr + inside * tint * (1.0 - fr) + ggxSpec(n, V, sW, 0.03, vec3f(0.04)) * sunPerp();
+        let inside = vec3f(0.02, 0.022, 0.024) * (ambientAt(vec3f(0.0, 1.0, 0.0)) / PI) * 2.0;   // the cabin's average (the mid and far LODs)
+        let gl = envAt(reflect(-V, n)) * fr + inside * GLASS_TINT * (1.0 - fr) + ggxSpec(n, V, sW, 0.03, vec3f(0.04)) * sunPerp();
         col = mix(col, gl, gK);
       }
+    }
+    case ${SLOT.interior}u, ${SLOT.seat}u, ${SLOT.skin}u, ${SLOT.shirt}u, ${SLOT.jacket}u, ${SLOT.headset}u, ${SLOT.pants}u: {
+      var alb = vec3f(0.05, 0.05, 0.055);
+      switch (v.slot) {
+        case ${SLOT.seat}u: { alb = vec3f(0.30, 0.22, 0.15) * (0.92 + 0.08 * hi); }
+        case ${SLOT.skin}u: { alb = select(vec3f(0.48, 0.32, 0.24), vec3f(0.05, 0.04, 0.035), lp.y > 1.68 && n.y > 0.2); }   // the face, the hair on top
+        case ${SLOT.shirt}u: { alb = vec3f(0.04, 0.06, 0.12); }
+        case ${SLOT.jacket}u: { alb = vec3f(0.40, 0.06, 0.05); }
+        case ${SLOT.headset}u: { alb = vec3f(0.05, 0.08, 0.06); }
+        case ${SLOT.pants}u: { alb = vec3f(0.10, 0.10, 0.11); }
+        default: {}
+      }
+      col = cabinLit(alb, n, sW, sL.y);
     }
     case ${SLOT.dark}u: {   // the gearbox, the mast, the tail rotor's hub, the antenna
       col = metalShade(v.world, n, vec3f(0.06, 0.062, 0.065), 0.5, 0.8, 1.0);
@@ -280,7 +248,11 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
       let red = (lp.z > 3.0 && lp.z < 4.0) || (lp.x < -0.2 && lp.z > -1.0 && lp.z < 1.0);
       let green = lp.x > 0.2 && lp.z > -1.0 && lp.z < 1.0;
       let c = select(select(vec3f(1.0, 0.95, 0.85), vec3f(0.2, 1.0, 0.45), green), vec3f(1.0, 0.12, 0.08), red);
-      let on = select(1.0, select(0.0, 1.0, beacon), lp.z > 3.0 && lp.z < 4.0) * p3.z;
+      // the position lights at night; the red anti-collision beacon whenever the engine runs (day too: a red strobe's flash)
+      let isBeacon = lp.z > 3.0 && lp.z < 4.0;
+      // the twin landing lights in the nose: on in flight, day and night (a tour helicopter's recognition lights)
+      let landing = lp.z < -2.0;
+      let on = select(select(p3.z, max(p3.z, ${f(BEACON_DAY)}), landing), select(0.0, 1.0, beacon) * max(p3.z, ${f(BEACON_DAY)}), isBeacon);
       col = paint(v.world, n, c * 0.35, 0.1, 1.0, 1.0, 1.0) + c * on * 40.0;
     }
     default: {}
@@ -288,56 +260,88 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
   return finish(col, v.pos.xy, v.world);
 }
 fn finishClear(rgb: vec3f, a: f32, px: vec2f, world: vec3f) -> vec4f { var Tair = vec3f(1.0); let inS = aerialParts(px, world, &Tair); return vec4f(rgb * Tair + inS * a, a); }
-// the rotors: two blades each, angle ang (rad) turning counter-clockwise from above (the main; the tail its own way); in the disc
-// at radius r and angle th, delta = how far the nearest blade has already passed (rad); the blade a sharp edge chord / r wide, a short
-// blur trail behind it (a fast shutter's sweep), the faint disc between; all widened to at least a pixel (fwidth) so a far disc reads
-// smooth. Returns (coverage, the sharp blade's share)
-fn blades(th: f32, ang: f32, r: f32, chord: f32, trail: f32, px: f32) -> vec2f {
+// the rotors as a camera at 60 frames a second sees them (the shutter open SHUTTER rad of the main rotor's turn, a 1/60 s
+// exposure): each blade sweeps a fan behind it, its opacity the share of the exposure it covered (dark at the root where the
+// chord is wide for its radius, faint at the tip), on a faint disc (the blades' time-average); the frame's fans step 41° a frame,
+// so the disc flickers with blade like real footage. The tail rotor turns 2.4 times its own half-turn in an exposure: a smooth disc,
+// its blades' stripes blurred into rings. Seen edge on, a translucent disc thickens (the light's path through it, Beer's law) and
+// the blades' semi-gloss tops mirror the sky (Fresnel, never under 8 %): the disc reads over dark ground and as a bright line
+// edge on, never vanishes
+const MAIN_SHUTTER: f32 = ${f(408 / 60 * 2 * Math.PI / 60)};
+// the share of an exposure (sweep S rad) during which a blade of angular width w covered a point d rad behind its leading edge
+fn fanCover(d: f32, w: f32, S: f32) -> f32 { return clamp((min(d, S) - max(d - w, 0.0)) / S, 0.0, 1.0); }
+fn rotorCover(th: f32, ang: f32, r: f32, chord: f32, S: f32, px: f32) -> f32 {
   let d = fract((th - ang) / ${f(Math.PI)}) * ${f(Math.PI)};
-  let cw = max(chord / max(r, 0.05), px);
-  let e = (chord / max(r, 0.05)) / cw * (1.0 - smoothstep(cw * 0.7, cw, d));
-  let blur = 0.30 * exp(-d / trail) * min(1.0, trail / (px * 3.0));
-  return vec2f(clamp(max(e * 0.97, blur), 0.0, 0.97), e);
+  let w = chord / max(r, 0.05);
+  // a fan, softened by a pixel's angle (a far disc averages smoothly); the other blade's fan wraps round the half-turn
+  let fan = max(fanCover(d, w, S), fanCover(d + ${f(Math.PI)}, w, S));
+  let avg = w / ${f(Math.PI)};
+  return mix(fan, avg, smoothstep(0.02, 0.2, px));
 }
 @fragment fn fsRotor(v: HV) -> @location(0) vec4f {
   let lp = v.lp; let p3 = HI[v.inst * ${REC}u + 3u];
-  var a = 0.0; var r = 0.0; var tipK = 0.0;
+  let V = normalize(F.cam.xyz - v.world); let s = normalize(F.sun.xyz);
+  if (v.slot == ${SLOT.glass}u) {
+    // the windows (near): a clear pane over the cabin's inside (drawn before it, opaque), the sky and the sun mirrored by Fresnel, a
+    // light tint; only where the paint is open (paneIn)
+    if (lp.z > 0.95 || paneIn(lp, profAt(lp.z)) <= 0.0) { discard; }
+    var n = normalize(v.n); if (dot(n, V) < 0.0) { n = -n; }
+    let nv = max(dot(n, V), 0.0); let fr = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
+    let refl = envAt(reflect(-V, n)) * fr + ggxSpec(n, V, s, 0.03, vec3f(0.04)) * sunPerp();
+    let ga = fr + (1.0 - fr) * 0.22;
+    return finishClear(refl, ga, v.pos.xy, v.world);
+  }
+  var a = 0.0; var alb = vec3f(0.07, 0.07, 0.075); var nW = vec3f(0.0, 1.0, 0.0);
+  let ib = v.inst * ${REC}u; let r0 = HI[ib].xyz; let r1 = HI[ib + 1u].xyz; let r2 = HI[ib + 2u].xyz;
+  let fwXZ = length(fwidth(lp.xz));   // (out of the branch: the derivative in uniform control flow)
   if (v.slot == ${SLOT.rotor}u) {
-    r = length(lp.xz);
+    let r = length(lp.xz);
     let th = atan2(lp.x, -lp.z);
-    let b = blades(th, -p3.x, r, 0.262, 0.16, max(length(fwidth(lp.xz)) / max(r, 0.05), 1e-4));
-    a = b.x * smoothstep(0.55, 0.62, r) * (1.0 - smoothstep(5.0, 5.03, r));
-    tipK = b.y * band(r, 4.62, 4.86, 0.01);   // the tip's light stripe
-    a = max(a, 0.05 * smoothstep(0.6, 1.4, r) * (1.0 - smoothstep(4.95, 5.03, r)));
+    let px = max(fwXZ / max(r, 0.05), 1e-4);
+    let c = rotorCover(th, -p3.x, r, 0.254, MAIN_SHUTTER, px);
+    // the time-average under the fans: the disc's faint smoke (a little darker near the root's wide chord)
+    let disc = 0.05 + 0.06 * (1.0 - smoothstep(0.8, 3.0, r));
+    a = max(c, disc) * smoothstep(0.32, 0.5, r) * (1.0 - smoothstep(5.0, 5.03, r));
+    nW = normalize(vec3f(r0.y, r1.y, r2.y));   // the disc's up in the world
   } else {
     let q = lp.yz - vec2f(${f(TAIL_HUB[1])}, ${f(TAIL_HUB[2])});
-    r = length(q);
-    let b = blades(atan2(q.x, q.y), p3.y, r, 0.13, 0.5, max(length(fwidth(q)) / max(r, 0.02), 1e-4));
-    a = b.x * smoothstep(0.05, 0.07, r) * (1.0 - smoothstep(0.71, 0.735, r));
-    tipK = b.y * band(r, 0.62, 0.70, 0.01);
-    a = max(a, 0.06 * (1.0 - smoothstep(0.71, 0.735, r)));
+    let r = length(q);
+    // fully blurred: the blades' share of the disc, their bands (white and red over the black) as rings
+    let w = 0.13 / max(r, 0.03);
+    a = clamp(w / ${f(Math.PI)} * 1.3 + 0.04, 0.0, 0.4) * smoothstep(0.05, 0.08, r) * (1.0 - smoothstep(0.71, 0.735, r));
+    let band = fract(r / 0.09);
+    let stripe = select(vec3f(0.03), select(vec3f(0.7, 0.7, 0.68), vec3f(0.42, 0.03, 0.03), band > 0.5), r > 0.42);
+    alb = mix(vec3f(0.03), stripe, 0.6);
+    nW = normalize(vec3f(r0.x, r1.x, r2.x));   // the tail disc's axis (the frame's x) in the world
   }
-  if (a < 0.003) { discard; }
-  // the blades' black paint in the sky's and the sun's light, a soft sheen off their tops; the tip stripes light grey
-  let up = select(-1.0, 1.0, F.cam.y > v.world.y);
-  let n = vec3f(0.0, up, 0.0); let V = normalize(F.cam.xyz - v.world); let s = normalize(F.sun.xyz);
-  let alb = mix(vec3f(0.025, 0.026, 0.028), vec3f(0.55, 0.55, 0.53), tipK);
-  let col = alb / PI * (ambientAt(n) + sunPerp() * max(dot(n, s), 0.0)) + ggxSpec(n, V, s, 0.35, vec3f(0.04)) * sunPerp() * 0.5;
+  if (a < 0.002) { discard; }
+  // Beer's law through a thin translucent disc: the slant path at a grazing view
+  let nv = abs(dot(nW, V));
+  a = 1.0 - pow(1.0 - min(a, 0.95), 1.0 / max(nv, 0.12));
+  let n = select(-nW, nW, dot(nW, V) > 0.0);
+  let fr = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
+  let col = alb / PI * (ambientAt(n) + sunPerp() * max(dot(n, s), 0.0))
+    + envAt(reflect(-V, n)) * max(fr, 0.08) + ggxSpec(n, V, s, 0.3, vec3f(0.04)) * sunPerp() * 0.6;
   return finishClear(col * a, a, v.pos.xy, v.world);
 }`;
 
-export function createHeliRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full' }) {
+export function createHeliRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', fetchFn = globalThis.fetch }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
-  const mesh = buildHeliMeshes();
-  const vb = device.createBuffer({ label: 'heli-mesh', size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-  device.queue.writeBuffer(vb, 0, mesh.data);
+  // the model (v2/assets/helicopter/r44.glb) fetched once; nothing is drawn until it is in (a helicopter is kilometres off then)
+  let mesh = null, vb = null;
+  const ready = Promise.resolve().then(() => fetchFn(HELI_FILE)).then((r) => { if (!r.ok) throw new Error(`helicopter model: ${r.status}`); return r.arrayBuffer(); })
+    .then((b) => {
+      mesh = buildHeliMeshes(b); stats.bytes = mesh.data.byteLength;
+      vb = device.createBuffer({ label: 'heli-mesh', size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(vb, 0, mesh.data); stats.ready = true;
+    }).catch((e) => { stats.error = String(e?.message ?? e); });
   const inst = new Float32Array(MAX * REC * 4);
   const ibuf = device.createBuffer({ label: 'heli-instance', size: inst.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const bgl = device.createBindGroupLayout({ label: 'heli', entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'read-only-storage' } },
     { binding: 2, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 3, visibility: FR, sampler: { type: 'comparison' } }, { binding: 4, visibility: FR, buffer: { type: 'uniform' } }] });
   const bg = device.createBindGroup({ layout: bgl, entries: [{ binding: 0, resource: { buffer: ibuf } }, { binding: 2, resource: shadow.view }, { binding: 3, resource: shadow.sampler }, { binding: 4, resource: { buffer: shadow.buffer } }] });
   const lite = tier !== 'full', drawM = lite ? DRAW_M.lite : DRAW_M.full;
-  const mod = reg.shader('heli', HELI_WGSL(frameStruct, lite));
+  const mod = reg.shader('heli', HELI_WGSL(frameStruct));
   const vbuf = { arrayStride: VF * 4, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }, { shaderLocation: 2, offset: 24, format: 'float32' }] };
   const layout = device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] });
   const blend = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
@@ -345,7 +349,7 @@ export function createHeliRender({ device, reg, frameBGL, frameStruct, sky, shad
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
   reg.add('heli-rotor', { layout, vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsRotor', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
-  const stats = { shown: 0, lods: [], dists: [], calls: 0, triangles: 0, tier, bytes: mesh.data.byteLength };
+  const stats = { shown: 0, lods: [], dists: [], calls: 0, triangles: 0, tier, bytes: 0, ready: false, error: null };
   const shown = [], lodOf = new Map(), rows = new Float32Array(12);
   function update(helis, { eye, sunElevDeg = 90 } = {}) {
     shown.length = 0; stats.lods = []; stats.dists = [];
@@ -370,14 +374,14 @@ export function createHeliRender({ device, reg, frameBGL, frameStruct, sky, shad
   }
   function draw(pass, c) {
     stats.calls = 0; stats.triangles = 0;
-    if (!shown.length) return;
+    if (!shown.length || !mesh) return;
     pass.setPipeline(reg.get('heli-solid')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
     for (let i = 0; i < shown.length; i++) { const r = mesh.runs[shown[i]]; pass.draw(r.count, 1, r.first, i); c.calls++; c.triangles += r.count / 3; stats.calls++; stats.triangles += r.count / 3; }
   }
   function drawRotors(pass, c) {
-    if (!shown.length) return;
+    if (!shown.length || !mesh) return;
     pass.setPipeline(reg.get('heli-rotor')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
     for (let i = 0; i < shown.length; i++) { const r = mesh.discRuns[shown[i]]; pass.draw(r.count, 1, r.first, i); c.calls++; c.triangles += r.count / 3; stats.calls++; stats.triangles += r.count / 3; }
   }
-  return { update, draw, drawRotors, stats, mesh, HUB };
+  return { update, draw, drawRotors, stats, ready, get mesh() { return mesh; }, HUB };
 }

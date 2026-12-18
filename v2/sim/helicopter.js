@@ -21,8 +21,11 @@
 //   S.lights(out, o, { sunElevDeg, eye })                   nav lights and the beacon as glow records (0 by day)
 //   birthShift(...) / sightings(...)                        the first pass's timetable shift; the passes an observer sees (tests)
 //   S.gliderPass({ x, z, y, headingDeg, facingDeg, speedMs, column, side }, groundAt) / S.glider(pose, groundAt) / S.pass   the glider's pass (GLIDER_PASS below)
+//   S.encounter({ kind, distM, atS, side, aheadM }) / S.enc   an asked encounter with the glider (sim/heliEncounter.js): starts at her
+//                                                            next live pose; with createHelicopters({ encounter }) it replaces her pass at Launch
 // Frames: x east, z south, y up from the lake's surface (m); heading rad, 0 north, + clockwise; bank + right wing down.
 import { GLOW_FLOATS, NAV_GLOW, navLevel, navSector } from './night.js';
+import { createEncounter, encounterOpts } from './heliEncounter.js';
 
 const KN = 0.514444, DEG = Math.PI / 180, G = 9.81;
 export const TRACK_DT = 0.5;   // s between a track's samples
@@ -480,13 +483,16 @@ export function birthShift({ x, z, headingDeg = 0, berth = false, sailSide = 0, 
 }
 
 // --- the fleet's clock ---
-export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, sunsetH = DAY.sunsetH, fleet = FLEET, flyby = null } = {}) {
+export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, sunsetH = DAY.sunsetH, fleet = FLEET, flyby = null, encounter = null } = {}) {
   const helis = fleet.map((f, i) => ({ id: f.id, def: f, i, flight: null, k: 0, tIn: 0, groundLeft: 0, sunsetDone: false,
     pose: { x: 0, y: 0, z: 0, heading: 0, bank: 0, pitch: 0, v: 0, rotor: 0, tail: 0, on: false, beacon: 0 } }));
   const stats = { shifts: 0, shift: null, departures: 0, sunset: false, cuts: 0 };
   let t = 0, lastHour = hour, lastPlayer = null;
   const q = {};
   let gp = null, lastPassT = -Infinity, gl = null, gAt = () => 0;   // the glider's pass; her live pose (null while no glider flies); the ground
+  // the asked encounter: armed (its options, waiting for her next live pose), then flying ({ E, heli, opts })
+  let encArm = null, enc = null;
+  const encPose = {};
   // place every helicopter for the hour: the seeded phase, the first pass's shift (birth: the player's start), the sunset flight
   // keepM: a helicopter flying within keepM of the player now is left as it is (a re-place in play never moves one in sight)
   function place(h, at = null, { keepM = 0, frameOnly = false } = {}) {
@@ -497,7 +503,7 @@ export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, s
     stats.shift = pass ? { heli: fleet[pass.heli].id, t: pass.t, frameS: pass.frameS, px: pass.px, d: pass.d, slant: pass.slant } : null;
     if (pass) stats.shifts++;
     for (const H of helis) {
-      if (kept.includes(H.i) || (gp && gp.heli === H.i && gp.phase !== 'done')) continue;   // the glider's pass flies on
+      if (kept.includes(H.i) || (gp && gp.heli === H.i && gp.phase !== 'done') || H.flight === 'enc') continue;   // the glider's pass, an encounter fly on
       if (keepM > 0 && !(pass && pass.heli === H.i)) continue;   // in play only the shifted helicopter is re-timed
       H.flight = null; H.tIn = 0; H.groundLeft = 0; H.sunsetDone = false;
       if (H.def.sunset && h >= sunsetH - SUNSET.leadH) {   // the sunset flight in the air (its take-off hour on the day clock), or done
@@ -547,6 +553,7 @@ export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, s
   function gliderPass(at, groundAt = null) {
     const K = GLIDER_PASS, { x, z } = at;
     if (groundAt) gAt = groundAt;
+    if (encounter) { encArm = encounterOpts(encounter); return { heli: null, closeS: encArm.atS, kind: encArm.kind }; }   // the asked encounter instead, from her first flown pose
     if (flyby || z < MAP_BOX.z0 || !regularOpen(lastHour, sunsetH) || t - lastPassT < K.againS) return null;
     let pick = null, far = 0;
     for (const H of helis) {
@@ -636,7 +643,28 @@ export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, s
     const slant = Math.hypot(g.x - P.x, g.y - P.y, g.z - P.z);
     gp.minSlant = Math.min(gp.minSlant, slant); gp.minGap = Math.min(gp.minGap, g.y - P.y);
   }
+  // the encounter: the helicopter farthest from her that is not flying a tour now (else the farthest), on its pass
+  function startEncounter(o, g) {
+    let pick = null, best = -Infinity;
+    for (const H of helis) {
+      if (H.flight === 'enc') continue;
+      const d = (H.flight ? 0 : 1e6) + (H.pose.on ? Math.hypot(H.pose.x - g.x, H.pose.z - g.z) : 0);
+      if (d > best) { best = d; pick = H; }
+    }
+    if (!pick) return null;
+    if (gp && gp.heli === pick.i) gp.phase = 'done';
+    enc = { E: createEncounter(o, { groundAt: (x, z) => gAt(x, z) }).start(g), heli: pick.i, opts: o };
+    pick.flight = 'enc'; pick.tIn = 0;
+    return enc;
+  }
   function step(H, dt, h, rate) {
+    if (H.flight === 'enc') {
+      H.tIn += dt;
+      if (!enc || enc.heli !== H.i) { H.flight = null; H.groundLeft = H.def.turnS; return; }
+      enc.E.step(dt, gl, encPose);
+      if (enc.E.done) { enc.done = true; H.flight = null; H.tIn = 0; H.groundLeft = H.def.turnS; }
+      return;
+    }
     if (H.flight) {
       H.tIn += dt * (H.flight === 'glider' ? passRate(dt) : 1);
       const tr = trackOf(H);
@@ -662,6 +690,12 @@ export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, s
   function pose(H) {
     const P0 = H.pose;
     if (!H.flight) { P0.on = false; return; }
+    if (H.flight === 'enc') {   // flown by the encounter (its own motion: no sway on top)
+      if (!enc?.E || encPose.x == null) { P0.on = false; return; }
+      P0.x = encPose.x; P0.y = encPose.y; P0.z = encPose.z; P0.heading = encPose.heading; P0.bank = encPose.bank; P0.pitch = encPose.pitch; P0.v = encPose.v;
+      P0.vx = encPose.vx; P0.vy = encPose.vy; P0.vz = encPose.vz; P0.on = true;
+      return;
+    }
     trackAt(trackOf(H), H.tIn, q);
     // the slight sway of a hand-flown helicopter (seeded, a few slow sines; nothing cheated in the path)
     const s = seed * 1.7 + H.i * 5.3, T = H.tIn, W = FLY.sway;
@@ -680,6 +714,7 @@ export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, s
     const moved = player && lastPlayer && Math.hypot(player.x - lastPlayer.x, player.z - lastPlayer.z) > 1000;
     if (!flyby && (cut || moved)) { stats.cuts++; place(h, player ? { x: player.x, z: player.z, headingDeg: (player.heading ?? 0) / DEG } : null); }
     lastHour = h; if (player) lastPlayer = { x: player.x, z: player.z };
+    if (encArm && gl) { const o = encArm; encArm = null; if (startEncounter(o, gl)) enc.E.step(0, gl, encPose); }
     for (const H of helis) {
       step(H, dt, h, rate);
       pose(H);
@@ -723,6 +758,9 @@ export function createHelicopters({ tracks, hour = 15, seed = 1, birth = null, s
   }
   return { helis, post, lights, stats, lenses: LENS, get t() { return t; }, place,
     gliderPass,
+    // an asked encounter (sim/heliEncounter.js): from her next live pose; → its options
+    encounter(o = {}) { encArm = encounterOpts(o); return encArm; },
+    get enc() { return enc ? { kind: enc.opts.kind, heli: helis[enc.heli].id, t: +enc.E.t.toFixed(2), done: !!enc.done, closestM: Math.round(enc.E.closest.slant), closestT: +enc.E.closest.t.toFixed(2), opts: enc.opts } : encArm ? { armed: true, opts: encArm } : null; },
     // her live pose once a frame ({ x, y, z, vx, vy, vz, wx, wz, climb, headingDeg, turnDegS }) or null (no glider: the pass ends);
     // groundAt: the ground's height for the leg's clearance
     glider(pose, groundAt = null) { gl = pose ?? null; if (groundAt) gAt = groundAt; },
@@ -749,12 +787,15 @@ export function sightings(S, obs, { spanS = 3600, dt = 1, slantM = 600, hourAt =
   return out.map((s) => ({ ...s, slant: Math.round(s.slant), d: Math.round(s.d), agl: Math.round(s.agl) }));
 }
 
-// ?heli= : '0' off · '1' on · 'lite' · 'near[,metres[,seconds]]' one flyby past the boat (closest at 60 s; seconds pre-rolls it)
+// ?heli= : '0' off · '1' on · 'lite' · 'near[,metres[,seconds]]' one flyby past the boat (closest at 60 s; seconds pre-rolls it) ·
+// 'glider[,kind[,metres[,seconds[,side[,ahead]]]]]' the encounter with the glider (sim/heliEncounter.js: head, cross or form) in
+// place of her pass at Launch, closest at seconds from her first flown moment
 export function parseHeli(v) {
   if (v == null || v === '') return { mode: 'auto' };
   const s = String(v);
   if (s === '0' || s === 'off' || s === 'false') return { mode: 'off' };
   if (s === 'lite') return { mode: 'lite' };
+  if (s.startsWith('glider')) { const a = s.split(','); return { mode: 'glider', enc: encounterOpts({ kind: a[1], distM: a[2], atS: a[3], side: a[4], aheadM: a[5] }) }; }
   if (s.startsWith('near')) { const a = s.split(',').map((x) => parseFloat(x)); return { mode: 'near', distM: Number.isFinite(a[1]) ? Math.max(40, a[1]) : 160, t0: Number.isFinite(a[2]) ? Math.max(0, a[2]) : 0 }; }
   return { mode: 'on' };
 }
