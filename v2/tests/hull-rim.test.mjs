@@ -360,3 +360,15 @@ test('main.js hands the water its lace and the boat its live line by the feature
   assert.equal(val(water, 'lace', ['heroLace']), true); assert.equal(val(water, 'lace', []), false, 'the water\'s lace follows heroLace');
   assert.equal(val(boat, 'lap', ['heroLap']), true); assert.equal(val(boat, 'lap', []), false, 'the hull\'s live line follows heroLap');
 });
+
+test('the freeboard shades direct light on the side away from the sun', () => {
+  const light = (d, facing, altitude) => {
+    const W = wgslScope(RIM, 'fn hullSun(');
+    return W.expr('return ', { d, ...W.lets(['reach', 'side'], { facing, altitude }) });
+  };
+  assert.equal(light(0, 1, 0.1), 1);
+  assert.equal(light(0.5, 0, 1), 1);
+  assert.ok(light(1, -0.99, 0.1) < 0.25);
+  assert.equal(light(1, -0.2, 0.98), 1);
+  assert.equal(light(2.2, -1, 0), 1);
+});

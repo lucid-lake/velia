@@ -78,7 +78,7 @@ export function linear(hex) {
   return c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
 }
 
-export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat = () => null, heightAt = () => 0, hour = () => 13, wind = () => 0, storm = () => false, phone = false, mode = 'on', clips = null, say = null, draft = 0.12, residents = [], dayOff = false, residentHours = [8, 20], launcher = null, launchOk = () => true, player = null, tessie = () => null, popM = 900 }) {
+export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat = () => null, heightAt = () => 0, hour = () => 13, wind = () => 0, storm = () => false, phone = false, mode = 'on', clips = null, say = null, draft = 0.12, residents = [], dayOff = false, residentHours = [8, 20], launcher = null, launchOk = () => true, player = null, tessie = () => null, popM = 900, vesselSlope = null }) {
   const LODQ = lodFor(phone ? { phone: true } : null);
   const b0 = boat(), start = start0 ?? (b0 && Number.isFinite(b0.x) ? { x: b0.x, z: b0.z, heading: b0.heading } : null);   // v1: the boat at the fleet's attach (Sail's start)
   const slots = mode === 'off' || dayOff ? [] : planFleet({ seed, terrain, start });
@@ -388,6 +388,14 @@ export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat
       // a bitten kayak's swimmer waits beside the hull while she is within reach (v2/sim/kayak-roll.js: R.hold)
       if (it.R.hold > 0) { const h = herNear(a); if (!h || h.d > TESSIE_REACT.reachM) it.R.hold = Math.max(0, it.R.hold - dt); }
       a.roll = ps ? wakeRock(ps, a, dt) : 0;
+      // The player wake is separate. Vessel exposure affects buoyancy
+      // only, never navigation, capsize thresholds or stroke propulsion.
+      if (vesselSlope && !phone && it.tier === 'full' && !busy) {
+        const slope = vesselSlope(a.x, a.z, Math.cos(a.heading), Math.sin(a.heading));
+        const target = 0.085 * Math.tanh(slope * 6);
+        it.crossRoll = (it.crossRoll ?? 0) + (target - (it.crossRoll ?? 0)) * -Math.expm1(-dt / 0.14);
+        a.roll += it.crossRoll;
+      } else it.crossRoll = 0;
       drift(a, dt);
       stepHull(a, dt, intent);
       if (it.tier === 'full' && busy) { if (it.st) { it.st.roll = 0; it.st.dip = 0; it.st.wet[0] = it.st.wet[1] = false; } it.ev = null; a.lookDeg = 0; }

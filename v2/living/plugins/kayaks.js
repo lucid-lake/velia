@@ -20,7 +20,7 @@ export const KAYAKS = {
     attach: (k, c) => {
       if (!c.B) return;
       const { B, clock, P, sailBirth, startPose, birthRow } = c;
-      k.attach({ B, water: c.water, clock, windField: c.windField, ui: () => c.m4.ui, start: startPose, evening: () => c.plugins.has('fireworks') && clock.hour > 20.5 && clock.hour < 22.67, storm: () => !!c.storm.running, firstPair: () => !!actById('kayaks')?.opening, hold: () => !c.cockpitIn || !c.pipeQ.has('kayaks'),
+      k.attach({ B, vessel: c.wake?.vessel, water: c.water, clock, windField: c.windField, ui: () => c.m4.ui, start: startPose, evening: () => c.plugins.has('fireworks') && clock.hour > 20.5 && clock.hour < 22.67, storm: () => !!c.storm.running, firstPair: () => !!actById('kayaks')?.opening, hold: () => !c.cockpitIn || !c.pipeQ.has('kayaks'),
         residents: c.feature('regionKayaks').on ? ((birth) => (hour) => residentKayaks(REGIONS, listBirthplaces(CURRENT_WATERS), { seed: P.seed, hour, polyline, birth, loaded: c.levelKey }))(sailBirth ? { x: startPose.x, z: startPose.z, headingDeg: startPose.headingDeg, speed: startPose.speed, region: birthRow.region, hour: clock.hour } : null) : null,
         launch: { regions: regionsWithBirthplaces(REGIONS, listBirthplaces(CURRENT_WATERS)).filter((r) => regionLoaded(r, c.levelKey)), race: () => !!c.regatta?.on, mode: () => c.modeNow(), player: () => c.player.pose() }, tessie: () => c.plugins.get('tessie')?.sim?.state ?? null });
     },

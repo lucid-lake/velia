@@ -2,7 +2,7 @@
 // parallel track even when a caller changes the order of its traffic rows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { VESSEL, sources } from '../render/vesselWake.js';
+import { VESSEL, sources, vesselSlope } from '../render/vesselWake.js';
 
 import { sharedWakeFocus } from '../living/paddleWheeler.js';
 
@@ -78,4 +78,15 @@ test('a reset cuts Kelvin waves, wash and foam arms at the same raw sample, incl
       assert.deepEqual(sources([{ ...craft, trail }], focus), expected);
     }
   }
+});
+
+test('kayak beam response follows the admitted vessel wake and fades at the map edge', () => {
+  const map = sources([boat(0)], focus);
+  const roll = vesselSlope(map, 2, 13, 1, 0);
+  assert.ok(Number.isFinite(roll) && Math.abs(roll) > 0.001);
+  assert.equal(vesselSlope(map, 2, 13, -1, 0), -roll);
+  assert.equal(vesselSlope(map, -2, 13, 1, 0), -roll);
+  assert.equal(vesselSlope(map, 0, 13, 1, 0), 0);
+  assert.equal(vesselSlope(map, map.box[0], 13, 1, 0), 0);
+  assert.equal(vesselSlope(sources([], focus), 2, 13, 1, 0), 0);
 });

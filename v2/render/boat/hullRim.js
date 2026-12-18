@@ -76,6 +76,13 @@ fn heroPlanG(xz: vec2f) -> vec3f {
   }
   return vec3f(dd, gx * c - gz * s, gx * s + gz * c);
 }
+// Project freeboard onto the water along the sun ray using the
+// plan gradient. A short penumbra softens the shadow on the ripples.
+fn hullSun(d: f32, facing: f32, altitude: f32) -> f32 {
+  let reach = clamp(-0.72 * facing / max(altitude, 0.22), 0.0, 1.92);
+  let side = smoothstep(0.0, 0.18, -facing);
+  return 1.0 - 0.81 * side * (1.0 - smoothstep(reach - 0.18, reach + 0.23, d));
+}
 fn heroPlanD(xz: vec2f) -> f32 { return heroPlanG(xz).x; }
 // is xz within reach of her (the bound every read tests first; off: never)
 fn heroNear(xz: vec2f) -> bool { return F.hero.w > 0.5 && dot(xz - F.hero.xy, xz - F.hero.xy) < ${f((hl + R.reach) * (hl + R.reach))}; }

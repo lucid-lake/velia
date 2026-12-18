@@ -44,6 +44,7 @@ export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, sh
   const C = contact ? createPaddlerContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat }) : null;   // one quad for every kayak and board (render/paddlerContact.js)
   const U = sup ? createSupSystem({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier: sup.tier, kayakRender: R }) : null;   // their paddlers: the kayakers' figure on R's skin pipeline
   let B = null, water = null, clock = null, windField = null, ui = null, startPose = null, evening = () => false, storm = () => false, firstPair = () => true;
+  let vessel = null;
   let fleet = null, lake = null, shoreP = null, assetP = null, started = false, making = false, sound = null, residents = null, launch = null, tessieSim = () => null;   // residents: (hour) → the regions' kayak rows (attach)
   const phone = feature('kayaksTier').tier === 'lite';   // src/core/features.js: L2–L3, a tablet by its level (a phone has no kayaks; never a capture)
   const t = { shoreMs: null, assetMs: null, fleetMs: null, laidMs: null, planMs: null };
@@ -90,6 +91,7 @@ export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, sh
       launchOk: () => !launch?.race?.() && (launch?.mode?.() ?? 'sail') === 'sail',
       player: () => launch?.player?.() ?? B?.state ?? null,   // the played seam (engine/player.js): the played thing's place, else the boat's
       tessie: herParts,
+      vesselSlope: (x, z, dx, dz) => vessel?.on ? (vessel.slopeAt?.(x, z, dx, dz) ?? 0) : 0,
     });
     t.planMs = +(performance.now() - tp).toFixed(1); t.fleetMs = +(performance.now() - t0).toFixed(1);
   }
@@ -119,7 +121,7 @@ export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, sh
     render: R, get fleet() { return fleet; }, get lake() { return lake; },
     loadAsset,   // the paddler asset alone (the glass boat's paddlers: v2/living/tourBoat.js) → the clips
     lakeReady: () => loadShoreOnce().then(lakeOf),   // v1's lake terrain (the birds' places read its shore distance)
-    attach(o) { ({ B, water, clock, windField } = o); ui = o.ui ?? null; hold = o.hold ?? null; startPose = o.start; evening = o.evening ?? (() => false); storm = o.storm ?? (() => false); firstPair = o.firstPair ?? (() => true); residents = o.residents ?? null; launch = o.launch ?? null; tessieSim = o.tessie ?? (() => null); U?.attach({ clock, water, storm: () => !!storm(), tessie: () => tessieSim(), loaded: sup.loaded, seed: P.seed }); return self; },
+    attach(o) { ({ B, water, clock, windField, vessel } = o); ui = o.ui ?? null; hold = o.hold ?? null; startPose = o.start; evening = o.evening ?? (() => false); storm = o.storm ?? (() => false); firstPair = o.firstPair ?? (() => true); residents = o.residents ?? null; launch = o.launch ?? null; tessieSim = o.tessie ?? (() => null); U?.attach({ clock, water, storm: () => !!storm(), tessie: () => tessieSim(), loaded: sup.loaded, seed: P.seed }); return self; },
     async prime(view) {
       const [shore] = await loadAll();
       makeFleet(shore);

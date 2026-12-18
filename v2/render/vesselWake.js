@@ -210,6 +210,25 @@ ${MX_NOISE_WGSL}
   M[OFF + g.y * S + g.x] = vec2u(pack2x16float(sl), pack2x16float(vec2f(clamp(foam, 0.0, 1.0), clamp(rough, 0.0, 1.0))));
 }`;
 
+// Sample the directional slope of the GPU map's exact admitted impulses.
+// The consumer supplies a unit beam vector. No trail search, readback,
+// or secondary wake clock. The same edge fade is used by wakeMap.
+export function vesselSlope(sources, x, z, dx, dz, V = VESSEL) {
+  const box = sources.box;
+  const u = (x - box[0]) / box[2], v = (z - box[1]) / box[2];
+  const edge = Math.min(1, 10 * Math.min(u, 1 - u, v, 1 - v));
+  if (!(edge > 0)) return 0;
+  let sum = 0;
+  for (const e of sources.kelvin) {
+    const rx = x - e[0], rz = z - e[1], tau = e[2];
+    const r2 = rx * rx + rz * rz + V.r0 * V.r0, r = Math.sqrt(r2);
+    const k = tau * tau * 9.81 * 0.25 / r2;
+    const env = e[3] * tau * V.kdt / r2 * Math.exp(-k * V.rc);
+    sum += env * Math.sin(k * r) * k / r * (rx * dx + rz * dz);
+  }
+  return sum * edge;
+}
+
 export function createVesselWake({ device, reg, wake, V = VESSEL, name = 'vessel-wake' }) {
   const size = wake?.sizes?.vessel ?? 0;
   if (!size) return null;
@@ -225,6 +244,7 @@ export function createVesselWake({ device, reg, wake, V = VESSEL, name = 'vessel
   const scratch = workspace();
   let lastX = 0, lastZ = 0;
   const stats = { kelvin: 0, strips: 0, noses: 0, dropped: scratch.result.dropped, on: false, dispatches: 0 };
+  const slopeAt = (x, z, dx, dz) => live ? vesselSlope(scratch.result, x, z, dx, dz, V) : 0;
   function pause() {
     live = due = stats.on = false;
     stats.kelvin = stats.strips = stats.noses = 0;
@@ -238,6 +258,7 @@ export function createVesselWake({ device, reg, wake, V = VESSEL, name = 'vessel
       // at half the frame rate (the map keeps its last frame and its box in between: her V moves ≈ 7 cm a frame): the cost halved
       // A cut to another patch must not reuse the previous half-rate map.
       due = !live || Math.abs(focus.x - lastX) > V.extent / 4 || Math.abs(focus.z - lastZ) > V.extent / 4 || (frame++ & 1) === 0;
+      wake.vessel.slopeAt = slopeAt;
       if (!due) { wake.vessel.on = 1; wake.vessel.x0 = box[0]; wake.vessel.z0 = box[1]; wake.vessel.extent = box[2]; return; }
       lastX = focus.x; lastZ = focus.z;
       const s = sources(emitters, focus, V, scratch);
