@@ -101,7 +101,7 @@ try {
   const t0 = Date.now();
   const flying = !!await h.maybe(t.until(() => { const s = window.__velia.played.get('glider').stats(); return s.state === 'aloft' && !s.course.beat; }, null, { what: 'flying again', within: 1.5, step: 1 / 60 }), 'flying again');
   h.budget(Date.now() - t0, 1500, 'the respawn (wall)');
-  const g3 = await G(t), last = [-430, 215, -420];
+  const g3 = await G(t), last = await t.eval(() => import('/sim/flightCourses.js').then((c) => c.courseOf('narrows').gates[0].at), null, 'the first gate');
   check(lens.phase === 'live' && lens.beat && flying && hit.course.state === 'run', `the hit live (no replay, ${JSON.stringify(lens)}), flying again within 1.5 s`);
   check(Math.hypot(g3.craft.x - last[0], g3.craft.y - last[1], g3.craft.z - last[2]) < 25 && g3.course.next === 1 && g3.course.state === 'run', `back at gate 1, already flying (${JSON.stringify(g3.craft)}, next ${g3.course.next})`);
   // a fast crown hit (over 80 km/h, a cut crash out of a course): the wing drawn at its stop, inside the frame, for the whole beat

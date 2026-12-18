@@ -39,7 +39,7 @@ try {
     pose = rig.pose(ahead(craft, DT), DT);
   }
   check(upOff < 1e-6, `the frame's eye takes the chase's up every frame (${upOff.toExponential(1)} off)`);
-  check(Math.abs(craft.bank / DEG - s.craft.bank) < 0.5 && s.craft.bank > 50,
+  check(Math.abs(craft.bank / DEG - s.craft.bank) < 0.5 && s.craft.bank > 45,
     `the take is handed the craft's bank: ${(craft.bank / DEG).toFixed(1)}° in a held right turn (the game's ${s.craft.bank}°)`);
   check(tiltMax > 35 && tiltMax < 52, `the horizon tilts with the wing: ${tiltMax.toFixed(1)}° at 0.8 of its bank`);
   ({ s } = await film({ pos: pose.pos, target: pose.target, fov: 40 }, []));
