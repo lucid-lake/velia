@@ -395,7 +395,10 @@ export function createKayakFleet({ terrain, seed = 1, start: start0 = null, boat
       if (vesselSlope && !phone && it.tier === 'full' && !busy) {
         const slope = vesselSlope(a.x, a.z, Math.cos(a.heading), Math.sin(a.heading));
         const target = 0.085 * Math.tanh(slope * 6);
-        it.crossRoll = (it.crossRoll ?? 0) + (target - (it.crossRoll ?? 0)) * -Math.expm1(-dt / 0.14);
+        // Follow small crests as they arrive. Limit angular speed on a
+        // steep reversal or map cut instead of delaying the entire wake.
+        const prev = it.crossRoll ?? 0, limit = 0.9 * dt;   // 0.9 rad/s
+        it.crossRoll = prev + Math.max(-limit, Math.min(limit, target - prev));
         a.roll += it.crossRoll;
       } else it.crossRoll = 0;
       drift(a, dt);

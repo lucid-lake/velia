@@ -47,9 +47,9 @@ test('the lake terrain: v2\'s shore sampler on v1\'s grids is v1\'s shoreDistanc
 
 function boatAlong(boat, dt) { boat.x += Math.sin(boat.heading) * boat.u * dt; boat.z -= Math.cos(boat.heading) * boat.u * dt; }
 const followCam = (b) => { const back = 32; return { x: b.x - Math.sin(b.heading) * back, z: b.z + Math.cos(b.heading) * back, fwdX: Math.sin(b.heading), fwdZ: -Math.cos(b.heading), hHalf: Math.atan(Math.tan(20 * DEG) * 16 / 9) }; };
-async function runFleet({ seconds = 30, clips = null, hour = 9, wind = 1.5 } = {}) {
+async function runFleet({ seconds = 30, clips = null, hour = 9, wind = 1.5, vesselSlope = null } = {}) {
   const boat = { ...START, u: 2.75, v: 0, sog: 2.75, yawRate: 0 };
-  const F = createKayakFleet({ terrain: T, seed: 1, start: START, boat: () => boat, heightAt: () => 0, hour: () => hour, wind: () => wind, clips });
+  const F = createKayakFleet({ terrain: T, seed: 1, start: START, boat: () => boat, heightAt: () => 0, hour: () => hour, wind: () => wind, clips, vesselSlope });
   const c = followCam(boat);
   const place = F.lay({ x: c.x, z: c.z, yaw: Math.atan2(c.fwdX, -c.fwdZ), hHalf: c.hHalf });
   const trace = [];
@@ -388,4 +388,26 @@ test('deck fittings extend only the close draw and preserve every skinned part a
       assert.ok([CLASSES.kayak_seat_frame, CLASSES.kayak_nylon].includes(r[20]));
     }
   }
+});
+
+test('a beam wake reaches a small roll in one frame, limits a hard shove and settles after a cut', async () => {
+  const clips = createClips(await asset());
+  let slope = 0;
+  const { F, boat } = await runFleet({ seconds: 1, clips, vesselSlope: () => slope });
+  const step = () => {
+    F.step(1 / 60, followCam(boat));
+    return F.live.get('kayak-first-0').crossRoll;
+  };
+  assert.equal(step(), 0);
+  slope = 0.01;
+  const first = step();
+  assert.ok(first > 0.004 && first < 0.006, 'first visible response in radians');
+  slope = -1;
+  const next = step();
+  assert.ok(next < 0 && first - next <= 0.016, 'no snap through a steep reversal');
+  for (let i = 0; i < 12; i++) step();
+  assert.ok(step() >= -0.085);
+  slope = 0;
+  for (let i = 0; i < 6; i++) step();
+  assert.equal(step(), 0);
 });
