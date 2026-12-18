@@ -30,7 +30,7 @@
 //   medalOf(course, craft, value) → 'gold' | 'silver' | 'bronze' | null      goalOf(course, craft, best) → { medal, value } | null
 //   better(course, a, b) → true when a beats b (a time lower, a score higher; any result beats none)
 // Medals from the scripted pilot's result per craft (course.pars): gold at MEDAL_SHARES.gold times its time, silver, bronze; for a
-// score the same shares of it (gold at its score / 1.1).
+// score the same shares of it (gold at its score / 1.1), except an explicit bronzePoints for a first skim.
 import PARS from './flightCoursePars.json' with { type: 'json' };
 
 const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) freeze(v); } return o; };
@@ -56,9 +56,11 @@ export const COURSES = freeze([
   },
   {
     // the hang glider's: the wall falls at about 1 in 3.5, steeper than a paraglider flies straight and too tight for a sailplane's turns
-    id: 'pine-skim', name: 'Pine skim', type: 'prox', line: 'The west wall\'s pines, low, down to Vikingsholm\'s beach.', tip: 'Stay within 15 m of the pines; a climb breaks the chain.',
+    id: 'pine-skim', name: 'Pine skim', type: 'prox', line: 'The west wall\'s pines, low, down to Vikingsholm\'s beach.', tip: 'Dive toward the pines. Ease off when the points start.',
     birth: 'fannette', crafts: ['hang'],
-    start: { p: [-1650, 470, 70], heading: 95 },
+    // A brief skim at speed earns bronze. The pilot follows crowns continuously with analog controls.
+    bronzePoints: 25,
+    start: { p: [-1650, 441, 115], heading: 94 },
     air: { hour: 10.5, fromDeg: 90, ms: 3 },
     banners: [
       { at: [-1400, 100], halfM: 70, heading: 95 },
@@ -94,10 +96,19 @@ export const MEDAL_SHARES = Object.freeze({ gold: 1.1, silver: 1.3, bronze: 1.6 
 export const MEDALS = Object.freeze(['gold', 'silver', 'bronze']);
 const timed = (course) => course.type === 'ring';
 
+function targetOf(course, par, medal) {
+  if (timed(course)) return par * MEDAL_SHARES[medal];
+  if (medal === 'bronze' && course.bronzePoints != null) return course.bronzePoints;
+  return par / MEDAL_SHARES[medal];
+}
+
 export function medalOf(course, craft, value) {
   const par = course.pars?.[craft];
   if (!(par > 0) || !Number.isFinite(value)) return null;
-  for (const m of MEDALS) if (timed(course) ? value <= par * MEDAL_SHARES[m] : value >= par / MEDAL_SHARES[m]) return m;
+  for (const m of MEDALS) {
+    const target = targetOf(course, par, m);
+    if (timed(course) ? value <= target : value >= target) return m;
+  }
   return null;
 }
 // the next medal to aim for over the best so far (bronze with none); past gold, the best itself
@@ -106,7 +117,7 @@ export function goalOf(course, craft, best = null) {
   if (!(par > 0)) return null;
   const have = best == null ? null : medalOf(course, craft, best), i = have ? MEDALS.indexOf(have) : MEDALS.length;
   if (i === 0) return { medal: 'best', value: best };
-  const m = MEDALS[i - 1], k = MEDAL_SHARES[m];
-  return { medal: m, value: timed(course) ? par * k : par / k };
+  const m = MEDALS[i - 1];
+  return { medal: m, value: targetOf(course, par, m) };
 }
 export const better = (course, a, b) => Number.isFinite(a) && (!Number.isFinite(b) || (timed(course) ? a < b : a > b));

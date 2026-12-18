@@ -3,6 +3,7 @@
 // lifted again when you leave before it is dark, a landing that runs out on the pilot's feet to a stand and ends, and the variometer
 // on total energy (a pull-up's zoom is not lift; a thermal is).
 import { test } from 'node:test';
+import { heightAt } from '../../src/sim/terrain.js';
 import { courseOf, startRingOf } from '../sim/flightCourses.js';
 import assert from 'node:assert/strict';
 import { createGliderPlayer, TIPS, PLAY } from '../living/gliderPlayer.js';
@@ -13,11 +14,11 @@ import { airReading, AIRCRAFT, DIAL } from '../ui/aircraftDial.js';
 
 const DT = 1 / 60, GROUND = 50, sun = createSun();
 // a page's context on flat meadow GROUND m up, a steady wind (vx, vz) m/s, a veil and spies on the eagle and the helicopter
-function make({ vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, film = false, gates = null, services = () => null,
+function make({ height = () => GROUND, course = () => '', vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, film = false, gates = null, services = () => null,
   render = () => ({ update() {} }), glideHour = () => {} } = {}) {
   const spy = { guide: 0, pass: 0, veil: [] };
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
-  const G = createGliderPlayer({ B, height: () => GROUND, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
+  const G = createGliderPlayer({ B, height, course, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render, services, reduced: () => false,
     veil: veil ? (op, s) => spy.veil.push([op, s]) : null, dark, headless: !pad, pad: pad ? () => pad : null, roofAt, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
     craft: () => craft, film, gates, birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
@@ -509,4 +510,24 @@ test('a ring course left by a fresh launch or for the boat: the clock goes back 
   const b = joined();
   b.G.back();
   assert.deepEqual([b.hours.length, b.hours.at(-1)], [2, [15, 0]], 'back to the boat: the day where it was');
+});
+
+test('Pine skim scores and finishes on keyboard from the countdown or half a second after Go', () => {
+  // The scripted pilot has analog pitch and sees the terrain ahead. A player can use the score itself
+  // as the cue to let go of W, allowing half a second to notice the first points.
+  for (const delay of [0, 3.5]) {
+    const { G } = make({ height: heightAt, course: () => 'pine-skim', veil: false });
+    assert.ok(G.swap().ok);
+    let release = Infinity;
+    for (let i = 0; i < 60 * 75; i++) {
+      G.hold(i * DT >= delay && i < release ? ['KeyW'] : []);
+      G.step(DT);
+      const view = G.stats().course;
+      if (view.score > 0 && release === Infinity) release = i + 30;
+      if (view.state === 'end') break;
+    }
+    const { ended, result, medal } = G.stats().course;
+    assert.equal(ended, 'finish', 'both banners after ' + delay + ' s');
+    assert.ok(result > 0 && medal, 'earned a medal after ' + delay + ' s');
+  }
 });
