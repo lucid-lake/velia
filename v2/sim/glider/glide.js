@@ -70,11 +70,10 @@ function pitchFor(P, cl) {
   return -clamp((cl - P.clTrim) / (P.clSlow - P.clTrim), 0, 1);
 }
 
-// the highest surface on a line from (x, z) on heading h out to d, read at AHEAD_K of d: the crowns stand apart, so one point at d
+// the highest surface on a line from (x, z) along (sx, sz), read at AHEAD_K fractions: the crowns stand apart, so one point at d
 // would read the gap between them
 const AHEAD_K = [0.25, 0.5, 0.75, 1];
-function lineTop(surfaceY, x, z, h, d) {
-  const sx = Math.sin(h) * d, sz = -Math.cos(h) * d;
+function lineTop(surfaceY, x, z, sx, sz) {
   let top = -Infinity;
   for (const k of AHEAD_K) top = Math.max(top, surfaceY(x + sx * k, z + sz * k));
   return top;
@@ -96,7 +95,14 @@ function assist(c, ctl, surfaceY, groundY, dt) {
   let away = 0;
   if (handsOff && !c.ground) {
     const d = V * A.aheadS, h = c.heading, feet = c.p.y - P.footM;
-    const top = lineTop(surfaceY, c.p.x, c.p.z, h, d);
+    // Heading and ground track diverge in crosswind. Keep the heading
+    // probes for the recovering wing, and check where it will drift too.
+    const hx = Math.sin(h) * d, hz = -Math.cos(h) * d;
+    const gx = (c.v.x + c.w.x) * A.aheadS, gz = (c.v.z + c.w.z) * A.aheadS;
+    let top = lineTop(surfaceY, c.p.x, c.p.z, hx, hz);
+    if (Math.abs(gx - hx) + Math.abs(gz - hz) > 1 && (top + A.clearM <= feet || top <= gY + 2)) {
+      top = Math.max(top, lineTop(surfaceY, c.p.x, c.p.z, gx, gz));
+    }
     if (top + A.clearM > feet && top > gY + 2) {   // rising ground ahead, not the level surface it is gliding down to
       // the side whose surface d out is the lower (where each way leads: the lake, a valley), picked once a turn begins and kept
       // until the way is clear: mid-turn the two sides swing, and a side read anew each tick would rock the wing level between them

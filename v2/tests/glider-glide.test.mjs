@@ -92,3 +92,15 @@ test('hands off to the ground: a landing under the crash line', () => {
 test('the same inputs fly the same flight', () => {
   assert.deepEqual(H.fly('hang', { pitch: 0.4, roll: -0.6, brake: 0.3 }, 10), H.fly('hang', { pitch: 0.4, roll: -0.6, brake: 0.3 }, 10));
 });
+
+test('a crosswind can carry the wing into a crown outside the heading probes', () => {
+  const fly = (wx, roll) => {
+    const c = createCraft('hang', { p: { x: 0, y: 30, z: 0 }, heading: 0, speedMs: 12, w: { x: wx, y: 0, z: 0 } });
+    const crown = (x, z) => Math.abs(x - 14) < 2 && Math.abs(z + 84) < 4 ? 22 : 0;
+    stepFrame(c, { roll }, { wx, wy: 0, wz: 0 }, () => 0, 1 / 60, crown);
+    return c.awaySide;
+  };
+  assert.equal(fly(0, 0), 0);
+  assert.ok(fly(2, 0));
+  assert.equal(fly(2, 1), 0);
+});
