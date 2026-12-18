@@ -61,7 +61,7 @@ export function jetAt(u) {
 }
 const jz = (u) => -JET.L / 2 + u * JET.L;
 function jetSki(B, near) {
-  const n = near ? 30 : 6;
+  const n = near ? 29 : 6;
   // the hull, each side in three sheets with a crease between them: the topsides (a rounded lip under the gunwale, a slight tumblehome
   // out to the spray rail), the rail's ledge (out over the sponson aft, then back in), the bottom (a chine, a lifting strake, the keel)
   const side = (u, sx) => {
@@ -74,10 +74,11 @@ function jetSki(B, near) {
   const us = []; for (let i = 0; i <= n; i++) us.push((i / n) ** 1.1);
   if (near) { us.push(0.935, 0.955, 0.975, 0.99); us.sort((a, b) => a - b); }   // the rounded stern's turn
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const sheet = (rows) => {
+  const sheet = (rows, slot = SLOT.hull) => {
     const R = rows.length, N = rows[0].length;
     const nrm = (i, j) => B.norm(cross(sub(rows[Math.min(R - 1, i + 1)][j], rows[Math.max(0, i - 1)][j]), sub(rows[i][Math.min(N - 1, j + 1)], rows[i][Math.max(0, j - 1)])));
-    for (let i = 0; i < R - 1; i++) for (let j = 0; j < N - 1; j++) B.squad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j], nrm(i, j), nrm(i, j + 1), nrm(i + 1, j + 1), nrm(i + 1, j), SLOT.hull);
+    for (let i = 0; i < R - 1; i++) for (let j = 0; j < N - 1; j++) B.squad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j],
+      nrm(i, j), nrm(i, j + 1), nrm(i + 1, j + 1), nrm(i + 1, j), slot);
   };
   for (const sx of [-1, 1]) { const S = us.map((u) => side(u, sx)); for (let k = 0; k < 3; k++) sheet(S.map((r) => r[k])); }
   // the transom: a fan from its middle over both sides' outline
@@ -91,6 +92,9 @@ function jetSki(B, near) {
     const u = 0.02 + 0.36 * i / hn, q = jetAt(u), z = jz(u), top = q.ys + 0.06 + 0.34 * Math.sin(Math.min(1, (i / hn) * 1.15) * Math.PI / 2);
     hood.push([[-q.hb * 0.95, q.ys, z], [-q.hb * 0.8, top - 0.09, z], [-q.hb * 0.45, top - 0.022, z], [0, top, z], [q.hb * 0.45, top - 0.022, z], [q.hb * 0.8, top - 0.09, z], [q.hb * 0.95, q.ys, z]]);
   }
+  // Close the short stem between the pointed keel and the first hood ring.
+  const tip = [0, jetAt(0).ys + 0.012, jz(0)];
+  for (let i = 1; i < hood[0].length; i++) B.tri(tip, hood[0][i - 1], hood[0][i], SLOT.hood);
   {   // smooth across the crown (a moulded hood, not panels): each vertex's normal from its neighbours in the grid
     const HR = hood.length, HN = 7, nh = (i, j) => B.norm(cross(sub(hood[i][Math.min(HN - 1, j + 1)], hood[i][Math.max(0, j - 1)]), sub(hood[Math.min(HR - 1, i + 1)][j], hood[Math.max(0, i - 1)][j])));
     for (let i = 0; i < HR - 1; i++) for (let j = 0; j < HN - 1; j++) B.squad(hood[i][j], hood[i + 1][j], hood[i + 1][j + 1], hood[i][j + 1], nh(i, j), nh(i + 1, j), nh(i + 1, j + 1), nh(i, j + 1), SLOT.hood);
@@ -108,7 +112,10 @@ function jetSki(B, near) {
     B.quad([a, JET.footY, zp], [a, JET.footY, z1], [b, JET.footY, z1], [b, JET.footY, zp], SLOT.mat);
     const qf = jetAt(0.5), qr = jetAt(0.86), xf = sx * qf.hb * 0.93, xr = sx * qr.hb * 0.93;
     B.quad([sx * 0.5, JET.footY, zp], [xf, qf.ys, zp], [xr, qr.ys, z1], [sx * 0.5, JET.footY, z1], SLOT.hood);
-    B.quad([xf, qf.ys, zp], [sx * jetAt(0.4).hb * 0.95, jetAt(0.4).ys, zb], [sx * 0.5, JET.footY, zp], [xf, qf.ys, zp], SLOT.hood);
+    const corner = hb0[sx < 0 ? 0 : 6], floor = [sx * 0.5, JET.footY, zp];
+    B.tri([xf, qf.ys, zp], corner, floor, SLOT.hood);
+    B.tri(corner, hb0[sx < 0 ? 1 : 5], floor, SLOT.hood);
+    B.tri([sx * 0.21, py, zp], floor, [sx * 0.21, JET.footY, zp], SLOT.mat);
   }
   // the rear deck (grey non-skid) and its step face down to the footwells
   const qr = jetAt(0.86), qt = jetAt(1.0);
@@ -121,7 +128,7 @@ function jetSki(B, near) {
     const w = 0.2 * end, h = 0.14 * (0.6 + 0.4 * end) + (u < 0.3 ? 0.03 * (1 - u / 0.3) : 0) + 0.06 * Math.min(1, Math.max(0, (u - 0.52) / 0.1)) ** 2 * (0.6 + 0.4 * end);   // a stepped seat: the passenger's part raised
     cs.push(Array.from({ length: cm }, (_, k) => { const a = Math.PI * k / (cm - 1); return [-Math.cos(a) * w, py + Math.sin(a) * h, z]; }));
   }
-  for (let i = 0; i < cs.length - 1; i++) for (let k = 0; k < cm - 1; k++) B.quad(cs[i][k], cs[i + 1][k], cs[i + 1][k + 1], cs[i][k + 1], SLOT.seatDark);
+  sheet(cs, SLOT.seatDark);
   for (const ring of [cs[0], cs[cs.length - 1]]) for (let k = 1; k < cm - 1; k++) B.tri(ring[0], ring[k], ring[k + 1], SLOT.seatDark);
   if (near) for (const sx of [-1, 1]) B.tube(cs.map((r) => [sx * 0.205, py + 0.01, r[0][2]]), 0.012, 4, SLOT.seat);
   const seg = near ? 8 : 3;
@@ -140,6 +147,33 @@ function jetSki(B, near) {
       B.quad([m1[0] - 0.045, m1[1] - 0.025, m1[2] + 0.013], [m1[0] + 0.045, m1[1] - 0.025, m1[2] + 0.013], [m1[0] + 0.045, m1[1] + 0.025, m1[2] + 0.013], [m1[0] - 0.045, m1[1] + 0.025, m1[2] + 0.013], SLOT.glass);
     }
   }
+  if (near) {
+    const tail = qt.hb * 0.975;
+    B.cyl([-tail, qt.ys - 0.011, zr], [tail, qt.ys - 0.011, zr], 0.024, 5, SLOT.dark);
+    for (const z of [1.239, 1.311, 1.383, 1.455, 1.527]) {
+      const y = qr.ys + (qt.ys - qr.ys) * (z - z1) / (zr - z1);
+      B.cyl([-0.318, y, z], [0.318, y, z], 0.009, 4, SLOT.mat);
+    }
+    // Recessed instrument binnacle, stamped intake ribs, rub strips and a
+    // folding boarding step. The rider's own accessories use figure slots.
+    B.box(-0.14, 0.812, zb - 0.11, 0.14, 0.88, zb, SLOT.dark);
+    B.quad([-0.112, 0.865, zb + 0.003], [0.112, 0.865, zb + 0.003],
+      [0.112, 0.815, zb + 0.003], [-0.112, 0.815, zb + 0.003], SLOT.glass);
+    for (const sx of [-1, 1]) {
+      const rim = [0, 0.032, 0.08, 0.16, 0.25, 0.36, 0.5, 0.65, 0.8, 0.91, 0.97, 0.995, 1].map(u => {
+        const q = jetAt(u);
+        return [sx * q.hb * 0.975, q.ys - 0.011, jz(u)];
+      });
+      B.tube(rim, 0.024, 4, SLOT.dark);
+      for (let i = 0; i < 4; i++) {
+        const z = 0.58 + 0.087 * i;
+        B.cyl([sx * 0.222, 0.385, z], [sx * 0.222, 0.52, z + 0.06], 0.017, 4, SLOT.dark);
+      }
+      B.cyl([sx * 0.236, 0.298, zr], [sx * 0.236, 0.277, zr + 0.09], 0.021, 6, SLOT.metal);
+    }
+    B.cyl([-0.25, 0.277, zr + 0.09], [0.25, 0.277, zr + 0.09], 0.029, 8, SLOT.mat);
+    B.cyl([0, JET.nozzleY, zr + 0.16], [0, JET.nozzleY, zr + 0.164], 0.054, 8, SLOT.dark, { cap: true });
+  }
   // the pump's nozzle and its ride plate at the stern
   B.cyl([0, JET.nozzleY, zr - 0.08], [0, JET.nozzleY, zr + 0.16], 0.08, seg, SLOT.metal, { cap: true, r1: 0.065 });
   if (near) B.box(-0.2, -0.02, zr - 0.25, 0.2, 0.0, zr + 0.06, SLOT.metal);
@@ -150,15 +184,21 @@ function jetSki(B, near) {
     const hip = [sx * 0.11, hipY + 0.02, hipZ], knee = [sx * 0.24, hipY + 0.08, hipZ - 0.44], foot = [sx * 0.33, JET.footY + 0.05, hipZ - 0.22];
     B.cyl(hip, knee, 0.088, seg, SLOT.trunks, { r1: 0.07 }); if (near) B.ball(knee, 0.07, SLOT.trunks, 6);
     B.cyl(knee, foot, 0.064, seg, SLOT.skin, { r1: 0.05 });
-    if (near) B.box(foot[0] - 0.05, JET.footY, foot[2] - 0.12, foot[0] + 0.05, JET.footY + 0.07, foot[2] + 0.06, SLOT.dark);   // water shoes
+    if (near) B.box(foot[0] - 0.05, JET.footY, foot[2] - 0.12, foot[0] + 0.05, JET.footY + 0.07, foot[2] + 0.06, SLOT.glove);   // water shoes
   }
   B.cyl(T(0.0), T(0.22), 0.15, seg, SLOT.trunks, { r1: 0.15 });
   B.cyl(T(0.18), T(0.52), 0.185, seg, SLOT.vest, { cap: true, r1: 0.2 });   // the buoyancy aid over the chest
-  if (near) for (const h of [0.27, 0.4]) B.tube(Array.from({ length: 9 }, (_, k) => { const a = Math.PI * 2 * k / 8; const c = T(h); return [c[0] + Math.cos(a) * 0.192, c[1], c[2] + Math.sin(a) * 0.192]; }), 0.012, 3, SLOT.dark);   // its straps
+  if (near) for (const h of [0.27, 0.4]) {
+    const c = T(h);
+    B.tube(Array.from({ length: 9 }, (_, k) => {
+      const a = Math.PI * 2 * k / 8;
+      return [c[0] + Math.cos(a) * 0.192, c[1], c[2] + Math.sin(a) * 0.192];
+    }), 0.012, 3, SLOT.glove);
+  }
   B.cyl(T(0.52), T(0.62), 0.06, seg, SLOT.skin);
   const head = T(0.74); if (near) B.ball(head, 0.1, SLOT.skin, 8);
   B.ball([head[0], head[1] + 0.035, head[2] + 0.01], 0.125, SLOT.helmet, near ? 10 : 3);   // the helmet's shell
-  if (near) B.box(-0.09, head[1] - 0.02, head[2] - 0.13, 0.09, head[1] + 0.04, head[2] - 0.09, SLOT.glass);   // its visor
+  if (near) B.box(-0.09, head[1] - 0.02, head[2] - 0.13, 0.09, head[1] + 0.04, head[2] - 0.09, SLOT.glove);   // its visor
   const sh = T(0.48);
   for (const sx of [-1, 1]) {
     const s0 = [sx * 0.21, sh[1], sh[2]], hand = [sx * 0.33, JET.barY + 0.03, JET.barZ + 0.02], el = [sx * 0.3, (s0[1] + hand[1]) / 2 - 0.06, (s0[2] + hand[2]) / 2 + 0.06];

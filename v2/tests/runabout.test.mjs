@@ -180,6 +180,13 @@ test('Tahoe classic retains its helm and closes the bow over a sterndrive hull',
     const mesh = buildRunabout('classic', { lod, use: 'run' });
     assert.ok(tris(mesh) <= budget && mesh.every(Number.isFinite));
     const points = verts(mesh);
+    if (lod === 0) {
+      assert.ok(points.some(([x, , z, slot]) => slot === SLOT.glass && x === 0 && z < -0.8), 'closed windscreen');
+      for (const side of [-1, 1]) {
+        assert.ok(points.some(([x, y, z, slot]) => slot === SLOT.metal && x * side > 0.69 && z > 3.31 && y > 0.31),
+          'paired transom fittings');
+      }
+    }
     assert.ok(!points.some(([, , , slot]) => slot === SLOT.cowl));
     if (lod < 2) {
       assert.ok(points.some(([, , , slot]) => slot === SLOT.prop));

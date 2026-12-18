@@ -89,8 +89,8 @@ function windscreen(B, H, uf, { h = 0.42, walk = 0.16, lod = 0 } = {}) {
     const top = bot.map((p, k) => [p[0] - sx * 0.05 * k / 3, p[1] + hs[k], p[2] + hs[k] * (0.85 - 0.35 * k / 3)]);
     if (lod >= 2) { B.quad(bot[0], bot[3], top[3], top[0], SLOT.glass); continue; }
     for (let k = 0; k < 3; k++) B.quad(bot[k], bot[k + 1], top[k + 1], top[k], SLOT.glass);
-    B.tube(top, lod === 0 ? 0.018 : 0.02, lod === 0 ? 6 : 3, SLOT.dark);
-    if (lod === 0) { B.tube(bot, 0.022, 4, SLOT.dark); B.cyl(bot[0], top[0], 0.016, 5, SLOT.dark); B.cyl(bot[3], top[3], 0.016, 5, SLOT.dark); }
+    B.tube(top, lod === 0 ? 0.018 : 0.02, lod === 0 ? 6 : 3, H === HULLS.classic ? SLOT.metal : SLOT.dark);
+    if (lod === 0) { B.tube(bot, 0.022, 4, SLOT.dark); if (walk || sx > 0) B.cyl(bot[0], top[0], 0.016, 5, SLOT.dark); B.cyl(bot[3], top[3], 0.016, 5, SLOT.dark); }
   }
 }
 
@@ -324,7 +324,7 @@ function cockpit(B, kit, H, lod) {
   const wells = WELLS[HULL_OF[kit]], Wb = wells[0], Wm = wells.at(-1);
   const sole = (u) => hullAt(H, u).ys - Wm.depth, wake = kit === 'wake';
   const uc = wake ? 0.39 : 0.4, us = wake ? 0.5 : 0.535;
-  windscreen(B, H, 0.3, { h: 0.42, lod });
+  windscreen(B, H, 0.3, { h: 0.42, walk: kit === 'classic' ? 0 : 0.16, lod });
   const wc = consoleAt(B, H, 0.6, uc, sole(uc), { helm: true, lod });
   consoleAt(B, H, -0.6, uc, sole(uc), { helm: false, lod });
   bucket(B, 0.6, zAt(H, us), sole(us), lod); bucket(B, -0.6, zAt(H, us), sole(us), lod);
@@ -341,10 +341,38 @@ function cockpit(B, kit, H, lod) {
       spine.push([0, q.ys + H.crown * q.hb / (H.B / 2) + 0.006, zAt(H, u)]);
     }
     B.tube(spine, 0.016, 4, SLOT.metal);
-    pillow(B, [0, H.sheer + 0.145, zAt(H, 0.935)], [0.94, 0.075, 0.35], SLOT.seat,
-      { n: lod ? 8 : 18, m: lod ? 2 : 5, pipe: lod ? null : SLOT.seatDark });
+    if (!lod) {
+      // Instrument panel across the helm consoles, with recessed dials and
+      // a grab rail on the passenger side.
+      const y = hullAt(H, uc).ys, z = zAt(H, uc) + 0.33;
+      B.cyl([wc[0], wc[1] - 0.18, wc[2] - 0.22], wc, 0.046, 12, SLOT.metal, { r1: 0.033 });
+      B.box(-0.92, y - 0.07, z - 0.16, 0.92, y + 0.19, z, SLOT.deck);
+      B.cyl([-0.91, y + 0.19, z], [0.91, y + 0.19, z], 0.018, 6, SLOT.metal);
+      B.tube([[-0.82, y + 0.06, z], [-0.79, y + 0.06, z + 0.085],
+        [-0.38, y + 0.06, z + 0.085], [-0.35, y + 0.06, z]], 0.018, 6, SLOT.metal);
+      for (const x of [0.19, 0.34, 0.5, 0.65, 0.8]) {
+        B.cyl([x, y + 0.08, z], [x, y + 0.08, z + 0.018], 0.061, 10, SLOT.metal, { cap: true });
+        B.cyl([x, y + 0.08, z + 0.018], [x, y + 0.08, z + 0.022], 0.05, 10, SLOT.dark, { cap: true });
+        B.cyl([x, y + 0.08, z + 0.024], [x + 0.02, y + 0.108, z + 0.024], 0.004, 4, SLOT.seat);
+      }
+    }
+    // Split sun lounge on a varnished engine hatch with two louvred vents.
+    const aft = zAt(H, 0.935);
+    B.box(-0.967, H.sheer - 0.01, aft - 0.366, 0.967, H.sheer + 0.09, aft + 0.36, SLOT.deck);
+    for (const sx of [-1, 1]) {
+      pillow(B, [sx * 0.474, H.sheer + 0.16, aft], [0.466, 0.075, 0.35], SLOT.seat,
+        { n: lod ? 8 : 18, m: lod ? 2 : 5, pipe: lod ? null : SLOT.seatDark });
+      if (lod === 0) {
+        const x = sx * 1.03;
+        B.box(x - 0.057, 0.68, aft - 0.23, x + 0.057, 0.749, aft + 0.23, SLOT.dark);
+        for (let j = -4; j <= 4; j++) {
+          const z = aft + j * 0.049;
+          B.cyl([x - 0.059, 0.751, z], [x + 0.059, 0.751, z], 0.011, 4, SLOT.metal);
+        }
+      }
+    }
   }
-  if (kit === 'bowrider' && lod === 0) {
+  if ((kit === 'bowrider' || kit === 'classic') && lod === 0) {
     // Padded side bolsters and stainless grab handles follow the cockpit.
     for (const side of [-1, 1]) {
       const x = side * (hullAt(H, 0.62).hb - Wm.cap - 0.066);
@@ -485,6 +513,17 @@ export function buildRunabout(kit, { lod = 0, use = 'moored' } = {}) {
   }
   if (classic && lod < 2) {
     const z = H.L / 2;
+    // Exhaust bezels, towing eyes, a transom rail and teak step edging.
+    for (const sx of [-1, 1]) {
+      const x = sx * 0.75;
+      B.cyl([x, 0.372, z - 0.04], [x, 0.372, z + 0.036], 0.078, 12, SLOT.metal, { cap: true });
+      B.cyl([x, 0.372, z + 0.036], [x, 0.372, z + 0.04], 0.055, 12, SLOT.dark, { cap: true });
+      if (!lod) B.tube([[x, 0.515, z], [x, 0.515, z + 0.07], [x + sx * 0.1, 0.515, z + 0.07],
+        [x + sx * 0.1, 0.515, z]], 0.014, 6, SLOT.metal);
+    }
+    B.tube([[-0.42, 0.56, z], [-0.39, 0.56, z + 0.08], [0.39, 0.56, z + 0.08],
+      [0.42, 0.56, z]], 0.019, 6, SLOT.metal);
+    B.cyl([-1.02, 0.217, z + 0.42], [1.02, 0.217, z + 0.42], 0.018, 6, SLOT.metal);
     // Slatted swim step over the drive, tied back under both ladder rails.
     for (let j = 0; j < 4; j++) {
       const a = z + j * 0.106;

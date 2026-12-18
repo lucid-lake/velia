@@ -54,7 +54,8 @@ export const POWER = Object.freeze({
     trimHumpDeg: 5.5, trimPlaneDeg: 3.5, humpKn: 9, planeKn: 14, hull: Object.freeze([[0.7, 0.75], [-0.8, 0.75]]), circleKg: 380 }),
   // the jet ski's rooster tail off the pump (droplets for the splash system, living/kayaks-splash.js): per second at full rate, from k 0 at
   // fromKn to 1 at fullKn; the throw aft and up (m/s, at k 1), the droplets' size (m) and life (s)
-  rooster: Object.freeze({ perS: 240, fromKn: 7, fullKn: 24, aft: Object.freeze([0.4, 2.4]), up: Object.freeze([3.0, 5.4]), side: 0.28, size: Object.freeze([0.01, 0.026]), life: 1.15, at: Object.freeze([1.62, 0.12]) }),
+  rooster: Object.freeze({ perS: 240, fromKn: 7, fullKn: 24, aft: Object.freeze([0.4, 2.4]), up: Object.freeze([3.0, 5.4]), side: 0.28,
+    size: Object.freeze([0.003, 0.009]), life: 1.15, at: Object.freeze([1.62, 0.12]) }),
   sharpDeg: 55, sharpAheadM: 70, sharpKn: 12,   // a turn of more than sharpDeg in the next sharpAheadM: down to sharpKn
   avoid: Object.freeze({ everyS: 0.25, aheadS: 20, rangeM: 450, playerM: 60, paddleM: 75, boatM: 40, kayakM: 45, holdS: 4, stepDeg: 10, maxDeg: 80, noGoDeg: -1, slowS: 10 }),
   clear: Object.freeze({ depthM: 3.0, pierM: 30, lookM: [20, 60, 110] }),

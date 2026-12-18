@@ -101,7 +101,10 @@ fn quadReach(c: vec3f) -> f32 {
   // her plan: full beam aft, drawn in to a point at the stem (the moored fleet's bed shade's plan)
   let t = clamp((z / hl + 1.0) * 0.5, 0.0, 1.0); let w = hb * mix(0.12, 1.0, sqrt(smoothstep(0.0, 0.6, t)))${stern < 1 ? ` * mix(1.0, ${f(stern)}, smoothstep(${f(STERN_FROM)}, 1.0, t))` : ''};
   let dz = abs(z) - hl; var dist = abs(x) - w; if (dz > 0.0) { dist = length(vec2f(max(abs(x) - w, 0.0), dz)); }
-  if (dist < 0.0) { discard; }   // under her (her hull is drawn there)
+${!hero && L.plane > 0 ? `  // The plan is wider than a ski's raised chines. Feather underneath
+  // them so the wake cannot cut a rectangular hole around the transom.
+  let overlap = smoothstep(-0.52 * hb, 0.0, max(dist, dz));
+  dist = max(0.0, dist);` : `  if (dist < 0.0) { discard; }   // under her (her hull is drawn there)`}
   let fw = max(fwidth(dist), 1e-4); let tt = F.cam.w;
   // the dark line where she meets the water (never under ${L.px} pixels), the flare's shade beside her
 ${hero ? `  // her live waterline (render/boat/meniscus.js): the line widens where the lap climbs her, narrows where it falls; her shade is
@@ -169,7 +172,8 @@ ${!hero && L.plane > 0 ? `  // planing: the roll tears into a spray sheet stream
   let bow = max(bowAlong * rollG, armW * 0.7 * smoothstep(0.3, 0.8, grain)) * ${f(L.bow)} * k * edge;
   let za = z - hl;   // m aft of her transom
   let washL = ${f(L.washM)} + ${f(L.washS)} * sp;
-  let wash = step(0.0, za) * (1.0 - smoothstep(0.2 * washL, washL, za)) * (1.0 - smoothstep(0.55 * hb, hb * 1.3 + 0.12 * za, abs(x)))
+  let wash = ${!hero && L.plane > 0 ? 'smoothstep(-0.2 * hb, 0.34 * hb, za + (grain - 0.5) * 0.32)' : 'step(0.0, za)'}
+    * (1.0 - smoothstep(0.2 * washL, washL, za)) * (1.0 - smoothstep(0.55 * hb, hb * 1.3 + 0.12 * za, abs(x)))
     * ${!hero && L.plane > 0 ? 'smoothstep(0.40, 0.83, grain) * mix(1.0, 0.35, smoothstep(0.18, 0.85, za / washL))' : 'smoothstep(0.3, 0.75, grain)'} * ${f(L.wash)} * k * edge;
   // sub-pixel foam fades to its mean, not to sparkle
 ${L.view ? `  // a small craft's foam fades in with the eye's height over it (v1's bow ripple: seen low across the water a flat V reads as bars)
@@ -197,7 +201,7 @@ ${hero ? `  // her rings (render/heroContact.js RINGS): each event a front leavi
   let ringD = clamp(rD * rb * ${f(hero.rings.dark)}, 0.0, 0.5); let ringL = clamp(rL * rb * ${f(hero.rings.light)}, 0.0, 0.3);
   let aR = aD + ringD * (1.0 - aD);
   return vec4f(col * foam + ambientAt(up) / PI * ringL * (1.0 - foam), foam + aR * (1.0 - foam));
-}` : `  return vec4f(col * foam, foam + aD * (1.0 - foam));
+}` : `  return vec4f(col * foam, foam + aD * (1.0 - foam))${L.plane > 0 ? ' * overlap' : ''};
 }`}`;
 
 export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', name, max = 24, stern = 1, look = BOAT_CONTACT, hero = null }) {

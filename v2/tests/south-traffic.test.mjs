@@ -499,6 +499,11 @@ test('the models: the runabout (render/runaboutMesh.js) under way at its four le
   assert.ok(at((x, y, z, s) => s === SLOT.mat && Math.abs(x) > 0.25 && Math.abs(y - JET.footY) < 1e-6), 'the footwells beside the seat');
   assert.ok(at((x, y, z, s) => s === SLOT.glass && Math.abs(x) > 0.3 && y > 0.6), 'a mirror pair');
   assert.ok(at((x, y, z, s) => s === SLOT.glove && y > JET.barY - 0.1 && Math.abs(z - JET.barZ) < 0.1), 'hands on the bars');
+  // A detailed rider replaces every part of the fallback figure. Straps,
+  // visor and shoes left in hull slots once hung in space as the rider leaned.
+  assert.ok(!at((x, y, z, s) => y > 1.12 && (s < SLOT.rider || s > SLOT.glove)));
+  assert.ok(!at((x, y, z, s) => s === SLOT.dark && Math.abs(x) < 0.42 && y < 0.39 && Math.abs(z) < 0.15));
+  assert.ok(at((x, y, z, s) => s === SLOT.mat && z > JET.L / 2 && y > 0.23), 'boarding step');
   assert.ok(at((x, y, z, s) => s === SLOT.helmet && y > 1.2), 'a helmet');
   // the kits that go out: the bowrider, the wake boat, the classic launch, the charter's cruiser and the pontoon (the moored fleet's own), four levels each
   assert.deepEqual(Object.keys(buildCraftMeshes().runs),
