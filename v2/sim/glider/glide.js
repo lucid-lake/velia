@@ -31,7 +31,7 @@ import { POLARS, G, steadyGlide, RHO0 } from './polars.js';
 import { clamp, clamp01 } from '../../../src/sim/core/math.js';
 
 const DEG = Math.PI / 180, BANK_S = 0.25;   // the bank follows its command with this time constant, up to the craft's roll rate
-const row = (o) => Object.freeze({ zoomDeg: 15, clCap: 0.9, slowK: 1.15, pathS: 0.6, holdK: 0.6, spiralS: 1.5, guardS: 2.5, guardM: 6, sinkMs: 1.2, aheadS: 7, clearM: 25, awayK: 0.7, ...o });
+const row = (o) => Object.freeze({ zoomDeg: 15, clCap: 0.9, slowK: 1.15, pathS: 0.6, holdK: 0.6, spiralS: 1.5, guardS: 2.5, guardM: 6, sinkMs: 1.2, aheadS: 7, clearM: 25, awayK: 0.7, windMs: 1.5, ...o });
 export const GLIDE = Object.freeze({
   para: row({ diveDeg: 30, spiralPathDeg: 50, topK: Infinity, bankDeg: 45, spiralDeg: 70, rollDegS: 40, dCd: 0.22, clMin: 0.372, nMax: 4 }),
   hang: row({ diveDeg: 40, spiralPathDeg: 45, topK: 1.25, bankDeg: 50, spiralDeg: 65, rollDegS: 45, dCd: 0.18, clMin: 0.10, nMax: 3 }),
@@ -111,7 +111,12 @@ function assist(c, ctl, surfaceY, dt) {
   // the bank asked for: the stick's share, the spiral's, or level
   // low (the landing's guard), the turn away no steeper than keeps the low tip a metre clear
   const tipCap = Math.asin(clamp01((hAgl - 1) / (P.spanM / 2)));
-  const want = away ? away * Math.min(A.awayK * A.bankDeg * DEG, near ? tipCap : Infinity) : near ? 0 : roll * (A.bankDeg + (A.spiralDeg - A.bankDeg) * spiral) * DEG;
+  // low, in a wind over windMs, the guard turns into it before the flare (over 2 m, within the tip's room): a landing into the wind is
+  // the slowest over the ground, as a pilot lands
+  const wMs = Math.hypot(c.w.x, c.w.z), into = near && !away && wMs > A.windMs && hAgl > 2
+    ? clamp(Math.atan2(Math.sin(Math.atan2(-c.w.x, c.w.z) - c.heading), Math.cos(Math.atan2(-c.w.x, c.w.z) - c.heading)), -1, 1) : 0;
+  const want = away ? away * Math.min(A.awayK * A.bankDeg * DEG, near ? tipCap : Infinity)
+    : into ? Math.sign(into) * Math.min(Math.abs(into) * A.awayK * A.bankDeg * DEG, tipCap) : near ? 0 : roll * (A.bankDeg + (A.spiralDeg - A.bankDeg) * spiral) * DEG;
   const rate = A.rollDegS * DEG;
   let r = (want - c.bank) / (BANK_S * rate);
   r = clamp(r, -1, 1);
