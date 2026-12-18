@@ -6,7 +6,7 @@
 // sim/glider/polars.js flown through sim/glider/flight.js, the stick pointing the path through its assists; the paraglider's pilot swings under its canopy, sim/glider/swing.js; the sailplane comes to rest on a
 // wingtip) through the air
 // (sim/glider/lift.js, sim/thermals.js); the camera is one of the craft's views, cycled by C (sim/gliderCam.js); a landing ends
-// calmly with the end card ("Landed", Launch one press away); a crash (the crowns, the ground too fast, fast water, a low stall:
+// calmly with the end card ("Landed", Launch one press away); a crash (the crowns, the ground too fast, fast water:
 // sim/glider/landing.js) shows its hit (the jointed craft and pilot moving: sim/glider/tumble.js), a slow side replay with its word and the pilot's wave (living/gliderCrash.js), then the card
 // with Try again; R (Space or Enter there, the pad's A) puts you back aloft 5 s before it on the same line (sim/glider/retry.js; any
 // other key or the pad's B skips the replay); the keys panel (ui/keyHelp.js) steps aside from the contact until the card goes (data-glider-show);
@@ -1159,7 +1159,7 @@ export function createGliderPlayer(ctx) {
       if (!S.craft) return false;
       S.run = null; S.winch = null;   // flying from the pose: off any ramp or runway
       if (speed != null) { const k = S.craft; k.w.x = 0; k.w.y = 0; k.w.z = 0; S.acc = 0; }
-      const c = S.craft, V = speed ?? FM.airspeed(c), h = Math.sqrt(Math.max(0, V * V - climb * climb)); c.p.x = x; c.p.y = y; c.p.z = z; c.heading = heading; c.bank = bank; c.held = null;
+      const c = S.craft, V = speed ?? FM.airspeed(c), h = Math.sqrt(Math.max(0, V * V - climb * climb)); c.p.x = x; c.p.y = y; c.p.z = z; c.heading = heading; c.bank = bank;
       c.v.x = Math.sin(heading) * h; c.v.y = climb; c.v.z = -Math.cos(heading) * h;
       FM.poseOf(c, prev); FM.poseOf(c, cur); Object.assign(drawn, cur); fillDrawPose(); cam.reset(); land.reset(); S.endShown = false; watch.reset();
       show.end(); endCard?.hide(); sound.cut = 0; dials?.show(S.active); poses.clear(); retries.clear(); S.tFlight = 0; retries.push(c, 0);

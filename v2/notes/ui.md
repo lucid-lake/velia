@@ -454,7 +454,7 @@ as a ring to 7 m over 5 s, `FOAM_SHEET`), with dust or spray again where each pa
 two or three of its boughs stay bent down (`render/forest.js` `CROWN_HIT`, `BOUGH_BENT`); at 0.6 s the last 1 s and 1.4 s of the
 hit at a third of their speed from a tripod beside the line that never moves (`sim/glider/replay.js` `sideCamera`: clear of the
 crowns, the ground, the lake and the roofs, every point of the line in sight), the word across the screen in the brand's type
-(`ui/crashWord.js`: In the pines, Splashdown, Stalled, Hard landing, Sink behind the ridge, always on one line); the keys panel steps aside
+(`ui/crashWord.js`: In the pines, Splashdown, Hard landing, Sink behind the ridge, always on one line); the keys panel steps aside
 from the contact until the card goes (`data-glider-show`; a calm end's card too); any key or the pad's B skips it; Reduce Motion cuts
 plainly to the still tripod. Then the craft settling, the pilot waving at 2 s (`render/gliderPilot.js` `waveTargets`), the card at 2.6 s: the word,
 one line with the sim's numbers, one tip, Try again (first), Launch, Menu (`ui/endCard.js` `crashEndModel`). A hang glider or a

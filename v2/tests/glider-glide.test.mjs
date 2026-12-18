@@ -20,11 +20,11 @@ test('the hands-off glide is the polar\'s own', () => {
   }
 });
 
-test('a held pull spends height, never holds it, and never stalls', () => {
+test('a held pull spends height, never holds it, and never asks the wing past 0.9 of its clMax', () => {
   for (const c of CRAFTS) {
     const r = H.fly(c, { pitch: -1 }, 30);
     assert.ok(r.sinkMs > 0.4, `${c} sink ${r.sinkMs.toFixed(2)} m/s`);
-    assert.equal(r.stallMax, 0, c);
+    assert.ok(r.clShare <= 0.9 + 1e-9, `${c}: CL at ${r.clShare.toFixed(3)} of clMax`);
   }
 });
 

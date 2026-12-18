@@ -55,11 +55,10 @@ test('the glider\'s end card offers each craft not flown beside Launch (the craf
 test('the glider\'s crash card: its word by the cause (never a game-over word), one line with the sim\'s numbers, one tip; Try again first, then Launch', async () => {
   const { crashEndModel, CRASH_WORDS } = await import('../ui/endCard.js');
   const m = (e) => endCardModel({ cause: 'glider', event: { grade: 'crash', ...e } });
-  assert.deepEqual(Object.values(CRASH_WORDS), ['In the pines', 'Splashdown', 'Stalled', 'Hard landing', 'Sink behind the ridge']);
+  assert.deepEqual(Object.values(CRASH_WORDS), ['In the pines', 'Splashdown', 'Hard landing', 'Sink behind the ridge']);
   const rows = [
     [{ cause: 'trees', speedMs: 17.8 }, 'In the pines', 'You clipped the crowns at 64 km/h.', /15 m over the crowns/],
     [{ cause: 'water', speedMs: 12 }, 'Splashdown', 'You met the water at 43 km/h.', /Skim at 4 m/],
-    [{ cause: 'stall', stallH: 10.6 }, 'Stalled', 'The wing stalled 11 m up.', /keep your speed/],
     [{ cause: 'ground', vDown: 6.2 }, 'Hard landing', 'You came down at 6.2 m/s.', /Flare/],
     [{ cause: 'ground', vNormal: 7.04, slope: true }, 'Hard landing', 'You met the slope at 7.0 m/s.', /turn away from the slope/],
     [{ cause: 'ground', vNormal: 3.1, rock: true }, 'Hard landing', 'You met the rocks at 3.1 m/s.', /never on rock/],

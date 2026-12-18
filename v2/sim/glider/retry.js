@@ -5,7 +5,7 @@
 //   ring.pick(tFlight, { sinceRetryS }) → a snapshot { tFlight, lift, p, v, … } or null (none kept)
 //   ring.cut(snap)                    drops every snapshot after snap (a retried line goes on from there, with no loop of the failure)
 //   restore(craft, snap, surfaceAt, liftM) → craft   the craft where snap had it: position, velocity, heading and bank exact; the
-//     controls neutral (a bank past 10° held, as a let-go bar holds it; the descent tool in and the spiral's hold let go), no stall,
+//     controls neutral (the descent tool in and the spiral's hold let go),
 //     never under the craft's trim speed; its feet lifted
 //     to liftM over surfaceAt(x, z) (the crowns, the ground or the lake) when lower, the same velocity; the flight model's NaN
 //     guard reset to this state
@@ -58,8 +58,7 @@ export function restore(c, s, surfaceAt, liftM = s.lift) {
   if (c.assist) { c.brake = 0; c.spiralT = 0; }
   const V = Math.hypot(c.v.x, c.v.y, c.v.z), vt = steadyGlide(c.polar, c.polar.clTrim, rho(c.p.y)).speedMs;
   if (V < vt) { const k = vt / Math.max(V, 1e-6); c.v.x *= k; c.v.y *= k; c.v.z *= k; c.vPrev = vt; }
-  c.held = Math.abs(c.bank) > (10 * Math.PI) / 180 ? c.bank : null;
-  c.rollRate = 0; c.flare = 0; c.stall = 0; c.latched = false; c.broke = false; c.brkT = Infinity; c.ground = false;
+  c.rollRate = 0; c.flare = 0; c.ground = false;
   c.contact.hFeet = Infinity; c.contact.vDown = 0; c.contact.tip = false;
   if (c.good) saveGood(c);   // the flight model's NaN guard falls back to this place, never to the crash
   return c;

@@ -13,8 +13,7 @@
 // before contact (under 1.2 s away while descending). Everything else is a real surface, and a contact past the craft's crash lines
 // (polars.js crash) is a crash: the feet or a wingtip in a crown (canopyTop) at any flying speed, the ground too fast down or into a
 // slope, rock (past 31°) at more than a touch, the water fast; never within a boat's reach of the water. Under those lines water ends
-// with the wing's speed fading (τ 0.4 s) and rock with a calm "Down on the rocks". A crash's end names its cause: 'stall' (a break in
-// the last stallS), else 'lee' (the craft's last lee.s seconds in a ridge's sink), else its surface ('trees', 'water', 'ground'), with the numbers the
+// with the wing's speed fading (τ 0.4 s) and rock with a calm "Down on the rocks". A crash's end names its cause: 'lee' (the craft's last lee.s seconds in a ridge's sink), else its surface ('trees', 'water', 'ground'), with the numbers the
 // card's line reads, and cut (a crown hit over the craft's cutMs: the card at the contact, no rest shown).
 import { smooth } from '../../../src/sim/core/math.js';
 
@@ -53,10 +52,9 @@ function tipsOf(c, out) {
 export function createLanding({ height, kindAt, canopy = null, nearBoat = null }) {
   const tips = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
   const N = L.leeKeepS * L.leeHz, lee = { sink: new Float32Array(N), ridge: new Float32Array(N), h: new Float32Array(N), n: 0, i: 0, acc: 0 };
-  const brk = { last: Infinity, h: 0 };
   const self = {
     state: 'aloft', end: null, endT: null, since: 0,
-    reset() { self.state = 'aloft'; self.end = null; self.endT = null; self.since = 0; lee.n = 0; lee.i = 0; lee.acc = 0; brk.last = Infinity; brk.h = 0; },
+    reset() { self.state = 'aloft'; self.end = null; self.endT = null; self.since = 0; lee.n = 0; lee.i = 0; lee.acc = 0; },
     cardDue(t) { return self.state !== 'crash' && self.endT != null && t - self.endT >= L.cardS; },
     step(c, dt, t, ridge = 0) {
       const st = self.state, k = c.contact, X = c.polar.crash;
@@ -65,9 +63,7 @@ export function createLanding({ height, kindAt, canopy = null, nearBoat = null }
       if (st === 'aloft' || st === 'flare') {
         const kind = kindAt(c.p.x, c.p.z), hAgl = c.p.y - c.polar.footM - Math.max(0, height(c.p.x, c.p.z));
         const sink = -(c.v.y + c.w.y), V = Math.hypot(c.v.x, c.v.y, c.v.z), gx = c.v.x + c.w.x, gz = c.v.z + c.w.z;
-        // the look-backs: the stall's break (its height), the last 5 s of sink and the ridge's term (the lee)
-        if (c.brkT < brk.last) brk.h = hAgl;
-        brk.last = c.brkT;
+        // the look-back: the last 5 s of sink and the ridge's term (the lee)
         lee.acc += dt;
         if (lee.acc >= 1 / L.leeHz) { lee.acc -= 1 / L.leeHz; lee.sink[lee.i] = sink; lee.ridge[lee.i] = ridge; lee.h[lee.i] = hAgl; lee.i = (lee.i + 1) % N; lee.n = Math.min(N, lee.n + 1); }
         const crash = (surface, more) => {
@@ -76,11 +72,10 @@ export function createLanding({ height, kindAt, canopy = null, nearBoat = null }
           const w = Math.min(N, Math.max(1, Math.round(X.lee.s * L.leeHz))), full = lee.n >= w, first = (lee.i - w + N) % N;
           let mean = 0, mr = 0;
           if (full) { for (let q = 0; q < w; q++) { const j = (first + q) % N; mean += lee.sink[j]; mr += lee.ridge[j]; } mean /= w; mr /= w; }
-          if (c.brkT < X.stallS) cause = 'stall';
-          else if (full && mean > X.lee.sinkMs && mr < X.lee.ridgeMs) cause = 'lee';
+          if (full && mean > X.lee.sinkMs && mr < X.lee.ridgeMs) cause = 'lee';
           const cut = surface === 'trees' && V > X.cutMs;
           return finish('crash', surface, 'crash', { cause, cut, speedMs: V, groundMs: Math.hypot(gx, gz), vDown: Math.max(0, sink), at: { x: c.p.x, y: c.p.y, z: c.p.z },
-            stallH: brk.h, leeH: full ? lee.h[first] : hAgl, leeSink: mean, ...more });
+            leeH: full ? lee.h[first] : hAgl, leeSink: mean, ...more });
         };
         if (!c.ground && kind === 'town' && sink > 0 && hAgl / sink < L.settle.contactS) return finish('settle', kind, 'settle');
         // the crowns: the feet or either wingtip under a crown's top

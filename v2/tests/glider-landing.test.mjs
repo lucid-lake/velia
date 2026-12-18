@@ -1,6 +1,6 @@
 // The glider's landings (v2/sim/glider/landing.js) with the real flight model: the flare assist's ramp, the grades at their
 // thresholds (a 30° bank touches a tip first, 15° does not), the settle guard before a town, the crowns as a surface, the crash lines
-// on each side, the crash's cause (a low stall, the lee) and the calm end states.
+// on each side, the crash's cause (the lee) and the calm end states.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { flareStrength, gradeOf, createLanding, slopeHit, LANDING } from '../sim/glider/landing.js';
@@ -27,7 +27,7 @@ test('the grades at their thresholds', () => {
 });
 
 // a glide from 6 m onto ground of one kind, hands off or with the assist, through the landing machine
-function land({ kind = 'sand', bank = 0, assist = true, h = 6, groundY = () => 0, s = 12, head = 0 } = {}) {
+function land({ kind = 'sand', bank = 0, roll = 0, assist = true, h = 6, groundY = () => 0, s = 12, head = 0 } = {}) {   // roll: the bar held over (the bank kept in)
   const air = { wx: 0, wy: 0, wz: head, dw: 0 };   // head: a wind from the north (m/s), into the wing's heading
   const c = createCraft(P, { p: { x: 0, y: h, z: 0 }, heading: 0, speedMs: steadyGlide(P, 1, rho(h)).speedMs, w: { x: 0, y: 0, z: head } });
   c.bank = bank;
@@ -36,7 +36,7 @@ function land({ kind = 'sand', bank = 0, assist = true, h = 6, groundY = () => 0
   let touched = false, t = 0;
   for (let i = 0; i < s * 60 && lm.state !== 'ended'; i++) {
     const hf = c.p.y - P.footM - groundY(c.p.x, c.p.z);
-    const ctl = assist && hf < 3 ? { pitch: 0, roll: 0, flare: flareStrength(hf, -1) } : { pitch: 0, roll: 0 };
+    const ctl = assist && hf < 3 ? { pitch: 0, roll, flare: flareStrength(hf, -1) } : { pitch: 0, roll };
     stepFrame(c, ctl, air, groundY, DT);
     t += DT;
     if (c.ground) touched = true;
@@ -54,8 +54,8 @@ test('a flared landing into a light breeze is clean, stands and ends; no flare r
   assert.equal(land({ assist: false }).events.find((e) => e.state === 'ground').grade, 'runout');
 });
 
-test('a 30° bank touches a tip first and grades hard; 15° lands on the feet', () => {
-  const b30 = land({ bank: (30 * Math.PI) / 180, assist: false });
+test('a 30° bank held in touches a tip first and grades hard; 15° let go lands on the feet', () => {
+  const b30 = land({ bank: (30 * Math.PI) / 180, roll: 1, assist: false });
   const g = b30.events.find((e) => e.state === 'ground');
   assert.equal(g.grade, 'hard'); assert.equal(g.touched, false, 'the tip before the feet');
   assert.notEqual(land({ bank: (15 * Math.PI) / 180, assist: false }).events.find((e) => e.state === 'ground').grade, 'hard');
@@ -74,8 +74,8 @@ test('a town still settles before any contact; water under the crash lines fades
 });
 
 // a craft at a contact, as the flight leaves it (sim/glider/flight.js contactStep): ground speed vx (east), vDown at the touch
-function fake({ polar = P, x = 0, y = 0, z = 0, vx = 10, vy = 0, vDown = 0, ground = false, tip = false, bank = 0, brkT = Infinity } = {}) {
-  return { polar, p: { x, y, z }, v: { x: vx, y: vy, z: 0 }, w: { x: 0, y: 0, z: 0 }, heading: Math.PI / 2, bank, flare: 0, brkT, ground,
+function fake({ polar = P, x = 0, y = 0, z = 0, vx = 10, vy = 0, vDown = 0, ground = false, tip = false, bank = 0 } = {}) {
+  return { polar, p: { x, y, z }, v: { x: vx, y: vy, z: 0 }, w: { x: 0, y: 0, z: 0 }, heading: Math.PI / 2, bank, flare: 0, ground,
     contact: { hFeet: ground ? 0 : 5, vDown, groundSpeed: Math.abs(vx), tip, touched: ground, hit: ground ? vDown : 0 } };
 }
 const machine = (o = {}) => createLanding({ height: o.height ?? (() => 0), kindAt: o.kindAt ?? (() => 'meadow'), canopy: o.canopy ?? null, nearBoat: o.nearBoat ?? null });
@@ -123,20 +123,7 @@ test('the crash lines, each side: the ground, a slope, rock, the water, a boat n
   assert.equal(crown(POLARS.para, 30).cause, 'trees', 'a paraglider settling into a crown at 30 km/h crashes too');
 });
 
-test('the cause: a break at 10 m ends Stalled, over 5 m/s down; 5 s of the lee\'s sink ends Sink behind the ridge', () => {
-  for (const polar of [P, POLARS.para]) {
-    // trim at 11 m over flat meadow, then S eased in over 3 s: the break comes about 10 m up as the speed bleeds off
-    const c = createCraft(polar, { p: { x: 0, y: 11 + polar.footM, z: 0 }, heading: 0, speedMs: steadyGlide(polar, polar.clTrim, rho(11)).speedMs, w: { x: 0, y: 0, z: 0 } });
-    const lm = machine();
-    let t = 0, hBreak = null;
-    for (let i = 0; i < 20 * 60 && lm.state !== 'crash' && lm.state !== 'ground'; i++) {
-      stepFrame(c, { pitch: -Math.min(1, t / 3), roll: 0 }, STILL, () => 0, DT); t += DT; lm.step(c, DT, t);
-      if (hBreak == null && c.brkT < 1) hBreak = c.p.y - polar.footM;
-    }
-    assert.ok(hBreak >= 8 && hBreak <= 11, `${polar.id}: broke ${hBreak?.toFixed(1)} m up`);
-    assert.equal(lm.state, 'crash', `${polar.id}: ${lm.state}`); assert.equal(lm.end.cause, 'stall');
-    assert.ok(lm.end.vDown > 5, `${polar.id}: ${lm.end.vDown.toFixed(1)} m/s down`); near(lm.end.stallH, hBreak, 0.5, 'its height');
-  }
+test('the cause: 5 s of the lee\'s sink ends Sink behind the ridge', () => {
   // the lee: 5 s sinking at 2.4 m/s in a ridge term of −1.8 m/s, then the ground at 5.5 m/s; the same without the ridge is a hard landing
   for (const [ridge, cause] of [[-1.8, 'lee'], [0, 'ground']]) {
     const lm = machine();

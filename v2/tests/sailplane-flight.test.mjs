@@ -55,7 +55,7 @@ test('it rolls heavier than the hang glider (the long wing): less bank after a q
   near(P.bankMaxRad / DEG, 45, 0.01, 'bank cap °');
   const c = craft(P); fly(c, 6, (k) => ({ pitch: 0, roll: k.bank < 30 * DEG ? 1 : 0 }));
   const xs = [], zs = [];
-  for (let t = 0; t < 40; t += DT) { stepFrame(c, { pitch: 0, roll: 0 }, STILL, NO_GROUND, DT); xs.push(c.p.x); zs.push(c.p.z); }
+  for (let t = 0; t < 40; t += DT) { stepFrame(c, { pitch: 0, roll: Math.max(-1, Math.min(1, (30 * DEG - c.bank) * 10)) }, STILL, NO_GROUND, DT); xs.push(c.p.x); zs.push(c.p.z); }
   const r = (Math.max(...xs) - Math.min(...xs) + Math.max(...zs) - Math.min(...zs)) / 4, V = Math.hypot(c.v.x, c.v.z);
   near(r, V * V / (9.81 * Math.tan(c.bank)), 0.05 * r, 'its radius');
   assert.ok(r > 60, `a wide circle: ${r.toFixed(0)} m`);

@@ -80,10 +80,10 @@ test('no stall break, no spin: S held for a minute and full roll with S never dr
     G.swap(); run(G, 30); G.place({ x: 0, y: 900, z: 0, heading: 0 }); run(G, 60);
     G.hold(['KeyS']); let worst = 0;
     for (let i = 0; i < 3600; i++) { run(G, 1); worst = Math.max(worst, Math.abs(G.stats().craft.bank)); }
-    assert.ok(worst < 2 && G.craft.stall === 0 && !G.craft.broke, `${craft}: wings level (${worst}°), no stall (${G.craft.stall})`);
+    assert.ok(worst < 2 && G.craft.clEff <= 0.9 * G.craft.polar.clMax + 1e-9, `${craft}: wings level (${worst}°), the CL under 0.9 clMax (${G.craft.clEff})`);
     G.hold(['KeyS', 'KeyD']); let over = 0;
     for (let i = 0; i < 1800; i++) { run(G, 1); over = Math.max(over, G.stats().craft.bank - G.craft.assist.bankDeg); }
-    assert.ok(over < 1 && G.craft.stall === 0 && G.stats().state === 'aloft', `${craft}: the bank held to its limit (${over.toFixed(2)}° over), no stall, still aloft`);
+    assert.ok(over < 1 && G.stats().state === 'aloft', `${craft}: the bank held to its limit (${over.toFixed(2)}° over), still aloft`);
   }
 });
 

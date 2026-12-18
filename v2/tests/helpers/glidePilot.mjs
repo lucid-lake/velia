@@ -1,6 +1,7 @@
 // A scripted pilot for the one flight model's fun bars (sim/glider/glide.js) in still air at 1/60 s. Each flight returns its numbers;
 // nothing here asserts.
-//   fly(craft, ctl, s) → { sinkMs, glide, vEndKmh, vMaxKmh, bankDeg, stallMax }   a fixed input held s seconds from 1500 m
+//   fly(craft, ctl, s) → { sinkMs, glide, vEndKmh, vMaxKmh, bankDeg, clShare }   a fixed input held s seconds from 1500 m (clShare: the
+//                                     highest CL flown over the craft's clMax)
 //   drop(craft, ctl) → { s, vEndKmh }       the time to lose 300 m from 1000 m with ctl held
 //   turn180(craft) → s                      a full bank from level until the heading has turned 180°
 //   dip(craft) → { back, topKmh }           6 s of full dive, then a full pull until the speed is back: the height won back over the
@@ -23,14 +24,14 @@ export function make(craft, y = 1500) {
 
 export function fly(craft, ctl, s) {
   const c = make(craft);
-  let t = 0, d = 0, px = 0, pz = 0, vMax = 0, stallMax = 0;
+  let t = 0, d = 0, px = 0, pz = 0, vMax = 0, clShare = 0;
   while (t < s) {
     M.stepFrame(c, ctl, STILL, NONE, DT); t += DT;
     d += Math.hypot(c.p.x - px, c.p.z - pz); px = c.p.x; pz = c.p.z;
-    vMax = Math.max(vMax, M.airspeed(c)); stallMax = Math.max(stallMax, c.stall);
+    vMax = Math.max(vMax, M.airspeed(c)); clShare = Math.max(clShare, c.clEff / c.polar.clMax);
   }
   const lost = 1500 - c.p.y;
-  return { sinkMs: lost / s, glide: d / Math.max(lost, 0.01), vEndKmh: M.airspeed(c) * 3.6, vMaxKmh: vMax * 3.6, bankDeg: c.bank / DEG, stallMax };
+  return { sinkMs: lost / s, glide: d / Math.max(lost, 0.01), vEndKmh: M.airspeed(c) * 3.6, vMaxKmh: vMax * 3.6, bankDeg: c.bank / DEG, clShare };
 }
 
 export function drop(craft, ctl) {

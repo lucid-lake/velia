@@ -57,8 +57,7 @@ test('the restore: exact where it was, lifted to 30 m over the surface if lower,
   restore(c, snap, () => 0);
   for (const k of ['x', 'y', 'z']) { near(c.p[k], want.p[k], 1e-9, `p.${k}`); near(c.v[k], want.v[k], 1e-9, `v.${k}`); }
   near(c.heading, want.heading, 1e-12, 'heading'); near(c.bank, want.bank, 1e-12, 'bank');
-  assert.equal(c.stall, 0); assert.equal(c.flare, 0); assert.equal(c.latched, false); assert.equal(c.brkT, Infinity); assert.equal(c.ground, false);
-  assert.equal(c.held, Math.abs(want.bank) > 10 * Math.PI / 180 ? want.bank : null, 'a bank past 10° held, as a let-go bar holds it');
+  assert.equal(c.flare, 0); assert.equal(c.ground, false); assert.equal(c.rollRate, 0);
   // the same point under crowns 290 m up: the feet lifted to 30 m over them, the velocity kept
   restore(c, snap, () => 290);
   near(c.p.y - P.footM, 320, 1e-9, 'lifted'); near(c.v.x, want.v.x, 1e-9, 'v kept');
