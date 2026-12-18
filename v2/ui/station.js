@@ -37,7 +37,17 @@ export const stationForm = ({ cockpit = true, rig = true } = {}) => (rig && cock
 // ("a desktop; touch layouts keep theirs"), but its rule caught the touch row too: the 44 px steps sat at opacity 0 with no
 // pointer events, so a tap on "pull in" fell through to the canvas (and on the jib's side onto the thumb's steering zone) and the
 // sheet only drifted with the hand's start ease (56.3° → 58.5° on the phone check). On a touch layout they are always there.
-export const TOUCH_STEPS_CSS = '\n:root[data-input=touch].lk-cockpit .lk-helm .grp[data-w] .stp.row[data-w]{opacity:1;pointer-events:auto}\n';
+export const TOUCH_STEPS_CSS = `\n:root[data-input=touch].lk-cockpit .lk-helm .grp[data-w] .stp.row[data-w]{opacity:1;pointer-events:auto}
+.lk-cockpit .lk-helm .stp.row{
+  border-radius:15px;background:linear-gradient(#5d6874,#202d39 12%,#101821 90%,#52606c);
+  box-shadow:0 2px 6px #0007,0 0 0 1px #0b131c,inset 0 0 0 1px #fff5}
+.lk-cockpit .lk-helm .stp.row button{
+  font:600 10px/1 var(--lk-ui);letter-spacing:.06em;
+  border-radius:13px;background:linear-gradient(#44515f,#172431);color:#fff4db;
+  box-shadow:inset 0 1px 1px #fff4,inset 0 -3px 3px #0005}
+.lk-cockpit .lk-helm .stp.row button:is(:active,.on){
+  color:rgb(var(--lk-amber));background:#101923;box-shadow:inset 0 2px 5px #0009}
+`;
 // The cockpit is shown whole or gone whole (owner, 2026-11-14: "completely show or completely disappear"; a deliberate change from
 // v1, whose Calm HUD left it half dropped: a winch peek sank it to the cap with the wheel faded, a phone kept a faint wheel at 0.35).
 // Target 1 while the Calm HUD's dashboard is up and the cockpit not folded (Full: always), else 0; one eased 0.4 s glide (the fold's
@@ -129,7 +139,9 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
   };
   wheelPad.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button > 0) return;
-    if (!scr.wheel) return;
+    // Each control keeps its first finger until release. Other controls
+    // remain independent so a sailor can steer and trim at once.
+    if (wheelPid != null || !scr.wheel) return;
     wheelPid = e.pointerId; try { wheelPad.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
     wheelArm = arm(e); if (!wheelArm) wheelTake({ x: e.clientX, y: e.clientY });
     e.preventDefault();
@@ -165,7 +177,7 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
     };
     pad.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button > 0) return;
-      if (!scr[side]) return;
+      if (pid != null || !scr[side]) return;
       pid = e.pointerId; try { pad.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
       flyPress[side].press(t, e.clientX, e.clientY, e.pointerType === 'touch');   // a held still finger lets fly (no slop: it never moves)
       armed = arm(e); if (!armed) take({ x: e.clientX, y: e.clientY });
@@ -187,19 +199,35 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
     grps[side].addEventListener('pointerleave', () => grps[side].classList.remove('hov'));
     stps[side].addEventListener('pointerenter', () => grps[side].classList.add('hov'));
     stps[side].addEventListener('pointerleave', () => grps[side].classList.remove('hov'));
+    let stepPid = null;
     for (const b of stps[side].querySelectorAll('button')) {
       const d = +b.dataset.d;
       b.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button > 0) return;
+        if (stepPid != null) return;
+        stepPid = e.pointerId;
         try { b.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
         pend[side] += steps[side].down(d, t * 1000);   // the station's scene clock (update's dt), not the wall clock
         b.classList.add('on'); used('winch'); e.preventDefault(); e.stopPropagation();   // #52: as v1's 38ce01ed (e127e00a's comment had swallowed these)
       });
-      const off = () => { steps[side].up(); b.classList.remove('on'); };
+      // Keyboard and assistive activation generate a click without a
+      // pointer press. A pointer's first step already fired on down.
+      b.addEventListener('click', (e) => {
+        if (e.detail !== 0) return;
+        pend[side] += d * HELM_IN.step;
+        used('winch');
+      });
+      const off = (e) => {
+        if (e.pointerId !== stepPid) return;
+        stepPid = null; steps[side].up(); b.classList.remove('on');
+      };
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, off);
     }
     pad.addEventListener('keydown', (e) => {
-      if (e.code === 'Enter') { flyPend[side] = true; used('winch'); e.preventDefault(); e.stopPropagation(); return; }
+      if (e.code === 'Enter') {
+        if (!e.repeat) { flyPend[side] = true; used('winch'); }
+        e.preventDefault(); e.stopPropagation(); return;
+      }
       if (e.code !== 'ArrowDown' && e.code !== 'ArrowUp') return;
       pend[side] += (e.code === 'ArrowDown' ? 1 : -1) * HELM_IN.step; used('winch'); e.preventDefault(); e.stopPropagation();
     });
@@ -242,9 +270,14 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
       css(grps[side], { x: r.x - 4, y: r.y - 4, w: r.w + 8, h: r.h + 8 });
       const finger = H.dataset.input === 'touch';
       stps[side].classList.toggle('row', finger);
+      for (const button of stps[side].querySelectorAll('button')) {
+        const ease = button.dataset.d === '-1';
+        const label = finger ? (ease ? 'EASE' : 'IN') : (ease ? '▲' : '▼');
+        if (button.textContent !== label) button.textContent = label;
+      }
       if (finger) {
         const bw = 44, gap = 8, rowW = 2 * bw + gap, x = side === 'jib' ? r.x - 6 - rowW : r.x + r.w + 6;
-        stps[side].style.left = `${x - (r.x - 4)}px`; stps[side].style.top = `${r.y + r.h / 2 - bw - (r.y - 4)}px`;
+        stps[side].style.left = `${x - (r.x - 4)}px`; stps[side].style.top = `${r.y + r.h / 2 - bw / 2 - (r.y - 4)}px`;
       } else {
         const sw = Math.max(28, 28 * lay.u), out = side === 'jib' ? r.x + 2 * lay.u : r.x + r.w - sw - 2 * lay.u;
         stps[side].style.left = `${out - (r.x - 4)}px`; stps[side].style.top = `${r.y + r.h / 2 - sw - 11 * lay.u - (r.y - 4)}px`;
@@ -392,7 +425,13 @@ export function createStation({ rig, state, furl = () => 0, hidden = () => false
       const st = sailState({ fill: side === 'main' ? s.mainFill : s.jibFill, stall: side === 'main' ? s.mainStall : s.jibStall, awa: s.apparentWind?.angle, twa: s.trueWind?.angle, furl: furl(), free: !!F[side] });
       if (trimDir[side]) trimAt[side] = t;
       const roOn = t - trimAt[side] < 1;
-      if (roOn) { const d = trimDir[side] || Math.sign(ros[side].dataset.d || 0); if (trimDir[side]) ros[side].dataset.d = String(trimDir[side]); ros[side].innerHTML = `<b>${side.toUpperCase()}</b> ${(+ros[side].dataset.d || d) > 0 ? 'in' : 'out'} · ${Math.round(sheets[side] / DEG)}°`; }
+      if (roOn) {
+        const ro = ros[side], dir = trimDir[side] || Number(ro.dataset.d), angle = Math.round(sheets[side] / DEG);
+        if (dir !== Number(ro.dataset.d) || angle !== Number(ro.dataset.angle)) {
+          ro.dataset.d = String(dir); ro.dataset.angle = String(angle);
+          ro.innerHTML = `<b>${side.toUpperCase()}</b> ${dir > 0 ? 'in' : 'out'} · ${angle}°`;
+        }
+      }
       ros[side].classList.toggle('in', roOn && shown);
       if (st === 'draw' && lastSt[side] && lastSt[side] !== 'draw' && lastSt[side] !== 'off' && t - trimAt[side] < 2 && chimes < CHIMES) { chimes++; cue('chime'); }
       lastSt[side] = st;

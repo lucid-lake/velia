@@ -881,7 +881,17 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       assist?.update(dt, { handHeld: helmHeld || !!hands?.steer, input: helmHeld || !!hands?.steer || !!hands?.pull });   // FREE's hands; a hand on the helm or a steering key cancels it
       if (assist) { const k = assist.assist?.kind ?? pilot?.turning ?? null; B.station({ free: assist.hands, call: k === 'tack' || k === 'gybe' ? k : null }); }   // (the call: the crew's weight stands the helm for it, sim/crewWeight.js)
       if (flat?.on) B.station({ helm: flat.helm, ext: pads.ext.on ? pads.ext.steer : null, main: flat.take(), jib: 0, mainHold: 0, jibHold: 0, fly: { main: false, jib: false } });   // the rings' drags and taps (rad, + = in)
-      else if (station) B.station({ helm: station.steer, ext: pads.ext.on ? pads.ext.steer : null, main: station.take('main'), jib: station.take('jib'), mainHold: station.hold('main'), jibHold: station.hold('jib'), fly: { main: station.takeFly('main'), jib: station.takeFly('jib') } });
+      else if (station) {
+        const main = station.take('main'), jib = station.take('jib');
+        const mainHold = station.hold('main'), jibHold = station.hold('jib');
+        B.station({ helm: station.steer, ext: pads.ext.on ? pads.ext.steer : null, main, jib, mainHold, jibHold,
+          fly: { main: station.takeFly('main'), jib: station.takeFly('jib') } });
+        // Feed the readouts from the same gestures the boat received. Actual
+        // sheet motion alone includes the crew. R/F move the gennaker once up.
+        const jibKeys = (phys.gk?.roll ?? 0) >= 0.5 ? 0 : (hands?.trim?.jib ?? 0);
+        station.trim('main', main || (mainHold + (hands?.pull ?? 0)));
+        station.trim('jib', jib || (jibHold + jibKeys));
+      }
       trimPanel.update(dt); proRecess?.update(dt);
       B.gennakerCrew = { race: !!world.race?.() };   // round 2: the crew's gennaker, no flight in a race
       const s = phys.state;
@@ -909,10 +919,12 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
       sailCourse?.update(dt);   // U15: the tracker, the marks' props
     },
     // after the boat stepped: the station draws the boat's own rudder and sheets, the panel its lit states
-    after(dt, hands = null) {
+    after(dt) {
       controlTips?.update(dt);   // a control that mounts later (the chart dial, MOOR) gets its pill
-      if (!sailing()) { station?.update(dt); panel?.update(dt); thrWord?.update(dt); apHead?.update(); return; }   // Cruise: the station and its panel fade out (dashHidden), no hands
-      if (station) { station.trim('main', hands?.pull ?? 0); station.trim('jib', 0); }
+      if (!sailing()) {   // Cruise: the station and its panel fade out (dashHidden), no hands
+        station?.trim('main', 0); station?.trim('jib', 0);
+        station?.update(dt); panel?.update(dt); thrWord?.update(dt); apHead?.update(); return;
+      }
       station?.update(dt); panel?.update(dt); thrWord?.update(dt); apHead?.update();
       if (!apHead) pilot?.update();   // the phone's Auto: the same pilot rules each frame (the desktop's pad runs them in its update)
       // Sail here home from far off: NAV to the waiting spot, then the harbour pilot from there (a hand on the helm meanwhile: no pilot)
