@@ -95,7 +95,7 @@ function decide(b, fleet, peers, player, surface, side) {
     // Tighten through the weak half of the orbit, relax into the strong half.
     if (b.climb > b.best) { b.best = b.climb; Object.assign(b.core, c.p); }
     b.bank = side * (profile.orbit + .11 * (1 - Math.cos(aim(c, b.core))));
-  } else if (b.slope && c.t < 6.8 && b.state === 'search') {
+  } else if (b.slope && c.t < 4.2 && b.state === 'search') {
     b.bank = limit(wrap(b.course + b.shore * .26 - c.heading), .28);
   } else {
     const turn = b.state === 'search' ? aim(c, b.target) : wrap(b.course + profile.departure - c.heading);
@@ -111,12 +111,12 @@ export function companions({ player, polar, cue, side, seed, lite, makeAir, grou
     // The ramp camera looks down the slope. Enter the valley along its open
     // side first. Tow releases can see the inbound pilot higher in the column.
     const slope = hill && !index;
-    const along = index ? 360 + 90 * offset : slope ? 96 + 19 * offset : 208 + 46 * offset;
+    const along = index ? 360 + 90 * offset : slope ? 82 + 14 * offset : 208 + 46 * offset;
     const aheadX = player.p.x + dx * along, aheadZ = player.p.z + dz * along;
     const shore = slope && ground(aheadX - 80 * dz, aheadZ + 80 * dx) < ground(aheadX + 80 * dz, aheadZ - 80 * dx) ? 1 : -1;
-    const lateral = index ? -124 : slope ? shore * 32 : 76;
+    const lateral = index ? -124 : slope ? shore * 34 : 76;
     const x = aheadX - dz * lateral, z = aheadZ + dx * lateral;
-    const y = Math.max(player.p.y + (index ? 118 : slope ? 42 : 123), surface(x, z) + 66);
+    const y = Math.max(player.p.y + (index ? 118 : slope ? 2 : 123), surface(x, z) + (slope ? 48 : 66));
     if (y - player.p.y > along * .62) continue;
     const inbound = Math.atan2(cue.x - x + player.w.x * 8, z - cue.z - player.w.z * 8);
     const heading = index ? h + .45 : slope ? h + shore * .16 : inbound + (offset - .5) * .65;

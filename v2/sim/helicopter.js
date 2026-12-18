@@ -405,6 +405,8 @@ function poseAtPhase(heli, tracks, p, out) {
 // 720 px tall frame
 export const VIEW = Object.freeze({
   open: Object.freeze({ pitchDeg: -4.4, vfovDeg: 45, aspect: 16 / 9, eyeY: 2.8, H: 720 }),
+  // Surface chase at Ski Run, sampled after the menu handover.
+  swim: Object.freeze({ pitchDeg: -7.2, vfovDeg: 55, aspect: 16 / 9, eyeY: 4.6, H: 720 }),
   berth: Object.freeze({ pitchDeg: -14, vfovDeg: 40, aspect: 16 / 9, eyeY: 4.1, H: 720 }),
 });
 // sailSide: the sails' side of the frame (+1 right of the mast: the wind over the port side; −1 left; 0 none): the mainsail and
@@ -433,12 +435,12 @@ export function inFrame(p, eye, headingDeg, V = VIEW.open, marginDeg = 3, sailSi
 export const BIRTH_PASS = Object.freeze({ minS: 15, maxS: 100, spanS: 150, berthMinS: 55, berthMaxS: 150, hearM: 600, lookYawDeg: 75, lookPitchDeg: 36, besideM: 170, lookM: 260, farM: 1500, minPx: 16, minFrameS: 4, speeds: Object.freeze([1.4]), stepS: 4, probeS: 1, keep: 0.85, nearM: 450 });
 // in play (a retry on a live page): a coarser search, a quarter of the work
 export const PLAY_PASS = Object.freeze({ ...BIRTH_PASS, stepS: 8, probeS: 2 });
-export function birthShift({ x, z, headingDeg = 0, berth = false, sailSide = 0, speed = null }, { tracks, hour = 15, seed = 1, sunsetH = DAY.sunsetH, fleet = FLEET, K = BIRTH_PASS, only = null, frameOnly = false } = {}) {
+export function birthShift({ x, z, headingDeg = 0, swimming = false, berth = false, sailSide = 0, speed = null }, { tracks, hour = 15, seed = 1, sunsetH = DAY.sunsetH, fleet = FLEET, K = BIRTH_PASS, only = null, frameOnly = false } = {}) {
   if (!regularOpen(hour, sunsetH)) return null;
   // a berth: the harbour pilot motors her out of the basin first (≈ 50 s, the camera down at the dock); the pass is timed for the
   // open-water view after it, toward the lake (headingDeg: the open lake's bearing)
   if (berth) K = { ...K, minS: K.berthMinS, maxS: K.berthMaxS, spanS: K.berthMaxS + 40 };
-  const V = VIEW.open, h = headingDeg * DEG, sx = Math.sin(h), sz = -Math.cos(h), q = {};
+  const V = swimming ? VIEW.swim : VIEW.open, h = headingDeg * DEG, sx = Math.sin(h), sz = -Math.cos(h), q = {};
   const cands = [], near = [];
   fleet.forEach((heli, hi) => {
     if (only && !only.includes(hi)) return;
@@ -476,7 +478,12 @@ export function birthShift({ x, z, headingDeg = 0, berth = false, sailSide = 0, 
     const b = Math.min(...pool0.map((c) => Math.abs(c.d - K.lookM))); const pool = pool0.filter((c) => Math.abs(c.d - K.lookM) <= b + 60);
     return pool[Math.floor(h01(seed, 7272) * pool.length)];
   }
-  const best = Math.max(...cands.map((c) => c.score)), pool = cands.filter((c) => c.score >= best * K.keep);
+  // Schedule an existing tour early if the player can still read it.
+  // Don't trade a long, clear view for a tiny, momentary crossing.
+  const best = Math.max(...cands.map(c => c.score));
+  const clear = cands.filter(c => c.score >= best * K.keep);
+  const opening = clear.filter(c => c.t <= 52 && c.px >= 20);
+  const pool = opening.length ? opening : clear;
   const c = pool[Math.min(pool.length - 1, Math.floor(h01(seed, 7272) * pool.length))];
   delete c.score;
   return c;

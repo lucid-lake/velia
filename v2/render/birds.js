@@ -79,7 +79,9 @@ fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v +
   // the body's own parts in the true frame: the tail's fan and pitch, the legs, the fish, the head
   var pb = a.p; var nb = a.n;
   if (abs(kind - ${KIND.tail}.0) < 0.5) {
-    let ang = a.fb.w * pB.z * 0.42; let tp = -pD.y;
+    // Tail tips point down -Z, so +Y rotation would fold the right
+    // vanes toward the midline. Keep adjacent tips overlapping at full fan.
+    let ang = -a.fb.w * pB.z * 0.24; let tp = -pD.y;
     pb = rotX(rotY(pb - tailRoot, ang), tp) + tailRoot; nb = rotX(rotY(nb, ang), tp);
   }
   if (a.fc.y > 0.5) {
@@ -140,9 +142,11 @@ fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v +
     let bars = smoothstep(0.25, 0.75, abs(fract(fv * v.shp.y) - 0.5) * 2.0) * v.shp.z * select(1.0, 0.3, front) * step(0.5, v.shp.y);
     col *= 1.0 - bars * 0.55;
     let rachis = (1.0 - smoothstep(0.02, 0.07, abs(u))) * smoothstep(0.0, 0.1, fv);
-    col = mix(col, col * 1.5 + 0.02, rachis * 0.45);
+    col = mix(col, col * 1.22 + 0.006, rachis * 0.32);
     col *= mix(1.0, 0.82, smoothstep(0.55, 1.0, abs(u) / max(halfW, 0.05)));
-    col *= 0.95 + sin(fv * 150.0 + abs(u) * 30.0) * 0.05;
+    // Darker overlapped edges and a softer, irregular vane grain.
+    let vane = sin(fv * 71.0 + abs(u)*12.0 + sin(fv*19.0));
+    col *= (0.96 + 0.04*vane) * (1.0 - 0.16*smoothstep(0.5,0.98,abs(u)));
   }
   if (abs(kind - ${KIND.body}.0) < 0.5) {
     let g = vec2f(u * 64.0, fv * 36.0); let row = fract(g.y * 0.5) > 0.5;
@@ -155,7 +159,7 @@ fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v +
     let g = vec2f(fv * 46.0, u * 9.0); let row = fract(g.y) > 0.5;
     let cell = fract(vec2f(g.x + select(0.0, 0.5, row), g.y));
     let fringe = smoothstep(0.7, 0.98, cell.y) * (1.0 - smoothstep(0.2, 0.5, abs(cell.x - 0.5)));
-    col = mix(col, col * 1.45 + 0.015, fringe * 0.5);
+    col = mix(col, col * 1.18 + 0.006, fringe * 0.4);
     col *= 0.92 + fract(sin(cell.x + floor(g.x) * 12.9898 + floor(g.y) * 78.233) * 43758.5) * 0.16;
   }
   if (abs(kind - ${KIND.eye}.0) < 0.5) { col = select(select(col, vec3f(0.02), u > 0.86), vec3f(0.004), u < 0.45); }
@@ -166,7 +170,7 @@ fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v +
   let facing = n * sign(dot(n, V) + 1e-6);
   let behind = max(-dot(facing, s), 0.0);
   let pale = dot(select(v.colTop, v.colBot, front), vec3f(0.3, 0.55, 0.15));
-  let kt = select(select(0.0, 0.25, abs(kind - ${KIND.covert}.0) < 0.5), mix(0.35, 1.3, smoothstep(0.05, 0.6, pale)), feather);
+  let kt = select(select(0.0, 0.25, abs(kind - ${KIND.covert}.0) < 0.5), mix(0.19, 0.58, smoothstep(0.05, 0.6, pale)), feather);
   n = normalize(facing + s * behind * kt);
   let nl = max(dot(n, s), 0.0);
   let sh = shadowAt(p, nl);
@@ -177,11 +181,15 @@ fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v +
   // feathers are matte: a weak, broad specular (v1: a plastic's 4 % made a dark eagle's wings read white)
   let isEye = abs(kind - ${KIND.eye}.0) < 0.5; let isFish = abs(kind - ${KIND.fish}.0) < 0.5; let isBill = abs(kind - ${KIND.bill}.0) < 0.5;
   let rough = select(select(select(0.82, 0.55, abs(kind - ${KIND.foot}.0) < 0.5), 0.22, isFish), select(0.38, 0.05, isEye), isEye || isBill);
-  let specI = select(select(0.18, 0.6, isBill), 1.0, isEye || isFish);
+  let specI = select(select(0.045, 0.37, isBill), 1.0, isEye || isFish);
   let hh = normalize(s + V); let a2 = max(rough * rough, 0.002); let a4 = a2 * a2;
   let nh = max(dot(n, hh), 0.0); let dd = nh * nh * (a4 - 1.0) + 1.0;
   let spec = sun * nl * sh * specI * 0.04 * a4 / (PI * dd * dd) * 0.25;
-  let lit = col * E / PI + spec;
+  // Chalk-white feather tips still absorb light. Preserve the bright
+  // corneal glint and wet fish scales while rolling off pale plumage.
+  let plumage = feather || abs(kind - ${KIND.body}.0) < 0.5 || abs(kind - ${KIND.covert}.0) < 0.5;
+  let pigment = select(col, col / (1.0 + 0.78 * col), plumage);
+  let lit = pigment * E / PI + spec;
   return vec4f(throughAir(lit, v.pos.xy, p), 1.0);
 }`;
 

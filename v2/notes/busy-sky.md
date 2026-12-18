@@ -75,3 +75,15 @@ The automatic marina exit reached the climb at the 56-second sample, drift at 95
 Keep the current fleet cap until GPU timing is available. Adding another aircraft type requires a slot budget, a representative route where the player can see it, and a repeat of the matched runs with all slots occupied. Check buffer release and a delayed model response across a scene change. A renderer failure must leave navigation and avoidance intact.
 
 After the refactor, 649 targeted regression tests, 11 WebGPU traffic checks and six R44 encounter checks passed. The production build emitted the R44 and all three detail levels for both balloon and tender. The existing duplicate tokens stylesheet and large bundle warnings remain.
+
+## Player visibility and the second camera review
+
+Use ordinary starts, menus, HUD and chase views to decide where to spend detail. At Ski Run the same morning balloon sits on the right of the sailor’s mast and to the left of Tessie’s head. The two boats in the world must stay independent. At a switch, the active player can initiate a nearby departure, but an existing recovery boat keeps its location. A submerged player cannot request a new tour sight line. The first daytime tour uses the surface swimmer’s heading and lens when she starts at the surface. From comparable tracks prefer a pass inside 52 seconds and at least 20 projected pixels at 720p. Existing courses, flight hours, berth exits and offscreen approach rules still apply.
+
+At the Fannette ramp the first wing launches down the open side with at least 48 m of terrain clearance. It begins seeking lift after 4.2 seconds if still searching. The earlier bank shows the wing surface against trees. The higher pilot retains a separate path. A late pilot, a different camera, other weather or a change of course can miss either aircraft.
+
+The page test samples the ordinary opening camera six seconds into play. It checks projected position and approximate size. Inspect the real frame too. These estimates cannot detect an edge-on wing, tree cover or a sail crossing the line of sight.
+
+For a future activity picker, call the helicopter plug-in’s locations() on demand. It returns copies of the currently active club wings, tender, unfolded balloon and tour aircraft, including metre positions, headings in radians and activity phase. A balloon position is its basket. IDs are local to the current scene. Resolve the location again before acting. Birds retain their own simulation. No picker, teleport, extra aircraft or new camera control is enabled by this change.
+
+The recovery skipper steers toward the projected hull centre on the drift line. Yaw acceleration is limited, with differential thrust available on a reversal. At the same dawn lens, the older boat repeatedly turned across the camera. The new sample spans about 1.4 degrees from seconds 1 to 4.5. The graphics pass separates the sewn envelope from hull paint, roof shade and glass, reduces hard highlights on the R44 and corrects the direction of the tail fan on the bird rig. The cabin and deck crew remain simplified at close range. The hull still lacks a dedicated reflected image.

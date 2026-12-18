@@ -9,7 +9,7 @@
 //   HP.fill(eye, sunElevDeg, { race, view })   once a frame (view: the view matrix, the sound's pan);   HP.draw(pass, c)   HP.drawRotors(pass, c)   HP.lights(out, o, opts)   HP.stats()
 //   HP.gliderPass(at) / HP.glider(pose)   the glider's pass below her in her first half minute
 import { buildTracks, createHelicopters, flybyTrack, parseHeli, DAY } from '../sim/helicopter.js';
-import { createSkyActivity } from './skyActivity.js';
+import { createSkyActivity, skyLocations } from './skyActivity.js';
 import { createHeliRender } from '../render/helicopter.js';
 import { createBurner, createHeliSound } from './helicopter-sound.js';
 import { createHeliGlance } from '../sim/heliGlance.js';
@@ -27,6 +27,7 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
   let S = null, flybyAt = null, tracks = null, sound = null, burner = null, active = true, lastEye = [0, 0, 0], held = false, berthAt = null, steadyT = 0, steadyH = null, retryT = 0, tries = 0;
   const self = {
     traffic: ['auto','on','lite'].includes(opt.mode) ? createSkyActivity(tier !== 'full') : null,
+    locations() { return active && self.on ? skyLocations(self.traffic, self.fleet) : []; },
     get fleet() { return S?.helis ?? []; },
     on: true,   // the harness's A/B (hook.heli.on)
     get sim() { return S; }, get tracks() { return tracks; }, render: R, opt,

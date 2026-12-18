@@ -1,4 +1,4 @@
-import { createTraffic, SKY_LAYOUT, SKY_FLOATS, SKY_START, STRIDE } from './skyTraffic.js';
+import { SURFACE, createTraffic, SKY_LAYOUT, SKY_FLOATS, SKY_START, STRIDE } from './skyTraffic.js';
 // The sightseeing helicopters' drawing (v2/sim/helicopter.js, v2/render/helicopterMesh.js): two pipelines,
 //   'heli-solid'  lit, opaque: the body (one draw a helicopter: the LOD for its distance). White paint under a clear coat (the sky's
 //                 mirror at a grazing view, the sun's sharp highlight), the livery's swept stripe (deep red and navy; the second
@@ -106,7 +106,7 @@ fn paint(world: vec3f, n: vec3f, alb: vec3f, rough: f32, cc: f32, ao: f32, sh: f
   let nv = max(dot(n, V), 0.0); let fc = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
   let R = reflect(-V, n);
   let base = ggxSpec(n, V, s, rough, vec3f(0.04)) * eSun * (1.0 - cc);
-  let coat = (envAt(R) * fc * mix(0.35, 1.0, ao) + ggxSpec(n, V, s, 0.07, vec3f(0.04)) * eSun) * cc;
+  let coat = (envAt(R) * fc * mix(0.35, 1.0, ao) + ggxSpec(n, V, s, 0.23, vec3f(0.04)) * eSun) * cc;
   return diff * (1.0 - fc * cc) + base + coat;
 }
 // metal: the skids' dull aluminium, the head's steel
@@ -133,17 +133,49 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
   let aa = max(length(fwidth(lp)), 1e-4);   // a pixel's size on the skin (m)
   sunVis = shadowAt(v.world, abs(dot(n,sW))) * crestLit(v.world,sW) * cloudSunAt(v.world,sW);
   if (v.slot >= 256u) {
-    let cloth = smoothstep(3.55, 7.0, v.world.y - HI[ib+1u].w);
-    let back = max(-dot(sW,n),0.0) * 0.32 * cloth;
-    let fire = p3.x * cloth * exp(-0.17 * max(0.0, v.world.y - HI[ib+1u].w - 6.0));
-    let light = ambientAt(n) + sunPerp() * (max(dot(sW,n),0.0) + back);
-    return finish(lp * (light / PI + fire * vec3f(14.0,5.0,0.6)), v.pos.xy, v.world);
+    // Reconstruct object metres so seams and weathering travel with the model.
+    let q = v.world - vec3f(HI[ib].w, HI[ib+1u].w, HI[ib+2u].w);
+    let local = q.x*r0 + q.y*r1 + q.z*r2;
+    let direct = sunPerp();
+    let diffuse = max(dot(sW,n),0.0);
+    var radiance = lp * (ambientAt(n) + direct * diffuse) / PI;
+    if (p3.z == ${f(SURFACE.balloon)}) {
+      if (local.y > 3.55) {
+        // 24 sewn gores. Tapes interrupt transmission, tangential folds
+        // vary the density, and burner light falls off above the throat.
+        let az = atan2(local.z,local.x);
+        let fold = abs(sin(12.0 * az));
+        let seam = 1.0 - smoothstep(0.015,0.12,fold);
+        let weave = hn3(local * vec3f(1.4,4.0,1.4));
+        let fabric = lp * (0.54 + 0.11*fold + 0.09*weave - 0.14*seam);
+        let back = max(-dot(sW,n),0.0) * (0.17 - 0.11*seam);
+        let fire = p3.x * exp(-0.28 * abs(local.y - 5.6));
+        radiance = fabric * ((ambientAt(n) + direct*(diffuse+back))/PI + fire*vec3f(4.2,1.25,0.24));
+      } else {
+        radiance *= 0.53 + 0.15*smoothstep(0.0,1.2,local.y);
+      }
+    } else if (p3.z == ${f(SURFACE.tender)}) {
+      // Cabin roof at 3.22 m. Project its overhang onto the windows
+      // and working deck, then darken the wet band at the waterline.
+      let roof = local.xz + sL.xz * max(3.22-local.y,0.0) / max(sL.y,0.04);
+      let edge = abs(roof + vec2f(0.0,3.27)) - vec2f(2.12,2.225);
+      let shade = (1.0-smoothstep(-0.12,0.12,max(edge.x,edge.y))) * (1.0-step(3.22,local.y));
+      let wet = 1.0-smoothstep(0.0,0.45,local.y);
+      let wear = hn3(local*vec3f(7.0,1.4,7.0));
+      let paintAlbedo = lp * (0.54 + 0.09*wear - 0.23*wet);
+      let occlusion = 0.72 + 0.28*smoothstep(1.14,1.75,local.y);
+      radiance = paintAlbedo*(ambientAt(n)*occlusion + direct*diffuse*(1.0-0.86*shade))/PI;
+      if (local.y > 2.12 && local.y < 3.2 && local.z < -1.26 && lp.r < 0.06 && lp.b > lp.r*2.0) {
+        radiance = radiance*0.32 + envAt(reflect(-V,n))*(0.035+0.12*pow(1.0-abs(dot(n,V)),4.0));
+      }
+    }
+    return finish(radiance, v.pos.xy, v.world);
   }
   let kD = 1.0 - smoothstep(60.0, 180.0, dist);   // the fine detail (rivets, handles) up close only
   let lo = hn3(lp * 2.1); let hi = hn3(lp * 23.0);
   let trim = select(vec3f(0.36, 0.03, 0.028), vec3f(0.022, 0.05, 0.15), liv);   // the main stripe: deep red (the second: navy)
   let trim2 = select(vec3f(0.022, 0.05, 0.15), vec3f(0.36, 0.03, 0.028), liv);  // the pinstripe: navy (red)
-  let white = vec3f(0.80, 0.80, 0.78);
+  let white = vec3f(0.56, 0.55, 0.51);
   var col = vec3f(0.0);
   // the near hull: seen from inside (through the far window), its lining; from outside, the windows open (the glass is drawn over)
   if (v.slot == ${SLOT.hull}u) {
@@ -152,7 +184,7 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
   }
   switch (v.slot) {
     case ${SLOT.body}u, ${SLOT.red}u, ${SLOT.hull}u: {
-      var alb = white * (0.985 + 0.015 * hi); var ao = 1.0;
+      var alb = white * (0.94 + 0.04 * lo + 0.02 * hi); var ao = 1.0;
       let P = profAt(lp.z); let ax = abs(lp.x);
       let onBoom = lp.z > 2.95; let boomY = mix(1.83, 1.985, clamp((lp.z - 2.95) / 3.17, 0.0, 1.0));
       if (v.slot == ${SLOT.red}u) {
@@ -229,11 +261,11 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
       let gK = select(smoothstep(-pw, pw, pane), 0.0, v.slot == ${SLOT.hull}u);
       let sealK = smoothstep(-0.03 - pw, -0.03 + pw, pane) * (1.0 - gK);
       alb = mix(alb, vec3f(0.025, 0.025, 0.027), sealK);
-      col = paint(v.world, n, alb, mix(0.42, 0.6, sealK), mix(0.75, 0.1, sealK), ao, 1.0);
+      col = paint(v.world, n, alb, mix(0.54, 0.7, sealK), mix(0.22, 0.04, sealK), ao, 1.0);
       if (gK > 0.0) {
         let nv = max(dot(n, V), 0.0); let fr = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
         let inside = vec3f(0.02, 0.022, 0.024) * (ambientAt(vec3f(0.0, 1.0, 0.0)) / PI) * 2.0;   // the cabin's average (the mid and far LODs)
-        let gl = envAt(reflect(-V, n)) * fr + inside * GLASS_TINT * (1.0 - fr) + ggxSpec(n, V, sW, 0.03, vec3f(0.04)) * sunPerp();
+        let gl = envAt(reflect(-V, n)) * fr + inside * GLASS_TINT * (1.0 - fr) + ggxSpec(n, V, sW, 0.12, vec3f(0.04)) * sunPerp();
         col = mix(col, gl, gK);
       }
     }
@@ -259,8 +291,8 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
     }
     case ${SLOT.metal}u, ${SLOT.shoe}u: {   // the skids and tubes: dull aluminium (a polished strip on top); the wear shoes darker
       let sh = cabinShadow(lp + n * 0.01, sL);
-      let a = select(vec3f(0.62, 0.63, 0.64) * (0.85 + 0.15 * lo), vec3f(0.18, 0.18, 0.19), v.slot == ${SLOT.shoe}u);
-      col = metalShade(v.world, n, a, select(0.42, 0.6, v.slot == ${SLOT.shoe}u), mix(0.75, 1.0, smoothstep(0.2, 0.5, lp.y)), sh);
+      let a = select(vec3f(0.32, 0.33, 0.34) * (0.85 + 0.15 * lo), vec3f(0.18, 0.18, 0.19), v.slot == ${SLOT.shoe}u);
+      col = metalShade(v.world, n, a, select(0.59, 0.72, v.slot == ${SLOT.shoe}u), mix(0.75, 1.0, smoothstep(0.2, 0.5, lp.y)), sh);
     }
     case ${SLOT.lamp}u: {   // the lamps' lenses: red, green, white; lit at night, the beacon flashing
       let red = (lp.z > 3.0 && lp.z < 4.0) || (lp.x < -0.2 && lp.z > -1.0 && lp.z < 1.0);
@@ -283,7 +315,7 @@ fn finishClear(rgb: vec3f, a: f32, px: vec2f, world: vec3f) -> vec4f { var Tair 
 // chord is wide for its radius, faint at the tip), on a faint disc (the blades' time-average); the frame's fans step 41° a frame,
 // so the disc flickers with blade like real footage. The tail rotor turns 2.4 times its own half-turn in an exposure: a smooth disc,
 // its blades' stripes blurred into rings. Seen edge on, a translucent disc thickens (the light's path through it, Beer's law) and
-// the blades' semi-gloss tops mirror the sky (Fresnel, never under 8 %): the disc reads over dark ground and as a bright line
+// the blades' semi-gloss tops mirror the sky (a muted, broad reflection): the disc reads over dark ground and as a bright line
 // edge on, never vanishes
 const MAIN_SHUTTER: f32 = ${f(408 / 60 * 2 * Math.PI / 60)};
 // the share of an exposure (sweep S rad) during which a blade of angular width w covered a point d rad behind its leading edge
@@ -305,7 +337,7 @@ fn rotorCover(th: f32, ang: f32, r: f32, chord: f32, S: f32, px: f32) -> f32 {
     if (lp.z > 0.95 || paneIn(lp, profAt(lp.z)) <= 0.0) { discard; }
     var n = normalize(v.n); if (dot(n, V) < 0.0) { n = -n; }
     let nv = max(dot(n, V), 0.0); let fr = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
-    let refl = envAt(reflect(-V, n)) * fr + ggxSpec(n, V, s, 0.03, vec3f(0.04)) * sunPerp();
+    let refl = envAt(reflect(-V, n)) * fr + ggxSpec(n, V, s, 0.12, vec3f(0.04)) * sunPerp();
     let ga = fr + (1.0 - fr) * 0.22;
     return finishClear(refl, ga, v.pos.xy, v.world);
   }
@@ -339,7 +371,7 @@ fn rotorCover(th: f32, ang: f32, r: f32, chord: f32, S: f32, px: f32) -> f32 {
   let n = select(-nW, nW, dot(nW, V) > 0.0);
   let fr = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
   let col = alb / PI * (ambientAt(n) + sunPerp() * max(dot(n, s), 0.0))
-    + envAt(reflect(-V, n)) * max(fr, 0.08) + ggxSpec(n, V, s, 0.3, vec3f(0.04)) * sunPerp() * 0.6;
+    + envAt(reflect(-V, n)) * (0.025 + 0.14 * fr) + ggxSpec(n, V, s, 0.55, vec3f(0.04)) * sunPerp() * 0.28;
   return finishClear(col * a, a, v.pos.xy, v.world);
 }`;
 

@@ -3,6 +3,30 @@ import { harness, SEEN } from './lib/harness.mjs';
 
 const h = await harness();
 const q = 'seed=1&quality=high&attract=0&fv=1&once=0&chatter=0&mute=1&stage=off&cinema=0&heli=1';
+// Measure the normal chase lens without a film pose. A projected span is
+// an upper bound for a banking wing. Inspect terrain and HUD in the stills.
+async function sightline(t, kind, span, height) {
+  return t.page.evaluate(({ kind, span, height }) => {
+    const { heli, camera: { eye, fwd, fov } } = window.__velia;
+    const p = heli.locations().find(row => row.kind === kind);
+    if (!p) return null;
+    const x = p.x - eye[0], y = p.y + height - eye[1], z = p.z - eye[2];
+    const d = x*fwd[0] + y*fwd[1] + z*fwd[2];
+    if (d <= 0) return null;
+    const focal = 360 / Math.tan(fov * Math.PI / 360);
+    const flat = Math.hypot(fwd[0], fwd[2]);
+    const right = (z*fwd[0] - x*fwd[2]) / flat;
+    const up = (y - d*fwd[1]) / flat;
+    return { x: 640 + right*focal/d, y: 360 - up*focal/d, pixels: span*focal/d };
+  }, { kind, span, height });
+}
+async function checkView(t, hero) {
+  const wing = hero === 'glider';
+  const p = wing ? await sightline(t, 'glider', 9.9, 0) : await sightline(t, 'balloon', 18.7, 18.6);
+  h.check(p && p.x > 180 && p.x < 1080 && p.y > 48 && p.y < 550 && p.pixels > (wing ? 36 : 48),
+    hero + ' opening view ' + JSON.stringify(p));
+}
+
 try {
   for (const air of [true,false]) {
     const route = air ? '&birth=fannette&hour=15&wind=2' : '&birth=ski-run&hour=6.3&windspeed=1.5&winddir=235';
@@ -24,6 +48,7 @@ try {
         await p.evaluate(()=>window.__velia.played.get('glider').runNow());
       }
       await t.sailFor(6);
+      if (enabled) await checkView(t, air ? 'glider' : 'sail');
       if (enabled && process.env.SKY_SHOTS) await p.screenshot({path:'renders/sky/'+(air?'hill-final':'boat-final')+'.png'});
       const sample=await p.evaluate(async()=>{
         const v=window.__velia, g=v.played.get('glider'), gpu=[];
@@ -50,4 +75,19 @@ try {
       await t.close();
     }
   }
+  const t = await h.boot({
+    viewport: [1280,720], query: q + '&birth=ski-run&hour=6.3&windspeed=1.5&winddir=235',
+    person: true, settings: SEEN, ready: () => document.getElementById('lk-load')?.dataset.state === 'home',
+  });
+  await t.pause(1000);
+  await t.page.click('#lk-load .lk-ledger [data-vb=tessie]');
+  await t.pause(400);
+  await t.page.click('#lk-load .lk-links .lk-go');
+  await t.until(() => window.__velia.played.as === 'tessie' && document.getElementById('lk-load')?.dataset.state === 'gone',
+    null, { what: 'Tessie on the surface', within: 100, alsoWall: true, step: .25 });
+  await t.sailFor(6);
+  await checkView(t, 'tessie');
+  if (process.env.SKY_SHOTS) await t.page.screenshot({ path: 'renders/sky/tessie-final.png' });
+  h.check(!t.errors.length && await t.page.evaluate(() => !window.__velia.errors.length), 'surface view without errors');
+  await t.close();
 } finally { await h.done(); }

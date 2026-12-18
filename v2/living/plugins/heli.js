@@ -13,6 +13,14 @@ const heliCardUp = () => { const r = globalThis.document?.getElementById?.('lk-l
 // the player's start for the first pass: where the boat is and the way the camera will look (a berth: toward the open lake, where the
 // harbour pilot takes her), the sails' side of the frame (the wind over the starboard side: the sails to port, the frame's left)
 const heliBirth = (c, first, out = false) => {
+  // The swimming camera follows the nose, often 150 m from the sailboat.
+  // Use that sight line for the opening tour. No sail covers this frame.
+  if (c.player?.as === 'tessie') {
+    const p = c.player.pose();
+    if (p && p.depth <= 1) return { x: p.x, z: p.z, headingDeg: p.heading * 180 / Math.PI,
+      speed: .5, berth: false, sailSide: 0, swimming: true };
+    return null;
+  }
   const s = c.B?.state; if (!s) return null;
   const sp = first && c.sailBirth ? c.startPose : null, x = sp ? sp.x : s.x, z = sp ? sp.z : s.z;
   const berth = !out && !!(c.B?.sea?.berthed ?? sp?.berth), lake = CURRENT_WATERS.terrain?.lakeCentre ?? [x, z - 1000];
@@ -43,7 +51,7 @@ export const HELI = {
     // placed again for where and when the player sets out
     'sim.living': (h, c, dt) => {
       if (!c.P.headless && heliCardUp()) { h.hold(); return; }
-      const s = c.B?.state;
+      const s = c.player?.as === 'tessie' ? c.player.pose() : c.B?.state;
       h.traffic?.step(c, dt);
       h.post(dt, { hour: c.clock.hour, rate: (c.clock.rate ?? 0) * (c.P.speed ?? 1), player: s ? { x: s.x, z: s.z, heading: s.heading ?? 0 } : null });
     },

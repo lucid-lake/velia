@@ -298,3 +298,15 @@ test('the plug-in: the flyby drawn near the boat (a body and a rotor draw, the n
 test('the routes name no operator, no registration: plain place names only', () => {
   for (const r of Object.values(ROUTES)) assert.ok(!/helicopters?\b.*(inc|llc)|N\d{3,5}[A-Z]{0,2}\b/i.test(r.name), r.name);
 });
+
+test('readable morning and afternoon tours use the opening minute when the existing track allows', () => {
+  const starts = [
+    STARTS.fannette,
+    { x: 11833, z: -851, speed: 2, headingDeg: 124, sailSide: -1 },
+    { x: 11735, z: -738, speed: .5, headingDeg: 124, swimming: true },
+  ];
+  for (const start of starts) for (let seed = 0; seed < 6; seed++) {
+    const q = birthShift(start, { tracks: T, hour: seed % 2 ? 15 : 10, seed });
+    assert.ok(q && q.t >= 15 && q.t <= 52 && q.px >= 20 && q.frameS >= 4, JSON.stringify(q));
+  }
+});

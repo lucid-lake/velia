@@ -11,6 +11,27 @@ const departures = [
 ];
 const distance = (p, site) => Math.hypot(p.x - site.startX, p.z - site.startZ);
 
+// On-demand locations for the chart or an activity picker. Copy poses,
+// never expose mutable simulation records or wake trails to a consumer.
+export function skyLocations(traffic, fleet) {
+  const rows = [];
+  function add(id, kind, p, phase) {
+    rows.push({ id, kind, x: p.x, y: p.y, z: p.z, heading: p.heading, phase });
+  }
+  const sortie = traffic?.balloon;
+  if (sortie?.on) {
+    add('recovery', 'tender', sortie.boat, sortie.phase);
+    if (!sortie.folded) add('sierra', 'balloon', sortie.basket, sortie.phase);
+  }
+  for (const p of traffic?.flight?.peers ?? []) {
+    if (p.on) add('club-' + p.index, 'glider', p.pose, p.state);
+  }
+  for (const h of fleet) {
+    if (h.pose.on && h.flight !== 'enc') add(h.id, 'helicopter', h.pose, h.flight);
+  }
+  return rows;
+}
+
 function lakeConditions(c, site) {
   let marks = [], last = -Infinity;
   function blocked(x, z, radius) {
@@ -67,10 +88,14 @@ export function createSkyActivity(lite) {
       if (!boat || c.regatta?.on) return;
       if (!sortie) {
         if (hour > DAWN.lastLaunch) return;
-        site ??= departures.find(d => distance(boat, d) < 360);
+        // A dive or flight may start away from the unattended boat.
+        // Pick once from the real departure sites. Never relocate a live sortie.
+        const hero = c.player?.played ? c.player.pose() : boat;
+        if (!hero) return;
+        site ??= departures.find(d => distance(hero, d) < 360);
         if (!site) return;
         // The berth camera looks straight down until the pilot clears the dock.
-        if (distance(boat, site) < site.exitM && !c.plugins.get('glider')?.play?.active) return;
+        if (distance(hero, site) < site.exitM && !c.player?.played) return;
         sortie = balloon(lakeConditions(c, site));
       }
       sortie.step(dt, hour);

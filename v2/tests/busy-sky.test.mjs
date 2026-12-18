@@ -113,3 +113,22 @@ test('the same ramp flight at 30, 60 and 120 Hz integrates identically', () => {
   assert.deepEqual(flown(30), flown(60));
   assert.deepEqual(flown(120), flown(60));
 });
+
+test('tender holds its line through launch gusts and can turn under twin thrust after a reversal', () => {
+  for (const hz of [10, 60, 120]) for (const reversal of [false, true]) {
+    let t = 0;
+    const b = balloon({ ...open, wind() {
+      const angle = t < 3 ? 0 : reversal ? Math.PI : .09 * Math.cos(t * 2);
+      return { vx: 1.6 * Math.sin(angle), vz: -1.6 * Math.cos(angle) };
+    } });
+    for (let i = 0; i < 180 * hz; i++) {
+      t = i / hz;
+      const boat = b.state.boat, rate = boat.yawRate;
+      b.step(1 / hz, 6.3);
+      assert.ok(Math.abs(boat.yawRate) <= .115);
+      assert.ok(Math.abs(boat.yawRate - rate) * hz < .043);
+      if (!reversal && t < 12) assert.ok(Math.abs(boat.heading) < .08);
+    }
+    assert.equal(b.state.phase, 'packed');
+  }
+});

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setImmediate as flush } from 'node:timers/promises';
-import { createSkyActivity, tenderOf } from '../living/skyActivity.js';
-import { createTraffic, SKY_FLOATS, SKY_LAYOUT, SKY_START, STRIDE } from '../render/skyTraffic.js';
+import { createSkyActivity, skyLocations, tenderOf } from '../living/skyActivity.js';
+import { createTraffic, SURFACE, SKY_FLOATS, SKY_LAYOUT, SKY_START, STRIDE } from '../render/skyTraffic.js';
 
 const eye = [0, 0, 0];
 const pose = { x: 0, y: 10, z: -30, heading: 0 };
@@ -111,6 +111,8 @@ test('the maximum scene fits the shared buffer and never writes a tour record', 
   assert.equal(render.stats.calls, SKY_LAYOUT.wings + SKY_LAYOUT.sortie);
   assert.equal(SKY_START + render.stats.calls * STRIDE, data.length);
   assert.ok(data.subarray(0, SKY_START).every(x => x === 17));
+  const surfaces = Array.from({ length: render.stats.calls }, (_, i) => data[SKY_START + i * STRIDE + 14]);
+  assert.deepEqual(surfaces, [0, 0, SURFACE.tender, 0, SURFACE.balloon, 0]);
   const draws = [];
   render.draw({ setVertexBuffer() {}, draw(n, k, first, id) { draws.push(id); } }, { calls: 0, triangles: 0 });
   assert.deepEqual(draws, [4, 5, 6, 7, 8, 9]);
@@ -119,4 +121,35 @@ test('the maximum scene fits the shared buffer and never writes a tour record', 
   assert.equal(device.live.size, SKY_LAYOUT.sortie);
   render.update(null, data, null);
   assert.equal(device.live.size, 0);
+});
+
+test('locations follow live actors, ignore film passes and cannot move a real aircraft', () => {
+  const s = scene();
+  const h = { id: 'A', flight: 'eb', pose: { ...pose, on: true } };
+  s.flight = { peers: [{ index: 0, on: true, pose, state: 'circle' }, { index: 1, on: false }] };
+  const rows = skyLocations(s, [h, { ...h, flight: 'enc' }]);
+  assert.deepEqual(rows.map(r => r.kind), ['tender', 'balloon', 'glider', 'helicopter']);
+  rows.at(-1).x += 500;
+  assert.equal(h.pose.x, 0);
+  s.balloon.folded = true;
+  s.flight = null;
+  h.pose.on = false;
+  assert.deepEqual(skyLocations(s, [h]).map(r => r.kind), ['tender']);
+});
+
+test('Tessie can find a launch away from the sailboat, switching heroes cannot move it', () => {
+  const traffic = createSkyActivity(false);
+  const c = {
+    player: { played: true, pose: () => ({ x: 11737, z: -737 }) },
+    plugins: new Map(), B: { state: { x: 210, z: 50 }, t: 1 }, clock: { hour: 6.3 }, P: {},
+    terrain: { field: { height: () => -40 } }, water: { heightAt: () => 0 },
+    windField: { sample: () => ({ vx: 1, vz: 0 }) },
+  };
+  traffic.step(c, .1);
+  const departure = traffic.balloon;
+  assert.equal(departure.phase, 'inflate');
+  c.player.played = false;
+  traffic.step(c, .1);
+  assert.equal(traffic.balloon, departure);
+  assert.equal(departure.boat.x, 11942);
 });

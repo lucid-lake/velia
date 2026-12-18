@@ -63,9 +63,11 @@ export const SKY_START = SKY_LAYOUT.tours * STRIDE;
 export const SKY_FLOATS = SKY_START + (SKY_LAYOUT.wings + SKY_LAYOUT.sortie) * STRIDE;
 const LEVELS = ['-mid', '-far', ''];
 const WING_KEYS = Array.from({ length: SKY_LAYOUT.wings }, (_, i) => 'wing' + i);
+// Instance lane z selects the local material model without another draw.
+export const SURFACE = Object.freeze({ wing: 0, tender: 1, balloon: 2 });
 const ASSEMBLIES = [
-  { name: 'tender', actor: 'boat', crew: 'deckhands', range: 1850 },
-  { name: 'sierra', actor: 'basket', crew: 'passengers', range: 3400 },
+  { name: 'tender', actor: 'boat', surface: SURFACE.tender, crew: 'deckhands', range: 1850 },
+  { name: 'sierra', actor: 'basket', surface: SURFACE.balloon, crew: 'passengers', range: 3400 },
 ];
 
 function distance(eye, p) {
@@ -163,7 +165,7 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
     }
   }
 
-  function add(inst, mesh, p, heat = 0, inflation = 1) {
+  function add(inst, mesh, p, surface = SURFACE.wing, heat = 0, inflation = 1) {
     if (!mesh?.vb) return;
     const offset = SKY_START + list.length * STRIDE;
     if (offset + STRIDE > Math.min(inst.length, SKY_FLOATS)) {
@@ -173,6 +175,7 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
     poseRows({ x: p.x, y: p.y, z: p.z, yaw: -p.heading, pitch: p.pitch ?? 0, roll: -(p.bank ?? 0) }, inst, offset);
     inst[offset + 12] = heat;
     inst[offset + 13] = inflation;
+    inst[offset + 14] = surface;
     list.push(mesh);
     stats.calls++;
     stats.triangles += mesh.count / 3;
@@ -184,7 +187,7 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
     if (d > range) return;
     const airborne = actor === 'basket';
     if (airborne && sortie.folded) {
-      if (d < 300 && !lite) add(inst, request('stowed'), p);
+      if (d < 300 && !lite) add(inst, request('stowed'), p, part.surface);
       return;
     }
     const level = levelFor(d, levels.get(name), lite);
@@ -197,8 +200,8 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
       }
     }
     if (!mesh) return;
-    if (airborne) add(inst, mesh, p, sortie.heat, sortie.inflation);
-    else add(inst, mesh, p);
+    if (airborne) add(inst, mesh, p, part.surface, sortie.heat, sortie.inflation);
+    else add(inst, mesh, p, part.surface);
     if (level === '' && mesh.key === name) add(inst, request(crew), p);
   }
 

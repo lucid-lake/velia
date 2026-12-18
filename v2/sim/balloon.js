@@ -46,7 +46,7 @@ function moveBoat(boat, trail, dt) {
 }
 
 export function balloon({ x, z, depth, wind, blocked, wet, waves, rate = () => 0 }) {
-  const boat = { x, y: 0, z, heading: 0, v: 0 };
+  const boat = { x, y: 0, z, heading: 0, v: 0, yawRate: 0 };
   const basket = { x, y: DECK.height, z: z + DECK.aft, heading: 0 };
   const state = { on: false, boat, basket, phase: 'waiting', heat: 0, inflation: 0, folded: true };
   // Don't copy the wake history into each telemetry snapshot.
@@ -95,6 +95,8 @@ export function balloon({ x, z, depth, wind, blocked, wet, waves, rate = () => 0
   }
 
   function gather(dt) {
+    boat.yawRate *= Math.exp(-dt / 1.2);
+    boat.heading += boat.yawRate * dt;
     boat.v = Math.max(0, boat.v - dt);
     if (boat.v > 0) moveBoat(boat, emitter.trail, dt);
     onDeck();
@@ -105,16 +107,29 @@ export function balloon({ x, z, depth, wind, blocked, wet, waves, rate = () => 0
     }
   }
 
-  // Pursue the basket with the stern deck, leaving braking room ahead.
+  // Steer the hull centre to a point ahead of the basket on its drift
+  // line. Steering on the actual stern error gives positive feedback:
+  // a turn to starboard swings the stern to port and demands more helm.
   function pursue(dt) {
-    const dx = basket.x - boat.x + DECK.aft * Math.sin(boat.heading);
-    const dz = basket.z - boat.z - DECK.aft * Math.cos(boat.heading);
-    const ax = vx + .45 * dx, az = vz + .45 * dz;
-    const turn = Math.hypot(ax, az) < .05 ? 0 : wrap(Math.atan2(ax, -az) - boat.heading);
-    boat.heading += clamp(turn, -dt * .28, dt * .28);
+    const drift = Math.hypot(vx, vz);
+    const course = drift > .18 ? Math.atan2(vx, -vz) : boat.heading;
+    const dx = basket.x + DECK.aft * Math.sin(course) - boat.x;
+    const dz = basket.z - DECK.aft * Math.cos(course) - boat.z;
+    const ax = vx + .24 * dx, az = vz + .24 * dz;
+    const turn = wrap(Math.atan2(ax, -az) - boat.heading);
+    // No helm authority at rest. Limit both rudder response and yaw
+    // acceleration, including a gust reversal just after liftoff.
+    // Counter-rotate the twin drives only if the drift has reversed.
+    // Otherwise a stopped hull with a target behind could never restart.
+    const pivot = drift > .35 && Math.abs(turn) > 1.35 && state.phase !== 'divert';
+    const limit = Math.min(.115, Math.max(pivot ? .09 : 0, boat.v / 18));
+    const demand = clamp(turn * .65, -limit, limit);
+    const response = (demand - boat.yawRate) * (1 - Math.exp(-dt / 1.2));
+    boat.yawRate += clamp(response, -.042 * dt, .042 * dt);
+    boat.heading += boat.yawRate * dt;
     const aheadX = boat.x + Math.sin(boat.heading) * 24, aheadZ = boat.z - Math.cos(boat.heading) * 24;
     const stop = blocked(aheadX, aheadZ, 19) || depth(aheadX, aheadZ) < 3;
-    const speed = stop || state.phase === 'divert' ? 0 : clamp(Math.hypot(ax, az) * Math.cos(turn), 0, BOAT_SPEED);
+    const speed = stop || state.phase === 'divert' ? 0 : clamp(ax * Math.sin(boat.heading) - az * Math.cos(boat.heading), 0, BOAT_SPEED);
     boat.v += clamp(speed - boat.v, -1.4 * dt, .86 * dt);
     moveBoat(boat, emitter.trail, dt);
     return stop;
