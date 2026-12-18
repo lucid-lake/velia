@@ -23,6 +23,9 @@
     {"id": "glidecove", "name": "Above Zephyr Cove", "lat": 39.0162, "lon": -119.9351, "signature": false, "phone": false, "theme": "glider", "photobook": {"tab": "zephyr", "slug": "glider-over-zephyr-cove", "title": "Over Zephyr Cove"}},
     {"id": "glidepara", "name": "Off Ski Run", "lat": 38.9667, "lon": -120.0, "signature": false, "phone": false, "theme": "glider", "photobook": {"tab": "south", "slug": "paraglider-over-the-sun", "title": "A paraglider over the setting sun"}},
     {"id": "glidecockpit", "name": "Above Emerald Bay", "lat": 38.9667, "lon": -120.0667, "signature": false, "phone": false, "theme": "glider", "photobook": {"tab": "emerald", "slug": "sailplane-above-emerald-bay", "title": "From the cockpit above Emerald Bay"}},
+    {"id": "skyturn", "name": "Emerald Bay", "lat": 38.9573, "lon": -120.1064, "signature": false, "phone": false, "theme": "glider", "photobook": {"tab": "emerald", "slug": "banking-over-fannette", "title": "Banking toward Fannette Island", "localOnly": true}},
+    {"id": "skylift", "name": "Off Ski Run", "lat": 38.9609, "lon": -119.9615, "signature": false, "phone": false, "theme": "dawn", "photobook": {"tab": "south", "slug": "first-lift-off-ski-run", "title": "First lift off Ski Run", "localOnly": true}},
+    {"id": "skycross", "name": "Above Zephyr Cove", "lat": 39.0148, "lon": -119.9387, "signature": false, "phone": false, "load": false, "theme": "flight", "photobook": {"tab": "zephyr", "slug": "above-zephyr-ridge", "title": "Across the ridge at Zephyr Cove", "localOnly": true}},
     {"id": "kayakers", "name": "Off Fannette Island", "lat": 38.9545, "lon": -120.0989, "signature": false, "phone": false, "load": false, "theme": "kayak", "photobook": {"tab": "emerald", "slug": "kayakers-fannette-morning", "title": "A calm morning paddle"}}
   ],
   "stills": {

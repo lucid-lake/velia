@@ -10,7 +10,7 @@
 //   A.start()   at a veiled glider pick: the screen follows phase() each frame until the veil is up again
 //   A.on        shown now; A.stats() { shown, line, f, frames, courses: [[name, medal]] as shown }
 // phase(): the load's stage (living/airPack.js airStage: fetch, build with its compile count, trees, launch); null once the glider flies.
-// Behind it, from the veil's first frame, one of the glider's sunset prints full-bleed (AIR_STILLS: the craft picked has its own; the
+// Behind it, from the veil's first frame, one of the glider's prints full-bleed (AIR_STILLS: the craft picked has its own; the
 // loading turn's files, brand/stills/load-<id>-*.webp) with its place caption bottom right, as the loading stills name theirs: a 64 px
 // copy inlined in the page (ui/airStillThumbs.js) paints at once, the full file (its srcset) is fetched at the pick and fades in once
 // decoded, while the same load is still on. A navy wash under the line and the courses keeps them legible; the sky and the craft stay
@@ -23,12 +23,12 @@ import { airStage, AIR_PACK } from '../living/airPack.js';
 import { stillSrc, stillSrcset, placeFor } from './loadStills.js';
 import { AIR_STILL_THUMBS } from './airStillThumbs.js';
 
-// the glider's sunset prints behind the screen, one a craft (stillRows theme glider, in the loading turn): its id, the craft it shows
-// for (the hang glider has none of its own yet: the paraglider's) and where the picture is held when the screen crops it
+// the glider's prints behind the screen, one a craft (stillRows theme glider, in the loading turn): its id, the craft it shows
+// for and where the picture is held when the screen crops it
 export const AIR_STILLS = Object.freeze([
   Object.freeze({ id: 'glidepara', craft: 'para', pos: '50% 50%' }),
   Object.freeze({ id: 'glidecockpit', craft: 'sailplane', pos: '50% 50%' }),
-  Object.freeze({ id: 'glidepara', craft: 'hang', pos: '50% 50%' }),
+  Object.freeze({ id: 'skyturn', craft: 'hang', pos: '50% 50%' }),
 ]);
 // the still a glider pick shows: the craft's own, else any of them
 export function airStill(craft, rand = Math.random) {

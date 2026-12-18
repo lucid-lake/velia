@@ -1,3 +1,4 @@
+import { tenderOf } from '../skyActivity.js';
 // The power traffic's row of the living lake's plug-in list (living/lakePlugins.js holds the list and ORDER).
 import { createPowerPlugin } from '../powerBoats.js';
 import { trafficOf } from '../../sim/regions.js';
@@ -21,6 +22,7 @@ export const POWER_BOATS = {
     boat: (p, c) => {
       const { B } = c;
       if (!B) return;
+      p.tender = () => tenderOf(c.plugins);
       p.attach({ seed: c.P.seed, hour: c.clock.hour, birth: birthIn(c, c.levelKey), depthAt: (x, z) => -c.terrain.field.height(x, z), onBump: (e) => c.beds?.cue('thud', { v: e.speed, mat: 'wood' }) });
       // what they give way to: the paddle-wheeler (her right of way), the lake's sailboats (power gives way to sail), the kayakers, Tessie seen
       const side = { others: [], pool: [], kay: null, kayT: -1e9 }; POWER_SIDE.set(p, side);
@@ -28,6 +30,8 @@ export const POWER_BOATS = {
       B.sea?.addPost?.((st, dt, t) => {
         const { others, pool } = side; others.length = 0; let n = 0;
         const put = (x, z, heading, u, m, seeM = null) => { const o = (pool[n++] ??= {}); o.x = x; o.z = z; o.heading = heading; o.u = u; o.m = m; o.seeM = seeM; others.push(o); };
+        const sortie = tenderOf(c.plugins);
+        if (sortie?.on) { const q = sortie.boat; put(q.x, q.z, q.heading, q.v, A.paddleM); }
         const PW = c.plugins.get('paddle')?.sim; if (PW?.routed) put(PW.boat.x, PW.boat.z, PW.boat.heading, PW.boat.v, A.paddleM);
         const L = c.plugins.get('busy'); if (L?.active) for (const b of L.liveBoats) { const q = b.phys.state; put(q.x, q.z, q.heading, Math.max(0, q.u ?? 0), A.boatM); }
         const K = c.plugins.get('kayaks'); if (K?.fleet && (t - side.kayT > 0.5 || !side.kay)) { side.kayT = t; side.kay = K.fleet.marks(); }
