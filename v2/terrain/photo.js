@@ -59,6 +59,29 @@ export function drapeOrder(man, wins, x, z) {
   });
   return out.sort((a, b) => a.ring - b.ring || b.texel - a.texel || a.d2 - b.d2 || a.slot - b.slot);
 }
+// Reconsider the visible arc only when a network lane opens. Keep the
+// basin first. One request per batch goes to the oldest surviving window
+// even if a turn keeps bringing new tiles into the near rings.
+export function nextDrapeTile(order, eye, fwd, oldest) {
+  if (order.length < 2 || order[0].ring < 0) return 0;
+  const len = fwd && Math.hypot(fwd[0], fwd[2]);
+  if (!oldest && !(len > 0.1)) return 0;
+  let best = 0, cost = Infinity;
+  for (let i = 0; i < order.length; i++) {
+    const t = order[i];
+    if (oldest) {
+      if (t.since < order[best].since) best = i;
+      continue;
+    }
+    if (t.ring !== order[0].ring || t.tier !== order[0].tier) break;
+    const x = (t.x0 + t.x1) / 2 - eye[0], z = (t.z0 + t.z1) / 2 - eye[2];
+    const facing = (x * fwd[0] + z * fwd[2]) / (len * Math.max(1, Math.hypot(x, z)));
+    const score = Math.sqrt(t.d2) + (1 - facing) * (t.x1 - t.x0) * 0.5;
+    if (score < cost) { best = i; cost = score; }
+  }
+  return best;
+}
+
 // a tier's shader record (render/terrain.js DrapeL): the layer's texel origin (a whole number of windows from the grid's corner, at or
 // before the window), 1 / texel, the layer; the window's world box, grown by the fade where the tier never moves (its own edge is in
 // its tiles' alpha). on false: an empty box, the tier unread

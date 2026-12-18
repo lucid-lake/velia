@@ -140,6 +140,7 @@ export function createGliderCam(K = GCAM) {
   function settle(pose) {
     S.yaw = pose.heading; S.goal = pose.heading; S.yawV = 0; S.lookYaw = 0; S.lookPitch = 0; S.lookAge = 99; S.lift = 0; S.reach = 1;
     rollLP.reset(pose.bank); pitchLP.reset(pose.gamma); heave.reset(pose.y); lowLP.reset(lowOf(pose, S.env)); fovLP.reset(lensOf(pose, S.env));
+    S.response = 0; S.buffetTime = 0;
     S.eyeRoll.reset(pose.bank); S.eyePitch.reset(E.holdDeg != null ? attOf(pose) : pose.gamma); S.eyeHeave.reset(); S.fresh = false; S.t = 0;
   }
   // the camera's up, rolled by r (rad, + right) about its view direction (dx, dy, dz)
@@ -239,7 +240,17 @@ export function createGliderCam(K = GCAM) {
     if (env.reduced) S.eyeRoll.step(pose.bank, dt);
     const pitch = held ? seat.gamma + E.pitchDeg * DEG - clamp((1 - H.pitch) * S.eyePitch.step(seat.gamma, dt), -E.holdDeg * DEG, E.holdDeg * DEG) + S.lookPitch
       : E.pitchDeg * DEG + S.eyePitch.step(pose.gamma, dt) * H.pitch + S.lookPitch;
-    const [dx, dy, dz] = aim(pose.heading + S.lookYaw, pitch);
+    // The strapped eye stays in the seat. A change in vertical load
+    // flexes the neck slightly. Airbrake flutter is angular only.
+    let nod = 0;
+    if (held && !env.reduced) {
+      const force = clamp((pose.load - 1) * 0.65 + pose.gust * 0.21, -1, 1);
+      S.response += (force - S.response) * (1 - Math.exp(-dt / 0.115));
+      S.buffetTime += dt;
+      const tremor = Math.sin(2 * Math.PI * 6.4 * S.buffetTime) * pose.spoiler;
+      nod = DEG * (-0.32 * S.response + 0.043 * tremor);
+    } else { S.response = 0; S.buffetTime = 0; }
+    const [dx, dy, dz] = aim(pose.heading + S.lookYaw, pitch + nod);
     setUp(dx, dy, dz, roll);
     out.fov = E.fov; out.near = E.near;
   }
@@ -290,6 +301,7 @@ export function createGliderCam(K = GCAM) {
       S.env = env;
       if (S.fresh) settle(pose);
       p.x = pose.x + (pose.vx ?? 0) * d; p.y = pose.y + (pose.vy ?? 0) * d; p.z = pose.z + (pose.vz ?? 0) * d;
+      p.gust = pose.gust ?? 0; p.load = pose.load ?? 1; p.spoiler = clamp(pose.spoiler ?? 0, 0, 1);
       p.heading = pose.heading + (pose.turn ?? 0) * d; p.bank = pose.bank; p.gamma = pose.gamma; p.pitch = pose.pitch; p.airspeed = pose.airspeed; p.vTrim = pose.vTrim; p.vTop = pose.vTop ?? 0;
       if (look && (look[0] || look[1])) {
         const lim = S.view === 'eye' ? [-E.look * DEG, E.look * DEG] : [-C.lookDown * DEG, C.lookUp * DEG];

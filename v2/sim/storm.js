@@ -11,7 +11,7 @@
 //   S.fillFrame(U, eye) (the uniform rows)   S.waterWind(w, out) (the outflow on the base wind)   S.frame (the strikes, the bolt)
 //   S.start({ s0, rate, ref, easeS }), S.stop(), S.choose('storm' | 'fair'), S.running, S.strikesFrom(s)
 import { createStormSim, NATURAL, naturalPlan, stormFromParams } from '../../src/sim/weather/stormSim.js';
-import { hash, CELL, thunderOf, sceneTimeOf, RAINBOW, ARC } from '../../src/sim/weather/stormArc.js';
+import { hash, CELL, FRONT, thunderOf, sceneTimeOf, RAINBOW, ARC } from '../../src/sim/weather/stormArc.js';
 import { stormWindFrameInto } from '../../src/sim/weather/stormWind.js';
 import { WEATHER_SCALARS, WEATHER_VECTORS } from '../../src/sim/weather/state.js';
 import { EXPOSURE, groundLight } from './exposure.js';
@@ -49,6 +49,28 @@ export function cellMask(x, z, W) {
   const sx = rx + DX * k, sz = rz + DZ * k;
   return (1 - smooth(0.38, 1.0, Math.hypot(sx, sz) / Math.max(W.cell[2], 1))) * W.cover;
 }
+// Lift uses the same ragged edge as stormWindFrameInto, in the
+// cell's moving basis. The sink follows precipitation, not the anvil.
+export function flightWeather(W, frame) {
+  function rainAt(x, z) {
+    if (!W.on) return 0;
+    const d = Math.hypot(x - W.cell[0], z - W.cell[1]) / Math.max(1, W.cell[2]);
+    return frame.k * smooth(100, 130, frame.s) * (1 - smooth(200, 245, frame.s)) * (1 - smooth(0.45, 0.95, d));
+  }
+  function front(x, z) {
+    if (!W.on || !W.front[3]) return 0;
+    const dx = x - W.front[0], dz = z - W.front[1];
+    const a = dx * W.dir[0] + dz * W.dir[1], c = dz * W.dir[0] - dx * W.dir[1];
+    const edge = a - W.front[2] + 60 * Math.sin(c / 310 + 1.3) + 35 * Math.sin(c / 130 - 0.4);
+    return W.front[3] * Math.exp(-((edge / FRONT.widthM) ** 2));
+  }
+  return {
+    shade: (x, y, z) => sunShadeAt(x, y, z, W), rainAt, front,
+    cellMask: (x, z) => W.on ? rainAt(x, z) * cellMask(x, z, W) : 0,
+    roughness: (x, z) => W.on ? Math.max(front(x, z), 0.65 * rainAt(x, z)) : 0,
+  };
+}
+
 export function sunShadeAt(x, y, z, W) {
   if (!W.on) return 1;
   const s = W.sun, sy = Math.max(s[1], 0.26), base = 1000;
@@ -133,7 +155,7 @@ export function createStorm({ windField, seed = 1, now = () => 0, eye = () => [0
   const windO = { gain: 1, fromDeg: 0, w: 0 };
   let begun = false, windAt = null;
   return {
-    sim, weather: W, info: sim.info, frame: sim.frame,
+    sim, air: flightWeather(W, sim.frame), weather: W, info: sim.info, frame: sim.frame,
     get running() { return sim.running; }, get state() { return sim.state; }, get rain() { return sim.rain; },
     get steer() { return steerDir; },
     start: (o) => sim.start(o), stop: () => sim.stop(), choose: (w) => sim.choose(w), strikesFrom: (s, n) => sim.strikesFrom(s, n),
@@ -176,14 +198,14 @@ export function createStorm({ windField, seed = 1, now = () => 0, eye = () => [0
     },
     // the storm's rows of the shared uniform (uniforms.js): storm, rain, cell, front, bow, track
     // hazeMul: the weather look's share of the storm's mist (v2/sim/weatherLook.js haze; 1 keeps it)
-    fillFrame(U, e = eye(), hazeMul = 1) {
+    fillFrame(U, e = eye(), hazeMul = 1, flashes = true, ceiling = 0) {
       const shade = sunShadeAt(e[0], e[1], e[2], W);
       U.set4('storm', W.on, shade, W.dark, W.gold);
-      U.set4('rain', W.rain, W.flash, Math.min(1, W.haze * hazeMul), W.bowAmt);
+      U.set4('rain', W.rain, flashes ? W.flash : 0, Math.min(1, W.haze * hazeMul), W.bowAmt);
       U.set4('cell', W.cell[0], W.cell[1], W.cell[2], W.cover);
       U.set4('front', W.front[0], W.front[1], W.front[2], W.front[3]);
-      U.set4('bow', W.toRain[0], W.toRain[1], W.flashAdd, W.time);
-      U.set4('track', W.dir[0], W.dir[1], 0, 0);   // the cell's drift (the steering flow it rides)
+      U.set4('bow', W.toRain[0], W.toRain[1], flashes ? W.flashAdd : 0, W.time);
+      U.set4('track', W.dir[0], W.dir[1], W.on && ceiling ? W.rainCore : 0, ceiling);   // the cell's drift (the steering flow it rides)
       return shade;
     },
   };

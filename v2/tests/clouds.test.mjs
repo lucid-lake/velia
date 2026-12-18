@@ -159,13 +159,13 @@ function fakeDevice() {
   };
 }
 
-test('the guard: five pipelines at load (the speed pass: + the blend; the far water\'s shimmer fix: + the blended layer\'s mip chain), none after seal; the first frame bakes the whole key, then a band of rows; a cut re-bakes it', async () => {
+test('the guard: six pipelines at load (the speed pass: + the blend; the far water\'s shimmer fix: + the blended layer\'s mip chain), none after seal; the first frame bakes the whole key, then a band of rows; a cut re-bakes it', async () => {
   const errors = [], dev = fakeDevice(), reg = createPipelineRegistry(dev, { errors });
   const U = { byteOffset: 0 };
   const cl = createClouds({ device: dev, reg, frameBGL: {}, frameBG: {}, U, frameStruct: 'struct Frame { x: vec4f }', pixels: 1280 * 720, seed: 3 });
   const sky = { textures: { tT: { createView: () => ({}) }, tV: { createView: () => ({}) } }, samplers: { sLin: {}, sView: {} }, lightBuf: {} };
   cl.attach(sky);
-  assert.equal(await reg.buildAll(), 5); assert.deepEqual(reg.names(), ['cloud-noise', 'cloud-weather', 'cloud-blend', 'cloud-key-mip', 'cloud-key']);
+  assert.equal(await reg.buildAll(), 6); assert.deepEqual(reg.names(), ['cloud-noise', 'cloud-weather', 'cloud-blend', 'cloud-key-mip', 'cloud-key', 'cloud-sun']);
   cl.bakeOnce(); cl.bakeOnce();
   assert.deepEqual(dev.calls.dispatches, [[16, 16, 16], [32, 32]], 'the 64³ noise and the 256² weather, once');
   reg.seal();
@@ -188,6 +188,18 @@ test('the guard: five pipelines at load (the speed pass: + the blend; the far wa
   assert.equal(cl.params[3], 0, 'the readers see on = 0');
   assert.equal(reg.late, 0); assert.deepEqual(errors, []);
   assert.equal(c.dispatches, 4 + 2 * (mips - 1));
+
+  cl.set(true);
+  const air = { x: 0, z: 0, ceilM: 1100, clouds: [], n: 0, version: 1 };
+  const draws = [];
+  pass.setPipeline = (pipeline) => draws.push(pipeline.label);
+  for (const [sky, elevation, expected] of [[air, 55, true], [air, 2, false], [null, 55, false]]) {
+    draws.length = 0;
+    cl.update({ wind, air: sky, deck: { coverage: 0.6 }, sunElevDeg: elevation });
+    cl.run(pass, c);
+    assert.equal(draws.includes('cloud-sun'), expected);
+    assert.equal(cl.params[37], Number(expected), 'readers only use a current transmission map');
+  }
 });
 
 test('the WGSL carries the key\'s size and the march\'s constants; the readers bind 7, 8, 9 of the sky-read group', () => {

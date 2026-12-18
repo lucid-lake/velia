@@ -188,6 +188,13 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     const lakeK = h < 0 ? smooth(-2, -20, h) : 0;
     const convW = T.conv * thermals.T.wPeak * F.D * (1 - smooth(0.8 * env.ceilM, env.ceilM, p.y));
     gustSigma(zg, F.U, leeK, lakeK, convW, F.D, T, sg);
+    // Energise the existing seeded eddies along the front, preserving
+    // their spatial coherence across the tips and the pilot's chord.
+    const rough = storm?.roughness?.(p.x, p.z) ?? 0;
+    if (rough > 0) {
+      sg.sh = Math.hypot(sg.sh, rough * 0.7);
+      sg.sw = Math.hypot(sg.sw, rough * 0.45);
+    }
     if (dt > 0) gs.t += dt;
     gs.k = Math.min(3, Math.exp(T.burst * burstAt(gs.t) - T.burst * T.burst));
     gs.chord = craft ? craft.areaM2 / craft.spanM : 0;
@@ -303,7 +310,23 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
     return m;
   }
 
-  const lives = (eye, r, out, keepS) => thermals.lives(eye.x, eye.z, r, tReal(), hour(), sun(), env, out, keepS);
+  // The cloud survey reaches far beyond the air used by the flight model.
+  // A cold directional wind bin can require many terrain tiles. Keep built
+  // tiles, but publish only a complete survey from one instant. A null
+  // result means the caller should retain its old map and retry next frame.
+  function lives(eye, r, out, keepS, over = null) {
+    if (!over || !windField.sampleWithin) return thermals.lives(eye.x, eye.z, r, tReal(), hour(), sun(), env, out, keepS);
+    const time = windT();
+    let pending = false;
+    const survey = { ...env, windAt(x, z) {
+      if (pending) return null;
+      const w = windField.sampleWithin(x, z, time, over);
+      if (w === undefined) pending = true;
+      return w;
+    } };
+    const n = thermals.lives(eye.x, eye.z, r, tReal(), hour(), sun(), survey, out, keepS);
+    return pending ? null : n;
+  }
 
   return {
     frame, at, feel, spanDiff, cues, drawn, lives,

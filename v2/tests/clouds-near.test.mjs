@@ -2,7 +2,7 @@
 // the grid's pixel cap and the march's cost cap, the 2 × 2 pattern and its jitter, and the scattering sum the key and the march share.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NEAR, handWeight, nearSize, rayBudget, phaseTexel, jitter, phaseFn, octaves, lightTaps, sunOd, wispEdge, immersion, nearStep, airStep, veilCut, insideGlow, scudLift, insideTaps, noiseShift } from '../sim/cloudsNear.js';
+import { cloudHistoryCut, NEAR, handWeight, nearSize, rayBudget, phaseTexel, jitter, phaseFn, octaves, lightTaps, sunOd, wispEdge, immersion, nearStep, airStep, veilCut, insideGlow, scudLift, insideTaps, noiseShift } from '../sim/cloudsNear.js';
 import { KEY, phase as keyPhase, fillParams, PARAM_FLOATS, DECK } from '../sim/clouds.js';
 import { createCloudsNear, MARCH_WGSL } from '../render/cloudsNear.js';
 import { KEY_WGSL, CLOUD_SHARED_WGSL } from '../render/clouds.js';
@@ -283,4 +283,19 @@ test('the light\'s twins are the shaders: the sun-ward taps, the phase and the s
       close(ms, octaves(od, c), `the octaves at od ${od}, c ${c}`);
     }
   }
+});
+
+test('near history follows a gentle bank and drops a look-back, teleport or wind discontinuity', () => {
+  const forward = new Float32Array(16);
+  forward[11] = -1;
+  const cut = (degrees, travel, drift) => {
+    const turned = forward.slice();
+    turned[3] = Math.sin(degrees * Math.PI / 180);
+    turned[11] = -Math.cos(degrees * Math.PI / 180);
+    return cloudHistoryCut(forward, turned, [0, 1200, 0], [travel, 1200, 0], drift, 0);
+  };
+  assert.equal(cut(5, 3, 0.5), false);
+  assert.equal(cut(180, 0, 0), true);
+  assert.equal(cut(0, 200, 0), true);
+  assert.equal(cut(0, 0, 25), true);
 });

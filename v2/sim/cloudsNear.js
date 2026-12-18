@@ -28,6 +28,15 @@
 // thermal clouds' crown in sim/thermalClouds.js); Max 1995 (the front-to-back compositing and its depth-limited ray); Bouthors et al.
 // 2008 again (inside a thick cloud the light is diffuse and falls off slowly with depth: the glow seen from inside).
 
+// The perspective matrix writes forward distance to clip w. Its fourth
+// row in the view-projection matrix therefore gives the unit look vector.
+// Reject jumps larger than one close veil or a sudden turn over 30 degrees.
+export function cloudHistoryCut(previous, current, lastEye, eye, dx, dz) {
+  const facing = previous[3] * current[3] + previous[7] * current[7] + previous[11] * current[11];
+  const travel = Math.hypot(eye[0] - lastEye[0], eye[1] - lastEye[1], eye[2] - lastEye[2]);
+  return facing < Math.cos(Math.PI / 6) || travel > NEAR.inside.rangeM[0] || Math.hypot(dx, dz) > NEAR.inside.stepM;
+}
+
 export const NEAR = Object.freeze({
   handM: 4000, blendM: 250,        // the key keeps a ray from handM − blendM; the near march ends at handM + blendM; between, the two split the density
   pxCap: 5e5,                      // the march's grid at most this many texels (0.5 Mpx: a 2x laptop backing store draws 4 x 4 blocks, 0.32 Mpx; a 1x one, 2 x 2)
@@ -54,7 +63,7 @@ export const NEAR = Object.freeze({
   // 1 / (1 + depth · the optical depth toward the sun), and the sky's (sky); whole round an eye inside, the share far past twice the
   // range; a cloud seen from outside takes the share out of it within the fine tile's fade (its shaded side grey-white, not dark)
   inside: Object.freeze({ eyeD: Object.freeze([0, 0.04]), rangeM: Object.freeze([150, 450]), veil: Object.freeze([0.47, 0.63]), thin: 0.3, clearM: Object.freeze([3, 14]), stepM: 20, firstM: 4, stepGrow: 0.35,
-    glow: Object.freeze({ sun: 0.3, toSun: 0.8, lobe: 3, depth: 0.06, sky: 0.3, far: 0.5, out: 0.5 }) }),
+    glow: Object.freeze({ sun: 0.3, toSun: 0.8, lobe: 3, depth: 0.06, sky: 0.3, far: 0.5, out: 0.23 }) }),
   // the ragged base, within the fine tile's fade: a sample within bandM over the base reads its density up to dropM above itself (scud
   // hanging under the base) or up × dropM below (a bay cut into it), by a noise in cells cellM wide about bias; the band's fine erosion
   // × (1 + fray), and its thin rim cut to firm shreds (firm, at the share firmK)
