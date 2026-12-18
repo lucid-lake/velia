@@ -58,9 +58,32 @@ try {
     await page.close();
   }
   {
-    const { page, errors, paddle } = await open('birth=zephyr-cove', 10.75);
+    const { page, errors, paddle } = await open('birth=zephyr-cove&campos=12735,2.5,-6125&camlook=13023.5,3,-5916.2&camfov=14', 10.75);
     check(!errors.length, `Zephyr Cove 10:45: no page errors (${errors.slice(0, 2).join(' | ')})`);
     check(paddle?.home === true && paddle?.mode === 'stop' && Math.hypot(paddle.x - 13023.5, paddle.z + 5916.2) < 5, `Zephyr Cove 10:45: the paddle-wheeler alongside her pier head, boarding (${JSON.stringify(paddle && { home: paddle.home, x: paddle.x, z: paddle.z })})`);
+    // The same timber piles seen across the cove and from alongside. Measure
+    // the green-channel spread across each water row, ignoring the darkest
+    // and brightest few pixels so a glint or a foam fleck cannot decide it.
+    const pileContrast = async () => {
+      const { data, width } = PNG.sync.read(await page.screenshot());
+      const spread = [];
+      for (let y = 216; y <= 223; y++) {
+        const row = Array.from({ length: 108 }, (_, i) => data[4 * (y * width + 252 + i) + 1]).sort((a, b) => a - b);
+        spread.push(row[94] - row[6]);
+      }
+      return spread.sort((a, b) => a - b)[4];
+    };
+    const far = await pileContrast();
+    await page.evaluate(async () => {
+      const v = window.__velia, eye = [13002, 2.5, -5932], ray = [21.5, -3.3, 15.8];
+      for (let j = 0; j < 3; j++) {
+        v.camera.eye[j] = eye[j];
+        v.camera.fwd[j] = ray[j] / Math.hypot(...ray);
+      }
+      for (let i = 0; i < 4; i++) await v.renderOnce();
+    });
+    const near = await pileContrast();
+    check(far < 20 && near > 32, `Zephyr pier: submerged piles recede across the cove and stay visible alongside (far ${far}, near ${near})`);
     await page.close();
   }
   {
