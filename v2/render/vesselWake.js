@@ -79,16 +79,19 @@ export function sources(emitters, focus, V = VESSEL, scratch = workspace()) {
     b.nk = b.ns = b.nn = 0;
     b.x = tr[0].x; b.z = tr[0].z; b.id = e.id ?? '';
     b.d2 = (b.x - focus.x) ** 2 + (b.z - focus.z) ** 2;
-    // Insertion order over the few overlapping boats, never over the samples.
-    let at = n++;
-    while (at && priority(b, banks[at - 1]) < 0) { banks[at] = banks[at - 1]; at--; }
-    banks[at] = b;
+    // One continuous track for every lane. Check original samples before
+    // thinning older wash, so a skipped point cannot bridge a position reset.
+    let end = 1;
+    while (end < tr.length) {
+      const p = tr[end - 1], q = tr[end];
+      if (!(q.age > p.age) || (q.x - p.x) ** 2 + (q.z - p.z) ** 2 > 12 ** 2) break;
+      end++;
+    }
     // the V: a bow crest and a stern trough every kdt s younger than kelvinAge (the trail's samples interpolated: the player's 0.25 s,
     // sparser impulses read as separate rings, not a V), by the speed then (the player's impulse law: ∝ (U/3)²; none under 0.3 m/s)
     const kAge = e.kelvinAmp ? (e.kelvinAge ?? V.kelvinAge) : 0;
-    for (let i = 0; i + 1 < tr.length && tr[i].age < kAge; i++) {
+    for (let i = 0; i + 1 < end && tr[i].age < kAge; i++) {
       const p = tr[i], q = tr[i + 1], span = q.age - p.age;
-      if (!(span > 0) || Math.hypot(p.x - q.x, p.z - q.z) > 12) continue;
       for (let age = Math.ceil(p.age / V.kdt) * V.kdt; age < q.age && age < kAge && b.nk < V.maxK - 1; age += V.kdt) {
         const f = (age - p.age) / span, v = p.v + (q.v - p.v) * f;
         if (!(v > 0.3) || age < 0.1) continue;
@@ -103,8 +106,8 @@ export function sources(emitters, focus, V = VESSEL, scratch = workspace()) {
     // (speed, and the reverse thrust of slowing into a stop) × the line's foam, widening as it ages
     for (const ln of e.lines ?? []) {
       const life = ln.life ?? V.washLife, aft = ln.aft ?? L * 0.5, sx = ln.x ?? 0;
-      for (let i = 0, j; i + 1 < tr.length && b.ns < V.maxS; i = j) {
-        j = Math.min(tr.length - 1, i + (tr[i].age > 8 ? 2 : 1));   // older than 8 s: a segment every 1 s (it has spread wider than the bends)
+      for (let i = 0, j; i + 1 < end && b.ns < V.maxS; i = j) {
+        j = Math.min(end - 1, i + (tr[i].age > 8 ? 2 : 1));   // older than 8 s: a segment every 1 s (it has spread wider than the bends)
         const p = tr[i], q = tr[j]; if (p.age > life) break;
         const s = (ln.foam ?? 1) * Math.max(p.churn ?? 0, q.churn ?? 0);
         if (!(s > 0.02)) continue;
@@ -117,14 +120,14 @@ export function sources(emitters, focus, V = VESSEL, scratch = workspace()) {
     // the V's two arms (the divergent crests breaking white near the hull, as in the photo): a line each side of her track at the Kelvin
     // angle (19.47°: tan 0.354) from the stern, out by the distance run since; its foam by the speed then, gone after arms.life s
     const A = e.arms;
-    if (A && tr.length > 1) {
+    if (A && end > 1) {
       let run = 0;
       const sa = L * 0.5, origin = A.x0 ?? 1.2;
-      for (let i = 0; i + 1 < tr.length && b.ns < V.maxS - 1; i++) {
+      for (let i = 0; i + 1 < end && b.ns < V.maxS - 1; i++) {
         const p = tr[i], q = tr[i + 1]; if (p.age > (A.life ?? 10)) break;
         const seg = Math.hypot(p.x - q.x, p.z - q.z), r0 = run; run += seg;
         const s = (A.foam ?? 0.5) * Math.min(1, Math.max(0, (Math.min(p.v, q.v) - 0.5) / 1.5));
-        if (!(s > 0.02) || seg > 12) continue;
+        if (!(s > 0.02)) continue;
         for (let side = -1; side <= 1; side += 2) {
           const a0 = (0.354 * r0 + origin) * side, a1 = (0.354 * run + origin) * side;
           const ax = p.x - p.fx * sa - p.fz * a0, az = p.z - p.fz * sa + p.fx * a0;
@@ -140,6 +143,12 @@ export function sources(emitters, focus, V = VESSEL, scratch = workspace()) {
       const x = n0.x + n0.fx * f - n0.fz * sd, z = n0.z + n0.fz * f + n0.fx * sd;
       if (inBox(x, z)) write4(b.noses[b.nn++], x, z, e.noseR ?? 0.35, Math.min(1, (n0.v - 0.6) / 1.4) * (e.noseFoam ?? 1));
     }
+    // An irrelevant emitter reuses the same spare bank on the next iteration.
+    if (!b.nk && !b.ns && !b.nn) continue;
+    // Insertion order over the few overlapping boats, never over the samples.
+    let at = n++;
+    while (at && priority(b, banks[at - 1]) < 0) { banks[at] = banks[at - 1]; at--; }
+    banks[at] = b;
   }
   result.box[0] = x0; result.box[1] = z0; result.box[2] = V.extent;
   result.dropped.kelvin = distribute(banks, n, 'kelvin', 'nk', V.maxK, 2, result.kelvin);

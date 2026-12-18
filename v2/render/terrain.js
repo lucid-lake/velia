@@ -746,7 +746,7 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // the bed through the water column (render/bed.js): v1's clarity bed, its caustics, the refraction wobble and the
     // shelf's look; the sun's share takes the terrain's shadow (the island's lee on the shelf; one tap: the water blurs it)
     let V = normalize(F.cam.xyz - p);
-    let transmission = 0.98 * mix(1.0, ${NIGHT.bedLight.toFixed(2)}, min(F.night.x, 1.0));   // look/v2-night-look: the night lift once (it had nightLand() × 3.5 more), and the column dims it by night   // M5e: the night light reaches the bed through the column (v1's near water reads a lit blue by night)
+    let transmission = 0.98 * mix(1.0, ${NIGHT.bedLight.toFixed(2)}, min(F.night.x, 1.0));   // Apply the night lift once, before splitting sky and direct light.
     col = bedRadiance(p, A, n, LIGHT.sun.rgb * transmission, eSky * transmission, s, V, fp, F.cam.w);
   } else {
     // M5c: the photo above the water's edge (its colour; the class steers the detail), then the detail's grain and normal

@@ -14,7 +14,8 @@ import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY, LAND_LOOK } from './sky.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { ROCKS, ROCKS_WGSL, SLOT_COUNT, COLS, rocksFor, inlandFlatWgsl } from '../terrain/rocks-rules.js';   // rocksFor: the box follows the start's level (South Lake)
 import { frustumPlanes } from '../terrain/quadtree.js';
-import { ROCK_MEAN, GRANITE_WGSL, BED, BED_HASH_WGSL, BED_CELL_WGSL, BED_MORAINE_WGSL, BIG, PHOTO_LOOK, TINT_SHELF, WATER_LOOK, WARP_WGSL, IMAGE_SCATTER, DIRECT_SHARE, BED_LIGHT_WGSL } from './bed.js';
+import { ROCK_MEAN, GRANITE_WGSL, BED, BED_HASH_WGSL, BED_CELL_WGSL, BED_MORAINE_WGSL, BIG, PHOTO_LOOK, TINT_SHELF, WATER_LOOK,
+  WARP_WGSL, IMAGE_SCATTER, DIRECT_SHARE, BED_LIGHT_WGSL } from './bed.js';
 import { CAUSTIC_WGSL } from './caustics.js';
 import { UNDERWATER_WGSL } from './underwater.js';
 import { UNDER_WGSL } from './underMedium.js';   // play as Tessie, phase 2a

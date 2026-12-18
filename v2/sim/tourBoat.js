@@ -554,7 +554,9 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
     // noses; each kayak a small V and a short swirl
     emitters() {
       const tail = K.length * 0.5 - 0.2;
-      const out = [{ id: 'tour', trail, length: K.length, kelvinAmp: 2.7, arms: { foam: 0.65, w: 0.7, life: 7, x0: 1.45 }, noses: [[K.length * 0.5 - 0.1, -1.15], [K.length * 0.5 - 0.1, 1.15]], noseR: 0.43,   // (the 40 ft class: the V a little stronger, the tubes 1.15 m out)
+      const out = [{ id: 'tour', trail, length: K.length, kelvinAmp: 2.7,
+        arms: { foam: 0.65, w: 0.7, life: 7, x0: 1.45 },
+        noses: [[K.length * 0.5 - 0.1, -1.15], [K.length * 0.5 - 0.1, 1.15]], noseR: 0.43,   // (the 40 ft class: the V a little stronger, the tubes 1.15 m out)
         lines: [{ x: 0.82, aft: K.length * 0.5 + 0.5, w: 1.75, foam: 1.15, life: 36 }, { x: -1.15, aft: tail, w: 0.8, foam: 0.5, life: 8 }, { x: 1.15, aft: tail, w: 0.8, foam: 0.5, life: 8 }] }];
       for (const k of kayaks) out.push({ id: k.id, trail: k.trail, length: P.length, noses: [[P.length * 0.5 - 0.15, 0]], noseR: 0.12, noseFoam: 0.5, kelvinAmp: 0,
         lines: [{ x: 0, aft: P.length * 0.45, w: 0.5, foam: 1, life: 5 }] });

@@ -66,3 +66,16 @@ test('the hosted map follows the nearer traffic and can survive the host retirin
   assert.equal(sharedWakeFocus({ x: 0, z: 50 }, eye, power), 'paddle');
   assert.equal(sharedWakeFocus({ x: 0, z: 1600 }, eye, null), null);
 });
+
+test('a reset cuts Kelvin waves, wash and foam arms at the same raw sample, including thinned wash', () => {
+  const craft = { ...boat(0), arms: { life: 12 } };
+  const intact = craft.trail;
+  for (const i of [1, 4, 34]) {
+    const expected = sources([{ ...craft, trail: intact.slice(0, i) }], focus);
+    for (const change of [{ x: 38 }, { age: intact[i - 1].age }]) {
+      const trail = intact.slice();
+      trail[i] = { ...trail[i], ...change };
+      assert.deepEqual(sources([{ ...craft, trail }], focus), expected);
+    }
+  }
+});
