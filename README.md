@@ -67,6 +67,10 @@ Lake Tahoe has a monster story. In Velia you can play it. Tessie is a creature m
 <td width="50%"><a href="docs/photobook/13-glider-emerald.jpg"><img src="docs/photobook/thumbs/13-glider-emerald.jpg" alt="A hang glider in navy and cream flies over Emerald Bay in Velia, Fannette Island ahead and the course's amber rings over the water"></a></td>
 <td width="50%"><a href="docs/photobook/14-sailplane-cockpit.jpg"><img src="docs/photobook/thumbs/14-sailplane-cockpit.jpg" alt="The view from a sailplane's cockpit in Velia: the instrument panel and the yaw string on the canopy, the pines below and Emerald Bay with Fannette Island ahead"></a></td>
 </tr>
+<tr>
+<td width="50%"><a href="docs/photobook/15-paraglider-sunset.jpg"><img src="docs/photobook/thumbs/15-paraglider-sunset.jpg" alt="A paraglider in cream and black hangs over the lake at sunset in Velia, the sun's path gold on the water and gold-edged clouds over the far ridges"></a></td>
+<td width="50%"><a href="docs/photobook/16-sailplane-emerald-sunset.jpg"><img src="docs/photobook/thumbs/16-sailplane-emerald-sunset.jpg" alt="From a sailplane's cockpit at sunset in Velia: the instrument panel and the yaw string, Emerald Bay below in the evening light and the mountains beyond"></a></td>
+</tr>
 </table>
 
 See the lake from above. The glider is an activity on a desktop or a tablet. It launches from the hills near your start.
