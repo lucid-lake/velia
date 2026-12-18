@@ -11,6 +11,8 @@ import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 const NORTH = gliderSitesOf(CURRENT_WATERS).hills.flatMap((hl) => hl.ramps).find((r) => r.id === 'north'), SOCK = [NORTH.at[0] + 7.4, NORTH.at[1] + 0.5];
 
 const h = await harness();
+const shots = process.env.LAKESHORE_SHOTS;
+const capture = (t, phase) => t.page.screenshot({ path: `${shots}/ramp-${phase}.png` });
 const { check } = h;
 const Q = 'seed=1&wind=3&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=off&cinema=0&birth=fannette';
 const G = (t) => t.eval(() => window.__velia.played.get('glider').stats(), null, 'the glider\'s stats');
@@ -36,11 +38,14 @@ try {
   const line = await t.eval(() => [...(window.__said ?? [])].join(' | '), null, 'the skipper\'s rows');
   check(/Run: hold W/.test(line), `the run's line: ${line}`);
   // W held: the run, then flying off the lip within 3.5 s
+  if (shots) await capture(t, 'stand');
   await t.page.keyboard.down('KeyW');
   await t.until(() => window.__velia.played.get('glider').stats().state === 'run', null, { what: 'the run', within: 1, step: 1 / 30 });
+  if (shots) { await t.sailFor(2.7); await capture(t, 'run'); }
   const ran = !!await h.maybe(t.until(() => window.__velia.played.get('glider').stats().state === 'aloft', null, { what: 'off the lip', within: 3.5, step: 1 / 30 }), 'off the lip');
   await t.page.keyboard.up('KeyW');
   const s1 = await G(t);
+  if (shots) await capture(t, 'lip');
   check(ran && Math.abs(s1.craft.x - s1.launch.at.x) < 8 && Math.abs(s1.craft.z - s1.launch.at.z) < 8, `flying off the lip within 3.5 s (${JSON.stringify(s1.craft)})`);
   await t.sailFor(6);
   const s2 = await G(t), clear = await t.eval(() => { const P = window.__velia.played.get('glider'), c = P.stats().craft; return c.y - 1 - P.surface(c.x, c.z); }, null, 'over the crowns');

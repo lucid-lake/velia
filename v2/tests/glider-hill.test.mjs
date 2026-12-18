@@ -90,3 +90,45 @@ test('the pilot strides down the ramp: the feet fore and aft in turn, the swingi
   assert.ok(Math.abs(b[0][1] - (stand.feet[0][1] + RUN_STRIDE.lift)) < 1e-9 && Math.abs(b[1][1] - stand.feet[1][1]) < 1e-9, 'the swinging foot lifted');
 });
 
+test('the pilot loads the wing over the last stride and the chase follows continuously off the lip', async () => {
+  const { createGliderPlayer } = await import('../living/gliderPlayer.js');
+  const { createSun } = await import('../sim/sun.js');
+  const sun = createSun();
+  for (const craft of ['hang', 'para']) for (const [fps, reduced, aspect] of [[60, false, 16 / 9], [30, false, 9 / 16], [60, true, 9 / 16]]) {
+    const dt = 1 / fps;
+    const B = { state: { x: 210, z: 50 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
+    let pose;
+    const G = createGliderPlayer({ B, sites: SITES, height: heightAt, windField: { sample: () => ({ vx: 0, vz: -3, speed: 3 }) },
+      windT: () => 0, aloft: () => null, hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1,
+      render: () => ({ update(p) { pose = p; } }), services: () => null, reduced: () => reduced, veil: null, headless: true,
+      aspect: () => aspect, card: () => false, wheelOpen: () => false, played: () => 'boat',
+      craft: () => craft, birds: () => null, heli: () => null });
+    assert.ok(G.swap().ok);
+    G.step(dt);
+    assert.equal(G.stats().state, 'stand');
+    G.runNow();
+    let prev, maxStep = 0, maxLift = 0, maxZoom = 0;
+    for (let i = 0; i < (HILL.runS + 2) / dt; ++i) {
+      const eye = G.camera(dt, {}, null);
+      if (prev) {
+        maxStep = Math.max(maxStep, Math.hypot(...eye.pos.map((v, j) => v - prev.pos[j])));
+        maxLift = Math.max(maxLift, Math.abs(pose.y - prev.y));
+        maxZoom = Math.max(maxZoom, Math.abs(eye.fov - prev.fov));
+      }
+      prev = { pos: [...eye.pos], y: pose.y, fov: eye.fov };
+      G.step(dt);
+    }
+    assert.equal(G.stats().state, 'aloft');
+    assert.ok(maxStep < 42 * dt && maxLift < 9 * dt && maxZoom < 24 * dt, JSON.stringify({ craft, fps, reduced, maxStep, maxLift, maxZoom }));
+  }
+});
+
+test('the ramp footfall fades before the next step and a closed audio door stays silent', async () => {
+  const { deckStep, createDeckSteps } = await import('../audio/gliderLaunchSound.js');
+  const samples = new Float32Array(6720);
+  deckStep(samples, 48000);
+  const peak = Math.max(...samples.map(Math.abs));
+  assert.ok(peak > 0.05 && peak < 0.25);
+  assert.ok(Math.abs(samples.at(-1)) < 0.0001);
+  assert.doesNotThrow(() => createDeckSteps(null)(1, true));
+});
