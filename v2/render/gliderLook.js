@@ -233,8 +233,12 @@ fn gelcoat(world: vec3f, n: vec3f, nm: vec3f, alb: vec3f, cc: f32, near: vec4f, 
   let R = reflect(-levelView(V, nm), nm);
   // the share of the white's light the land's band takes where the mirror sees it under the skyline (COAT.landDim), its falloff as
   // wide as the coat's gloss lobe (COAT.blur), and darker where the mirror meets a stand of forest than a clearing (landStands)
+  // the band runs from the skyline down to the shore's waterline only (faded out under it over the gloss lobe): under it the mirror sees
+  // the lake or the ground under the craft (envSkyline's own), so a face looking down (a wing's underside, the belly seen from below) keeps its white, never the stands' dark
+  // streaks along its curve
   let below = skylineAt(R) - R.y;
-  let land = smoothstep(-${f4(COAT.blur)}, ${f4(COAT.blur)}, below) * cc * landStands(R, below);
+  let rg = ringOf(R); let wl = mix(ringAt(true, rg.i), ringAt(true, rg.i + 1u), rg.w);
+  let land = smoothstep(-${f4(COAT.blur)}, ${f4(COAT.blur)}, below) * smoothstep(wl - ${f4(COAT.blur)}, wl, R.y) * cc * landStands(R, below);
   // the dark the forest's colour: red and blue taken more than green (COAT.hue), so the band reads as conifers mirrored, never grey paint
   let dim = ${f4(COAT.landDim)} * land * (vec3f(1.0) + ${f4(COAT.hue)} * (vec3f(1.0) - ${v3(LOOK.land.map((c) => c / Math.max(...LOOK.land)))}));
   return diff * (vec3f(1.0) - dim) + mix(envSkyline(R, ${f4(COAT.blur)}), near.rgb, near.a) * fc * mix(${f4(COAT.aoMirror)}, 1.0, ao) + glint + satin;

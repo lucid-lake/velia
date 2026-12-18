@@ -3,7 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LOOK, COAT, RIDGE, HZ_N, SHORE, GLIDER_LOOK_WGSL } from '../render/gliderLook.js';
-import { landShare, LAND_RING, SAIL_MARK, horizonRing, HORIZON } from '../render/glider.js';
+import { landShare, LAND_RING, SAIL_MARK, horizonRing, HORIZON, GLIDER_WGSL } from '../render/glider.js';
+import { pilotSkinWgsl } from '../render/gliderPilot.js';
+import { crestLit } from '../sim/crestShade.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
 import { TAIL } from '../render/sailplaneMesh.js';
 import { BOAT_LOOK } from '../render/boatLook.js';
@@ -96,4 +98,30 @@ test('the gelcoat\'s polish: the world takes half or more of a skin turned 70° 
   assert.ok(fc(1) >= 0.2 && fc(Math.cos(70 * Math.PI / 180)) >= 0.5, `at 70°: ${fc(Math.cos(70 * Math.PI / 180)).toFixed(3)}`);
   assert.ok(fc(1) <= 0.25, `head on: ${fc(1)}`);   // a polished white, never a chrome's half or more
   assert.ok(COAT.f0 >= 0.04 && COAT.pow < 5, 'over the plain Schlick curve');
+});
+
+// the gelcoat's land band (fn gelcoat's `land`) for a mirror direction of height ry, the shore's skyline and waterline round it
+const landBand = (ry, sky = 0.03, wl = -0.004) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['V', 's', 'nl', 'eSun', 'eSky0', 'eSky', 'fc', 'diff', 'satin', 'R', 'below', 'rg', 'wl', 'land'], {
+  F: { cam: { xyz: 0 }, sun: { xyz: 0 } }, world: 0, n: 0, nm: 0, alb: 0, cc: 1, ao: 1, PI: Math.PI, normalize: (x) => x, dot: () => 0.5, sunPerp: () => 1,
+  ambientAt: () => 1, worldShare: () => 1, ggxSpec: () => 0, KAYAK_SKY_DESAT: 0, skyDesat: 0, boatDay: () => 1, skyMul: 1, skyAdd: 0,
+  reflect: () => ({ y: ry }), levelView: () => 0, skylineAt: () => sky, ringOf: () => ({ i: 0, w: 0, t: 0 }), ringAt: () => wl, landStands: () => 1 }).land;
+
+test('the shore\'s dark band in the white runs from the skyline down to the waterline only: a face whose mirror looks down at the lake or the ground under the craft (a wing\'s underside, the belly from below) keeps its white, never the forest stands\' streaks', () => {
+  const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+  for (const ry of [-0.004, 0.01, 0.025]) assert.ok(Math.abs(landBand(ry) - ss(-COAT.blur, COAT.blur, 0.03 - ry)) < 1e-9, `the shore's slope as before (${ry}): ${landBand(ry)}`);
+  assert.equal(landBand(0.2), 0, 'over the skyline: the sky');
+  for (const ry of [-0.1, -0.4, -0.9]) assert.equal(landBand(ry), 0, `the lake under the craft (${ry})`);
+});
+
+test('the crafts and their pilots take the west crest\'s shadow at sunset: a sun behind the Sierra crest lights no craft low over the lake (the near shadow map holds only the ground round the eye)', () => {
+  const dir = (el, az) => { const e = el * Math.PI / 180, a = az * Math.PI / 180; return [Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a)]; };
+  // the film's pass over the east lake at 20:27 (the sun 0.4 deg under the level): in the crest's shadow 12 m up, in the light 1,000 m up
+  assert.equal(crestLit([8100, 12, -1450], dir(-0.4, 302)), 0);
+  assert.equal(crestLit([8100, 1000, -1450], dir(-0.4, 302)), 1);
+  const env = { v: { world: 0 }, n: 0, nF: 0, sun: 0, s: 0, F: { sun: { xyz: 0 } }, normalize: (x) => x, dot: () => 0.5, shadowAt: () => 1, crestLit: () => 0 };
+  const W = GLIDER_WGSL('');
+  for (const fs of ['@fragment fn fsSolid(', '@fragment fn fsWire(', '@fragment fn fsGlass(']) {
+    assert.equal(wgslScope(W, fs).expr('sunVis = ', env), 0, `${fs} reads the crest's shadow`);
+  }
+  assert.equal(wgslScope(pilotSkinWgsl(''), 'sunVis = shadowAt').expr('', env), 0, 'the pilot too');
 });
