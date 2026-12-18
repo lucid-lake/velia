@@ -69,9 +69,9 @@ test('the climb figures sit where the speed needle never passes in the air: from
   }
 });
 
-test('the paraglider\'s row: 0–40 kn (0–80 km/h), its canopy mark, normal to trim, caution on the bar, Vne at the bar\'s end, a 2 km map', () => {
+test('the paraglider\'s row: 0–50 kn (0–100 km/h, its spiral on the face), its canopy mark, normal to trim, caution on the bar, Vne at the bar\'s end, a 2 km map', () => {
   const P = craftRow('para', speedsOf(POLARS.para)), trim = steadyGlide(POLARS.para, POLARS.para.clTrim, RHO0).speedMs;
-  assert.equal(P.mark, 'paraglider'); assert.ok(MARKS.paraglider, 'its mark is drawn'); assert.equal(P.scale.kn.max, 40); assert.equal(P.scale.kmh.max, 80); assert.equal(P.mapM, 2000);
+  assert.equal(P.mark, 'paraglider'); assert.ok(MARKS.paraglider, 'its mark is drawn'); assert.equal(P.scale.kn.max, 50); assert.equal(P.scale.kmh.max, 100); assert.equal(P.mapM, 2000);
   assert.equal(airReading(P, { iasMs: trim * 0.97 }).band, 'normal', 'hands up: normal');
   assert.equal(airReading(P, { iasMs: (trim + P.vneMs) / 2 }).band, 'caution', 'on the bar: caution');
   assert.equal(airReading(P, { iasMs: P.vneMs + 0.5 }).band, 'over');

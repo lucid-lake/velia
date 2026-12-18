@@ -55,11 +55,10 @@ test('the glider\'s end card offers each craft not flown beside Launch (the craf
 test('the glider\'s crash card: its word by the cause (never a game-over word), one line with the sim\'s numbers, one tip; Try again first, then Launch', async () => {
   const { crashEndModel, CRASH_WORDS } = await import('../ui/endCard.js');
   const m = (e) => endCardModel({ cause: 'glider', event: { grade: 'crash', ...e } });
-  assert.deepEqual(Object.values(CRASH_WORDS), ['In the pines', 'Splashdown', 'Stalled', 'Hard landing', 'Sink behind the ridge']);
+  assert.deepEqual(Object.values(CRASH_WORDS), ['In the pines', 'Splashdown', 'Hard landing', 'Sink behind the ridge']);
   const rows = [
     [{ cause: 'trees', speedMs: 17.8 }, 'In the pines', 'You clipped the crowns at 64 km/h.', /15 m over the crowns/],
     [{ cause: 'water', speedMs: 12 }, 'Splashdown', 'You met the water at 43 km/h.', /Skim at 4 m/],
-    [{ cause: 'stall', stallH: 10.6 }, 'Stalled', 'The wing stalled 11 m up.', /keep your speed/],
     [{ cause: 'ground', vDown: 6.2 }, 'Hard landing', 'You came down at 6.2 m/s.', /Flare/],
     [{ cause: 'ground', vNormal: 7.04, slope: true }, 'Hard landing', 'You met the slope at 7.0 m/s.', /turn away from the slope/],
     [{ cause: 'ground', vNormal: 3.1, rock: true }, 'Hard landing', 'You met the rocks at 3.1 m/s.', /never on rock/],
@@ -75,15 +74,16 @@ test('the glider\'s crash card: its word by the cause (never a game-over word), 
   assert.equal(m({ grade: 'clean', kind: 'sand' }).title, 'Landed', 'a calm end keeps its card');
 });
 
-test('a course\'s card names the flight its medal was won in (bests are kept per flight: bestKey)', async () => {
+test('a course\'s card names its medal and the best; one set of bests per course and craft (bestKey)', async () => {
   const { courseEndModel, bestKey } = await import('../ui/gliderGame.js');
   const { courseOf } = await import('../sim/flightCourses.js');
   const course = courseOf('narrows');
-  const won = courseEndModel({ course, view: { ended: 'finish', medal: 'gold', result: 70 }, best: 70, fresh: true, mode: 'pro' });
-  assert.equal(won.line, 'Gold medal, Sim. New best.');
-  const none = courseEndModel({ course, view: { ended: 'finish', medal: null, result: 99 }, best: 95, mode: 'arcade' });
-  assert.equal(none.line, 'No Arcade medal yet. Best 1:35.0.');
-  assert.notEqual(bestKey('narrows', 'hang', 'pro'), bestKey('narrows', 'hang', 'arcade'));
+  const won = courseEndModel({ course, view: { ended: 'finish', medal: 'gold', result: 70 }, best: 70, fresh: true });
+  assert.equal(won.line, 'Gold medal. New best.');
+  const none = courseEndModel({ course, view: { ended: 'finish', medal: null, result: 99 }, best: 95 });
+  assert.equal(none.line, 'No medal yet. Best 1:35.0.');
+  assert.equal(bestKey('narrows', 'hang'), 'narrows:hang');
+  assert.notEqual(bestKey('narrows', 'hang'), bestKey('narrows', 'para'));
 });
 
 test('each course\'s end card carries its own tip: Runway 18\'s speaks of the runway, never of Tea time\'s slope', async () => {

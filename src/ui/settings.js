@@ -36,7 +36,7 @@ export const SETTINGS = {
   lastMode: '',              // v2's panel (modeSelects): the mode last entered (cruise | sail | regatta), lit first on the entrance; '' none yet (Sail)
   glider: 'hang',            // the glider the Glider activity flies (v2: the menu card's craft row, v2/ui/chart/panelPlan.js): hang | para | sailplane
   gliderCourse: 'narrows',   // the glider's course picked on the menu card (v2/sim/flightCourses.js ids; v2/ui/chart/panelPlan.js): '' free flight; a first visit flies The Narrows' ring run
-  gliderBests: {},           // the glider courses' bests on this device, { 'course:craft:mode': s or points } (v2/ui/gliderGame.js bestKey)
+  gliderBests: {},           // the glider courses' bests on this device, { 'course:craft': s or points } (v2/ui/gliderGame.js bestKey)
   gliderSmoke: false,        // the glider's wingtip smoke, G in flight (v2/render/wingSmoke.js): off until the player turns it on
   launchRun: false,          // the glider's run down the ramp was seen once (v2/sim/hillLaunch.js; living/gliderPlayer.js release sets it): from then on R or Space during the run releases at once
   launchWinch: false,        // the sailplane's winch launch was seen once (v2/sim/glider/airfield.js): from then on R or Space starts already flying
@@ -75,6 +75,10 @@ export function createSettings({ storage = globalThis.localStorage } = {}) {
   if (!QUALITY.includes(v.quality)) v.quality = 'auto';
   if (!GLIDERS.includes(v.glider)) v.glider = 'hang';
   if (!v.gliderBests || Array.isArray(v.gliderBests) || !Object.values(v.gliderBests).every(Number.isFinite)) v.gliderBests = {};
+  // a best kept per flight ('course:craft:mode', the two flights the glider had) is dropped, once, and the store written without it:
+  // the one flight's times do not compare with them
+  const bests = Object.entries(v.gliderBests), fresh = bests.filter(([k]) => k.split(':').length === 2);
+  if (fresh.length < bests.length) { v.gliderBests = Object.fromEntries(fresh); if (chosen.has('gliderBests')) write(); }
   if (!WORDS.includes(v.words)) v.words = 'both';
   if (!GENNAKER_MODES.includes(v.gennaker)) v.gennaker = 'auto';
   if (!WIND_LINES.includes(v.windLines)) v.windLines = 'off';
@@ -85,6 +89,10 @@ export function createSettings({ storage = globalThis.localStorage } = {}) {
   if (!PROFILE_IDS.includes(v.profile)) v.profile = 'new';
   if (!LANGS.includes(v.lang)) v.lang = 'en';
   const fns = new Set();
+  function write() {
+    const out = { _v: FORMAT }; for (const c of chosen) out[c] = v[c];
+    try { storage?.setItem(KEY, JSON.stringify(out)); } catch { /* private mode: memory only */ }
+  }
   return {
     get: (k) => v[k],
     chosen: (k) => chosen.has(k),   // the player set this key (a default reaches only the keys not chosen)
@@ -93,8 +101,7 @@ export function createSettings({ storage = globalThis.localStorage } = {}) {
       if (k === 'hud' && value === 'off') value = 'clear';
       if (!(k in SETTINGS) || typeof value !== typeof SETTINGS[k] || (k === 'quality' && !QUALITY.includes(value)) || (k === 'words' && !WORDS.includes(value)) || (k === 'gennaker' && !GENNAKER_MODES.includes(value)) || (k === 'windLines' && !WIND_LINES.includes(value)) || (k === 'display' && !DISPLAY.includes(value)) || (k === 'edgeInstruments' && !EDGE_INSTRUMENTS.includes(value)) || (k === 'hud' && !HUD.includes(value)) || (k === 'profile' && !PROFILE_IDS.includes(value)) || (k === 'lang' && !LANGS.includes(value)) || (k === 'glider' && !GLIDERS.includes(value))) return v[k];
       v[k] = value; chosen.add(k);
-      const out = { _v: FORMAT }; for (const c of chosen) out[c] = v[c];
-      try { storage?.setItem(KEY, JSON.stringify(out)); } catch { /* private mode: memory only */ }
+      write();
       for (const f of fns) f(k, value);
       return value;
     },

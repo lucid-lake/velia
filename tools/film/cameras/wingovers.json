@@ -1,12 +1,11 @@
 {
   "name": "wingovers",
-  "about": "Linked wingovers: the paraglider dives for speed, then swings left and right at the arcade's full bank, one swing every 1.5 s. Two cameras on the one flight: a towed follow camera that lags and rolls with the wing, and a camera ship looking straight down from above.",
+  "about": "Linked wingovers: the paraglider dives for speed, then swings left and right at its full bank, one swing every 1.5 s. Two cameras on the one flight: a towed follow camera that lags and rolls with the wing, and a camera ship looking straight down from above.",
   "duration": 6,
   "fps": 60,
   "size": [1920, 1080],
   "url": { "birth": "ski-run", "hour": 19.6, "cloudcov": 0.3, "seed": 1 },
   "craft": "para",
-  "flight": "arcade",
   "start": "ready",
   "pin": 30,
   "place": { "x": 8000, "z": -1500, "agl": 180, "headingDeg": 300, "speed": 14 },

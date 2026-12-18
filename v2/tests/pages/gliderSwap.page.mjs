@@ -1,7 +1,7 @@
 // The glider on the real page (living/gliderPlayer.js through the activity switch), live (not a capture):
 //   the default page lists the glider (a desktop) and fetches no glider file before its first pick; held T opens the wheel with Glider
 //   in its third slot; 3 while T is held launches: aloft within seconds, over 150 m up, the boat handed to the skipper's shuttle; D held
-//   1.5 s banks the wing past 10° and the (arcade's) wing levels when let go; C steps to the pilot's eye, then the wingtip; a tap on T is the boat again,
+//   1.5 s banks the wing past 10° and the wing levels when let go; C steps to the pilot's eye, then the wingtip; a tap on T is the boat again,
 //   the shuttle gone, no page error
 // Run by `npm run test:pages:v2 -- gliderSwap` (LAKESHORE_BASE set), or node v2/tests/pages/gliderSwap.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -62,7 +62,7 @@ try {
   const bank1 = s.craft.bank;
   await page.keyboard.up('KeyD'); await page.waitForTimeout(2500);
   s = await G(page);
-  check(bank1 > 10 && Math.abs(s.craft.bank) < 3, `D held 1.5 s banks the wing (${bank1}°) and the arcade's wing levels when let go (${s.craft.bank}° 2.5 s later)`);
+  check(bank1 > 10 && Math.abs(s.craft.bank) < 3, `D held 1.5 s banks the wing (${bank1}°) and the wing levels when let go (${s.craft.bank}° 2.5 s later)`);
   await page.keyboard.press('KeyC'); await page.waitForTimeout(900);
   const v1 = (await G(page)).view;
   await page.keyboard.press('KeyC'); await page.waitForTimeout(900);

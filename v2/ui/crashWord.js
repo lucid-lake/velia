@@ -1,5 +1,5 @@
 // The crash's word: one large word across the screen while the replay runs (living/gliderCrash.js), naming what happened: "In the
-// pines", "Splashdown", "Stalled", "Hard landing", "Sink behind the ridge" (ui/endCard.js CRASH_WORDS). Velia's own type (the brand's
+// pines", "Splashdown", "Hard landing", "Sink behind the ridge" (ui/endCard.js CRASH_WORDS). Velia's own type (the brand's
 // Jost, small caps' tracking) in cream over a soft navy fall at the foot of the frame; no red, no border, no glow, nothing to press.
 // Always one line: a long word ("Sink behind the ridge") sizes down to the screen's width (Jost's capitals with the tracking run at
 // most 0.8 em a letter), so it never wraps up over the pilot.

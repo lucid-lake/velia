@@ -1,5 +1,5 @@
 // The sailplane's winch launch at Lake Tahoe Airport on the real page (sim/glider/airfield.js, render/airfieldParts.js), from the
-// south shore's start, the afternoon's south-south-westerly pinned, arcade:
+// south shore's start, the afternoon's south-south-westerly pinned:
 //   lined up  the Launch stands the sailplane on runway 18, the runway that runs into the wind, its wing on a tip; the club's hangar,
 //             trailers and tied-down sailplanes and the winch truck at the far end drawn with the landmarks; the windsock by the
 //             north threshold (the hill launch's, render/launchSite.js) flies downwind

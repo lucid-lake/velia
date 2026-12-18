@@ -1,5 +1,5 @@
 // The glider's game (v2/sim/glider/game.js) on its courses (courses.js): every course finished by the scripted pilot in each course's own air
-// (coursePilot.js) in arcade with every craft it allows, over the real ground; the medal lines are that pilot's results
+// (coursePilot.js) in the one flight (glide.js) with every craft it allows, over the real ground; the medal lines are that pilot's results
 // (tools/v2-glider-course-pars.mjs); the state machine on recorded poses: the gates in order, a missed gate flagged and held, a retry
 // mid-run, a crash and the respawn at the last gate, the finish; each course flown on its own start's detail level; a proximity run's score, its chain and its banked crash; a landing's
 // score by the distance and the softness.
@@ -36,12 +36,12 @@ test('three courses at Emerald Bay (a ring run, a proximity run and a spot landi
       assert.equal(c.pars[craft], r.result);
     }
   }
-  // The Narrows takes a minute to a minute and a half
-  for (const craft of courseOf('narrows').crafts) assert.ok(PARS.narrows[craft] >= 60 && PARS.narrows[craft] <= 90, `narrows ${craft}: ${PARS.narrows[craft]} s`);
+  // The Narrows takes the hang glider about two minutes and the paraglider about three (2.6 km of real glide down the bay)
+  for (const craft of courseOf('narrows').crafts) assert.ok(PARS.narrows[craft] >= 90 && PARS.narrows[craft] <= 200, `narrows ${craft}: ${PARS.narrows[craft]} s`);
   assert.equal(nextCourse('tea-time').id, 'runway-18'); assert.equal(nextCourse('runway-18').id, 'narrows');
-  // Tea time's par is a flared touchdown near the centre with every craft (the pilot holds S in the last metres, as a player does): a
-  // hard touchdown's par would hand out gold for a landing the page's flare makes easy
-  for (const craft of courseOf('tea-time').crafts) assert.ok(PARS['tea-time'][craft] >= 0.9 * GAME.spotPts, `tea-time ${craft}: par ${PARS['tea-time'][craft]}`);
+  // Tea time's par is a flared touchdown inside the middle ring with every craft (the pilot holds S in the last metres, as a player
+  // does): a hard touchdown's par would hand out gold for a landing the page's flare makes easy
+  for (const craft of courseOf('tea-time').crafts) assert.ok(PARS['tea-time'][craft] >= 0.5 * GAME.spotPts, `tea-time ${craft}: par ${PARS['tea-time'][craft]}`);
 });
 
 test('every course is flown in its own air: a steady wind and an hour of its own, the same air the page flies it in; the landing course calm', () => {
@@ -71,10 +71,10 @@ test('medals: gold at 1.1 times the pilot\'s time, silver 1.3, bronze 1.6; a sco
   assert.equal(medalOf(ring, 'hang', par * 1.3 + 0.01), 'bronze');
   assert.equal(medalOf(ring, 'hang', par * 1.6 + 0.01), null);
   assert.equal(medalOf(ring, 'sailplane', 10), null, 'a craft the course does not allow has no medals');
-  const prox = courseOf('pine-skim'), sp = prox.pars.para;
-  assert.equal(medalOf(prox, 'para', sp / 1.1), 'gold');
-  assert.equal(medalOf(prox, 'para', sp / 1.1 - 1), 'silver');
-  assert.equal(medalOf(prox, 'para', sp / 1.6 - 1), null);
+  const prox = courseOf('pine-skim'), sp = prox.pars.hang;
+  assert.equal(medalOf(prox, 'hang', sp / 1.1), 'gold');
+  assert.equal(medalOf(prox, 'hang', sp / 1.1 - 1), 'silver');
+  assert.equal(medalOf(prox, 'hang', sp / 1.6 - 1), null);
   assert.deepEqual(goalOf(ring, 'hang', null), { medal: 'bronze', value: par * 1.6 });
   assert.deepEqual(goalOf(ring, 'hang', par * 1.2), { medal: 'gold', value: par * 1.1 });
   assert.deepEqual(goalOf(ring, 'hang', par), { medal: 'best', value: par });

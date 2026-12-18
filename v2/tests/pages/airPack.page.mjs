@@ -79,7 +79,7 @@ try {
   check(PACK.length > 20 && has('living/gliderPlayer.js') && has('render/glider.js'), `the pack in source: ${PACK.length} files, the player and the wing among them`);
   {
     const fetched = [];
-    const t = await bootDesk({ settings: { ...SEEN, gliderBests: { 'narrows:hang:arcade': 72.1 } } });   // a gold won on The Narrows
+    const t = await bootDesk({ settings: { ...SEEN, gliderBests: { 'narrows:hang': 72.1 } } });   // a gold won on The Narrows
     t.page.on('request', (r) => fetched.push(r.url()));
     const early = inPack(await t.eval(() => performance.getEntriesByType('resource').map((e) => e.name), null, 'the boot\'s requests'));
     check(early.length === 0, `no file of the pack fetched before the first pick (${early.slice(0, 3).join(', ') || 'none'})`);

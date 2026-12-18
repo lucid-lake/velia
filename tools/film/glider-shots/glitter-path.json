@@ -7,7 +7,6 @@
   "size": [1920, 1080],
   "url": { "birth": "ski-run", "hour": 20.2, "cloudcov": 0.3, "seed": 1 },
   "craft": "hang",
-  "flight": "arcade",
   "start": "ready",
   "pin": 30,
   "view": "chase",

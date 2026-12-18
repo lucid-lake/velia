@@ -1,12 +1,12 @@
 // The menu card's Glider page on the real page (v2/ui/chart/panelPlan.js, the tiles' markup v2/ui/chart/panelPlates.js coursesHtml):
-//   first    a first visit to the glider: Hang glider lit, then Sailplane, then Paraglider, each its icon over its name in equal columns; Arcade lit in the courses' flight switch; the
+//   first    a first visit to the glider: Hang glider lit, then Sailplane, then Paraglider, each its icon over its name in equal columns; no flight switch; the
 //            courses as tiles (The Narrows, Pine skim, Tea time, Runway 18, then Free flight), The Narrows lit, each its kind and shore;
 //            no Start row (a course is its place); the go button reads Fly The Narrows; nothing scrolls sideways and the go button is on
 //            screen at 1280 x 720
 //   place    a tile's pick selects its start (Runway 18: Off Ski Run, saved for the reload into South Lake; The Narrows: Off Fannette);
 //            Free flight shows the Start row under it and the go word Launch
 //   keys     the arrows walk the tiles and pick, as a radio group
-//   crafts   the Sailplane picked: the courses it cannot fly name the crafts that can, The Narrows among them
+//   crafts   the Sailplane picked: the courses it cannot fly name the crafts that can, The Narrows and Pine skim among them
 //   last     a returning player's last pick wins: the course and the craft after a reload, Free flight too
 // Run by `npm run test:pages:v2 -- gliderMenu` (LAKESHORE_BASE set), or node v2/tests/pages/gliderMenu.page.mjs --base http://127.0.0.1:<port>
 import { harness, SEEN } from './lib/harness.mjs';
@@ -25,7 +25,7 @@ const read = (t) => t.eval(() => {
     craftBoxes: all('.lk-craft').filter((b) => b.getClientRects().length).map((b) => ({ box: box(b), icon: b.querySelector('svg.vg') ? box(b.querySelector('svg.vg')) : null,
       name: box(b.querySelector('span')), cut: b.querySelector('span').scrollWidth > b.querySelector('span').clientWidth + 1,
       lit: getComputedStyle(b).backgroundColor })),
-    flight: all('.cl .lk-fm[aria-checked=true]').map((b) => b.dataset.fm).join(),
+    flight: all('.cl .lk-fm').length,
     tiles: all('.cl [data-cs]').filter((b) => b.getClientRects().length).map((b) => [b.dataset.cs, b.getAttribute('aria-checked') === 'true', b.querySelector('.nm i').textContent, b.hasAttribute('data-off')]),
     place: place && !place.hidden && place.getClientRects().length ? { sub: place.hasAttribute('data-sub'), text: place.textContent.trim() } : null,
     go: go.textContent.trim(), goB: Math.round(go.getBoundingClientRect().bottom), h: innerHeight,
@@ -42,7 +42,7 @@ try {
   await t.pause(1200);
   await glider(t);
   let G = await read(t);
-  check(G.crafts.join() === 'hang:true,sailplane:false,para:false' && G.flight === 'arcade', `first visit: Hang glider lit, then Sailplane, Paraglider; Arcade lit (${G.crafts.join()}; ${G.flight})`);
+  check(G.crafts.join() === 'hang:true,sailplane:false,para:false' && G.flight === 0, `first visit: Hang glider lit, then Sailplane, Paraglider; no flight switch (${G.crafts.join()}; ${G.flight})`);
   const C = G.craftBoxes, amber = (f) => /^rgb\(24[0-9], 1[89][0-9], 9[0-9]\)$/.test(f);
   check(C.length === 3 && C.every((c) => c.icon && c.icon[1] + c.icon[3] <= c.name[1] + 1 && c.box[3] >= 44 && !c.cut) && C.every((c) => Math.abs(c.box[2] - C[0].box[2]) <= 1 && c.box[1] === C[0].box[1]),
     `the crafts: three equal columns, each its icon over its name, 44 px or more, no name cut (${JSON.stringify(C.map((c) => [c.box, c.icon]))})`);
@@ -73,7 +73,7 @@ try {
   // a craft a course does not allow
   await t.page.click('#lk-load .lk-craft[data-craft=sailplane]'); await t.pause(300); G = await read(t);
   const nar = G.tiles.find((r) => r[0] === 'narrows'), pine = G.tiles.find((r) => r[0] === 'pine-skim');
-  check(nar[3] && nar[2] === 'Hang glider, Paraglider' && !pine[3], `the Sailplane: The Narrows names the crafts that fly it (${JSON.stringify(nar)}), Pine skim flies it`);
+  check(nar[3] && nar[2] === 'Hang glider, Paraglider' && pine[3] && pine[2] === 'Hang glider', `the Sailplane: The Narrows and Pine skim name the crafts that fly them (${JSON.stringify(nar)} ${JSON.stringify(pine)})`);
   // the last pick wins over the first visit's
   await t.page.click('#lk-load .lk-ledger [data-cs="tea-time"]'); await t.pause(300);
   await t.page.click('#lk-load .lk-craft[data-craft=para]'); await t.pause(300);

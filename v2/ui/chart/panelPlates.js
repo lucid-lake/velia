@@ -11,7 +11,6 @@ export const COURSE_KINDS = Object.freeze({ free: 'Fly anywhere', ring: 'Ring ru
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 import { tessieGlyphSvg } from './tessieGlyph.js';
-import { FLIGHT_MODES } from '../crafts.js';
 import { startPinSvg } from './startPin.js';
 import { skyHtml, weatherHtml, windHtml, COND_CSS } from './condChart.js';
 // each region's shore, the start list's second line (the region table's ids, v2/sim/regions.js)
@@ -33,24 +32,19 @@ export function startsHtml({ rows = [], chosen = null, fixed = null } = {}) {
     + `${rows.map((r, i) => startTile(r, r.id === lit, lit ? r.id === lit : i === 0)).join('')}</div>`;   // none lit: the first is the tab stop
 }
 
-// the glider's courses on the card: the head (Courses, and the flight switch Arcade · Sim beside it: the medals and bests are the
-// flight's), then one tile per course in the list's order, Free flight last. rows: [{ id ('free' for free flight), name, line (its kind
-// and where it is flown), medal (a metal, '' none yet: no disc, null free flight), best (its words, '' none), off (the craft picked cannot fly it:
-// a pick flies it in the first craft it allows) }]; flight: the FLIGHT_MODES id lit; chosen: the tile lit (its id)
-const flightsHtml = (on) => FLIGHT_MODES.map(([id, word]) => `<button type="button" class="lk-fm" role="radio" data-fm="${id}"`
-  + ` aria-checked="${id === on}" tabindex="${id === on ? 0 : -1}">${esc(word)}</button>`).join('');
-const tileWords = (r, fw) => (r.medal == null ? '' : `${fw}: ${r.medal ? `${r.medal} medal` : 'no medal yet'}${r.best ? `, best ${r.best}` : ''}`);
+// the glider's courses on the card: the head (Courses), then one tile per course in the list's order, Free flight last. rows: [{ id
+// ('free' for free flight), name, line (its kind and where it is flown), medal (a metal, '' none yet: no disc, null free flight), best (its
+// words, '' none), off (the craft picked cannot fly it: a pick flies it in the first craft it allows) }]; chosen: the tile lit (its id)
+const tileWords = (r) => (r.medal == null ? '' : `${r.medal ? `${r.medal} medal` : 'no medal yet'}${r.best ? `, best ${r.best}` : ''}`);
 const resultHtml = (r) => `<span class="bt">${esc(r.best || '')}</span>${r.medal ? `<i class="mw" data-medal="${esc(r.medal)}"></i>` : ''}`;
-const tile = (r, on, fw) => `<button type="button" class="cs" role="radio" data-cs="${esc(r.id)}" aria-checked="${on}" tabindex="${on ? 0 : -1}"`
-  + `${r.off ? ' data-off' : ''} aria-label="${esc(`${r.name}, ${r.line}`)}"${r.medal == null ? '' : ` aria-description="${esc(tileWords(r, fw))}"`}>`
+const tile = (r, on) => `<button type="button" class="cs" role="radio" data-cs="${esc(r.id)}" aria-checked="${on}" tabindex="${on ? 0 : -1}"`
+  + `${r.off ? ' data-off' : ''} aria-label="${esc(`${r.name}, ${r.line}`)}"${r.medal == null ? '' : ` aria-description="${esc(tileWords(r))}"`}>`
   + `<i class="md"${r.medal == null ? ' data-free' : ''} aria-hidden="true"></i>`
   + `<span class="nm"><b>${esc(r.name)}</b><i>${esc(r.line)}</i></span>`
   + `<span class="rs" aria-hidden="true">${r.medal == null ? '' : resultHtml(r)}</span></button>`;
-export function coursesHtml({ flight = FLIGHT_MODES[0][0], chosen = '', rows = [] } = {}) {
-  const fw = FLIGHT_MODES.find(([id]) => id === flight)?.[1] ?? '';
-  return `<div class="ct"><span class="cap">${esc(CAPTIONS.courses)}</span>`
-    + `<div class="fms" role="radiogroup" data-own-keys="arrows" aria-label="Flight">${flightsHtml(flight)}</div></div>`
-    + `<div class="css" role="radiogroup" data-own-keys="arrows" aria-label="Course">${rows.map((r) => tile(r, r.id === chosen, fw)).join('')}</div>`;
+export function coursesHtml({ chosen = '', rows = [] } = {}) {
+  return `<div class="ct"><span class="cap">${esc(CAPTIONS.courses)}</span></div>`
+    + `<div class="css" role="radiogroup" data-own-keys="arrows" aria-label="Course">${rows.map((r) => tile(r, r.id === chosen)).join('')}</div>`;
 }
 
 // kind: 'cond'; d: { times, weather, levels } (the conditions rows as the plan reads them: levels [{ name, range }])

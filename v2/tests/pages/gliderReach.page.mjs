@@ -72,7 +72,7 @@ try {
     const pv = { view: (await G(page)).view, word: await page.evaluate(() => document.querySelector('.lk-view .xt[data-x=views] .w')?.textContent) };
     check(pv.view === 'eye' && pv.word === 'Pilot', `a pick of Pilot: the pilot's eye, the button says Pilot (${JSON.stringify(pv)})`);
     const help = await page.evaluate(() => [...document.querySelectorAll('.lk-help dt:not(.tip)')].map((d) => d.textContent.trim().toLowerCase()));
-    check(help.join('|') === 'bank|dive, climb|arcade: drop|view|smoke|try again|back to the boat', `the H panel: the arcade glider's rows (${help.join(', ')})`);
+    check(help.join('|') === 'bank|dive, climb|drogue|view|smoke|try again|back to the boat', `the H panel: the glider's rows (${help.join(', ')})`);
     await page.keyboard.press('Escape'); await page.waitForTimeout(700);
     await page.click('#lk-load .lk-links [data-go=keys]'); await page.waitForTimeout(700);
     const sel = await page.evaluate(() => document.querySelector('#lk-load .tabs .tab[aria-selected=true]')?.dataset.tab);

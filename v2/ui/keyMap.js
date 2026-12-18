@@ -82,17 +82,16 @@ export const KEY_TESSIE = { id: 'tessie', title: 'Tessie', book: 'Her dials open
   { id: 't-view', k: ['C'], codes: ['KeyC'], v: 'first or third person', modes: ['tessie'] },
 ] };
 // The glider (living/gliderPlayer.js GLIDER_KEYS; its key ramp sim/gliderInput.js): its own tab, only where feature('playGlider') is on.
-// The boat's keys do nothing while you fly; T is the switch's. W and S point the nose (sim/glider/arcade.js); in the Sim flight (the
-// menu card's Arcade · Sim) they ask the real wing for more or less speed (sim/glider/flight.js), and Space's brake is Arcade's alone. The
-// quiet lines are the things a player would not guess, each naming its flight where the two differ: the wing levels when let go (Sim:
-// the turn holds), S flares near the ground, R tries again after a crash. touch: a
+// The boat's keys do nothing while you fly; T is the switch's. W and S point the nose (sim/glider/glide.js), Space is the craft's own
+// way down (glide.js DESCENT). The quiet lines are the things a player would not guess: the wing levels when let go, S flares near the
+// ground, W with a full bank is the spiral, R tries again after a crash. touch: a
 // finger's way (a tablet: the flying finger, feature gliderTouch); pad: a gamepad's
 export const KEY_GLIDER = { id: 'glider', title: 'Glider',
-  touch: 'A finger on the right half flies: sideways banks, up dives, down climbs and flares near the ground. A second finger drops (Arcade). A drag on the left looks.',
-  pad: 'Left stick flies, left trigger drops (Arcade), right stick looks, Y the camera, A tries again after a crash, B skips its replay, d-pad up the activity.', rows: [
-  { id: 'g-bank', k: ['A', 'D'], codes: ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], v: 'bank', g: 'let go: Arcade levels the wing, Sim holds the turn', modes: ['glider'] },
-  { id: 'g-pitch', k: ['W', 'S'], codes: ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], v: 'dive, climb', g: 'Sim: faster, slower; near the ground, S flares', modes: ['glider'] },
-  { id: 'g-brake', k: ['Space'], codes: ['Space'], v: 'brake: drop', g: 'Arcade only; with W too: drop fast', modes: ['glider'] },
+  touch: 'A finger on the right half flies: sideways banks, up dives, down climbs and flares near the ground. A second finger comes down (airbrakes, drogue, big ears). A drag on the left looks.',
+  pad: 'Left stick flies, left trigger comes down (airbrakes, drogue, big ears), right stick looks, Y the camera, A tries again after a crash, B skips its replay, d-pad up the activity.', rows: [
+  { id: 'g-bank', k: ['A', 'D'], codes: ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], v: 'bank', g: 'let go and the wing levels; with W held: the spiral', modes: ['glider'] },
+  { id: 'g-pitch', k: ['W', 'S'], codes: ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], v: 'dive, climb', g: 'a dive buys speed, a climb spends it; near the ground, S flares', modes: ['glider'] },
+  { id: 'g-brake', k: ['Space'], codes: ['Space'], v: 'come down', g: 'the sailplane\'s airbrakes, the hang glider\'s drogue, the paraglider\'s big ears', modes: ['glider'] },
   { id: 'g-view', k: ['C'], codes: ['KeyC'], v: 'next camera', modes: ['glider'] },
   { id: 'g-smoke', k: ['G'], codes: ['KeyG'], v: 'wingtip smoke', g: 'or the craft menu\'s row; off until you turn it on; your pick is kept', modes: ['glider'] },
   { id: 'g-again', k: ['R'], codes: ['KeyR'], v: 'try again', g: 'after a crash: back 5 s, on the same line', modes: ['glider'] },
@@ -100,7 +99,8 @@ export const KEY_GLIDER = { id: 'glider', title: 'Glider',
 
 // The keys panel (ui/keyHelp.js): per context, the rows it shows, each the Keys page's row by id (its caps and codes) with the panel's
 // short word. gap: the group gap before it; lit: the moment that lights its cap ('shore' the shore near);
-// pro: true listed only while PRO is on (the key works either way), false only while it is off; feature: shown only where that feature is on; 'mark': the double-click
+// pro: true listed only while PRO is on (the key works either way), false only while it is off; craft: listed only while that glider
+// craft is flown (the Space row names each craft's own way down); feature: shown only where that feature is on; 'mark': the double-click
 // (KEY_MARK), the one mouse row; tip: a line of help with no key (the glider's: how to read its flight dial, ui/aircraftDial.js).
 // HELP.maxRows at most (keyHelp.js throws past it). The contexts: the boat (Sail, a race too), the passenger (Cruise), Tessie, the
 // glider, the menu's map, the binoculars, and any other card. No row says Esc closes: every card closes on Esc, so a card with no keys of
@@ -115,10 +115,11 @@ export const KEY_PANEL = Object.freeze({
     { ref: 'c-play', word: 'music' }, { ref: 'c-next', word: 'next' }, { ref: 'bino', word: 'binoculars', gap: true }],
   tessie: [{ ref: 't-swim', word: 'swim' }, { ref: 't-dash', word: 'dash' }, { ref: 't-bite', word: 'bite' }, { ref: 't-updown', word: 'up, down' }, { ref: 't-view', word: 'view' },
     { ref: 'switch', word: 'back to the boat', gap: true }],
-  glider: [{ ref: 'g-bank', word: 'bank' }, { ref: 'g-pitch', word: 'dive, climb', pro: false }, { ref: 'g-pitch', word: 'Sim: speed, flare', pro: true }, { ref: 'g-brake', word: 'Arcade: drop', pro: false },
+  glider: [{ ref: 'g-bank', word: 'bank' }, { ref: 'g-pitch', word: 'dive, climb' },
+    { ref: 'g-brake', word: 'airbrakes', craft: 'sailplane' }, { ref: 'g-brake', word: 'drogue', craft: 'hang' }, { ref: 'g-brake', word: 'big ears', craft: 'para' },
     { ref: 'g-view', word: 'view' }, { ref: 'g-smoke', word: 'smoke' }, { ref: 'g-again', word: 'try again' }, { ref: 'switch', word: 'back to the boat', gap: true },
-    { tip: 'Climb in amber: you are in lift. Circle in it.', gap: true }, { tip: 'Fly low over trees or water: the flow gives you speed.', pro: false },
-    { tip: 'Keep the speed needle on the solid arc.', pro: true }, { tip: 'Land into the wind, on a beach or a field.' }],
+    { tip: 'Climb in amber: you are in lift. Circle in it.', gap: true }, { tip: 'Keep the speed needle on the solid arc.' },
+    { tip: 'Land into the wind, on a beach or a field.' }],
   map: [{ ref: 'map-move', word: 'move' }, { ref: 'map-zoom', word: 'zoom' }],
   bino: [{ ref: 'bino', word: 'lower' }],
   dialog: [],

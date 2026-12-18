@@ -1,5 +1,5 @@
 // The glider's flight model (v2/sim/glider/flight.js, polars.js): the polar against its sources and an independent
-// oracle, the steady glide and turn at the lake's density, the roll feel, the phugoid damper, the soft stall, the guards,
+// oracle, the steady glide and turn at the lake's density, the roll feel, the phugoid damper, the guards,
 // energy, frame-rate independence, the air's carry and the ground contact. Every case runs through stepFrame at 1/60 s.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -117,25 +117,19 @@ test('D5 D6: a 30° level turn flies its real radius, sink and circle; the 32° 
   assert.ok(cap.rate / DEG <= 27, `turn rate ${cap.rate / DEG}°/s`);
 });
 
-test('D7 D8: the roll reaches 90 % of 32° in 2.48 s; let go holds above 10° and levels below 8°', () => {
+test('D7 D8: the roll reaches 90 % of 32° in 2.48 s; let go, the wing rolls level from any bank', () => {
   let t90 = null, peak = 0;
   const c = craft();
   fly(c, 10, (t) => { const b = c.bank / DEG; peak = Math.max(peak, b); if (t90 == null && b >= 0.9 * 32) t90 = t; return { pitch: 0, roll: 1 }; });
   near(t90, 2.48, 0.1, 't90'); assert.ok(peak <= 32 * 1.05, `overshoot ${peak}`);
-  const hold = craft(); hold.bank = 25 * DEG; fly(hold, 30, HANDS);
-  near(hold.bank / DEG, 25, 0.5, 'held bank after 30 s');
+  const out = craft(); out.bank = 25 * DEG; fly(out, 8, HANDS);
+  assert.ok(Math.abs(out.bank / DEG) < 1, `let go at 25°: ${(out.bank / DEG).toFixed(2)}° after 8 s`);
   const lvl = craft(); lvl.bank = 8 * DEG; let t2 = null;
   fly(lvl, 5, (t) => { if (t2 == null && Math.abs(lvl.bank / DEG) < 2) t2 = t; return HANDS; });
   near(t2, 1.83, 0.15, 'from 8° to within 2°');
   const tap = craft();
   fly(tap, 0.5, { pitch: 0, roll: 1 }); fly(tap, 4.5, HANDS);
   assert.ok(Math.abs(tap.bank / DEG) < 0.5, `a 0.5 s press levels again: ${tap.bank / DEG}`);
-});
-
-test('D8b: let go at 20° beside a thermal core the turn holds: the bar is held against the core\'s push on the inner tip', () => {
-  const c = craft({ y: 500 }); c.bank = 20 * DEG;
-  fly(c, 20, HANDS, { wx: 0, wy: 0, wz: 0, dw: -2.5 });   // the right (inner) tip in stronger lift: the edge roll's full 6°/s to roll out
-  near(c.bank / DEG, 20, 2.5, 'the bank 20 s later');
 });
 
 test('D9: a steady start in a 6 m/s wind; a missing wind throws', () => {
@@ -147,61 +141,12 @@ test('D9: a steady start in a 6 m/s wind; a missing wind throws', () => {
   assert.throws(() => createCraft('hang', { p: { x: 0, y: 0, z: 0 }, heading: 0, speedMs: 12 }), /finite p, w/);
 });
 
-test('S1 S2: one break near Vs on a ramped S, no second break while S stays held (the latch holds the CL under the stall)', () => {
-  const c = craft({ y: 500 });
-  let brk = null;
-  fly(c, 10, (t) => { if (brk == null && c.stall > 0.5) brk = airspeed(c); return { pitch: -Math.min(1, t / 10), roll: 0 }; });
-  assert.ok(brk != null, 'the wing broke');
-  const vs = Math.sqrt((2 * P.massKg * 9.81) / (rho(c.p.y) * P.areaM2 * P.clMax));
-  near(brk, vs, vs * 0.03, 'airspeed at the break');
-  const held = structuredClone(c); held.polar = P;
-  let maxStall = 1;
-  fly(held, 3, { pitch: -1, roll: 0 }); maxStall = 0;
-  fly(held, 7, () => { maxStall = Math.max(maxStall, held.stall); return { pitch: -1, roll: 0 }; });
-  assert.ok(maxStall <= 0.05, `second break ${maxStall}`); near(held.cl, 1.33, 0.03, 'held CL');
-});
-
-// S3: the break with S still held (the latch keeps the CL under the stall): the nose falls about 20°, the low wing about 15°, and the
-// wing flies again (the stall gone, the path back within 2° of the steady glide at its CL), having lost 10–14 m; the sailplane, heavier
-// and faster, dives longer (20–32 m, 5 s)
-function breakAt(polar, y0 = 200) {
-  const c = craft({ polar, y: y0 }), pose = {};
-  let t0 = null, y = 0, minPitch = 0, bank0 = 0, bankD = 0, back = null;
-  fly(c, 20, (t) => {
-    if (t0 == null && c.brkT < 1) { t0 = t; y = c.p.y; bank0 = c.bank; }
-    if (t0 != null && back == null) {
-      poseOf(c, pose); minPitch = Math.min(minPitch, pose.pitch); bankD = Math.max(bankD, Math.abs(c.bank - bank0));
-      const g = Math.asin(c.v.y / airspeed(c)), sg = steadyGlide(polar, Math.max(0.2, c.cl), rho(c.p.y));
-      if (t - t0 > 1 && c.stall < 0.1 && g >= -Math.atan2(sg.sinkMs, sg.speedMs) - 2 * DEG) back = { s: t - t0, lost: y - c.p.y };
-    }
-    return { pitch: -Math.min(1, t / 10), roll: 0 };
-  });
-  return { minPitch: minPitch / DEG, bankD: bankD / DEG, back, t0 };
-}
-test('S3: the break drops the nose about 20° and the low wing about 15°; it flies again by 3 s, 10–14 m lower (each craft)', () => {
-  for (const [polar, lost, s] of [[P, [10, 14], 3.0], [POLARS.para, [10, 14], 3.0], [POLARS.sailplane, [20, 32], 5.0]]) {
-    const b = breakAt(polar);
-    assert.ok(b.t0 != null && b.back, `${polar.id}: broke and flew again`);
-    assert.ok(b.minPitch <= -16 && b.minPitch >= -30, `${polar.id}: nose ${b.minPitch.toFixed(1)}°`);
-    assert.ok(b.bankD >= 11 && b.bankD <= 18, `${polar.id}: the low wing ${b.bankD.toFixed(1)}°`);
-    assert.ok(b.back.s <= s, `${polar.id}: flying again after ${b.back.s.toFixed(2)} s`);
-    assert.ok(b.back.lost >= lost[0] && b.back.lost <= lost[1], `${polar.id}: ${b.back.lost.toFixed(1)} m lost`);
-  }
-});
-
-test('S4: one break per pull: a second pull past the stall breaks again only after S was let go', () => {
-  const c = craft({ y: 500 });
-  let breaks = 0, last = Infinity;
-  fly(c, 30, (t) => { if (c.brkT < last) breaks++; last = c.brkT; return { pitch: t < 15 ? -Math.min(1, t / 8) : t < 18 ? 0 : -1, roll: 0 }; });
-  assert.equal(breaks, 2, `${breaks} breaks over two pulls`);
-});
-
 test('G1 G2: the load factor stays ≤ 2.0; a pump at the phugoid never loops and never floors', () => {
   const c = craft({ y: 800 });
   let nMax = 0;
   fly(c, 25, (t) => { nMax = Math.max(nMax, loadFactor(c)); return { pitch: t < 20 ? 1 : -1, roll: 0 }; });
   assert.ok(nMax <= 2.01, `n ${nMax}`);
-  for (const polar of [P, { ...P, cd: [0, 0, 0], stall: { ...P.stall, dCd: 0 }, dCdFlare: 0 }]) {
+  for (const polar of [P, { ...P, cd: [0, 0, 0], dCdFlare: 0 }]) {
     const p = craft({ polar, y: 800 });
     let gMax = -1, vMin = Infinity;
     fly(p, 60, (t) => { gMax = Math.max(gMax, Math.asin(p.v.y / airspeed(p))); vMin = Math.min(vMin, airspeed(p)); return { pitch: 0.3 * Math.sin((2 * Math.PI * t) / 5.5), roll: 0 }; });
@@ -241,7 +186,7 @@ test('G6 G7: the same glide on every heading; mirror turns match', () => {
 });
 
 test('E1 E2 E3: energy holds with drag off; TE reads 0 in a pull-up with drag off and the own sink with drag on', () => {
-  const off = { ...P, cd: [0, 0, 0], stall: { ...P.stall, dCd: 0 }, dCdFlare: 0, vneMs: Infinity };
+  const off = { ...P, cd: [0, 0, 0], dCdFlare: 0, vneMs: Infinity };
   const c = craft({ polar: off, y: 500 }), E0 = energy(c);
   fly(c, 60, (t) => { const k = Math.floor(t / 5) % 4; return { pitch: [0, 0.5, -0.5, 0.3][k], roll: [0, 1, -1, 0][k] }; });
   assert.ok(Math.abs(energy(c) - E0) / E0 <= 1e-9, `energy drift ${Math.abs(energy(c) - E0) / E0}`);
@@ -295,7 +240,7 @@ test('A3 A4: a lift difference across the span rolls the wing away from the core
   assert.ok(hw.v.z + hw.w.z > 1.5, 'carried backwards');
 });
 
-test('A5: a gust: its rise at the wing bumps the CL up and the CL eases back; its pitch across the craft turns the nose; never a stall', () => {
+test('A5: a gust: its rise at the wing bumps the CL up and the CL eases back; its pitch across the craft turns the nose; never past 0.95 clMax', () => {
   const bump = craft({ y: 500 }), calm = craft({ y: 500 }), cl0 = bump.cl;
   let peak = 0;
   // the air at the wing rises 0.8 m/s over 0.5 s (the gust's own vertical air, gw, inside wy)
@@ -306,13 +251,13 @@ test('A5: a gust: its rise at the wing bumps the CL up and the CL eases back; it
   assert.ok(peak > calm.cl + 0.1, 'only the gust bumps it (the same rise as a thermal\'s does not)');
   const nose = fly(craft({ y: 500 }), 0.5, HANDS, { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0.5 });
   assert.ok(nose.cl > cl0 + 0.02, `the nose up: CL ${nose.cl.toFixed(3)}`);
-  // slow, near the stall, a strong rising gust holds the CL under 0.95 clMax: no break
+  // slow, near the stall, a strong rising gust holds the CL under 0.95 clMax
   const slow = craft({ y: 500, speedMs: trimV(500) * 0.92 });
   fly(slow, 2, { pitch: -0.5, roll: 0 });
   const before = slow.cl;
-  let top = 0, stall = 0;
-  fly(slow, 2, () => { top = Math.max(top, slow.cl); stall = Math.max(stall, slow.stall); return { pitch: -0.5, roll: 0 }; }, { wx: 0, wy: 3, wz: 0, dw: 0, gw: 3, dq: 2 });
-  assert.ok(before < 0.95 * P.clMax && top <= 0.95 * P.clMax + 1e-9 && stall < 0.5, `CL ${before.toFixed(3)} → ${top.toFixed(3)}, stall ${stall.toFixed(2)}`);
+  let top = 0;
+  fly(slow, 2, () => { top = Math.max(top, slow.cl); return { pitch: -0.5, roll: 0 }; }, { wx: 0, wy: 3, wz: 0, dw: 0, gw: 3, dq: 2 });
+  assert.ok(before < 0.95 * P.clMax && top <= 0.95 * P.clMax + 1e-9, `CL ${before.toFixed(3)} → ${top.toFixed(3)}`);
 });
 
 test('A6: the gusts\' tip difference rolls the wing at the air\'s own rate; their horizontal air changes the airspeed but never drifts the wing off its air', () => {
@@ -348,7 +293,7 @@ test('L1 L3 L4 L6: a trim touchdown, a hard early flare, a banked tip strike, no
   near(L1.stop, 3.5, 0.3, 'run-out (s)'); assert.ok(!L1.rise, 'speed never rises on the ground');
   const L3 = land((c) => ({ pitch: 0, roll: 0, flare: c.p.y - P.footM <= 3 ? 1 : 0 }), { y: 6 });
   assert.ok(vDownOf(L3) >= 3.5, `early flare lands hard: ${vDownOf(L3)}`);
-  const L4 = land({ pitch: 0, roll: 0 }, { y: 6, bank: 30 * DEG, s: 8 });
+  const L4 = land({ pitch: 0, roll: 1 }, { y: 6, bank: 30 * DEG, s: 8 });   // the bank held in by the bar
   assert.equal(L4.tipFirst, true);
 });
 

@@ -7,9 +7,10 @@
 // or move it. Where a keyboard is the hand only (src/core/features.js keyHelp: never finger-only). The keys panel is open on the first
 // visit, then the area is as the player left it (per browser: keys, stats or neither).
 //   helpModel(stack, facts)   pure: the focus stack's ids (bottom to top) and the facts → { ctx, rows: [{ id, word, caps, codes, lit, gap, mouse, tip }] }; the
-//                             PRO rows (pro: true) only while facts.pro, pro: false rows only while it is off (the keys work either way); a tip row (tip: its line) has no caps; more than HELP.maxRows throws.
+//                             PRO rows (pro: true) only while facts.pro, pro: false rows only while it is off (the keys work either way); a craft row (craft:
+//                             an id) only while that craft is flown (facts.craft); a tip row (tip: its line) has no caps; more than HELP.maxRows throws.
 //                             A context with no rows (a card: Esc closes every card) hides the plate and its button
-//                             facts: { played (the played thing's id, 'tessie' or 'glider'; else none: the boat), cruise (Cruise's autopilot sails), pro, wheel (the T wheel drawn), on: { shore }, feature(name) }
+//                             facts: { played (the played thing's id, 'tessie' or 'glider'; else none: the boat), cruise (Cruise's autopilot sails), pro, craft (the glider's craft flown, or none), wheel (the T wheel drawn), on: { shore }, feature(name) }
 //   loadPanel(storage, settings) / savePanel(storage, panel)   the remembered panel: 'help' | 'stats' | null (a stored key hints off starts closed, once)
 //   const help = createKeyHelp({ focus, facts, hidden, moments, storage, settings, stats, doc });   ui/sail.js. It runs on events, never a loop of
 //   its own: the rows are made again when the focus stack changes (focus.onChange: a card opens, closes), on a resize, on open, and when
@@ -60,7 +61,7 @@ export function contextOf(stack = [], facts = {}) {
 }
 export function helpModel(stack = [], facts = {}, panel = KEY_PANEL) {   // panel: the rows by context (a test's own)
   const ctx = contextOf(stack, facts), on = facts.on ?? {}, has = facts.feature ?? (() => true);
-  const shown = panel[ctx].filter((p) => (!p.feature || has(p.feature)) && (p.pro == null || p.pro === !!facts.pro));
+  const shown = panel[ctx].filter((p) => (!p.feature || has(p.feature)) && (p.pro == null || p.pro === !!facts.pro) && (p.craft == null || p.craft === (facts.craft ?? 'hang')));
   if (shown.length > HELP.maxRows) throw new Error(`keyHelp: ${shown.length} rows for '${ctx}', over HELP.maxRows (${HELP.maxRows})`);
   const rows = shown.map((p, i) => {
     if (p.tip) return { id: `tip${i}`, word: p.tip, caps: [], codes: [], lit: false, gap: !!p.gap, mouse: false, tip: true };
@@ -175,7 +176,7 @@ export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () =>
     return Object.keys(mom.on).some((k) => mom.on[k] !== !!was[k]);
   }
   // what the rows depend on that has no event of its own: the page's facts, whether it is hidden, the race board's foot and the layers (whether the panel is on at all: the device profile's change)
-  const dependsOn = () => { const f = facts() ?? {}; return [hidden(), f.played, f.cruise, f.pro, f.wheel, f.sailing, fleetFoot(), (f.stack ?? focus?.stack?.() ?? []).join('>')].join('|'); };
+  const dependsOn = () => { const f = facts() ?? {}; return [hidden(), f.played, f.cruise, f.pro, f.craft, f.wheel, f.sailing, fleetFoot(), (f.stack ?? focus?.stack?.() ?? []).join('>')].join('|'); };
   function build() {
     ensureTokens();
     tips ??= doc === globalThis.document ? sharedTips(doc) : null;   // the page's one hover pill (the cockpit's and the top bar's); none for a test's own document

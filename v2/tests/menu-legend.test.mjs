@@ -95,14 +95,12 @@ test('the glider\'s crafts: a radio per craft in the crafts\' order (the chosen 
 
 test('the glider\'s strip: the crafts\' radio group, the two heroes first (Hang glider, Sailplane, then Paraglider), the chosen one lit and the tab stop', async () => {
   const { gliderStripHtml } = await import('../ui/chart/panelPlan.js');
-  const { CRAFTS, FLIGHT_MODES, flightOf } = await import('../ui/crafts.js');
+  const { CRAFTS } = await import('../ui/crafts.js');
   const h = gliderStripHtml('para');
   assert.match(h, /^<div class="crs" role="radiogroup" data-own-keys="arrows" aria-label="Craft">.*<\/div>$/);
   assert.deepEqual(CRAFTS.map((r) => r[0]), ['hang', 'sailplane', 'para']);
   assert.deepEqual([...h.matchAll(/data-craft="(\w+)"/g)].map((m) => m[1]), ['hang', 'sailplane', 'para']);
-  assert.doesNotMatch(h, /data-fm=/, 'the flights live in the course list\'s head, not the strip');
-  assert.deepEqual(FLIGHT_MODES.map((r) => r[0]), ['arcade', 'pro']);
-  assert.equal(flightOf(true), 'pro'); assert.equal(flightOf(false), 'arcade');
+  assert.doesNotMatch(h, /data-fm=/, 'one flight: no flight switch');
   assert.match(h, /data-craft="para" aria-checked="true"/);
 });
 

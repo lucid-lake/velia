@@ -45,8 +45,6 @@ import { mountChartBezel } from './proDials.js';   // PRO's bezel round the Char
 import { showsDials, homeId } from '../engine/modes.js';
 import { listed } from '../engine/activities.js';   // the menu card's activity tabs: the activities this device offers
 import { MARKS as ACT_MARKS } from './activityMarks.js';
-import { flightMenu } from './crafts.js';   // the glider's flights in the craft menu   // a played thing's own view icons
-import { proWanted } from './modeSwitch.js';   // the flight the glider flies: ?pro, else Setup's proMode
 import { REFUSALS } from './birthplaceCard.js';   // the birthplace move's refusals, in plain words
 import { createToolDock, ICONS } from '../../src/ui/toolDock.js';
 import { createModality } from '../../src/ui/pointer.js';
@@ -724,7 +722,6 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
   const SAIL_CAMS = VIEWS.map((id) => [id, CAM_ICONS[id], VIEW_WORDS[id]]);
   const markPaths = (id) => (ACT_MARKS[id] ?? '').replace(/^<svg[^>]*>|<\/svg>$/g, '');   // an activity's mark (ui/activityMarks.js) as the bar's icon paths
   const ownViews = () => { const p = services.get('played'), t = p?.played ? p.get?.(p.as) : null; return t?.views ? t : null; };
-  const ownFlight = () => { const t = ownCrafts()?.flight; return t ? t === 'pro' : null; };   // the glider's flight flown: Sim (true), Arcade (false); null on the boat
   const bayWind = () => { const b = windField?.base; return b ? { kn: b.speedMs / 0.514444, fromDeg: b.dirDeg } : null; };
   const ownCrafts = () => { const p = services.get('played'), t = p?.played ? p.get?.(p.as) : null; return t?.crafts ? t : null; };   // a played thing with crafts of its own (the glider)
   // the camera menu (Cruise's camera drop-down, the same look): the one on screen on the button, Chase · Helm · Action under it
@@ -751,11 +748,9 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     music: music ? () => music.player : () => null,
     radio: null,   // no VHF in the sheet: the radio speaks by itself (owner, 2026-11-27)
     sound: music?.core ? { muted: () => !!music.core.muted, toggle: () => saveMute(music.core.toggleMute(), settings) } : null,   // the sheet's sound on/off (M went)
-    // the craft in the sub-mode's place while a played thing flies one of its crafts: its mark and word, its menu the crafts
-    // and the flights (Arcade · Sim: Setup's proMode, the PRO recess's own setting; a pick flies from the next launch or retry), then
+    // the craft in the sub-mode's place while a played thing flies one of its crafts: its mark and word, its menu the crafts, then
     // the wingtip smoke's on/off row
     craft: { now: () => ownCrafts()?.craftId ?? null, list: () => (ownCrafts()?.crafts ?? []).map(([id, word, mark]) => [id, word, markPaths(mark)]), go: (id) => ownCrafts()?.switchCraft(id),
-      ...flightMenu({ proOk, pinned: flags.pro != null, wanted: () => proWanted(flags, settings), set: (on) => settings?.set?.('proMode', on) }),
       smoke: () => ownCrafts()?.smoking ?? null, toggleSmoke: () => ownCrafts()?.toggleSmoke() },   // the wingtip smoke's row, lit while it smokes (G)
     swap: feature('extraModes').on && { home: true, to: () => 'cruise', go: () => world.swapMode?.(), warm: () => world.warmCruise?.(), show: () => !!world.swapMode && !world.raceOn?.() && !services.get('played')?.played },   // Sail ⇄ Cruise in place; dropped in a race and while another thing is played
     wind: () => ownCrafts()?.courseWind ?? bayWind() });   // the bay's wind (the levels' own reference, the debug line's); a glider course's own while one is flown
@@ -774,8 +769,8 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // out: the loading card went straight to play; data-glider-show: a glider crash's replay and word, a glider end card (living/gliderPlayer.js)
     hidden: () => { const st = loadState(); return (st !== 'gone' && st !== 'out' && st !== 'menu') || H.hasAttribute(LAKE_ATTR) || H.hasAttribute('data-glider-show')
       || !!services.get('activities')?.covering; },
-    // pro: the boat's PRO, or a played thing's own flight (the glider's Sim: its rows and tips follow the flight flown, not the pick)
-    facts: () => ({ played: services.get('played')?.played ? services.get('played').as : null, cruise: !sailing(), pro: ownFlight() ?? pro, wheel: !!services.get('activities')?.open, sailing: sailing() && !services.get('played')?.played }) });
+    // pro: the boat's PRO; craft: the glider's craft flown (its Space row's word)
+    facts: () => ({ played: services.get('played')?.played ? services.get('played').as : null, cruise: !sailing(), pro, craft: ownCrafts()?.craftId ?? null, wheel: !!services.get('activities')?.open, sailing: sailing() && !services.get('played')?.played }) });
   services.provide('keyHelp', keyHelp);
   if (!services.get('passage')) services.provide('passage', createPassage({ services }));   // the nav column went (PRO's numbers live on the dials); the passage service stays
 

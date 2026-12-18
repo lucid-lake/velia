@@ -1,4 +1,4 @@
-// Lake Tahoe Airport as the sailplane's marina, and its winch launch (the arcade's: PRO keeps the tow's release). Pure: no DOM, no clock.
+// Lake Tahoe Airport as the sailplane's marina, and its winch launch (the sailplane's start near the south shore). Pure: no DOM, no clock.
 // The runway is the towns' (sim/runway.js: its two thresholds); every place here is in the runway's frame, `along` m from
 // the south threshold toward the north one and `across` m east of the centre line, so the props sit on the real field: the gliding
 // club's hangar west of the parallel taxiway at the north end (where runway 18's launches line up, into the prevailing south-westerly),
@@ -43,11 +43,11 @@ export const AIRFIELD = Object.freeze({
   clearM: 110, yard: Object.freeze({ a: Object.freeze([2336, -238]), b: Object.freeze([2400, -240]), r: 30 }),
   // the windsocks: by each threshold, 60 m east of the centre line
   socks: Object.freeze([Object.freeze([150, 60]), Object.freeze([2450, 60])]),
-  // the launch (arcade): waitS on the runway before the cable is taken up (W takes it up at once), slackS to take it up; the ground run
+  // the launch: waitS on the runway before the cable is taken up (W takes it up at once), slackS to take it up; the ground run
   // at accelMs2 to liftMs; the rotation at rotDegS to climbDeg at climbMs; from easeM under the top the climb eases to releaseDeg;
-  // released at topM over the ground; the push over at pushDegS to glideDeg and freeS to the arcade's cruise (flyMs)
+  // released at topM over the ground; the push over at pushDegS to glideDeg and to about the sailplane's hands-off speed (flyMs)
   waitS: 1.5, slackS: 1.2, accelMs2: 10, liftMs: 22, rotDegS: 18, climbDeg: 48, climbMs: 32, accelUpMs2: 3, easeM: 60, releaseDeg: 25,
-  topM: 400, pushDegS: 18, glideDeg: -2, flyMs: 110 / 3.6, levelMs: 6,
+  topM: 400, pushDegS: 18, glideDeg: -2, flyMs: 90 / 3.6, levelMs: 6,
   hookM: 0.45,   // the hook under the CG
   drumM: 1.6,    // the winch's drum over the ground
   sag: Object.freeze({ looseM: 60, tight: 0.008 }),   // the cable's sag: lying on the runway before it is taken up; taut, its share of the span
@@ -90,7 +90,7 @@ export function createWinch(line, groundAt) {
         pose.V = Math.min(A.climbMs, pose.V + A.accelUpMs2 * dt);
         if (pose.aglM >= A.topM) { state = 'free'; releasedAt = t - tGo; }
       } else if (state === 'free') {
-        // released: the nose lowered to the glide, the speed to the arcade's cruise
+        // released: the nose lowered to the glide, the speed to the hands-off glide's
         pose.gamma -= Math.min(A.pushDegS * DEG * dt, pose.gamma - A.glideDeg * DEG);
         pose.V += (A.flyMs - pose.V) * Math.min(1, dt / 0.8);
         if (pose.gamma <= A.glideDeg * DEG + 1e-6) state = 'done';

@@ -29,7 +29,6 @@ import { harness, SEEN } from '../../v2/tests/pages/lib/harness.mjs';
 import { GliderRig, fixedEye, ahead } from './gliderCam.mjs';
 import { takeQuery, takeFrames, takeRate, withCamera, flightRow, cleanCss, frameSize, prerollRuns, cardSteps } from './glider-shot.mjs';
 import { createPilot } from './pilot.mjs';
-import { ARCADE } from '../../v2/sim/glider/arcade.js';
 import { courseOf } from '../../v2/sim/flightCourses.js';
 
 const argv = process.argv.slice(2), args = {};
@@ -82,7 +81,7 @@ async function pin(t, glider, stats, s) {
   return { asked: shot.pin, clockT: +(await clockT()).toFixed(4), hour: now.hour };
 }
 // the take's pilot (the shot's "pilot"): its thumbs on the page's keys, its mouse on the menu card
-const pilot = shot.pilot ? createPilot(shot.pilot, { flight: shot.flight === 'sim' ? 'pro' : 'arcade', craft: shot.craft ?? 'hang', glideDeg: (ARCADE[shot.craft] ?? ARCADE.hang).glideDeg, gates: shot.course ? courseOf(shot.course)?.gates ?? null : null }) : null;
+const pilot = shot.pilot ? createPilot(shot.pilot, { craft: shot.craft ?? 'hang', gates: shot.course ? courseOf(shot.course)?.gates ?? null : null }) : null;
 const rec = { shot: shot.name, url: `/?${query}&testclock=1`, seed: shot.url.seed ?? 1, settings, size: [W, H], fps, frames: [from, total - 1], preroll: shot.preroll ?? 0, samples: [], hashes: {} };
 let code = 0;
 try {
@@ -173,7 +172,6 @@ try {
   if (!shot.ui) {
     await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
     if (shot.craft) { await t.page.click(`#lk-load .lk-craft[data-craft=${shot.craft}]`); await t.pause(300); }
-    if (shot.flight) { await t.page.click(`#lk-load .lk-fm[data-fm=${shot.flight === 'sim' ? 'pro' : 'arcade'}]`); await t.pause(300); }
     await t.page.click(`#lk-load .lk-ledger [data-cs="${shot.course ?? 'free'}"]`); await t.pause(300);   // a shot with no course: a free flight
     await t.page.click('#lk-load .lk-links .lk-go');
     const start = shot.start ?? (shot.course ? 'course' : 'aloft');
@@ -201,7 +199,6 @@ try {
       }, [shot.place, DEG], 'the place');
       if (!ok) throw new Error('the place: no craft, no column or no cloud there');
     }
-    if (shot.lowPass != null) await glider((g, m) => g.lowPass(m), shot.lowPass, 'the low pass');
     if (shot.marks === false) await glider((g) => g.marks(false), null, 'the course\'s marks hidden');
     if (shot.clean !== false) await t.page.addStyleTag({ content: cleanCss(shot.clean?.keep ?? []) });
     if (shot.cursor) await t.page.evaluate(() => {

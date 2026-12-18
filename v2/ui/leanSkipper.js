@@ -89,7 +89,6 @@ export const LEAN_CLASS = Object.freeze({
   'mark.set': MUST,   // "Mark set. Click NAV to sail there.": the answer to a double-click; said at once
   'tessie.cheat': MUST,
   'tessie.paddle': MUST,   // the paddle-wheeler soaked: "Paddle-wheeler soaked. +10 XP" (v2/living/tessiePlayer.js PADDLE_LINE), the answer to the player's own strike (she never goes over, so the line says it counted)
-  'glider.flight': MUST,   // a flight picked in the air (Arcade or Sim): "Sim from the next launch or retry." (v2/living/gliderPlayer.js modeLine), the answer to the player's own pick
   'tessie.sonar': MUST,   // skills v2's Sonar: "Sonar: 6 boats found for 8 s." (v2/sim/tessieSonar.js sonarLine), the answer to the player's own key   // Tessie's cheat mode on or off (v2/sim/tessieCheat.js): the answer to the code the player typed
   'refuse.plan': MUST, 'refuse.mark': MUST, 'refuse.pilot': MUST, 'refuse.dest': MUST, 'refuse.course': MUST,
   // NAV's own beat (ui/autopilot.js tip 'beat', once per device by sail.js): it says why the boat tacks by itself, so it shows at once
@@ -102,7 +101,7 @@ export const LEAN_CLASS = Object.freeze({
   'sea.letFlyJib': TIP, 'sea.letFlyJibPlain': TIP, 'sea.letFlyBoth': TIP,
   'tip.first.nav': TIP, 'tip.first.irons': TIP,                      // the first sail's new lines (v2/ui/firstHints.js): NAV after 90 s of steering, the way out of irons
   'tip.tessie.story': TIP,                                           // her first entry ever: the legend in one line (v2/living/tessiePlayer.js)
-  'tip.glider.bank': TIP, 'tip.glider.flare': TIP, 'tip.glider.dive': TIP, 'tip.glider.brake': TIP, 'tip.glider.run': TIP, 'tip.glider.winch': TIP,   // the glider's first flight: how to bank, how to flare near the ground, the dive to the trees, the arcade's brake, the hill launch's run, the winch's skip (v2/living/gliderPlayer.js TIPS)
+  'tip.glider.bank': TIP, 'tip.glider.flare': TIP, 'tip.glider.dive': TIP, 'tip.glider.brake': TIP, 'tip.glider.run': TIP, 'tip.glider.winch': TIP,   // the glider's first flight: how to bank, how to flare near the ground, the dive to the trees, the craft's way down, the hill launch's run, the winch's skip (v2/living/gliderPlayer.js TIPS)
   'tip.glider.ring': TIP,   // a course's start ring near in free flight: fly through it
   'tip.plan': TIP,                                                   // the chart's first open: how to add a waypoint
   'tip.helm': TIP,                                                   // the bar's helm-view nudge

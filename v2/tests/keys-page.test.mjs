@@ -134,10 +134,11 @@ test('v2 no longer reads v1\'s keys sheet', () => {
   assert.deepEqual(hits.map((f) => f.slice(V2.length + 1)), []);
 });
 
-test('the glider\'s tab: its keys (bank, dive and climb, the brake, view, smoke, try again) and T where it is playable, first when it is played; a finger\'s and a pad\'s way beside them', () => {
+test('the glider\'s tab: its keys (bank, dive and climb, the way down, view, smoke, try again) and T where it is playable, first when it is played; a finger\'s and a pad\'s way beside them', () => {
   for (const r of KEY_GLIDER.rows) for (const c of r.codes) assert.ok(GLIDER_KEYS.has(c), `${r.id} ${c}: a key the glider takes`);
-  assert.deepEqual(KEY_GLIDER.rows.map((r) => `${r.k.join(' ')} ${r.v}`), ['A D bank', 'W S dive, climb', 'Space brake: drop', 'C next camera', 'G wingtip smoke', 'R try again']);
-  assert.match(rowById('g-pitch').g, /Sim: faster, slower.*S flares/);
+  assert.deepEqual(KEY_GLIDER.rows.map((r) => `${r.k.join(' ')} ${r.v}`), ['A D bank', 'W S dive, climb', 'Space come down', 'C next camera', 'G wingtip smoke', 'R try again']);
+  assert.match(rowById('g-pitch').g, /dive buys speed.*S flares/);
+  assert.match(rowById('g-brake').g, /airbrakes.*drogue.*big ears/);
   const off = keysPageHtml({ tessie: true });
   assert.ok(!/tab-keys-glider/.test(off) && !/data-row="g-/.test(off), 'no tab where it is not playable');
   assert.deepEqual(keyTable({ glider: true }).foot.map((r) => r.id), ['menu', 'help', 'switch'], 'T in the foot where only the glider is playable');
@@ -149,5 +150,5 @@ test('the glider\'s tab: its keys (bank, dive and climb, the brake, view, smoke,
   assert.ok(/aria-selected="true" data-tab="glider"/.test(flying) && /data-tp="glider">/.test(flying), 'the glider\'s tab first while it is flown');
   assert.ok(/aria-selected="true" data-tab="tessie"/.test(keysPageHtml({ tessie: true, glider: true, played: 'tessie' })), 'hers first as her');
   assert.ok(!/data-hand="touch"/.test(on) && /data-hand="gamepad"/.test(on), 'a mouse hand: the pad\'s line, no touch line');
-  assert.ok(/data-hand="touch"[^]*right half[^]*second finger drops/.test(keysPageHtml({ glider: true, finger: true })), 'a finger: the flying finger\'s line, the second finger\'s drop');
+  assert.ok(/data-hand="touch"[^]*right half[^]*second finger comes down/.test(keysPageHtml({ glider: true, finger: true })), 'a finger: the flying finger\'s line, the second finger\'s drop');
 });

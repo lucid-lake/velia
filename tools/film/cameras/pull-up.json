@@ -7,11 +7,9 @@
   "size": [1920, 1080],
   "url": { "birth": "ski-run", "hour": 19.6, "cloudcov": 0.3, "seed": 1 },
   "craft": "sailplane",
-  "flight": "arcade",
   "start": "ready",
   "pin": 30,
   "place": { "x": 8000, "z": -1500, "agl": 5, "headingDeg": 300, "speed": 55 },
-  "lowPass": 4,
   "cameras": {
     "quarter": { "kind": "tripod", "off": [34, 0, 250], "agl": 1.5, "fov": 8, "tau": 0.4, "aim": [0, 0.5, 0], "pan": [{ "t": 0, "yaw": 9, "pitch": 2 }, { "t": 0.3, "yaw": 0, "pitch": 0, "stop": true }] },
     "tail": { "kind": "chase", "off": [3, 2, -22], "aim": [0, 0.5, 0], "lag": 0.5, "tau": 0.9, "roll": 0.8, "fov": 40 }

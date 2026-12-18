@@ -5,8 +5,7 @@
 //   stepFrame(c, ctl, air, groundY, 1 / 60)    one 1/60 s tick (2 × 1/120 s under 2 m or over 200 km/h); c.contact.touched and .hit:
 //                                              a touchdown in this frame and its speed down (m/s), though the lift may have carried it off again
 //   tick(c, ctl, air, groundY, dt)             one tick of dt
-//   contactStep(c, groundY)                    the feet and the wingtip against the ground after a move (sim/glider/arcade.js shares it)
-//   poseOf(c, out), lerpPose(a, b, alpha, out) the drawn pose { x, y, z, heading, pitch, bank, airspeed, climb, cl, stall, flare, ground }
+//   poseOf(c, out), lerpPose(a, b, alpha, out) the drawn pose { x, y, z, heading, pitch, bank, airspeed, climb, cl, flare, ground }
 //   teVario(prevE, c, dt), energy(c), airspeed(c), indicated(c), rho(y), clTarget(polar, pitch), steadyGlide (from polars.js)
 //   indicated(c): the airspeed a pitot reads (the true airspeed x sqrt(rho / RHO0)), so the stall is one figure at any height
 // ctl: { pitch −1..1 (+1 faster), roll −1..1 (+1 right), flare 0..1 or a boolean, dragCd 0..1 (an added drag coefficient: the feet in the
@@ -59,7 +58,7 @@ function clForSpeed(polar, speedMs, r) {
 
 const vec = (o) => ({ x: o.x, y: o.y, z: o.z });
 const finite3 = (o) => o && Number.isFinite(o.x) && Number.isFinite(o.y) && Number.isFinite(o.z);
-const KEYS = ['bank', 'held', 'rollRate', 'cl', 'clEff', 'flare', 'stall', 'latched', 'broke', 'brkT', 'brkSide', 'vPrev', 'ground', 'heading', 't', 'gw'];
+const KEYS = ['bank', 'rollRate', 'cl', 'clEff', 'flare', 'vPrev', 'ground', 'heading', 't', 'gw'];
 
 export function createCraft(polarOrId, at) {
   const polar = typeof polarOrId === 'string' ? POLARS[polarOrId] : polarOrId;
@@ -70,7 +69,7 @@ export function createCraft(polarOrId, at) {
   const c = {
     polar, p: vec(at.p),
     v: { x: V * cosG * Math.sin(h), y: -V * sinG, z: -V * cosG * Math.cos(h) },
-    bank: 0, held: null, rollRate: 0, cl, clEff: cl, flare: 0, stall: 0, latched: false, broke: false, brkT: Infinity, brkSide: 1,
+    bank: 0, rollRate: 0, cl, clEff: cl, flare: 0,
     w: vec(at.w), gw: fin(at.gw), vPrev: V, ground: false, heading: h, t: 0,
     contact: { hFeet: Infinity, vDown: 0, groundSpeed: 0, tip: false, hit: 0, touched: false },
     guards: { nan: 0, floor: 0 },
@@ -95,7 +94,7 @@ function restoreGood(c) {
 }
 function isFiniteCraft(c) {
   return finite3(c.p) && finite3(c.v) && finite3(c.w) && Number.isFinite(c.gw) && Number.isFinite(c.bank) && Number.isFinite(c.rollRate) &&
-    Number.isFinite(c.cl) && Number.isFinite(c.clEff) && Number.isFinite(c.flare) && Number.isFinite(c.stall) && Number.isFinite(c.vPrev);
+    Number.isFinite(c.cl) && Number.isFinite(c.clEff) && Number.isFinite(c.flare) && Number.isFinite(c.vPrev);
 }
 
 // scratch for one tick (module-level: no allocation per tick)
@@ -122,7 +121,7 @@ function setDir(c) {
 const groundEffect = (hw, span) => { const x = (16 * Math.max(hw, 0.01)) / span; return (x * x) / (1 + x * x); };
 
 export function tick(c, ctl, air, groundY, dt) {
-  const P = c.polar, m = P.massKg, St = P.stall;
+  const P = c.polar, m = P.massKg;
   // 1. inputs
   const pitch = clamp(fin(ctl?.pitch), -1, 1), roll = clamp(fin(ctl?.roll), -1, 1);
   const fl = ctl?.flare === true ? 1 : clamp01(fin(ctl?.flare));
@@ -131,38 +130,21 @@ export function tick(c, ctl, air, groundY, dt) {
   const dVdt = (V - c.vPrev) / dt;
   c.vPrev = V;
   // 2. the CL demand
-  if (c.latched && pitch > St.ease) c.latched = false;
   let target = clTarget(P, pitch);
   target += (P.clFlare - target) * c.flare;
-  if (c.latched) target = Math.min(target, St.latch * P.clMax);
   target = Math.max(0, target + (P.kV * dVdt) / G);
   c.cl += (target - c.cl) * easeK(1 / (c.flare > 0.3 ? P.tauClFlare : P.tauCl), dt);
-  // 3. the stall: builds while the demand is past clMax (not in a flare), one break per pull. The break (St.brk) drops the nose and
-  // the low wing: the lift falls by up to brk.drop over brk.s, then comes back under the latch, so the wing dives, gathers speed and
-  // flies again, having lost about 10–14 m (none of it below 3 m: there S is the flare)
-  if (c.cl > P.clMax && c.flare <= 0.3) c.stall += (1 - c.stall) * easeK(1 / St.tauIn, dt);
-  else c.stall -= c.stall * easeK(1 / St.tauOut, dt);
-  if (pitch > St.ease) c.broke = false;
-  if (c.stall > 0.5 && !c.broke) { c.broke = true; c.brkT = 0; c.brkSide = c.bank < 0 ? -1 : 1; }
-  if (c.stall > 0.5 && pitch <= St.ease) c.latched = true;
-  const brkOn = c.brkT < St.brk.s, brkK = brkOn ? Math.sin((Math.PI * c.brkT) / St.brk.s) : 0;
-  // 4. the roll: a rate command toward the bank cap; let go above 10° holds that bank (the pilot holds the bar against a
-  // thermal's push on one tip), below 8° rolls level
+  // 3. the roll: a rate command toward the bank cap; let go, the wing rolls level
   const bankMax = P.bankMaxRad;
   let pCmd;
   if (roll !== 0) {
-    c.held = null;
-    const lim = Math.abs(roll) * P.roll.rateMax * (1 - 0.5 * c.stall);
+    const lim = Math.abs(roll) * P.roll.rateMax;
     pCmd = clamp(P.roll.k * (Math.sign(roll) * bankMax - c.bank), -lim, lim);
-  } else {
-    if (c.held == null && Math.abs(c.bank) > 10 * DEG && !(c.brkT < St.brk.flyS)) c.held = c.bank;
-    pCmd = c.held != null ? clamp(P.roll.kHold * (c.held - c.bank), -P.roll.rateMax, P.roll.rateMax) : brkOn ? 0 : -P.roll.k * c.bank * (1 - smooth(8 * DEG, 10 * DEG, Math.abs(c.bank)));
-  }
+  } else pCmd = clamp(-P.roll.k * c.bank, -P.roll.rateMax, P.roll.rateMax);
   c.rollRate += (pCmd - c.rollRate) * easeK(1 / P.roll.tau, dt);
   const pEdge = clamp((P.kEdge * fin(air?.dw) + P.kGust * fin(air?.dg)) / P.spanM, -P.edgeMaxRad, P.edgeMaxRad);
-  const pBrk = brkOn ? c.brkSide * St.brk.rollRad * (Math.PI / (2 * St.brk.s)) * brkK : 0;   // the low wing drops brk.rollRad over the break
-  c.bank = clamp(c.bank + (c.rollRate + pEdge + pBrk) * dt, -BANK_LIMIT, BANK_LIMIT);
-  // 5. the shear step: the inertial velocity holds when the air changes (capped at 6 m/s² per axis)
+  c.bank = clamp(c.bank + (c.rollRate + pEdge) * dt, -BANK_LIMIT, BANK_LIMIT);
+  // 4. the shear step: the inertial velocity holds when the air changes (capped at 6 m/s² per axis)
   const cap = SHEAR_ACC * dt;
   const dwx = clamp(air.wx - c.w.x, -cap, cap), dwy = clamp(air.wy - c.w.y, -cap, cap), dwz = clamp(air.wz - c.w.z, -cap, cap);
   c.v.x -= dwx; c.v.y -= dwy; c.v.z -= dwz; c.w.x += dwx; c.w.y += dwy; c.w.z += dwz;
@@ -176,16 +158,15 @@ export function tick(c, ctl, air, groundY, dt) {
   const r = rho(c.p.y), q = 0.5 * r * V * V, gY0 = groundY(c.p.x, c.p.z), hx = fin(air?.gx), hz = fin(air?.gz);
   liftDir(c, c.bank);
   const gamma = Math.asin(clamp(T.y, -1, 1));
-  let clEff = Math.min(c.cl, P.clMax + (P.clFlare - P.clMax) * c.flare) * (1 - St.drop * c.stall);
-  if (brkOn) clEff *= 1 - St.brk.drop * brkK;
+  let clEff = Math.min(c.cl, P.clMax + (P.clFlare - P.clMax) * c.flare);
   if (q > 0) clEff = Math.min(clEff, (P.nMax * m * G) / (q * P.areaM2));
   clEff = Math.max(0, clEff) * (1 - smooth(30 * DEG, 45 * DEG, gamma));
   c.clEff = clEff;
   const ge = groundEffect(c.p.y - gY0 + P.wingUpM, P.spanM);
   const vne = V > P.vneMs ? 0.02 * ((V / P.vneMs) ** 2 - 1) : 0;
-  const CD = P.cd[0] + P.cd[1] * clEff + P.cd[2] * clEff * clEff * ge + St.dCd * c.stall + P.dCdFlare * c.flare + vne + clamp(fin(ctl?.dragCd), 0, 1);
+  const CD = P.cd[0] + P.cd[1] * clEff + P.cd[2] * clEff * clEff * ge + P.dCdFlare * c.flare + vne + clamp(fin(ctl?.dragCd), 0, 1);
   const L = q * P.areaM2 * clEff, D = q * P.areaM2 * CD;
-  // 6. the ground mode: horizontal only; drag and friction slow it, gravity does no work; lift-off when the lift carries the weight
+  // 5. the ground mode: horizontal only; drag and friction slow it, gravity does no work; lift-off when the lift carries the weight
   if (c.ground && L * U.y < m * G) {
     c.v.x -= (D / m) * T.x * dt; c.v.z -= (D / m) * T.z * dt; c.v.y = 0;
     const N = Math.max(0, m * G - L * U.y), gx = c.v.x + c.w.x, gz = c.v.z + c.w.z, gs = Math.hypot(gx, gz);
@@ -193,7 +174,7 @@ export function tick(c, ctl, air, groundY, dt) {
     c.p.x += (c.v.x + c.w.x) * dt; c.p.z += (c.v.z + c.w.z) * dt;
   } else {
     c.ground = false;
-    // 7–8. gravity and drag do work; the lift turns the velocity; the speed from the energy equation
+    // 6–7. gravity and drag do work; the lift turns the velocity; the speed from the energy equation
     let vx = c.v.x + (-(D / m) * T.x) * dt, vy = c.v.y + (-(D / m) * T.y - G) * dt, vz = c.v.z + (-(D / m) * T.z) * dt;
     const Vn = Math.hypot(vx, vy, vz) || 1e-9;
     vx /= Vn; vy /= Vn; vz /= Vn;
@@ -211,20 +192,19 @@ export function tick(c, ctl, air, groundY, dt) {
     const floor = 0.3 * stallSpeed(P, r);
     if (V2 < floor) { V2 = floor; c.guards.floor++; }
     c.v.x = V2 * dx; c.v.y = V2 * dy; c.v.z = V2 * dz;
-    // 9. position: the new velocity, carried by the air
+    // 8. position: the new velocity, carried by the air
     c.p.x += (c.v.x + c.w.x - hx) * dt; c.p.y += (c.v.y + c.w.y) * dt; c.p.z += (c.v.z + c.w.z - hz) * dt;
   }
-  // 10. the ground: feet, tip, contact facts
+  // 9. the ground: feet, tip, contact facts
   contactStep(c, groundY);
-  // 11. guards
+  // 10. guards
   if (!isFiniteCraft(c)) { restoreGood(c); c.guards.nan++; }
   else saveGood(c);
-  if (c.brkT !== Infinity) c.brkT += dt;
   c.t += dt;
   return c;
 }
 
-export function contactStep(c, groundY) {
+function contactStep(c, groundY) {
   const P = c.polar, k = c.contact, gY = groundY(c.p.x, c.p.z);
   k.hFeet = c.p.y - P.footM - gY;
   k.vDown = 0;
@@ -261,7 +241,7 @@ export function poseOf(c, out) {
   out.heading = c.heading;
   out.pitch = (V > 1e-9 ? Math.asin(clamp(c.v.y / V, -1, 1)) : 0) + c.clEff / c.polar.liftSlope;
   out.bank = c.bank; out.airspeed = V; out.climb = c.v.y + c.w.y;
-  out.cl = c.clEff; out.stall = c.stall; out.flare = c.flare; out.ground = c.ground;
+  out.cl = c.clEff; out.flare = c.flare; out.ground = c.ground;
   return out;
 }
 
@@ -272,7 +252,7 @@ export function lerpPose(a, b, alpha, out) {
   out.heading = a.heading + Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading)) * t;
   out.pitch = lerp(a.pitch, b.pitch, t); out.bank = lerp(a.bank, b.bank, t);
   out.airspeed = lerp(a.airspeed, b.airspeed, t); out.climb = lerp(a.climb, b.climb, t);
-  out.cl = lerp(a.cl, b.cl, t); out.stall = lerp(a.stall, b.stall, t); out.flare = lerp(a.flare, b.flare, t);
+  out.cl = lerp(a.cl, b.cl, t); out.flare = lerp(a.flare, b.flare, t);
   out.ground = b.ground;
   return out;
 }

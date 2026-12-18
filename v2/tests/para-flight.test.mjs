@@ -51,7 +51,7 @@ test('the paraglider circles tighter than the hang glider: a held 30° turn, its
     const c = craft(polar); let t = 0;
     fly(c, 12, (k) => ({ pitch: 0, roll: k.bank < 30 * DEG ? 1 : 0 }));
     const xs = [], zs = [];
-    for (; t < 40; t += DT) { stepFrame(c, { pitch: 0, roll: 0 }, STILL, NO_GROUND, DT); xs.push(c.p.x); zs.push(c.p.z); }
+    for (; t < 40; t += DT) { stepFrame(c, { pitch: 0, roll: Math.max(-1, Math.min(1, (30 * DEG - c.bank) * 10)) }, STILL, NO_GROUND, DT); xs.push(c.p.x); zs.push(c.p.z); }
     return { r: (Math.max(...xs) - Math.min(...xs) + Math.max(...zs) - Math.min(...zs)) / 4, bank: c.bank, V: Math.hypot(c.v.x, c.v.z) };
   };
   const p = circle(P), h = circle(H);

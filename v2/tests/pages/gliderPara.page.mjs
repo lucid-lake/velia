@@ -1,7 +1,7 @@
 // The paraglider on the real page (live, not a capture): the menu card's craft row and the flight it picks.
 //   desktop   the Glider tab shows HANG GLIDER · PARAGLIDER · SAILPLANE in the pill's row (the hang glider lit on a first visit); a press on
 //             Paraglider lights it and saves it; Launch flies the paraglider: its canopy drawn at the near level with its 198 lines, the
-//             dial's face (the arcade's) to 80 kn with the canopy's mark on the map; a reload keeps the pick; the end card's Launch re-flies it
+//             dial's face to 50 kn with the canopy's mark on the map; a reload keeps the pick; the end card's Launch re-flies it
 //   iPad      the same row and the paraglider flies (a tablet stacks the dials)
 // Run by `npm run test:pages:v2 -- gliderPara` (LAKESHORE_BASE set), or node v2/tests/pages/gliderPara.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -46,7 +46,7 @@ try {
       face: [...document.querySelectorAll('#lk-fly .fd-air text')].map((t) => t.textContent).filter((t) => /^\d+$/.test(t)).map(Number).filter((n) => n < 200), mark: document.querySelector('#lk-fly .fd-map .me path')?.getAttribute('d') ?? '' }; });
     check(s.craft === 'para', `Launch flies the paraglider (${s.craft})`);
     check(s.render?.craft === 'para' && s.render.lod === 'near' && s.render.wires === 198 && s.render.pilot, `its canopy at the near level with its 198 lines and the seated pilot (${JSON.stringify(s.render)})`);
-    check(Math.max(...s.face) === 80 && /^M3 10.5/.test(s.mark), `the arcade dial's face to 80 kn, the canopy's mark on the map (${s.face.join(' ')})`);
+    check(Math.max(...s.face) === 50 && /^M3 10.5/.test(s.mark), `the dial's face to 50 kn (its spiral on it), the canopy's mark on the map (${s.face.join(' ')})`);
     // the end card's Launch re-flies the same craft
     const again = await page.evaluate(async () => { const g = window.__velia.played.get('glider'); g.again(); for (let i = 0; i < 90; i++) await new Promise((r) => requestAnimationFrame(r)); return g.stats().craftId; });
     check(again === 'para', `the end card's Launch re-flies the paraglider (${again})`);

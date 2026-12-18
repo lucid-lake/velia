@@ -45,20 +45,19 @@ test('conditions: a caption over each strip, each strip one radio group under th
   assert.deepEqual(keys(h), ['time:dawn', 'weather:fair', 'wind:1']);
 });
 
-test('the glider\'s courses: the flight switch (Arcade · Sim, one radio group) at the head, then a tile per course (its ring, name, kind and shore, best and medal in the flight lit), Free flight last; one radio group', () => {
+test('the glider\'s courses: the head, then a tile per course (its ring, name, kind and shore, best and medal), Free flight last; one radio group', () => {
   const rows = [{ id: 'narrows', name: 'The Narrows', line: `${COURSE_KINDS.ring} · Emerald Bay`, medal: 'gold', best: '1:12.4' },
     { id: 'tea-time', name: 'Tea time', line: 'Hang glider, Paraglider', medal: '', best: '', off: true },
     { id: 'free', name: 'Free flight', line: COURSE_KINDS.free, medal: null, best: '' }];
-  const h = coursesHtml({ flight: 'pro', chosen: 'narrows', rows });
-  assert.match(h, new RegExp(`^<div class="ct"><span class="cap">${CAPTIONS.courses}</span><div class="fms" role="radiogroup" data-own-keys="arrows" aria-label="Flight">`));
-  assert.deepEqual([...h.matchAll(/data-fm="(\w+)" aria-checked="(\w+)" tabindex="(-?\d)">([^<]+)</g)].map((m) => m.slice(1)),
-    [['arcade', 'false', '-1', 'Arcade'], ['pro', 'true', '0', 'Sim']], 'Sim lit, the tab stop; said Sim, not PRO');
+  const h = coursesHtml({ chosen: 'narrows', rows });
+  assert.match(h, new RegExp(`^<div class="ct"><span class="cap">${CAPTIONS.courses}</span></div>`));
+  assert.doesNotMatch(h, /data-fm=|aria-label="Flight"/, 'no flight switch: one flight');
   assert.match(h, /<div class="css" role="radiogroup" data-own-keys="arrows" aria-label="Course">/);
   assert.deepEqual([...h.matchAll(/data-cs="([\w-]+)" aria-checked="(\w+)" tabindex="(-?\d)"/g)].map((m) => m.slice(1)),
     [['narrows', 'true', '0'], ['tea-time', 'false', '-1'], ['free', 'false', '-1']], 'the courses in order, Free flight last; the chosen one lit and the tab stop');
-  assert.match(h, /data-cs="narrows"[^>]*aria-label="The Narrows, Ring run · Emerald Bay" aria-description="Sim: gold medal, best 1:12.4">/);
+  assert.match(h, /data-cs="narrows"[^>]*aria-label="The Narrows, Ring run · Emerald Bay" aria-description="gold medal, best 1:12.4">/);
   assert.match(h, /data-cs="narrows".*?<b>The Narrows<\/b><i>Ring run · Emerald Bay<\/i>.*?<span class="bt">1:12.4<\/span><i class="mw" data-medal="gold"><\/i>/, 'its kind and shore, its best and medal');
-  assert.match(h, /data-cs="tea-time"[^>]* data-off [^>]*aria-description="Sim: no medal yet">.*?<i>Hang glider, Paraglider<\/i>.*?<span class="bt"><\/span><\/span><\/button>/, 'a craft it does not allow: the crafts it does, no medal yet (no disc)');
+  assert.match(h, /data-cs="tea-time"[^>]* data-off [^>]*aria-description="no medal yet">.*?<i>Hang glider, Paraglider<\/i>.*?<span class="bt"><\/span><\/span><\/button>/, 'a craft it does not allow: the crafts it does, no medal yet (no disc)');
   assert.match(h, /data-cs="free"[^>]*aria-label="Free flight, Fly anywhere">(?!.*aria-description)<i class="md" data-free aria-hidden="true"><\/i>.*?<span class="rs" aria-hidden="true"><\/span><\/button>/, 'free flight: a dashed ring, no medal, no best');
   assert.doesNotMatch(coursesHtml({ rows: [{ id: 'x', name: '<b>', line: '', medal: '', best: '' }] }), /<b><b>/, 'names escaped');
 });

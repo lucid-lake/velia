@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { heightAt } from '../../src/sim/terrain.js';
 import { createThermals, THERMALS } from '../sim/thermals.js';
-import { createAir, LIFT, ARCADE_LIFT } from '../sim/glider/lift.js';
+import { createAir, LIFT } from '../sim/glider/lift.js';
 import { createSun } from '../sim/sun.js';
 import { THERMAL_CLOUDS as C, pickClouds, rasterClouds, mapCentre, skyWeight } from '../sim/thermalClouds.js';
 import { DEFAULT_COVER, CLEAR_COVER, KEY } from '../sim/clouds.js';
@@ -84,15 +84,13 @@ test('a wing\'s sky scans compute only the cells newly in reach, past the memo\'
   assert.ok(first > 1000 && worst <= side + 1, `the first scan ${first} cells, then at most ${worst} a scan (a new column ${side})`);
 });
 
-test('the lift ends at the cloud base: none at the ceiling or above it in the Sim air or the arcade\'s columns, lift under it', () => {
+test('the lift ends at the cloud base: none at the ceiling or above it, lift under it', () => {
   const { lives } = sky(1, 14), l = lives.find((x) => strong(x) && x.kind === 'house' && x.sy < 400);
   const th = createThermals({ seed: 1, height: heightAt });
-  for (const L of [LIFT, ARCADE_LIFT]) {
-    const air = createAir({ windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, height: heightAt, thermals: th, sun: () => sunAt(14), hour: () => 14, tReal: () => T0, gusts: false, L });
-    const at = (y) => { const p = { x: l.cx, y, z: l.cz }; air.frame(p); air.at(p, {}); return air.view().terms.thermal; };
-    assert.ok(at(CEIL - 300) > 0.5, `lift under the base: ${at(CEIL - 300)}`);
-    for (const dy of [0, 50, 200]) assert.ok(at(CEIL + dy) <= 0, `${L === LIFT ? 'Sim' : 'arcade'}: ${at(CEIL + dy)} m/s at ${dy} m over the base`);
-  }
+  const air = createAir({ windField: { sample: () => ({ vx: 0, vz: 0, speed: 0 }) }, height: heightAt, thermals: th, sun: () => sunAt(14), hour: () => 14, tReal: () => T0, gusts: false, L: LIFT });
+  const at = (y) => { const p = { x: l.cx, y, z: l.cz }; air.frame(p); air.at(p, {}); return air.view().terms.thermal; };
+  assert.ok(at(CEIL - 300) > 0.5, `lift under the base: ${at(CEIL - 300)}`);
+  for (const dy of [0, 50, 200]) assert.ok(at(CEIL + dy) <= 0, `${at(CEIL + dy)} m/s at ${dy} m over the base`);
 });
 
 test('the same seed and hour give the same sky; another seed another', () => {

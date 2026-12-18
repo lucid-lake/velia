@@ -294,7 +294,7 @@ rate in figures just under the hub, where the speed needle never passes in fligh
 window at the foot (height above the lake; height over the ground under it). Amber lights only a range the needle is in that needs care
 (the caution band, the margin over the stall) and lift, so the tip reads "Keep the speed needle on the solid arc". A craft is a row of
 `AIRCRAFT` (its face: scales per unit, the vario's end, the map's rim) plus its indicated speeds from its own flight model
-(`sim/glider/polars.js` `speedsOf`; `flight.js` `indicated`), so a helicopter is a new row and its own speeds. The arcade flight (PRO off: `sim/glider/arcade.js`) gives the face its own scale and speeds (the floor to the top a solid arc, no caution band: the top is a cap, not a danger) and a thin amber flow arc just inside the speed arcs, from the scale's zero as far as the flow is full (`living/gliderPlayer.js` `arcadeDial`). A tablet stacks the instrument under the map; Calm never dims
+(`sim/glider/polars.js` `speedsOf`; `flight.js` `indicated`), so a helicopter is a new row and its own speeds. A tablet stacks the instrument under the map; Calm never dims
 them (its idle rule reads the boat's dash, away all flight); T back to the boat hides them. Tests: `v2/tests/aircraftDial.test.mjs`,
 `v2/tests/pages/gliderDial.page.mjs`.
 
@@ -348,14 +348,13 @@ start); Tessie the starts in 10 m of water or more; the glider's Free flight eve
 card's room the start tiles scroll inside their own area (`fitLists`, down to one tile), then the course tiles (down to two), so the go
 button, the page links and the foot stay on the card at 1280 x 720 in every activity and mode; never the page. The Start plate is gone.
 **The courses on the card** (an event list, as racing and flight games show their events: a tile each with its type, place, medal and
-best, the difficulty a switch beside it; `ui/chart/panelPlates.js` `coursesHtml`, mounted by `panelPlan.js`): under the crafts, a head
-(COURSES, and the flight switch ARCADE | SIM: two cells on a navy hairline, the lit one amber, saved as `proMode`), then a tile per course
+best; `ui/chart/panelPlates.js` `coursesHtml`, mounted by `panelPlan.js`): under the crafts, a head (COURSES), then a tile per course
 in `sim/flightCourses.js` order and Free flight last. A tile: its ring (amber when chosen, on a soft amber wash), its name, its kind and
-the shore of its start in italic ("Ring run · Emerald Bay"; a craft it does not allow: the crafts it does), its best and medal in the flight
-lit at the right. A course's tile is its place: a pick selects its start's pin on the map (`birthplace.pick`; one on another level is saved
+the shore of its start in italic ("Ring run · Emerald Bay"; a craft it does not allow: the crafts it does), its best and medal at the
+right (one set per course and craft: `ui/gliderGame.js` `bestKey`). A course's tile is its place: a pick selects its start's pin on the map (`birthplace.pick`; one on another level is saved
 and the page reloads into it on Launch), and the Start row shows only under Free flight, indented as its own line. The go button names
 the pick (Fly The Narrows; Free flight: Launch; in flight Resume, or the new pick's word: `vesselPick.go`, `.changed`). The settings'
-`gliderCourse` is `narrows` on a first visit (with the hang glider and Arcade); a returning player's last pick wins ('' Free flight).
+`gliderCourse` is `narrows` on a first visit (with the hang glider); a returning player's last pick wins ('' Free flight).
 The arrows walk each radio group and pick. Tests: `v2/tests/panel-plates.test.mjs`, `glider-menu.test.mjs`, `menu-legend.test.mjs`,
 `v2/tests/pages/gliderMenu.page.mjs`, `menuLegend.page.mjs`, `gliderCourse.page.mjs`.
 While you fly, the top bar's sub-mode slot holds the craft control (`ui/topBar.js` `craft`, wired in `ui/sail.js` from the played thing's
@@ -455,7 +454,7 @@ as a ring to 7 m over 5 s, `FOAM_SHEET`), with dust or spray again where each pa
 two or three of its boughs stay bent down (`render/forest.js` `CROWN_HIT`, `BOUGH_BENT`); at 0.6 s the last 1 s and 1.4 s of the
 hit at a third of their speed from a tripod beside the line that never moves (`sim/glider/replay.js` `sideCamera`: clear of the
 crowns, the ground, the lake and the roofs, every point of the line in sight), the word across the screen in the brand's type
-(`ui/crashWord.js`: In the pines, Splashdown, Stalled, Hard landing, Sink behind the ridge, always on one line); the keys panel steps aside
+(`ui/crashWord.js`: In the pines, Splashdown, Hard landing, Sink behind the ridge, always on one line); the keys panel steps aside
 from the contact until the card goes (`data-glider-show`; a calm end's card too); any key or the pad's B skips it; Reduce Motion cuts
 plainly to the still tripod. Then the craft settling, the pilot waving at 2 s (`render/gliderPilot.js` `waveTargets`), the card at 2.6 s: the word,
 one line with the sim's numbers, one tip, Try again (first), Launch, Menu (`ui/endCard.js` `crashEndModel`). A hang glider or a

@@ -62,16 +62,15 @@ export function gliderEndModel({ kind = 'meadow', grade = 'clean', place = null,
 
 // the glider's crashes: the word (the full-screen word over the replay, living/gliderCrash.js, and the card's title), one line with the
 // numbers from the sim, one pilot's tip; Try again first (5 s back on the same line), then Launch and Menu. event: the landing's end
-// (sim/glider/landing.js: { cause: 'trees' | 'water' | 'ground' | 'stall' | 'lee', speedMs, vDown, vNormal, slope, rock, stallH, leeH, leeSink })
-export const CRASH_WORDS = Object.freeze({ trees: 'In the pines', water: 'Splashdown', stall: 'Stalled', ground: 'Hard landing', lee: 'Sink behind the ridge' });
-const CRASH_TIPS = Object.freeze({ trees: 'Keep 15 m over the crowns, more when slow.', water: 'Skim at 4 m, not lower.', stall: 'Near the ground, keep your speed: ease off S.',
+// (sim/glider/landing.js: { cause: 'trees' | 'water' | 'ground' | 'lee', speedMs, vDown, vNormal, slope, rock, leeH, leeSink })
+export const CRASH_WORDS = Object.freeze({ trees: 'In the pines', water: 'Splashdown', ground: 'Hard landing', lee: 'Sink behind the ridge' });
+const CRASH_TIPS = Object.freeze({ trees: 'Keep 15 m over the crowns, more when slow.', water: 'Skim at 4 m, not lower.',
   slope: 'On a ridge, always turn away from the slope.', ground: 'Flare at about a metre: hold S.', rock: 'Land on a beach or a field, never on rock.', lee: 'Cross a ridge high, or not at all.' });
 const kmh = (ms) => Math.round((ms ?? 0) * 3.6), m1 = (v) => Math.max(0, v ?? 0).toFixed(0);
 export function crashLine(e = {}) {
   switch (e.cause) {
     case 'trees': return `You clipped the crowns at ${kmh(e.speedMs)} km/h.`;
     case 'water': return `You met the water at ${kmh(e.speedMs)} km/h.`;
-    case 'stall': return `The wing stalled ${m1(e.stallH)} m up.`;
     case 'lee': return `You crossed the ridge ${m1(e.leeH)} m up into ${(e.leeSink ?? 0).toFixed(1)} m/s of sink.`;
     default: return e.rock ? `You met the rocks at ${(e.vNormal ?? 0).toFixed(1)} m/s.` : e.slope ? `You met the slope at ${(e.vNormal ?? 0).toFixed(1)} m/s.` : `You came down at ${(e.vDown ?? 0).toFixed(1)} m/s.`;
   }

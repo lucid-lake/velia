@@ -1,7 +1,7 @@
 // The glider's hands: held keys, a gamepad and the tablet's flying finger turned into the one input record the flight reads. Pure;
 // nothing allocated per frame.
-//   const ramp = createKeyRamp();   ramp.step(dt, held, out, craft?, rate?) → out { roll, pitch, brake }   held: a Set of key codes;
-//     craft: 'hang' (default), 'para' or 'sailplane' (KEY_FEEL's row); rate: the flight reads roll as a roll rate (PRO), not a bank
+//   const ramp = createKeyRamp();   ramp.step(dt, held, out, craft?) → out { roll, pitch, brake }   held: a Set of key codes;
+//     craft: 'hang' (default), 'para' or 'sailplane' (KEY_FEEL's row)
 // A key is on or off; the wing wants a smooth command, so each axis is a stick the key leans on. While a key is held its axis aims at
 // a target that grows with the hold: from `tap` at the press up to `mid` over riseS, held there until steepAtS, then on to full over steepS (A or D held
 // rolls in to a moderate bank and keeps it; held longer, the bank steepens to the craft's limit). The command follows its target
@@ -9,7 +9,7 @@
 // overshoot, the same curve at 30, 60 or 120 Hz. Let go and the target is 0: the command settles back in about 6 / wOff s and lands
 // exactly on 0 (the flight's hands off). The hold is remembered after a release, forgotten at forgetK s per s, so a key let go
 // briefly and pressed again goes back to the bank it held (a thumb feathering a key); the other key starts its own hold from 0.
-// Both keys of a pair held: 0. pitch + is the nose down (arcade) or faster (PRO), − up or slower; brake is Space, 0 or 1 (the arcade
+// Both keys of a pair held: 0. roll is a bank command, pitch + the nose down, − up (sim/glider/glide.js); brake is Space, 0 or 1 (the
 // flight eases it in itself).
 //   keyAxis() → { x, v, h, dir }   one axis's state; stepKeyAxis(a, key, dt, f) moves it one frame with key (+1, −1 or 0) held under
 //     the feel row f (KEY_FEEL[craft].roll or .pitch): the film pilot's thumbs preview a key with it
@@ -24,15 +24,14 @@
 import { stickCurve, PAD, TOUCH } from '../../src/sail/pads.js';
 
 // the feel per craft: the paraglider rolls in slower than the hang glider (a wing on lines swings under its pilot), the sailplane
-// slower still (a long span). roll: a bank command (the arcade's), with the hold's moderate bank and its steepening; rate: a roll-rate
-// command (PRO's: let go, the wing keeps its bank), eased straight on to full. The pitch keys alike in every craft, straight on to
-// full, never porpoising the nose
+// slower still (a long span). roll: a bank command, with the hold's moderate bank and its steepening. The pitch keys alike in every
+// craft, straight on to full, never porpoising the nose
 const feel = (w, wOff, riseS, mid = 0.5) => Object.freeze({ w, wOff, riseS, mid, tap: 0.15, steepAtS: mid < 1 ? 2 : Infinity, steepS: 1.5, forgetK: 4 });
 const PITCH_FEEL = feel(8, 7, 0.5, 1);
 export const KEY_FEEL = Object.freeze({
-  hang: Object.freeze({ roll: feel(9, 6, 0.5), rate: feel(9, 6, 0.5, 1), pitch: PITCH_FEEL }),
-  para: Object.freeze({ roll: feel(7, 5.5, 0.6), rate: feel(7, 5.5, 0.6, 1), pitch: PITCH_FEEL }),
-  sailplane: Object.freeze({ roll: feel(6.5, 5, 0.7), rate: feel(6.5, 5, 0.7, 1), pitch: PITCH_FEEL }),
+  hang: Object.freeze({ roll: feel(9, 6, 0.5), pitch: PITCH_FEEL }),
+  para: Object.freeze({ roll: feel(7, 5.5, 0.6), pitch: PITCH_FEEL }),
+  sailplane: Object.freeze({ roll: feel(6.5, 5, 0.7), pitch: PITCH_FEEL }),
 });
 // a command this close to 0 and this slow, with its key let go, is 0
 const REST = Object.freeze({ x: 2e-3, v: 2e-2 }), SUB = 1 / 240;
@@ -73,10 +72,10 @@ export function createKeyRamp(F = KEY_FEEL) {
   return {
     state: S,
     reset() { zero(S.roll); zero(S.pitch); },
-    step(dt, held, out, craft = 'hang', rate = false) {
+    step(dt, held, out, craft = 'hang') {
       const d = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0, f = F[craft] ?? F.hang;
       if (d > 0) {
-        stepKeyAxis(S.roll, axisKey(held, GLIDER_AXES.roll), d, rate ? f.rate : f.roll);
+        stepKeyAxis(S.roll, axisKey(held, GLIDER_AXES.roll), d, f.roll);
         stepKeyAxis(S.pitch, axisKey(held, GLIDER_AXES.pitch), d, f.pitch);
       }
       out.roll = S.roll.x; out.pitch = S.pitch.x; out.brake = GLIDER_AXES.brake.some((k) => held.has(k)) ? 1 : 0;

@@ -6,7 +6,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTumble, TUMBLE } from '../sim/glider/tumble.js';
-import { arcadeSpeeds } from '../sim/glider/arcade.js';
+import { trimMs } from '../sim/glider/glide.js';
+import { POLARS, speedsOf } from '../sim/glider/polars.js';
 import { budget } from '../../tests/helpers/budget.mjs';
 import { FX } from '../sim/glider/crashFx.js';
 
@@ -26,8 +27,7 @@ function hit(craft, where, speed, { seed = 7, gammaDeg = 15, bank = -0.3 } = {})
 test('every craft into a crown, the lake and the ground, slow and fast: at rest within 5 m of the hit, above the ground or afloat, the pilot upright or hanging', () => {
   const rows = [];
   for (const craft of ['hang', 'para', 'sailplane']) for (const where of ['trees', 'water', 'ground']) {
-    const S = arcadeSpeeds(craft);
-    for (const speed of [S.cruiseMs, S.topMs]) {
+    for (const speed of [trimMs(craft, 0), speedsOf(POLARS[craft]).vneMs]) {   // the hands-off glide's speed and the craft's top
       const tb = hit(craft, where, speed), o = tb.at(TUMBLE.maxS, {}), parts = tb.parts(TUMBLE.maxS), W = WORLDS[where];
       assert.ok(tb.rest, `${craft} ${where} ${speed.toFixed(0)} m/s: settled`);
       // still: no part moved more than 0.2 m/s over the last record
