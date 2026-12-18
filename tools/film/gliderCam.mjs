@@ -55,6 +55,15 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const FOV = { tripod: 20, flyby: 38, track: 30, orbit: 32, chase: 55, ship: 35 }, TAU = { tripod: 0.5, flyby: 0.4, track: 1.2, orbit: 0.6, chase: 1, ship: 0.3 };
 const FRAMES = ['craft', 'line', 'start', 'world'];
 
+// a track's offset and aim at take time t, blended toward its "to"
+export function trackAt(cam, t) {
+  const off = cam.off, aim = cam.aim ?? [0, 0, 0], m = cam.to;
+  if (!m) return { off, aim };
+  const u = Math.min(1, Math.max(0, (t - m.from) / (m.until - m.from))), s = u * u * (3 - 2 * u);
+  const mix = (a, b) => a.map((v, j) => v + (b[j] - v) * s);
+  return { off: mix(off, m.off ?? off), aim: mix(aim, m.aim ?? aim) };
+}
+
 // A keyed value's curve: the keys that carry `field` (a number or a vector), flown as a cubic through them on their times, at
 // rest at a key with "stop", held before the first and after the last. → (t) => value, or null when no key carries it.
 export function keyed(keys, field) {
@@ -142,7 +151,8 @@ export class GliderRig {
     }
     const now = this.t0 + this.t, F = ship ? this.shipFrame(c) : null, at = (o) => (F.h == null ? add(F.o, o) : add(F.o, level(F.h, o)));
     const moving = K.kind === 'track' || K.kind === 'orbit' || (ship && K.look === 'frame');
-    const mark = ship ? this.look?.(now) ?? [0, 0, 0] : K.aim ?? [0, 0, 0];
+    const T = K.kind === 'track' ? trackAt(K, now) : null;
+    const mark = ship ? this.look?.(now) ?? [0, 0, 0] : T ? T.aim : K.aim ?? [0, 0, 0];
     const goal = ship && K.look === 'frame' ? at(mark) : add(p, level(chase ? c.heading : moving || ship ? this.head : this.h0, mark));
     // a tripod's head turns after the craft on the spring, led by the craft's velocity (the spring's lag at a steady speed is the
     // speed times tau: a fast pass would leave a long lens), so a steady craft sits still in the frame and only a change of speed
@@ -152,7 +162,7 @@ export class GliderRig {
     else if (!moving) for (let j = 0; j < 3; j++) [this.aim[j], this.aimV[j]] = damp(this.aim[j], this.aimV[j], goal[j] + v[j] * this.tau, this.tau, dt);
     else this.aim = goal;
     let pos = this.eye;
-    if (K.kind === 'track') pos = add(p, level(this.head, K.off));
+    if (K.kind === 'track') pos = add(p, level(this.head, T.off));
     if (K.kind === 'orbit') {
       const a = this.h0 + ((K.fromDeg ?? 90) + (K.rateDeg ?? 12) * this.t) * DEG;
       pos = add(p, [Math.sin(a) * K.radius, K.up ?? 0, -Math.cos(a) * K.radius]);

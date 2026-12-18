@@ -96,10 +96,12 @@ try {
   // ---- the hands: one input of the take's timeline ----
   const act = async (e) => {
     if (e.hold) await glider((g, k) => g.hold(k), e.hold, 'hold');
+    for (const k of e.down ?? []) await t.page.keyboard.down(k);   // a player's real keys: down and up on their own times
+    for (const k of e.up ?? []) await t.page.keyboard.up(k);
     if (e.run) await glider((g) => g.runNow(), null, 'the run');
     if (e.auto != null) await glider((g, on) => g.autopilot(on), !!e.auto, 'the scripted pilot');
     if (e.key) await t.page.keyboard.press(e.key);
-    if (e.click) await t.page.click(e.click);
+    if (e.click) { if (shot.ui && shot.cursor) ui.push({ click: e.click, s: 0 }); else await t.page.click(e.click); }   // a cursor card take: the eased pointer
   };
   const inputs = [...(shot.inputs ?? [])].sort((a, b) => a.t - b.t);
   let next = 0;
@@ -110,7 +112,7 @@ try {
   let st = null, lastBeat = null, drift = 0;
   if (pilot) Object.assign(rec, { beats: [], keys: [] });
   // a card step a frame: a key pressed, or the pointer eased to the control over MOVE_S, pressed and let go, then the step's own wait
-  const MOVE_F = Math.round(0.5 * fps), PRESS_F = Math.round(0.08 * fps);
+  const MOVE_F = Math.round((shot.cursorMove ?? 0.5) * fps), PRESS_F = Math.round(0.08 * fps);
   async function cardTick() {
     const e = ui[0];
     if (!e) return false;
@@ -169,6 +171,15 @@ try {
     return r.craft;
   };
 
+  const addCursor = () => t.page.evaluate(() => {
+    const el = document.createElement('div'); el.id = 'film-cursor';
+    el.innerHTML = '<svg width="22" height="30" viewBox="0 0 22 30"><path d="M2 2v22l5.6-5.2 3.7 8.6 3.5-1.5-3.7-8.5H19Z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    el.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;opacity:0;will-change:transform';
+    const st = document.createElement('style'); st.textContent = '#film-cursor[data-on]{opacity:1 !important}';
+    document.head.appendChild(st); document.body.appendChild(el);
+    addEventListener('mousemove', (e) => { el.style.transform = `translate(${e.clientX - 2}px,${e.clientY - 2}px)`; }, true);
+  });
+
   // ---- to the take's first frame ----
   let rig = null, craft = null;
   if (!shot.ui) {
@@ -176,6 +187,8 @@ try {
     if (shot.craft) { await t.page.click(`#lk-load .lk-craft[data-craft=${shot.craft}]`); await t.pause(300); }
     if (shot.flight) { await t.page.click(`#lk-load .lk-fm[data-fm=${shot.flight === 'sim' ? 'pro' : 'arcade'}]`); await t.pause(300); }
     await t.page.click(`#lk-load .lk-ledger [data-cs="${shot.course ?? 'free'}"]`); await t.pause(300);   // a shot with no course: a free flight
+    // the Glider page applies its default course's start; a free flight picks the URL's birth again, so Launch flies here, no reload
+    if (!shot.course && shot.url?.birth) { await t.page.click('#lk-load .lk-ledger [data-lr=place]'); await t.pause(400); await t.page.click(`[data-pc="start:${shot.url.birth}"]`); await t.pause(400); }
     await t.page.click('#lk-load .lk-links .lk-go');
     const start = shot.start ?? (shot.course ? 'course' : 'aloft');
     await t.until((want) => {
@@ -205,14 +218,7 @@ try {
     if (shot.lowPass != null) await glider((g, m) => g.lowPass(m), shot.lowPass, 'the low pass');
     if (shot.marks === false) await glider((g) => g.marks(false), null, 'the course\'s marks hidden');
     if (shot.clean !== false) await t.page.addStyleTag({ content: cleanCss(shot.clean?.keep ?? []) });
-    if (shot.cursor) await t.page.evaluate(() => {
-      const el = document.createElement('div'); el.id = 'film-cursor';
-      el.innerHTML = '<svg width="22" height="30" viewBox="0 0 22 30"><path d="M2 2v22l5.6-5.2 3.7 8.6 3.5-1.5-3.7-8.5H19Z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
-      el.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;opacity:0;will-change:transform';
-      const st = document.createElement('style'); st.textContent = '#film-cursor[data-on]{opacity:1 !important}';
-      document.head.appendChild(st); document.body.appendChild(el);
-      addEventListener('mousemove', (e) => { el.style.transform = `translate(${e.clientX - 2}px,${e.clientY - 2}px)`; }, true);
-    });
+    if (shot.cursor) await addCursor();
     if (pilot) await stepFrames(null, 0);   // the craft's state before the pilot's first frame
     // the preroll, flown and drawn but not captured; the camera stands for its last WARM_S, so the first frame's sky and water are this view's
     const pre = Math.max(shot.preroll ?? 0, WARM_S), n = Math.round(pre * fps), warm = shot.camera || shot.head ? Math.round(WARM_S * fps) : 0;
@@ -234,6 +240,7 @@ try {
       }
     }
   } else if (shot.clean) throw new Error('a card take keeps its UI: "clean" is for flights');
+  if (shot.ui && shot.cursor) { await addCursor(); await t.page.mouse.move(mouse[0], mouse[1]); }
 
   // ---- the frames ----
   const tRender = Date.now(), track = [], hashAt = new Set([from, Math.floor((from + total) / 2), total - 1]);
@@ -245,6 +252,11 @@ try {
     // a card take's loading screen, held: the game's clock stands (the pack's load with it) while the screen's own motion runs on
     const held = holdLeft > 0 && await t.eval(() => { const a = window.__velia.airLoading?.(); return !!a?.shown && a.courses.length > 0; }, null, 'the loading screen');
     if (held) { holdLeft--; await new Promise((r) => setTimeout(r, 1000 * dt)); }
+    else if (shot.ui && shot.cursor) {   // the pointer a frame; once the flight is up and its loading screen gone, the game's clock stepped
+      const busy = await cardTick(); await t.page.evaluate((on) => document.getElementById('film-cursor')?.toggleAttribute('data-on', on), busy || ui.length > 0 || i < (shot.cursorOff ?? 0) * fps);
+      const up = await t.eval(() => { const g = window.__velia?.played?.get?.('glider')?.stats?.(); return !!g?.active && !window.__velia.airLoading?.()?.shown; }, null, 'the flight up').catch(() => false);
+      if (up) craft = await stepFrames(null); else await t.pause(1000 * dt);
+    }
     else if (shot.ui) await t.pause(1000 * dt);   // the card's CSS runs on the wall clock
     else { await hands(i * dt); craft = await stepFrames(pose); }
     if (i < from) continue;
