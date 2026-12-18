@@ -167,7 +167,7 @@ test('a gloss skin mirrors as from a level eye: the horizon along a fuselage\'s 
   assert.ok(plain[1] < -0.3 && lv[1] > 0.5 * plain[1] && lv[1] < 0, `down ${plain[1].toFixed(3)} plain, ${lv[1].toFixed(3)} level`);
   assert.deepEqual(levelView([0.6, -0.8, 0]).map((x) => +x.toFixed(6)), [0.6, -0.8, 0], 'from below: the plain mirror (a wing\'s underside sees the ground)');
   // where the mirror sees the land under the skyline, the white takes a share of its dark (COAT.landDim)
-  const land = (Ry, sky) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['R', 'below', 'land'], { V: 0, nm: 0, cc: 1, levelView: () => 0, reflect: () => ({ y: Ry }), skylineAt: () => sky, landStands: () => 1 }).land;
+  const land = (Ry, sky) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['R', 'below', 'rg', 'wl', 'land'], { ringOf: () => ({ i: 0, w: 0 }), ringAt: () => -1.5, V: 0, nm: 0, cc: 1, levelView: () => 0, reflect: () => ({ y: Ry }), skylineAt: () => sky, landStands: () => 1 }).land;
   assert.equal(land(-0.2, 0.02), 1, 'under the skyline'); assert.equal(land(0.2, 0.02), 0, 'the sky over it');
   // the land's dark in the white: green kept over red and blue (the forest's colour, COAT.hue), its share COAT.landDim on green
   const dim = [0, 1, 2].map((k) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').expr('let dim = ', { land: 1, vec3f: (...a) => (a.length === 1 ? a[0] : a[k]) }));
