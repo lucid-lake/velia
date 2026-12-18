@@ -82,9 +82,11 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
   function labelRest(L, k = nightK, e = 1 / Math.max(1e-6, expNow)) {
     if (L.cap) return;
     const nn = k >= 0.5, floor = L.plate && !nn, S = matState[L.mat];
-    S.map = nn ? L.night : L.day; S.emissiveMap = floor ? L.day : L.night;
+    S.map = nn ? L.night : L.day; S.emissiveMap = L.plate ? L.day : L.night;
     S.emissiveColor = floor ? [1, 1, 1] : [1, 0.3564, 0.2159];   // INK.night #FF9F80, linear
-    S.emissive = nn && L.plate ? 1.3 * e : floor ? (L.floorK ?? COCKPIT.wordFloor) * e : 0;
+    // Night ink is a screen-space backlight. The fragment shader already
+    // compensates for exposure. Doing it twice leaves the words unlit at dusk.
+    S.emissive = nn && L.plate ? 0.56 : floor ? (L.floorK ?? COCKPIT.wordFloor) * e : 0;
     S.colorScale = nn && L.plate ? 0.08 : 1;
   }
   function setNight(k, exp) {
@@ -201,8 +203,8 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
   function winch(side, { drum = 0, fly = 0, run = 0 } = {}) {
     const W = R.winch[side];
     if (Math.abs(nodes[W.spin].r[1] + drum) > 1e-5) { setRotation(nodes, W.spin, 'y', -drum); mark(); }
-    const tl = nodes[W.tail];
-    if (Math.abs(tl.r[1] + 2.4 * fly) > 1e-5) { setRotation(nodes, W.tail, 'y', -2.4 * fly); tl.p[1] = base[W.tail].p[1] + 0.05 * fly; mark(); }
+    const tl = nodes[W.tail], yaw = base[W.tail].r[1] - 2.4 * fly;
+    if (Math.abs(tl.r[1] - yaw) > 1e-5) { setRotation(nodes, W.tail, 'y', yaw); tl.p[1] = base[W.tail].p[1] + 0.05 * fly; mark(); }
     setVis(W.tail, fly < 0.97); setVis(W.turns, fly < 0.5);
     const hd = nodes[W.hd]; if (Math.abs(hd.p[1] - (base[W.hd].p[1] + 0.08 * fly)) > 1e-6) { hd.p[1] = base[W.hd].p[1] + 0.08 * fly; mark(); }
     setVis(W.hd, fly < 0.6);

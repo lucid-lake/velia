@@ -1,5 +1,5 @@
 // Appending geometry to a parsed cockpit asset (asset.js parseCockpit), pure: the planar vertex streams are re-laid for the new count
-// (each stream contiguous, 4-aligned, as the bake lays them), the index buffer grows, and one mesh entry per part is pushed.
+// (each stream contiguous, 4-aligned, as the bake lays them), the index buffer grows, and each part adds a draw or replaces an existing draw in place.
 //   appendParts(a, parts) → the number of vertices added
 //   parts: [{ node, mat, p: [x,y,z,…], n: [x,y,z,…] (unit), uv?: [u,v,…], sh?: [a,b,c,…], i: [local indices] }]
 const SH0 = [0, 0.2, 0.35];   // the sh attribute where the geometry has none (asset.js note)
@@ -25,7 +25,9 @@ export function appendParts(a, parts) {
       if (S.sh) S.sh.set(g.sh?.length ? g.sh.slice(3 * j, 3 * j + 3) : SH0, 3 * v);
     }
     for (const q of g.i) ix[k++] = vfirst + q;
-    json.meshes.push({ node: g.node, mat: g.mat, first, count: g.i.length, renderOrder: 0, vfirst, vcount: g.p.length / 3 });
+    const mesh = { node: g.node, mat: g.mat, first, count: g.i.length, renderOrder: 0, vfirst, vcount: g.p.length / 3 };
+    if (g.replace) Object.assign(g.replace, mesh);
+    else json.meshes.push(mesh);
   }
   json.layout = { ...json.layout, vertexCount: n1, streams: lay };
   a.vertices = vb; a.indices = ix; a.streams = S;

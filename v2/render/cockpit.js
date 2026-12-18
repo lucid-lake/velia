@@ -17,6 +17,7 @@ import { parseCockpit } from './cockpit/asset.js';
 import { createCockpitRig } from './cockpit/rig.js';
 import { trimCockpit } from './cockpit/trim.js';
 import { moveMoor } from './cockpit/moor.js';
+import { fitControls } from './cockpit/fittings.js';
 import { seatSwitches } from './cockpit/switches.js';
 import { addLens, dropConsoleTools } from './cockpit/lens.js';
 import { addPlate, drawPlate, PLATE } from './cockpit/plate.js';
@@ -136,7 +137,7 @@ struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f3
   else if (kind == ${CK_KIND.plate}) {
     let t = textureSample(tFaceC, sAtlas, vec2f(v.uv.x, v.uv.y * ${PLATE.band.toFixed(3)}));
     s.alb = srgbToLinear(t.rgb); let gold = smoothstep(0.25, 0.5, t.r - t.b);   // the gold leaf: a metal; the navy ground: a lacquer
-    s.metal = gold * 0.9; s.rough = mix(0.3, 0.32, gold); s.coat = (1.0 - gold) * 0.5; s.coatRough = 0.1;
+    s.emit = gold * vec3f(0.11, 0.052, 0.012); s.metal = gold * 0.7; s.rough = mix(0.3, 0.32, gold); s.coat = (1.0 - gold) * 0.5; s.coatRough = 0.1;
   }
   else if (kind == ${CK_KIND.faceChart} || kind == ${CK_KIND.faceWind}) {
     let fuv = vec2f(v.uv.x, 1.0 - v.uv.y);
@@ -172,7 +173,10 @@ struct S { alb: vec3f, rough: f32, metal: f32, coat: f32, coatRough: f32, ao: f3
       ao = linearToSrgb(ao);   // the AO's stored value (the sRGB view decoded it)
       s.ao = ao; c *= ao;
     } else { let capAo = mix(0.55, 1.0, smoothstep(0.35, 0.39, sy)); s.ao = capAo; c *= capAo; }
-    s.alb = c; s.rough = 0.82; s.metal = 0.0; s.coat = 0.0;
+    // Oiled teak on the handrail, a dry non-slip finish underfoot.
+    let cap = kind == ${CK_KIND.teakCap};
+    s.alb = c * select(vec3f(0.82, 0.72, 0.62), vec3f(0.82, 0.58, 0.39), cap);
+    s.rough = select(0.82, 0.54, cap); s.metal = 0.0; s.coat = select(0.0, 0.18, cap); s.coatRough = 0.34;
   }
   else if (kind == ${CK_KIND.steel} || kind == ${CK_KIND.winch}) {
     let brush = noise3(p * vec3f(900.0, 6.0, 900.0)) * 0.5 + 0.5;
@@ -240,6 +244,7 @@ export function editCockpit(a, { trim = true } = {}) {
   dropConsoleTools(a, trim ? {} : { ids: ['radio'], fold: false });
   out.moor = moveMoor(a);   // DAWN's button and placard (MOOR's before the windlass buttons) clear REEF's numbers
   out.switches = seatSwitches(a);   // each toggle's bat above its word, clear of it on and off
+  out.fittings = fitControls(a);
   if (trim) { out.trim = trimCockpit(a); out.lens = addLens(a); out.plate = addPlate(a); }   // ?dials=cockpit|top: the old coaming
   return out;
 }
