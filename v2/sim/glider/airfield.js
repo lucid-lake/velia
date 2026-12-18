@@ -5,8 +5,8 @@
 // its trailers beside it, three sailplanes tied down on the grass between the taxiway and the runway, a windsock by each threshold on
 // the open east side.
 //   AIRFIELD                         the layout and the launch's numbers
-//   onRunway(along, across) → [x, z]  a place in the runway's frame, in world m
-//   fieldClearings() → [{ a, b, r }]   the forest's clearings over the field and the club's yard (world capsules)
+//   onRunway(along, across) → [x, z]  a place in the runway's frame, in world m (sim/airfieldGround.js; the field's clearings are
+//                                    there too: the terrain and the forest read them at boot, before any glider file is fetched)
 //   airfieldNear(x, z) → AIRFIELD or null   the airfield when (x, z) is within reachM of the runway's middle (the south shore's starts)
 //   lineup(wind) → { id, heading, at: [x, z], winch: [x, z], cableM }   the runway the wind blows down (its heading the nearest to the
 //     wind's own direction: a launch runs into the wind; a calm takes runway 18, the prevailing south-westerly's); the glider lined up
@@ -18,12 +18,11 @@
 //     W.go() takes up the cable at once; W.releasedAt (s from the go) once released; W.cable(out, n) → out filled with n + 1 points
 //     [x, y, z] from the glider's hook to the winch's drum (null once released)
 //   winchFlight(line, groundAt) → { releaseS, releaseAglM, end: pose }   the whole launch run through at once (the thermal's pin, the tests)
-import { RUNWAY } from '../runway.js';
+import { onRunway, RUNWAY_LEN as LEN, RUNWAY_U as U } from '../airfieldGround.js';
 import { smooth } from '../../../src/sim/core/math.js';
 
+export { onRunway };
 const DEG = Math.PI / 180;
-const AX = [RUNWAY.b[0] - RUNWAY.a[0], RUNWAY.b[1] - RUNWAY.a[1]], LEN = Math.hypot(AX[0], AX[1]), U = [AX[0] / LEN, AX[1] / LEN], V = [-U[1], U[0]];
-export const onRunway = (along, across = 0) => [RUNWAY.a[0] + U[0] * along + V[0] * across, RUNWAY.a[1] + U[1] * along + V[1] * across];
 const NORTH = Math.atan2(U[0], -U[1]);   // runway 36's heading (rad: 0 north, clockwise)
 
 export const AIRFIELD = Object.freeze({
@@ -38,9 +37,6 @@ export const AIRFIELD = Object.freeze({
   truckPark: Object.freeze([2326, -236]),
   // the sailplanes tied down on the grass, nose into the prevailing wind (runway 18's way), one behind another
   tied: Object.freeze([Object.freeze([2400, -56]), Object.freeze([2385, -58]), Object.freeze([2370, -55])]),
-  // the forest's clearing over the field (towns/clearings.js): the runway, the taxiway and the grass between, threshold to threshold;
-  // and the club's yard round the hangar and its trailers
-  clearM: 110, yard: Object.freeze({ a: Object.freeze([2336, -238]), b: Object.freeze([2400, -240]), r: 30 }),
   // the windsocks: by each threshold, 60 m east of the centre line
   socks: Object.freeze([Object.freeze([150, 60]), Object.freeze([2450, 60])]),
   // the launch: waitS on the runway before the cable is taken up (W takes it up at once), slackS to take it up; the ground run
@@ -55,7 +51,6 @@ export const AIRFIELD = Object.freeze({
 const A = AIRFIELD;
 const MID = onRunway(LEN / 2);
 
-export const fieldClearings = () => [{ a: onRunway(0), b: onRunway(LEN), r: A.clearM }, { a: onRunway(...A.yard.a), b: onRunway(...A.yard.b), r: A.yard.r }];
 export const airfieldNear = (x, z) => (Math.hypot(x - MID[0], z - MID[1]) <= A.reachM ? A : null);
 
 export function lineup(wind) {

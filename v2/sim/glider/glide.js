@@ -56,7 +56,7 @@ export function createCraft(polarOrId, at) {
   if (!A) throw new Error(`no glide craft ${base?.id ?? polarOrId}`);
   const P = derive(base, A), c = F.createCraft(P, at);
   const trim = steadyGlide(base, base.clTrim, RHO0);
-  c.base = base; c.assist = A; c.brake = 0; c.spiralT = 0;
+  c.base = base; c.assist = A; c.brake = 0; c.spiralT = 0; c.awaySide = 0;
   c.trimMs = trim.speedMs; c.trimGamma = -Math.atan(1 / trim.glide);
   c.topMs = (base.vneIasMs ?? base.vneMs) * A.topK;
   c.stallMs = Math.sqrt((2 * base.massKg * G) / (RHO0 * base.areaM2 * base.clMax));
@@ -68,6 +68,16 @@ export function createCraft(polarOrId, at) {
 function pitchFor(P, cl) {
   if (cl <= P.clTrim) return clamp((P.clTrim - cl) / (P.clTrim - P.clFast), 0, 1);
   return -clamp((cl - P.clTrim) / (P.clSlow - P.clTrim), 0, 1);
+}
+
+// the highest surface on a line from (x, z) on heading h out to d, read at AHEAD_K of d: the crowns stand apart, so one point at d
+// would read the gap between them
+const AHEAD_K = [0.25, 0.5, 0.75, 1];
+function lineTop(surfaceY, x, z, h, d) {
+  const sx = Math.sin(h) * d, sz = -Math.cos(h) * d;
+  let top = -Infinity;
+  for (const k of AHEAD_K) top = Math.max(top, surfaceY(x + sx * k, z + sz * k));
+  return top;
 }
 
 function assist(c, ctl, surfaceY, groundY, dt) {
@@ -86,12 +96,18 @@ function assist(c, ctl, surfaceY, groundY, dt) {
   let away = 0;
   if (handsOff && !c.ground) {
     const d = V * A.aheadS, h = c.heading, feet = c.p.y - P.footM;
-    const top = surfaceY(c.p.x + Math.sin(h) * d, c.p.z - Math.cos(h) * d);
+    const top = lineTop(surfaceY, c.p.x, c.p.z, h, d);
     if (top + A.clearM > feet && top > gY + 2) {   // rising ground ahead, not the level surface it is gliding down to
-      const l = surfaceY(c.p.x + Math.sin(h - 0.785) * d, c.p.z - Math.cos(h - 0.785) * d), rr = surfaceY(c.p.x + Math.sin(h + 0.785) * d, c.p.z - Math.cos(h + 0.785) * d);
-      away = l < rr ? -1 : 1;
+      // the side whose surface d out is the lower (where each way leads: the lake, a valley), picked once a turn begins and kept
+      // until the way is clear: mid-turn the two sides swing, and a side read anew each tick would rock the wing level between them
+      if (!c.awaySide) {
+        const l = surfaceY(c.p.x + Math.sin(h - 0.785) * d, c.p.z - Math.cos(h - 0.785) * d), rr = surfaceY(c.p.x + Math.sin(h + 0.785) * d, c.p.z - Math.cos(h + 0.785) * d);
+        c.awaySide = l < rr ? -1 : 1;
+      }
+      away = c.awaySide;
     }
   }
+  if (!away) c.awaySide = 0;
   // the spiral: full roll and full nose down held spiralS
   c.spiralT = pitch > 0.8 && Math.abs(roll) > 0.8 ? c.spiralT + dt : 0;
   const spiral = clamp01((c.spiralT - A.spiralS) / 1.5);

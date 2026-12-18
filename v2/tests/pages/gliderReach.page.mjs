@@ -1,5 +1,5 @@
 // The glider reached from every surface and flown by every hand, on the real page (live, not a capture):
-//   desktop   the menu card's activity row shows Glider; its tab reads Launch with its caption; Launch puts you aloft within 3 s; the top
+//   desktop   the menu card's activity row shows Glider; its tab reads Launch with its caption; Launch puts you aloft within 3 s (a budget, gated with --strict; 15 s always); the top
 //             bar drops Cruise and its camera ▾ lists Chase · Pilot · Wingtip · Side · Ground (a pick steps the view); the H panel shows the glider's rows; Menu ›
 //             Keys opens on the Glider tab
 //   gamepad   (a stubbed standard pad) the left stick banks the wing, Y steps the view, d-pad up (T's tap) takes you back to the boat
@@ -7,12 +7,17 @@
 //             finger on the left half never flies
 // Run by `npm run test:pages:v2 -- gliderReach` (LAKESHORE_BASE set), or node v2/tests/pages/gliderReach.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { CRAFTS } from '../../ui/crafts.js';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
+// a wall-clock time (the module fetches, the pipelines, the trees' read-back): gated only on a quiet machine (--strict, as the page
+// harness's budget()), else reported; ceiling: a coarse bound gated always, many times the budget, so a loaded machine still meets it
+const STRICT = process.env.LAKESHORE_STRICT === '1';
+const budget = (v, limit, what) => { if (STRICT) check(v < limit, `${what}: ${v} ms (budget ${limit} ms)`); else console.log(`${v < limit ? 'time' : 'over budget, not gated (--strict on a quiet machine)'}: ${what}: ${v} ms (budget ${limit} ms)`); };
 const maybe = async (page, fn, ms, what, arg = null) => { try { await page.waitForFunction(fn, arg, { timeout: ms, polling: 16 }); return true; } catch { console.log(`WARN  ${what}: not within ${ms} ms`); return false; } };
 const PERSON = () => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
 const SEEN = () => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, gliderCourse: '' })); } catch {} };
@@ -56,11 +61,12 @@ try {
     await page.click('#lk-load .lk-ledger [data-vb=glider]');
     await page.waitForTimeout(400);
     const card = await page.evaluate(() => ({ go: document.querySelector('#lk-load .lk-links .lk-go')?.textContent.trim(), cap: [...document.querySelectorAll('.lk-sheet .lk-row.plan .tcap')].find((e) => e.getClientRects().length)?.textContent ?? null }));
-    check(card.go === 'Launch' && /Hang glider\s*Paraglider/.test(card.cap ?? ''), `picked: the go button reads Launch, its crafts in the pill's row (${JSON.stringify(card)})`);
+    check(card.go === 'Launch' && (card.cap ?? '').replace(/\s+/g, '') === CRAFTS.map(([, w]) => w.replace(/\s+/g, '')).join(''), `picked: the go button reads Launch, its crafts in the option row in the menu's order (${JSON.stringify(card)})`);
     await page.click('#lk-load .lk-ledger [data-vb=halcyon]'); await page.waitForTimeout(300);
     check((await page.evaluate(() => document.querySelector('#lk-load .lk-links .lk-go')?.textContent.trim())) === 'Set sail', 'Sail again: Set sail');
     const ms = await launchFromCard(page);
-    check(ms < 3000, `Launch to the first aloft frame in ${ms} ms (under 3 s)`);
+    budget(ms, 3000, 'Launch to the first aloft frame');
+    check(ms < 15000, `Launch to the first aloft frame in ${ms} ms (the ceiling 15 s)`);
     await page.waitForTimeout(1200);
     const bar = await page.evaluate(() => ({ cruise: !!document.querySelector('.lk-view .xt[data-x=mode]')?.getClientRects().length, act: document.querySelector('.lk-view .xt[data-x=act] .w')?.textContent }));
     check(!bar.cruise && bar.act === 'Glider', `the top bar: no Cruise toggle, the activity button says Glider (${JSON.stringify(bar)})`);

@@ -2,14 +2,14 @@
 // or run marks it: the glider's hill launches (the region rows' hills), each ramp's slot from the car park on the road, down the deck
 // and on past its lip (sim/hillLaunch.js clearingOf), so the run and the first seconds of flight pass no tree; and each landing course's
 // target with its way in (sim/flightCourses.js: the rings and LANE.inM up its approach), so the rings lie in the open; and Lake Tahoe
-// Airport's field and its gliding club's yard (sim/glider/airfield.js fieldClearings).
+// Airport's field and its gliding club's yard (sim/airfieldGround.js fieldClearings).
 //   CLEARINGS   [{ a: [x, z], b: [x, z], r }]: capsules (world m)
 //   inClearing(x, z) → true inside one        CLEARINGS_WGSL: the same, fn twClearing(x, z) -> bool
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { gliderSitesOf } from '../sim/regions.js';
 import { clearingOf } from '../sim/hillLaunch.js';
 import { COURSES } from '../sim/flightCourses.js';
-import { fieldClearings } from '../sim/glider/airfield.js';
+import { fieldClearings } from '../sim/airfieldGround.js';
 
 export const LANE = Object.freeze({ inM: 70, padM: 3 });
 const laneOf = (t) => {

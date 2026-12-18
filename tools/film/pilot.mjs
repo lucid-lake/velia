@@ -117,7 +117,9 @@ export function createPilot(plan, { gates = null, craft = 'hang' } = {}) {
       }
       case 'carve': {
         const want = sign * (m.bankDeg ?? 45);
-        if (P.phase === 0) { if (Math.abs(s.bank - want) < PILOT.bankTol || inPh > 1.5) phase(s, 1); return { bank: want, ...hold(m.agl) }; }
+        // the roll-in waits out the keys' hold-time bank: a held key steepens past its moderate bank only after steepAtS, to full
+        // over steepS (v2/sim/gliderInput.js KEY_FEEL)
+        if (P.phase === 0) { if (Math.abs(s.bank - want) < PILOT.bankTol || inPh > fRoll.steepAtS + fRoll.steepS + 0.5) phase(s, 1); return { bank: want, ...hold(m.agl) }; }
         if (P.phase === 1) {
           const over = m.turnDeg != null ? Math.abs(M.turned) >= m.turnDeg - Math.abs(s.bank) * 0.5 : inPh >= (m.holdS ?? 1.5);
           if (over) phase(s, 2);

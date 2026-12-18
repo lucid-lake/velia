@@ -145,7 +145,7 @@
       "cup": { "id": "emerald-bay", "name": "Emerald Bay", "line": "The legend and the island: sheltered water, short tacks, close scenery.", "races": ["tea-house-run", "tessies-deep", "glass-boat-chase"], "hunt": "chart-the-bay", "huntName": "Chart the Bay" },
       "glider": { "launches": [{ "id": "emerald-north", "name": "the north wall of Emerald Bay", "slope": [-544, -697], "facingDeg": 120 }],
         "hills": [{ "id": "emerald-launch", "name": "Emerald Bay launch", "ramps": [
-          { "id": "north", "at": [-536, -356], "facingDeg": 184, "road": [-562, -416], "roadDeg": 55 },
+          { "id": "north", "at": [-500, -378], "facingDeg": 184, "road": [-562, -416], "roadDeg": 55 },
           { "id": "south", "at": [-376, 785], "facingDeg": 12, "road": [-384, 801], "roadDeg": 100 }] }],
         "ridges": [{ "id": "emerald-north", "name": "the north wall of Emerald Bay", "path": [[-800, -150], [-600, -300], [-400, -400], [-200, -550], [0, -700], [200, -830], [400, -1000], [600, -1100]], "side": 1 }] }
     },
