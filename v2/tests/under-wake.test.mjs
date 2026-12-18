@@ -49,3 +49,40 @@ test('player bubbles retain priority in the shared instance buffer', () => {
   assert.ok(out.subarray(0, 16).every(x => x === -1));
   assert.ok(out[19] > 0 && out[21] > 0);
 });
+
+test('a curved wake leads to either turn after the history wraps, without following the live bow', () => {
+  for (const side of [-1, 1]) {
+    const t = createWakeTrack({ trailN: 24 }), append = createUnderWake();
+    const out = new Float32Array(4096);
+    for (let i = 0; i < 32; i++) {
+      const turn = Math.max(0, i - 20) * Math.PI / 22;
+      const x = side * 7 * (1 - Math.cos(turn)), z = Math.max(0, 20 - i) - 7 * Math.sin(turn);
+      t.update(null, { x, z, heading: side * turn, u: 4 }, 0.25);
+    }
+    const count = append(t, eye, out);
+    let fresh = 0, old = 0, nf = 0, no = 0;
+    for (let i = 0; i < count * 8; i += 8) {
+      if (out[i + 6] < 0.5) { fresh += out[i]; nf++; }
+      if (out[i + 6] > 3) { old += out[i]; no++; }
+    }
+    assert.ok(side * fresh / nf > 1.5);
+    assert.ok(Math.abs(old / no) < 0.2);
+  }
+});
+
+test('fast water draws a deeper, stronger core than a slow drift', () => {
+  const append = createUnderWake();
+  function profile(speed) {
+    const data = new Float32Array(4096);
+    const count = append(trail(speed), eye, data);
+    let ink = 0, depth = 0;
+    for (let i = 0; i < count * 8; i += 8) {
+      ink += data[i + 5];
+      depth = Math.max(depth, -data[i + 1]);
+    }
+    return { ink, depth };
+  }
+  const slow = profile(1), fast = profile(4);
+  assert.ok(slow.ink > 0 && fast.ink > slow.ink);
+  assert.ok(fast.depth > slow.depth);
+});

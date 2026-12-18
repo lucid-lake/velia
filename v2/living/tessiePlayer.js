@@ -1,6 +1,4 @@
-// Play as Tessie on the page (owner, 2026-11-20, every default approved). Her chunk only
-// (living/tessiePlay.js, her activity row's chunk: engine/activities.js), made by the activity switch on her first pick where
-// feature('playTessie') is on: a phone never loads a line of it.
+// Tessie loads on first selection when playTessie is available. Phones skip this chunk.
 //   the swap      one state (as 'boat' | 'tessie', entered from the menu's activity pick, T (the activity switch: any time in play; the
 //                 glide down to her where she shows herself, else she is placed off the boat), or "Be Tessie" on her chart mark); the skipper sails the Halcyon away from her
 //   her hands     W S A D / arrows, Space or a left click on the water (the bite), T (back), C (first ↔ third person); the boat's keys do nothing
@@ -1427,7 +1425,8 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (R) { hudStates.sonar = R.state('sonar'); hudStates.lure = R.state('lure'); hudStates.pounce = R.state('pounce'); hudStates.nimble = nimbleState; nimbleState.on = !!st.tight && nimbleRank > 0; }
     // the ping's rim (10 Hz: the dial's own rate): a tick at each marked boat's bearing
     if (ping && n0 && (rimT < 0 || clock - rimT >= 0.1)) { rimT = clock; rimMarks(n0, list, (id) => marks.has(id), rimOut); pingArg.rangeM = ping.rangeM; pingArg.at = ping.at; pingArg.until = ping.until; }
-    hud?.paint({ t: clock, swapAge: W.entry === 'swap' ? clock - entryT : Infinity, states: hudStates, her: n0, boats: list, targetId: tg?.id ?? null, lockId: lastLock?.id ?? null, seen: (b, d) => !!th && b.kind !== 'kayak' && d <= th.seeM, hidden: st.hidden, ping: ping ? pingArg : null, curious: lureLooking });
+    hud?.paint({ t: clock, swapAge: W.entry === 'swap' ? clock - entryT : Infinity, states: hudStates, her: n0, boats: list,
+      targetId: tg?.id ?? null, lockId: lastLock?.id ?? null, seen: (b, d) => !!th && b.kind !== 'kayak' && d <= th.seeM, hidden: st.hidden, ping: ping ? pingArg : null, curious: lureLooking });
     paintWorld(list);
     outT = tg && !tg.locked ? outT + dt : 0;
     if (outT > PLAYER.dashLineS && holdTip <= 0) tip('tip.tessie.dash', touch() ? PLAY_LINES.dashTouch : PLAY_LINES.dash);

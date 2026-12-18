@@ -348,7 +348,9 @@ fn shadeSurf(s: Surf, nW0: vec3f, cW0: vec3f, world: vec3f, yl: f32, px: vec2f, 
   let cW = select(cW0, normalize(cW0 + V * (0.05 - dot(cW0, V))), s.lake > 0.0 && dot(cW0, V) < 0.05);
   let sd = normalize(F.sun.xyz);
   let nl = max(dot(nW, sd), 0.0);
-  let eSun = sunPerp() * shadowAt(world, nl);
+  let crest = crestLit(world, sd);
+  rimGlow = mix(0.20, 1.0, crest);
+  let eSun = sunPerp() * crest * shadowAt(world, nl);
   let eSky = ambientAt(nW);
   var rough = clamp(s.rough, 0.04, 1.0); let metal = clamp(s.metal, 0.0, 1.0);
   var f0s = s.f0s; var coat = s.coat; var coatRough = s.coatRough;
@@ -445,8 +447,10 @@ ${SHADE_FN}
   let fres = 0.04 + 0.96 * pow(1.0 - abs(dot(nW, V)), 5.0);
   var R = reflect(-V, nW); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let nl = abs(dot(nW, sd));
-  let lit = s.alb / PI * (sunPerp() * shadowAt(v.world, nl) * nl + ambientAt(nW)) * a;
-  let refl = skyMirror(R) * fres * (1.0 - 0.7 * specRough(s.rough, nW)) + ggxSpec(nW, V, sd, max(s.rough, 0.04), vec3f(0.04)) * sunPerp() + moonSpecAt(nW, V, s.rough, vec3f(0.04));
+  let crest = crestLit(v.world, sd);
+  rimGlow = mix(0.20, 1.0, crest);
+  let lit = s.alb / PI * (sunPerp() * crest * shadowAt(v.world, nl) * nl + ambientAt(nW)) * a;
+  let refl = skyMirror(R) * fres * (1.0 - 0.7 * specRough(s.rough, nW)) + ggxSpec(nW, V, sd, max(s.rough, 0.04), vec3f(0.04)) * sunPerp() * crest + moonSpecAt(nW, V, s.rough, vec3f(0.04));
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   let alpha = clamp(a + fres * (1.0 - a), 0.0, 1.0);
   return vec4f((lit + refl) * Tair + inS * alpha, alpha);`

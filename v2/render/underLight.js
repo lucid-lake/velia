@@ -390,6 +390,8 @@ export function createUnderLight({ device, reg, frameBGL, sky, frameStruct, hdrT
   if (prev != null) reg.group(prev);
 
   const uData = new Float32Array(8), spData = new Float32Array(12), bubData = new Float32Array(BUBBLES.max * 8);
+  const lastEye = new Float64Array(3);
+  let trackingEye = false;
   const appendWake = createUnderWake();
   const stats = { wakeBubbles: 0, shafts: 0, specks: 0, bubbles: 0, strength: 0, steps: 0 };
   let strength = 0, steps = SHAFT.steps[0], speckN = full ? SPECK.full : SPECK.lite, bubN = 0;
@@ -407,13 +409,29 @@ export function createUnderLight({ device, reg, frameBGL, sky, frameStruct, hdrT
     stats,
     get shafts() { return !!shaft; },
     // per frame (main.js fill), before the passes: the shafts' strength and steps, the sprites' camera and the bubbles
-    update({ on = false, strength: s = 0, level = 0, right, up, focalPx, bubbles = null, eye = null, wakeTrack = null, eyeVel = null } = {}) {   // eyeVel: the eye's velocity (m/s, world): the specks stream past it
+    update({ on = false, strength: s = 0, level = 0, fwd, up, dt, focalPx, bubbles = null, eye, wakeTrack = null } = {}) {
       strength = on && shaft ? s : 0; steps = SHAFT.steps[level <= 0 ? 0 : 1];
       stats.wakeBubbles = 0;
-      if (!on) { bubN = 0; return; }
-      spData[0] = right[0]; spData[1] = right[1]; spData[2] = right[2]; spData[3] = focalPx;
-      spData[4] = up[0]; spData[5] = up[1]; spData[6] = up[2]; spData[7] = 0;
-      spData[8] = SPECK.gain; spData[9] = -(eyeVel?.[0] ?? 0); spData[10] = -(eyeVel?.[1] ?? 0); spData[11] = -(eyeVel?.[2] ?? 0);
+      if (!on) { trackingEye = false; bubN = 0; return; }
+      // Build the billboard axes only while submerged, directly in the upload buffer.
+      const x = fwd[1] * up[2] - fwd[2] * up[1];
+      const y = fwd[2] * up[0] - fwd[0] * up[2];
+      const z = fwd[0] * up[1] - fwd[1] * up[0];
+      const length = Math.hypot(x, y, z) || 1;
+      spData[0] = x / length; spData[1] = y / length; spData[2] = z / length; spData[3] = focalPx;
+      spData[4] = (y * fwd[2] - z * fwd[1]) / length;
+      spData[5] = (z * fwd[0] - x * fwd[2]) / length;
+      spData[6] = (x * fwd[1] - y * fwd[0]) / length;
+      spData[8] = SPECK.gain;
+      // Specks stream opposite to the eye. Treat camera cuts as rest.
+      const step = Math.max(0.001, dt || 1 / 60);
+      const cut = !trackingEye || Math.hypot(eye[0] - lastEye[0], eye[1] - lastEye[1], eye[2] - lastEye[2]) > 40 * step;
+      for (let i = 0; i < 3; i++) {
+        const velocity = (lastEye[i] - eye[i]) / step;
+        spData[9 + i] = cut ? 0 : spData[9 + i] + (velocity - spData[9 + i]) * Math.min(1, step / 0.15);
+        lastEye[i] = eye[i];
+      }
+      trackingEye = true;
       device.queue.writeBuffer(spriteU, 0, spData);
       bubN = bubbles ? bubbles.pack(bubData) : 0;
       stats.wakeBubbles = appendWake(wakeTrack, eye, bubData, bubN);

@@ -7,7 +7,7 @@
 //   const S = createTessieSound({ audio })    S.play(e, cam)   e: a sim event { type, x, z, s }; cam: { x, z, yaw }
 //   voice(ctx, out, e, when, { gain, pan, seed })   one event's voice on any BaseAudioContext
 import { mulberry32 } from '../../src/sim/core/rng.js';
-import { TMIX, rushMix, worldLowpassHz, underK, ambienceMix, boatHums, nearestHull, surgeLevel, hullOf, createCueTracker } from '../audio/tessieMix.js';
+import { TMIX, rushMix, worldLowpassHz, underK, ambienceMix, sternWash, boatHums, nearestHull, surgeLevel, hullOf, createCueTracker } from '../audio/tessieMix.js';
 import { setFilterHz } from '../../src/filterParams.js';
 
 const TSOUND = Object.freeze({ gain: 0.9, near: 40, minGap: { break: 0.45, under: 0.6 } });
@@ -237,6 +237,9 @@ function buildLayers(ctx, out, noiseOf) {
   loop(0.7).connect(rl).connect(rumble).connect(dry);
   const washBp = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 420, Q: 0.7 }), wash = new GainNode(ctx, { gain: 0 });
   loop(1.1).connect(washBp).connect(wash).connect(dry);
+  const stern = { bp: new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 400, Q: 0.65 }),
+    gain: new GainNode(ctx, { gain: 0 }), pan: new StereoPannerNode(ctx) };
+  loop(0.45).connect(stern.bp).connect(stern.gain).connect(stern.pan).connect(dry);
   // the surge from below
   const surge = { lp: new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 120, Q: 0.7 }), g: new GainNode(ctx, { gain: 0 }) };
   loop(1.5).connect(surge.lp).connect(surge.g).connect(out);
@@ -250,7 +253,7 @@ function buildLayers(ctx, out, noiseOf) {
     for (const o of [o1, o2, lfo]) { o.start(); sources.push(o); }
     return { o1, o2, lfo, g, pan };
   });
-  return { rush, pulse, pulseG, rumble, wash, washBp, send, surge, hums, bubbleBus: dry, sources };
+  return { rush, pulse, pulseG, rumble, wash, washBp, stern, send, surge, hums, bubbleBus: dry, sources };
 }
 
 export function createTessieSound({ audio, seed = 1 } = {}) {
@@ -307,6 +310,12 @@ export function createTessieSound({ audio, seed = 1 } = {}) {
         bubbleAcc += A.bubbles * dt;
         let n = 0; while (bubbleAcc >= 1 && n < 3) { bubbleAcc -= 1; n++; const fq = 260 + 520 * br(); tone(ctx, L.bubbleBus, now + 0.01, fq, fq * 1.6, 0.04 + 0.03 * br(), 0.06 + 0.04 * br()); }
         if (bubbleAcc > 3) bubbleAcc = 0;
+        const wash = sternWash(f.boats, f.cam, depth);
+        L.stern.gain.gain.setTargetAtTime(wash?.gain ?? 0, now, 0.12);
+        if (wash) {
+          L.stern.pan.pan.setTargetAtTime(wash.pan, now, 0.08);
+          setFilterHz(L.stern.bp, wash.hz, now, 0.12);
+        }
         // distant engines and propellers heard under the water: up to three pooled voices, panned by bearing
         const hums = uk > 0.15 ? boatHums(f.boats, f.her, uk) : [];
         for (let i = 0; i < L.hums.length; i++) {
