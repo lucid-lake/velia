@@ -16,15 +16,28 @@ export function pagePlan(names, args, strict = false, defaultJobs = '1') {
   return { jobs, files: files.filter((_, i) => i % count === index - 1) };
 }
 
+// These pages measure wall time, capture individual frames across a
+// camera transition or sample a moving scene across separate launches.
+// Concurrent GPU work changes their observations. Run them before the pool.
+const isolated = new Set([
+  'airNearClouds', 'chartActivity', 'gliderReach', 'gliderStartRings',
+  'gliderVeil', 'keyHelp', 'loadingFeel', 'msaaLive',
+].map(id => id + '.page.mjs'));
+
 export async function runQueue(files, jobs, run) {
-  let next = 0;
   const results = new Array(files.length);
+  const shared = [];
+  for (const [i, file] of files.entries()) {
+    if (jobs > 1 && isolated.has(file)) results[i] = await run(file, i);
+    else shared.push(i);
+  }
+  let next = 0;
   async function worker() {
-    while (next < files.length) {
-      const i = next++;
+    while (next < shared.length) {
+      const i = shared[next++];
       results[i] = await run(files[i], i);
     }
   }
-  await Promise.all(Array.from({ length: Math.min(jobs, files.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(jobs, shared.length) }, worker));
   return results;
 }
