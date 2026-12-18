@@ -211,7 +211,12 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
         at.p.x += Math.sin(b) * ahead; at.p.z -= Math.cos(b) * ahead; at.p.y += RIDGE.minM + RIDGE.padM - r.minM;
         r = ridgeOf(ridge.fly(polar, at, RIDGE.lookS));
       }
-      if (!r.ok || at.p.y < sy + RIDGE.minM || clearOf(ridge.fly(polar, at, RIDGE.handsS)) < RIDGE.clearM + RIDGE.padM) continue;   // with room for the flown air's own steps
+      if (!r.ok || at.p.y < sy + RIDGE.minM) continue;
+      const clearance = clearOf(ridge.fly(polar, at, RIDGE.handsS));
+      if (clearance < RIDGE.clearM + RIDGE.padM) continue;
+      // A quarter-second wind sample can drift into the next row of trees
+      // over two minutes. Recheck low passes with the actual flight tick.
+      if (clearance < RIDGE.minM && clearOf(ridge.fly(polar, at, RIDGE.handsS, false, true)) < RIDGE.clearM + RIDGE.padM) continue;
       if (climbOf(ridge.fly(polar, at, RIDGE.handsS, true)) < RIDGE.climbM) { weak++; continue; }   // and the circling pilot still climbs in its column
       const c = col(at.p.y);
       return { ...pose, at, eagle: { x: c.x, y: at.p.y + L.eagleUpM, z: c.z }, ridge: true };

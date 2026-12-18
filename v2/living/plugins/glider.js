@@ -43,6 +43,8 @@ const firstPad = () => { for (const g of globalThis.navigator?.getGamepads?.() ?
 function makeRender(c, side) {
   side.render = c.inGroup('glider', () => side.mod.createGliderRender({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, sky: c.sky, shadow: c.shadow, hdrTarget: c.hdrTarget, msaa: c.P.msaa, depthFormat: c.depthFormat,
     kayakRender: c.plugins.get('kayaks')?.render ?? null,   // the pilot is the kayakers' figure (none where the kayaks are off: the pilot's stand-in)
+    canopyWeather: () => c.flags.lensrain && c.feature('lensRain').on && (c.P.headless || !reducedNow()) ? c.storm?.weather : null,
+    rainWind: () => c.weatherWind?.rain, clockCut: () => c.clock.cuts,
     height: (x, z) => c.terrain.field.height(x, z), sun: () => c.sunNow }));   // the ground and the sun for the wing's shadow and the pilot's shade
   // the course's world cues (render/gates.js), in the same group: drawn only during a course
   side.gates = c.inGroup('glider', () => side.mod.createGates({ device: c.device, reg: c.reg, frameBGL: c.frameBGL, frameStruct: c.frameStruct, hdrTarget: c.hdrTarget, msaa: c.P.msaa,
@@ -115,7 +117,7 @@ export const GLIDER = {
         if (!g.render) makeRender(c, g);
         // the hill launches' props (render/launchSite.js), added once to the landmarks' drawing; they stay for the page's life
         g.launch ??= c.landmarks ? mod.createLaunchProps({ landmarks: c.landmarks, height: (x, z) => c.terrain.field.height(x, z), ramps: sites.hills.flatMap((h) => h.ramps), wind: c.windField }) : null;
-        g.play = mod.createGliderPlayer({ B: c.B, height: (x, z) => c.terrain.field.height(x, z), windField: c.windField, windT: () => c.B?.t ?? c.clock.t,
+        g.play = mod.createGliderPlayer({ B: c.B, storm: c.storm?.air, height: (x, z) => c.terrain.field.height(x, z), windField: c.windField, windT: () => c.B?.t ?? c.clock.t,
           aloft: () => c.weatherWind?.aloft ?? null, wave: () => c.weatherWind?.wave ?? 0, waveDay: () => !!c.weatherWind?.waveDay, hour: () => c.clock.hour, glideHour: (h, s) => c.clock.glide(h, s), sunAt: (h) => sun.sunAt(h), towns, sites, seed: c.P.seed,
           render: () => (g.ready ? g.render : null), veil: (op, s) => c.sea?.hooks?.veil?.(op, s), dark: () => !!c.sea?.hooks?.dark?.(), services: () => c.m4?.ui?.services ?? null, reduced: () => reducedNow(),
           headless: !!c.P.headless, film: c.flags.filmcam === true, aspect: () => c.canvas.width / Math.max(1, c.canvas.height), screenH: () => c.canvas.height, birds: () => c.plugins.get('birds')?.sim ?? null, heli: () => c.plugins.get('heli') ?? null,
@@ -152,7 +154,7 @@ export const GLIDER = {
     'scene.solid2': (g, c, pass, cc, s) => {
       const air = !!(g.play?.active || g.play?.entering);
       if (air !== !!g.inAir) { g.inAir = air; if (air) { c.towns?.loadLand(); c.hook?.ground?.loadDrape(c.eye); } else { c.towns?.dropLand(); c.hook?.ground?.dropDrape(); } }   // the land-use map and the air drape while in air mode only
-      if (air) c.hook?.ground?.steerDrape(c.eye, c.clock.t);   // the drape's windows after the flight
+      if (air) c.hook?.ground?.steerDrape(c.eye, c.clock.t, c.hook.camera?.fwd);   // the drape's windows after the flight
       if (c.L.glider && !s.race && !s.uw && g.ready && g.play?.active) g.render.drawSolid(pass, cc);
       else if (g.render?.live && !g.play?.active && !g.play?.entering) { g.render.free(); g.smoke?.free(); g.gates?.free(); }   // air mode left: the wing's, smoke's, gates' buffers back
     },

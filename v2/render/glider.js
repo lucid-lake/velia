@@ -73,6 +73,8 @@ import { buildHangMesh, VF, SLOT, HANG, PILOT, GRIP, WIRE, PLANFORM, PANELS, HAN
 import { PILOT_LIGHT_WGSL, BODY } from './pilotLight.js';
 import { GLIDER_LOOK_WGSL, LOOK, HZ_N, DYE, CRAFT_RIM, throughTint } from './gliderLook.js';
 import { buildParaMesh, PARA_DYE, LINE, LINE_LOOK, LINE_ROW, RISER_MAILLON, PARA, PARA_PLANFORM, seatedTargets, seatedHead, paraPilotPoints, chordAt as paraChord } from './paraMesh.js';
+import { createCanopyRain } from '../sim/glider/canopyRain.js';
+import { indicatedAt } from '../sim/glider/flight.js';
 import { SAIL_SHED } from '../sim/glider/tumble.js';   // the sailplane's shed panel's joint and tip as built
 import { FX } from '../sim/glider/crashFx.js';   // the crash's mote kinds
 import { buildSailMesh, buildSailCockpit, DOOR, YAW_STRING, PANEL_POD, SAIL_PLANFORM, WING as SAIL_WING, TAIL, CANOPY as SAIL_CANOPY, BODY as SAIL_BODY, COCKPIT_SUN_WGSL, COCKPIT_SUN, FRAME_CODE, sailTargets, sailHead, sailPoints, SEAT, SEAT_BACK, SEAT_PART, WHEELS, SPOILER } from './sailplaneMesh.js';
@@ -238,7 +240,7 @@ const norm3 = (a) => { const l = Math.hypot(...a); return a.map((x) => x / l); }
 // hang glider, 1 the paraglider, the land's share under it: landShare); the downwash on the water (x, z, the track's unit x, z), (its strength 0..1, the time, the wheels, the broken wing); the skyline's ring
 // and its waterline's (horizonRing); (the craft's height over the ground under it, the sailplane's airbrakes 0..1, 0, 0); the sailplane's
 // shed panel (its side −1 port, 1 starboard, 0 none; its joint's x, y, z), (its tip's x, y, z, 0) in the airframe's frame
-const CR = 9 + SHADE.rec / 4, PR = CR + 3, WR = PR + 1, HR = WR + 2, GR = HR + HZ_N / 2, SR = GR + 1, REC = SR + 2;
+const CR = 9 + SHADE.rec / 4, PR = CR + 3, WR = PR + 1, HR = WR + 2, GR = HR + HZ_N / 2, SR = GR + 1, RAIN_ROW = SR + 2, REC = RAIN_ROW + 1;
 // the downwash: a skim under 5 m over the water ruffles a patch under the wing (its gusts roughen the water as a cat's paw does), the
 // ripples' faces catching the bright sky over the deep blue lake (a dark patch is lost on it), WASH.widthM wide, trailing WASH.lenM
 // behind, drifting back along the track; glint: the ripples' sky share at full strength, cover: how much of the lake under them they hide
@@ -344,21 +346,21 @@ const GLASS_DZ = 0.05;
 // needle's own (render/glider.js ang); the major graduations' count, the fine ones a step; the value at the first and a step, its
 // figures printed at each major: the vario ±5 m/s, the airspeed 0 to 140 kn, the altimeter's 0 to 9 a turn); the numerals (numeral:
 // their place in the radius, a figure's half width and half height in it, the stroke, m); the airspeed's green and yellow arcs (arcs:
-// from and to, in its major steps); the radio's faceplate's half sizes round its display, its display's figures (their cell across,
-// their half sizes, m: a grey LCD in daylight, never lit);
+// from and to, in its major steps); the lower instrument's faceplate and LCD (m);
 // the paint's wear (wear: the worn patches where hands and the checklist rub the face, each [x, y, half across, half up]; the chips'
 // noise cell, m, and the noise's threshold at a patch's middle: a few crisp flakes worn to the pale primer and a few scratches)
 // PLACARD: the kinds of card: a white label with dark print, the limits card (black, a white heading, a red band under it, white
 // print), a pale red warning card with red print
 export const PLACARD = Object.freeze({ label: 0, limits: 1, warning: 2 });
-export const PANEL = Object.freeze({ radio: Object.freeze({ c: Object.freeze([-0.04, -0.085]), half: Object.freeze([0.03, 0.012]) }),
+export const PANEL = Object.freeze({ radio: Object.freeze({ c: Object.freeze([-0.04, -0.085]), half: Object.freeze([0.039, 0.014]) }),
   placards: Object.freeze([[-0.045, 0.06, 0.04, 0.03, PLACARD.limits], [-0.17, -0.09, 0.022, 0.008, PLACARD.label], [0.16, -0.093, 0.022, 0.008, PLACARD.label],
     [0.065, -0.012, 0.02, 0.007, PLACARD.label], [0.165, 0.045, 0.026, 0.011, PLACARD.warning]].map(Object.freeze)),
+  height: Object.freeze({ c: Object.freeze([-0.045, -0.019]), half: Object.freeze([0.056, 0.023]) }),
   printM: 0.0042, wordM: 0.006, screw: 1.3, screwR: 0.0024, crinkle: 0.3,
   dials: Object.freeze([[-225, 27, 11, 2, -5, 1], [-150, 300 / 7, 8, 4, 0, 20], [0, 36, 10, 5, 0, 1]].map(Object.freeze)),
-  numeral: Object.freeze([0.58, 0.032, 0.058, 0.00035]), arcs: Object.freeze([Object.freeze([2, 4.7]), Object.freeze([4.7, 6.5])]),
-  plate: Object.freeze([0.058, 0.021]), figure: Object.freeze([0.0072, 0.0022, 0.0042]),
-  wear: Object.freeze({ at: Object.freeze([[-0.03, -0.02, 0.065, 0.04], [0.105, -0.08, 0.03, 0.022]].map(Object.freeze)), cellM: 0.006, cut: 0.82 }) });
+  numeral: Object.freeze([0.56, 0.037, 0.068, 0.00051]), arcs: Object.freeze([Object.freeze([2, 4.7]), Object.freeze([4.7, 6.5])]),
+  plate: Object.freeze([0.058, 0.021]),
+  wear: Object.freeze({ at: Object.freeze([[-0.12, 0.035, 0.027, 0.04], [0.105, -0.08, 0.03, 0.022]].map(Object.freeze)), cellM: 0.003, cut: 0.9 }) });
 // the paraglider's harness (linear): the seat's and the back's Cordura a dark navy (the harness's cloth, never a pale grey slab), the
 // airbag's matte nylon a navy-charcoal a shade apart from it (never a glossy saturated blue: an inflatable's), the seat's piping a welt
 // a shade under the Cordura (a pale piping read as a hard plastic lip) and its distance out along the seat's sides (m), the airbag's
@@ -676,7 +678,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
   // the terrain's shadow (either face: the sail lit from behind is lit by the same sun) and the west crest's at sunset (the near
   // shadow map holds only the ground round the eye; a low sun behind the Sierra crest lights no craft over the lake); the sunlit
   // ground's light on the faces turned down (the sail's lower surface, the tubes' undersides)
-  sunVis = shadowAt(v.world, abs(dot(n, sun))) * crestLit(v.world, sun);
+  sunVis = shadowAt(v.world, abs(dot(n, sun))) * crestLit(v.world, sun) * cloudSunAt(v.world, sun);
   // the sky's light and the ground's bounce where the craft hides them from itself (the occlusion Blender baked: the sailplane's)
   skyAdd = groundBounce(n.y) * v.ao; skyMul *= v.ao;
   gEnvLand = GI[${PR}].w; gGround = GI[${GR}].x; gCraft = vec2f(GI[0].w, GI[2].w); gHz = array<vec4f, ${HZ_N / 4}>(${[0, 1, 2, 3].map((i) => `GI[${HR + i}]`).join(', ')}); gSh = array<vec4f, ${HZ_N / 4}>(${[4, 5, 6, 7].map((i) => `GI[${HR + i}]`).join(', ')});
@@ -1141,25 +1143,37 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
     case ${SLOT.panel}u: {
       // the pod's face in its visor's shade (the more the higher under it): matte black wrinkle paint, a club sailplane's few
       // round instruments (render/sailplaneMesh.js PANEL_POD.gauges, their bezels the model's) with black faces, white ticks and needles:
-      // the airspeed (0 to 140 kn round 300°, on the flight's airspeed), the vario (±5 m/s round ±135° from nine o'clock, on the climb)
+      // the airspeed (0 to 140 kn round 300°, on indicated airspeed), the vario (±5 m/s round ±135° from nine o'clock, total energy)
       // and the altimeter (a turn a 1000 ft, on the height over the lake), each instrument's four screws; the placards (PANEL.placards:
       // the black limits card with its red band, a label under each instrument, a warning card; their lines of print too small to read); the
       // radio's grey LCD with its frequency
+      // A thin hand covers a fraction of a pixel. Integrate its width
+      // across the pixel instead of attenuating both edges at the centre.
+      let pixel = max(0.00001, aa * 0.707107);
       let q = v.lp.xy; var face = 0.0; var ink = 0.0;
-      let kn = GI[3].z / 0.514444; let climb = clamp(GI[4].w, -5.0, 5.0); let ft = GI[1].w / 0.3048;
+      let kn = GI[${GR}].w / 0.514444; let climb = clamp(GI[4].w, -5.0, 5.0); let ft = GI[1].w / 0.3048;
       let ang = array<f32, 3>(radians(-90.0 + 27.0 * climb), radians(-150.0 + 300.0 * clamp(kn / 140.0, 0.0, 1.0)), 6.28318 * fract(ft / 1000.0));
       let ctr = array<vec3f, 3>(${PANEL_POD.gauges.map(v3).join(', ')});
-      var cap = 0.0; var arcC = vec3f(0.0); var arc = 0.0;
+      var watchGlass = 0.0; var recess = 0.0;
+      let reflected = reflect(normalize(v.world - F.cam.xyz), n);
+      let horizon = dot(reflected, vec3f(GI[0].y, GI[1].y, GI[2].y));
+      var needle = 0.0; var cap = 0.0; var arcC = vec3f(0.0); var arc = 0.0;
       for (var k = 0; k < 3; k++) {
         let d = q - ctr[k].xy; let l = length(d); let r = ctr[k].z;
         face = max(face, 1.0 - smoothstep(r - 0.002, r, l));
+        // Curved cover glass catches a soft band of sky. The bezel casts
+        // a crescent across the top of each recessed dial.
+        let lensY = d.y / r;
+        watchGlass = max(watchGlass, (1.0 - smoothstep(0.82, 0.98, l / r)) *
+          smoothstep(0.1, 0.95, lensY + horizon * 0.65 + 0.13 * d.x / r));
+        recess = max(recess, smoothstep(0.76, 1.0, length(d + vec2f(0.0, r * 0.14)) / r) * step(l, r));
         // its scale (PANEL.dials): the angle from its first major graduation, wrapped so the first's tick is whole
         let D = array<vec4f, 3>(${PANEL.dials.map((g) => `vec4f(${f(g[0] * DEG)}, ${f(g[1] * DEG)}, ${f(g[2])}, ${f(g[3])})`).join(', ')})[k];
         let rel0 = atan2(d.x, d.y) - D.x + 0.5 * D.y; let rel = rel0 - 6.28318 * floor(rel0 / 6.28318) - 0.5 * D.y;
         let t = rel / D.y; let i = round(t); let on = step(0.0, i) * step(i, D.z - 1.0);
-        ink = max(ink, gline(abs(t - i) * D.y * l, 0.0009, aa) * on * step(0.72 * r, l) * step(l, 0.92 * r));
+        ink = max(ink, dialStroke(abs(t - i) * D.y * l, 0.0009, pixel) * on * step(0.72 * r, l) * step(l, 0.92 * r));
         let tm = t * D.w; let im = round(tm);
-        ink = max(ink, gline(abs(tm - im) * D.y / D.w * l, 0.00045, aa) * step(0.0, im) * step(im, (D.z - 1.0) * D.w) * step(0.83 * r, l) * step(l, 0.92 * r));
+        ink = max(ink, dialStroke(abs(tm - im) * D.y / D.w * l, 0.00045, pixel) * step(0.0, im) * step(im, (D.z - 1.0) * D.w) * step(0.83 * r, l) * step(l, 0.92 * r));
         // the numeral at each major graduation, upright inside it (PANEL.numeral: its place in the radius, a figure's half width and
         // height in it, its stroke, m): the scale's value there in figures, too small to read from the seat
         let val = u32(abs(array<f32, 3>(${PANEL.dials.map((g) => f(g[4])).join(', ')})[k] + i * array<f32, 3>(${PANEL.dials.map((g) => f(g[5])).join(', ')})[k]));
@@ -1168,7 +1182,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         for (var j = 0u; j < nd; j++) {
           let dg = (val / array<u32, 3>(1u, 10u, 100u)[nd - 1u - j]) % 10u;
           let gq = nc - vec2f((f32(j) - 0.5 * f32(nd - 1u)) * ${f(PANEL.numeral[1] * 2.8)} * r, 0.0);
-          ink = max(ink, seg7(gq, dg, ${f(PANEL.numeral[1])} * r, ${f(PANEL.numeral[2])} * r, ${f(PANEL.numeral[3])}, aa) * on * select(1.0, step(0.5, f32(val)), k == 1));
+          ink = max(ink, seg7(gq, dg, ${f(PANEL.numeral[1])} * r, ${f(PANEL.numeral[2])} * r, ${f(PANEL.numeral[3])}, pixel) * on * select(1.0, step(0.5, f32(val)), k == 1));
         }
         // the airspeed's coloured arcs just outside its graduations (PANEL.arcs: green, yellow, in its major steps), dull printed inks
         let band = step(0.925 * r, l) * step(l, 0.965 * r) * select(0.0, 1.0, k == 1);
@@ -1176,11 +1190,16 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         arcC = mix(arcC, mix(vec3f(0.05, 0.16, 0.05), vec3f(0.42, 0.30, 0.03), amber), band * max(green, amber)); arc = max(arc, band * max(green, amber));
         // the needle: white, tapering to its tip, a short counterweight behind its black hub cap; the glass's retaining ring at the dial's edge
         let dir = vec2f(sin(ang[k]), cos(ang[k])); let tn = clamp(dot(d, dir), -0.2 * r, 0.85 * r);
-        ink = max(ink, gline(length(d - dir * tn), mix(0.0012, 0.0004, clamp(tn / (0.85 * r), 0.0, 1.0)) + 0.0006 * step(tn, 0.0), aa));
+        needle = max(needle, dialStroke(length(d - dir * tn), mix(0.00175, 0.00085, clamp(tn / (0.85 * r), 0.0, 1.0)) + 0.0006 * step(tn, 0.0), pixel));
         ink = max(ink, 0.5 * gline(l - r + 0.0008, 0.0004, aa));
         cap = max(cap, 1.0 - smoothstep(0.0032, 0.0038, l));
       }
+      // The visor blocks direct sun. The white tub still returns diffuse
+      // skylight onto the face, even under a cloud. Keep this local to the pod.
       let shade = mix(0.25, 1.0, 1.0 - smoothstep(-0.12, ${f(PANEL_POD.top)}, q.y));
+      let cabinUp = vec3f(GI[0].y, GI[1].y, GI[2].y);
+      let windowLight = ambientAt(cabinUp) * ${f(COCKPIT_SUN.glass)};
+      skyAdd += ${v3(COCKPIT_BOUNCE.warm)} * (windowLight * 0.42 + sunPerp() * max(0.0, dot(cabinUp, sun)) * ${f(COCKPIT_BOUNCE.k)});
       // each instrument's four screws on its diagonals (PANEL.screw), a dull steel head with its slot
       var screw = 0.0; var slot = 0.0;
       for (var k = 0; k < 3; k++) {
@@ -1216,9 +1235,11 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       var alb = mix(vec3f(0.014, 0.014, 0.015) * (1.0 + ${f(PANEL.crinkle)} * crinkle), vec3f(0.008), face);
       alb = mix(alb, mix(vec3f(0.30, 0.30, 0.31), vec3f(0.02), slot), screw);
       alb = mix(alb, vec3f(0.80, 0.79, 0.74), ink * face);
-      alb = mix(alb, arcC, arc); alb = mix(alb, vec3f(0.01), cap);
+      alb = mix(alb, arcC, arc);
+      alb = mix(alb, vec3f(0.98, 0.90, 0.70), needle * face);
+      alb = mix(alb, vec3f(0.01), cap);
       alb = mix(alb, cardAlb, card);
-      // the radio's faceplate round its display (PANEL.plate: a shade off the face's black, its edge a lit line, a screw in each
+      // the lower instrument's faceplate round its display (PANEL.plate: a shade off the face's black, its edge a lit line, a screw in each
       // corner)
       let pd = abs(q - ${v2(PANEL.radio.c)}) - ${v2(PANEL.plate)}; let plate = 1.0 - smoothstep(-0.0004, 0.0004, max(pd.x, pd.y));
       alb = mix(alb, vec3f(0.024, 0.024, 0.026), plate);
@@ -1239,18 +1260,60 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let worn = max(smoothstep(cut, cut + 0.01, fl), 0.7 * scratch) * (1.0 - face);
       alb = mix(alb, vec3f(0.40, 0.395, 0.375), worn * (1.0 - plate) * (1.0 - card) * (1.0 - screw));
       alb = mix(alb, vec3f(0.28, 0.28, 0.29), pscrew);
-      // the radio's display: a grey reflective LCD in daylight, its frequency in dark segment figures (PANEL.figure: six cells; each
-      // a 1, a 0 or an 8 by its hash, a point after the third)
-      let rd = abs(q - ${v2(PANEL.radio.c)}) - ${v2(PANEL.radio.half)}; let lcd = 1.0 - smoothstep(-0.0008, 0.0, max(rd.x, rd.y));
-      let rq = q - ${v2(PANEL.radio.c)}; let fc = clamp(floor(rq.x / ${f(PANEL.figure[0])} + 3.0), 0.0, 5.0);
-      let gq = rq - vec2f((fc - 2.5) * ${f(PANEL.figure[0])}, 0.0); let gb = vec2f(${f(PANEL.figure[1])}, ${f(PANEL.figure[2])});
-      let fhash = gh(vec2f(fc * 17.3 + 1.1, 9.7));
-      let ring = gline(rbox(gq, gb, 0.0004), 0.00045, aa); let mid = gline(gq.y, 0.00045, aa) * step(abs(gq.x), gb.x);
-      let one = gline(gq.x - gb.x, 0.00045, aa) * step(abs(gq.y), gb.y);
-      let seg = select(select(max(ring, mid), ring, fhash < 0.55), one, fhash < 0.25) * step(abs(rq.x), 3.0 * ${f(PANEL.figure[0])});
-      let pt = 1.0 - smoothstep(0.0005, 0.0008, length(rq - vec2f(0.5 * ${f(PANEL.figure[0])}, -gb.y)));
-      alb = mix(alb, mix(vec3f(0.09, 0.10, 0.085), vec3f(0.012), max(seg, pt)), lcd);
-      col = paint(v.world, n, alb, mix(mix(mix(mix(0.8, 0.15, face), 0.1, lcd), 0.35, screw), 0.7, card), max(0.6 * face, 0.8 * lcd), shade, shade);
+      // A signed decimal repeats the total-energy needle (m/s). Use
+      // the rounded magnitude for the sign so a near-zero glide reads 0.0.
+      let rq = q - ${v2(PANEL.radio.c)};
+      let lcd = 1.0 - smoothstep(-pixel, pixel, rbox(rq, ${v2(PANEL.radio.half)}, 0.002));
+      var rateInk = 0.0;
+      if (lcd > 0.0) {
+        let rate10 = u32(round(abs(climb) * 10.0));
+        let whole = seg7(rq + vec2f(0.004, 0.0), rate10 / 10u, 0.0048, 0.008, 0.00125, pixel);
+        let tenths = seg7(rq - vec2f(0.018, 0.0), rate10 % 10u, 0.0048, 0.008, 0.00125, pixel);
+        let point = dialStroke(length(rq - vec2f(0.007, -0.008)), 0.0018, pixel);
+        let op = rq + vec2f(0.023, 0.0);
+        let minus = length(vec2f(max(abs(op.x) - 0.005, 0.0), op.y));
+        let plus = length(vec2f(op.x, max(abs(op.y) - 0.005, 0.0)));
+        let symbol = select(0.0, dialStroke(select(minus, min(minus, plus), climb > 0.0), 0.0013, pixel), rate10 > 0u);
+        rateInk = max(max(whole, tenths), max(symbol, point));
+      }
+      alb = mix(alb, vec3f(0.008, 0.014, 0.015), lcd);
+      // The hand repeats every thousand feet. A recessed counter above
+      // the radio reads the full height above the lake to the nearest ten.
+      let hq = q - ${v2(PANEL.height.c)};
+      let hb = rbox(hq, ${v2(PANEL.height.half)}, 0.005);
+      let rimH = 1.0 - smoothstep(-pixel, pixel, hb);
+      let glassH = 1.0 - smoothstep(-pixel, pixel, hb + 0.004);
+      alb = mix(alb, vec3f(0.07, 0.073, 0.078) * (1.0 - 0.6 * step(0.0, hq.y)), rimH);
+      alb = mix(alb, vec3f(0.009, 0.015, 0.016), glassH);
+      var digits = 0.0;
+      if (glassH > 0.0) {
+        let feet = u32(clamp(round(ft * 0.1), 0.0, 9999.0)) * 10u;
+        let cell = u32(clamp(floor((hq.x + 0.0475) / 0.015), 0.0, 4.0));
+        let unit = array<u32, 5>(10000u, 1000u, 100u, 10u, 1u)[cell];
+        let digit = (feet / unit) % 10u;
+        let xy = hq - vec2f(-0.04 + 0.015 * f32(cell), 0.0);
+        if (feet >= unit || cell == 4u) { digits = seg7(xy, digit, 0.0047, 0.0095, 0.00145, pixel); }
+        // ft, in smaller capitals at the right of the register.
+        let label = hq - vec2f(0.037, -0.003);
+        let stem = length(vec2f(min(abs(label.x + 0.005), abs(label.x - 0.005)), max(abs(label.y) - 0.005, 0.0)));
+        let bar = length(vec2f(max(abs(label.x + 0.0025) - 0.0025, 0.0), label.y));
+        let top = length(vec2f(max(abs(label.x - 0.0015) - 0.0065, 0.0), label.y - 0.005));
+        digits = max(digits, dialStroke(min(stem, min(bar, top)), 0.00085, pixel));
+      }
+      col = paint(v.world, n, alb, mix(mix(mix(mix(0.8, 0.15, face), 0.1, lcd), 0.35, screw), 0.7, card), max(0.6 * face, 0.8 * lcd), mix(0.64, 1.0, shade), shade);
+      // Dimmable dial illumination. Preserve the face's paint and the
+      // glass reflections while keeping the markings legible in a squall.
+      let fill = dot(windowLight + skyAdd, vec3f(0.2126, 0.7152, 0.0722)) * F.params.x / PI;
+      let lamp = mix(3.2, 1.0, smoothstep(0.02, 0.24, fill));
+      let panelLight = vec3f(1.0, 0.82, 0.56) * lamp / max(F.params.x, 0.0001);
+      let clearInk = 1.0 - max(needle, ink);
+      col *= 1.0 - recess * 0.38 * clearInk;
+      col += watchGlass * clearInk * (windowLight + skyAdd) * 0.048 / PI;
+      // A shielded lamp grazes the face, with cool light on the rate strip.
+      col += panelLight * (alb * 0.055 + vec3f(0.0015)) * (1.0 - glassH);
+      col += panelLight * vec3f(0.60, 1.12, 1.38) * rateInk * lcd * 0.245;
+      col += panelLight * face * max(ink * 0.135, needle * 0.29) * (1.0 - cap);
+      col += digits * glassH * (vec3f(1.0, 0.67, 0.31) * (windowLight + skyAdd) / PI + panelLight * 0.22);
     }
     case ${SLOT.hood}u: {
       // the pod's shroud: black flock (it kills the panel's reflection in the glass: no gloss) laid in sheets, its nap catching the
@@ -1569,13 +1632,16 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   let cover = clamp(0.5 * max(v.w, 1.0) + 0.5 - abs(v.across), 0.0, 1.0) * weight;
   // the hang glider's black-coated steel: the sky's light on a dark sheath and a thin glint of the sun along it; the paraglider's
   // lines in their row's colour (LINE_LOOK), matte sheathed Dyneema
-  sunVis = shadowAt(v.world, 0.5) * crestLit(v.world, normalize(F.sun.xyz));
+  sunVis = shadowAt(v.world, 0.5) * crestLit(v.world, normalize(F.sun.xyz)) * cloudSunAt(v.world, normalize(F.sun.xyz));
   var alb = vec3f(0.018); var glint = 0.004;
   if (v.row >= 0.0) { alb = array<vec3f, 4>(${LINE_LOOK.colour.map(v3).join(', ')})[u32(clamp(v.row, 0.0, 3.0))]; glint = 0.0015; }
   if (v.row < -1.5) { alb = ${v3(CABLE.alb)}; glint = 0.002; }
   let rgb = alb / PI * (ambientAt(vec3f(0.0, 1.0, 0.0)) + sunPerp() * 0.5) + sunPerp() * glint;
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);
   return vec4f((rgb * Tair + inS) * cover, cover);
+}
+fn dialStroke(d: f32, halfWidth: f32, pixel: f32) -> f32 {
+  return clamp((halfWidth - d) / pixel + 0.5, 0.0, min(1.0, 2.0 * halfWidth / pixel));
 }
 // a seven-segment figure (dg 0 … 9) centred at q: hw, hh its half width and height, w its stroke (m)
 fn seg7(q: vec2f, dg: u32, hw: f32, hh: f32, w: f32, aa: f32) -> f32 {
@@ -1584,7 +1650,7 @@ fn seg7(q: vec2f, dg: u32, hw: f32, hh: f32, w: f32, aa: f32) -> f32 {
   let sg = array<f32, 7>(length(vec2f(hx, q.y - hh)), length(vec2f(q.x - hw, vu)), length(vec2f(q.x - hw, vd)), length(vec2f(hx, q.y + hh)),
     length(vec2f(q.x + hw, vd)), length(vec2f(q.x + hw, vu)), length(vec2f(hx, q.y)));
   var k = 0.0;
-  for (var i = 0u; i < 7u; i++) { if (((m >> i) & 1u) != 0u) { k = max(k, gline(sg[i], w, aa)); } }
+  for (var i = 0u; i < 7u; i++) { if (((m >> i) & 1u) != 0u) { k = max(k, dialStroke(sg[i], w, aa)); } }
   return k;
 }
 // the canopy's smooth surface's normal at p (the airframe's frame) in the world: the section's superellipse (sailSec, its power the
@@ -1602,7 +1668,7 @@ fn glassN(p: vec3f) -> vec3f {
   if (lodCut(floor(v.pos.xy), v.cut)) { discard; }
   var n = normalize(v.n); if (!ff) { n = -n; }
   let s = normalize(F.sun.xyz); let V = normalize(F.cam.xyz - v.world);
-  sunVis = shadowAt(v.world, abs(dot(n, s))) * crestLit(v.world, s);
+  sunVis = shadowAt(v.world, abs(dot(n, s))) * crestLit(v.world, s) * cloudSunAt(v.world, s);
   gEnvLand = GI[${PR}].w; gGround = GI[${GR}].x; gCraft = vec2f(GI[0].w, GI[2].w); gHz = array<vec4f, ${HZ_N / 4}>(${[0, 1, 2, 3].map((i) => `GI[${HR + i}]`).join(', ')}); gSh = array<vec4f, ${HZ_N / 4}>(${[4, 5, 6, 7].map((i) => `GI[${HR + i}]`).join(', ')});
   let fr = 0.04 + 0.96 * pow(1.0 - abs(dot(n, V)), 5.0);
   // the eye in the airframe: inside, under the glass (the pilot's)
@@ -1655,7 +1721,12 @@ fn glassN(p: vec3f) -> vec3f {
     let bpx = max(length(fwidth(bc)), 1e-5) * ${f(SAIL_GLASS.bugs.cellM)};
     let bug = (1.0 - smoothstep(br - bpx, br + bpx, length(bc - bi - bo) * ${f(SAIL_GLASS.bugs.cellM)})) * step(1.0 - ${f(SAIL_GLASS.bugs.share)}, gh(bi)) * step(v.uc.y, ${f(SAIL_GLASS.bugs.front)});
     a = clamp(0.05 + 0.3 * fi + glare + sheen + 0.5 * dust + 0.8 * bug, 0.0, 1.0);
-    refl = cockpitRefl * fi + env * sheen + ggxSpec(ns, V, s, 0.03, vec3f(0.04)) * sunPerp();
+    // Sills catch a moving strip of reflected sky as the aircraft banks.
+    // The existing lightning envelope also lights the glass at grazing
+    // incidence and is zeroed by reduced motion upstream.
+    let rimSky = smoothstep(0.32, 0.86, 1.0 - nv) * smoothstep(-0.18, 0.38, R.y);
+    let flashSky = vec3f(0.66, 0.78, 1.0) * F.bow.z * 0.06 / max(F.params.x, 0.0001);
+    refl = cockpitRefl * fi + env * sheen + rimSky * (env * 0.065 + flashSky) + ggxSpec(ns, V, s, 0.03, vec3f(0.04)) * sunPerp();
     rgb = refl * (1.0 - bug) + (sunPerp() * vec3f(1.0, 0.97, 0.92)) * (glare * 0.25 + dust * 0.08) + vec3f(0.006, 0.005, 0.004) * ambientAt(n) / PI * bug;
   } else {
     // from outside: the tinted acrylic (its smoke over what is under it) and the world mirrored by Fresnel, the sky over the shore's
@@ -1687,6 +1758,41 @@ fn glassN(p: vec3f) -> vec3f {
     refl = env * fr2 + ggxSpec(n, V, s, 0.02, vec3f(0.04)) * sunPerp();
     // the smoked acrylic's own body: a grey-green glow of the light it scatters (SAIL_GLASS.tint), never a clear pane's black
     rgb = ${v3(SAIL_GLASS.tint)} * dot(ambientAt(n), vec3f(0.2126, 0.7152, 0.0722)) * smoke * (1.0 - fr2) / PI + refl;
+  }
+  // A canopy-space rain field, shared by the seated and outside views.
+  // Each site fills, stretches aft, then drains. The rim catches the sky
+  // opposite the dark foot. The seal and frame cover the water at the edges.
+  let film = GI[${RAIN_ROW}];
+  let pane = v.uc * vec2f(${f(SAIL_GLASS.girthM)}, ${f(SAIL_GLASS.lenM)});
+  let footprint = max(length(fwidth(pane)), 0.0001);
+  if (film.x > 0.001 && footprint < 0.009) {
+    let flow = film.yz / max(18.0, length(film.yz));
+    let gleam = ambientAt(vec3f(0.0, 1.0, 0.0)) / PI;
+    let rimLight = max(gleam, vec3f(0.32, 0.39, 0.46) / max(F.params.x, 0.0001));
+    for (var layer = 0; layer < 2; layer++) {
+      let size = select(0.031, 0.014, layer == 1);
+      let lattice = pane / size;
+      let grid = lattice + vec2f(0.35 * sin(lattice.y * 0.91), 0.27 * cos(lattice.x * 1.23)) + f32(layer) * 13.51;
+      let site = floor(grid);
+      let seed = gh(site);
+      let age = fract(film.w * (0.65 + 0.7 * seed) + gh(site + 7.0));
+      let run = smoothstep(0.18, 1.0, age);
+      let offset = vec2f(gh(site + 29.0), gh(site + 41.0)) - 0.5;
+      let q = fract(grid) - 0.5 - offset * 0.51 - flow * (run - 0.5) * 0.18;
+      let drop = q - flow * dot(q, flow) * run * 0.53;
+      let radius = mix(0.04, 0.121, seed * seed);
+      let aaDrop = clamp(footprint / size * 0.4, 0.01, 0.22);
+      let live = smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.72, 1.0, age));
+      let fill = smoothstep(0.0, 0.2, film.x - gh(site + 19.0) * 0.84);
+      let cover = live * fill * (1.0 - smoothstep(radius - aaDrop, radius + aaDrop, length(drop)))
+        * (1.0 - smoothstep(0.12, 0.35, footprint / size));
+      let bead = drop / radius;
+      let crescent = smoothstep(0.04, 0.75, dot(bead, vec2f(-0.45, 0.89)));
+      let glint = 1.0 - smoothstep(0.0, 0.47 + aaDrop, length(bead - vec2f(0.28, -0.56)));
+      let opacity = cover * 0.49;
+      rgb = mix(rgb, rimLight * (0.02 + 0.65 * crescent + 2.6 * glint), opacity);
+      a = mix(a, 1.0, opacity);
+    }
   }
   // the frame's black band and the frit: black behind the acrylic, its outer face still mirroring over them (the frit's dots from
   // outside only: from the seat a hand's width away they read as a printed halftone over the view); the rubber seal at the sill, matte
@@ -1894,7 +2000,7 @@ export function horizonRing(height, x, y, z, out, at = 0) {
   return out;
 }
 
-export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null, height = null, sun = null }) {
+export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null, height = null, sun = null, canopyWeather, rainWind, clockCut }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const inst = new Float32Array(REC * 4);
   // the instance's and the motes' buffers, made with the first craft's mesh and dropped by free() (air mode left)
@@ -1959,7 +2065,8 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
   reg.add('glider-glass', { layout, vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsGlass', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
   const pilot = createGliderPilotRender({ device, reg, sky, shadow, kayakRender, frameBGL, frameStruct, hdrTarget, msaa, depthFormat });
-  const stats = { craft: null, shown: false, lod: null, from: null, px: 0, calls: 0, triangles: 0, motes: 0, shadow: false, wash: false, wires: 0, sunShare: 1, gear: 1, spoiler: 0, yaw: 0, cockpit: false, bytes: 0, pilot: pilot.stats };
+  const waterFilm = createCanopyRain();
+  const stats = { canopyRain: waterFilm.out, craft: null, shown: false, lod: null, from: null, px: 0, calls: 0, triangles: 0, motes: 0, shadow: false, wash: false, wires: 0, sunShare: 1, gear: 1, spoiler: 0, yaw: 0, cockpit: false, bytes: 0, pilot: pilot.stats };
   let K = kindOf('hang');
   stats.triangles = K.mesh.tris;
   const rows = new Float32Array(12), helmet = new Float32Array(12), canopy = new Float32Array(12), shade = new Float32Array(SHADE.rec), LV = lodFadeState();
@@ -1968,7 +2075,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
   const yaw = { h: null, b: 0, swing: 0 };   // the yaw string's swing (render/yawString.js), kept between frames
   function update(pose, moteData = null, moteCount = 0, eye = [0, 0, 0], focal = 1000) {
     shown = !!pose && [pose.x, pose.y, pose.z, pose.heading, pose.pitch, pose.bank].every(Number.isFinite);
-    if (shown) K = kindOf(pose.craft);
+    if (shown) K = kindOf(pose.craft); else waterFilm.clear();
     const para = K.id === 'para';
     stats.craft = shown ? K.id : null;
     const t = shown ? pose.t ?? 0 : null, dt = t != null && lastT != null ? Math.max(0, Math.min(0.25, t - lastT)) : 0; lastT = t;
@@ -1986,7 +2093,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       inst[16] = pose.flutter ?? 0; inst[17] = K.id === 'hang' ? up : 0; inst[18] = share; inst[19] = pose.vario ?? 0;
       const brake = pose.brake ?? [0, 0];
       // the figure only where the near level draws (it never dithers; the mid level's stand-in limbs take its place)
-      const head = lodDraws(LV, 'near') ? pilot.update(rows, up, { eye, focal, sunShare: K.id === 'hang' ? null : share, targets: runTargets(waveTargets(pilotLook(Object.assign(K.targets(up, brake), pose.limbs), rows, pose.t ?? 0), pose.wave ?? 0, pose.t ?? 0), pose.run ?? 0, pose.runPhase ?? 0), cap: !!K.cap }) : pilot.update(null);
+      const head = lodDraws(LV, 'near') ? pilot.update(rows, up, { eye, focal, sunShare: K.id === 'hang' ? null : share, targets: runTargets(waveTargets(pilotLook(Object.assign(K.targets(up, brake), pose.limbs), rows, pose.t ?? 0, pose.spanLift), pose.wave ?? 0, pose.t ?? 0), pose.run ?? 0, pose.runPhase ?? 0), cap: !!K.cap }) : pilot.update(null);
       figure = !!head;
       inst.set(head ?? K.head(up, helmet), 20);
       for (let i = 0; i < 3; i++) inst[32 + i] = lodDraws(LV, LEVELS[i]) ? lodDither(LV, LEVELS[i]) : -1;
@@ -2000,6 +2107,10 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
       inst[GR * 4] = height ? pose.y - height(pose.x, pose.z) : pose.y;   // the craft's height over the ground under it (the gloss's mirror: render/gliderLook.js groundMirror)
       inst[GR * 4 + 1] = pose.spoiler ?? 0; stats.spoiler = inst[GR * 4 + 1];   // the sailplane's airbrakes as drawn: 0 in, 1 out
       inst[GR * 4 + 2] = K.id === 'sailplane' ? yawSwing(yaw, pose, dt) : yawRest(yaw); stats.yaw = inst[GR * 4 + 2];   // the yaw string's swing across the glass (rad)
+      inst[GR * 4 + 3] = K.id === 'sailplane' ? indicatedAt(inst[14], pose.y) : 0;
+      const film = waterFilm.step(pose, rows, canopyWeather?.(), rainWind?.(), clockCut?.());
+      const base = RAIN_ROW * 4;
+      inst[base] = film.wet; inst[base + 1] = film.side; inst[base + 2] = film.aft; inst[base + 3] = film.phase;
       const sh = pose.shed;   // a crash's shed panel (sim/glider/tumble.js), or none
       inst[SR * 4] = sh ? sh.side : 0; stats.shed = inst[SR * 4];
       if (sh) { inst[SR * 4 + 1] = sh.joint[0]; inst[SR * 4 + 2] = sh.joint[1]; inst[SR * 4 + 3] = sh.joint[2]; inst[SR * 4 + 4] = sh.tip[0]; inst[SR * 4 + 5] = sh.tip[1]; inst[SR * 4 + 6] = sh.tip[2]; }
@@ -2065,6 +2176,7 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
   // air mode left: every GPU buffer the wing holds is given back (the meshes, the wires, the instance, the motes, the pilot's); the
   // pipelines stay built. The next frame drawn makes the flown craft's again
   function free() {
+    waterFilm.clear(); lastT = null;
     for (const k of Object.values(kinds)) { k.vb.destroy(); k.wbuf.destroy(); }
     ck.vb?.destroy(); ck = { vb: null, count: 0, loading: null };
     ibuf?.destroy(); mbuf?.destroy();

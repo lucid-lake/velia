@@ -193,3 +193,18 @@ test('the far cumulus\'s coverage read: the cubic B-spline at L0-L1 (the key ste
   assert.equal(cl.params[36], 1, 'back up the ladder: cubic again');
 });
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} vs ${b}`);
+
+test('thermal identity shapes the crown while the base and world registration stay fixed', () => {
+  const n = C.map.side, step = C.map.spanM / n;
+  const map = (id, cx) => rasterClouds([{ id, x: 0, z: 0, w: 1, rM: 600, topM: 900 }],
+    1, cx, 0, new Uint8Array(n * n * 2));
+  const a = map(7, 0), b = map(13, 0), shifted = map(7, step);
+  let distinct = 0;
+  for (let i = 2; i < a.length; i += 2) {
+    assert.equal(a[i], b[i]);
+    if (a[i + 1] !== b[i + 1]) distinct++;
+    assert.equal(a[i], shifted[i - 2]);
+    assert.equal(a[i + 1], shifted[i - 1]);
+  }
+  assert.ok(distinct > 20);
+});

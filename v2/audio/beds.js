@@ -20,7 +20,7 @@
 // notice is in v2/audio/noise.js.
 import { material } from './noise.js';
 import { setHzParam } from '../../src/filterParams.js';
-const FILTER_HZ = new Set(['wL1', 'wL2', 'dist', 'whBP', 'whBP2']);
+const FILTER_HZ = new Set(['wL1', 'wL2', 'dist', 'whBP', 'whBP2', 'shellHz']);
 
 export const EFFECTS = 0.6;   // v1's effects bus level (src/audio.js BUS_LEVEL.effects)
 // Each voice's make-up: at gain 1 every continuous voice reads about −26 dBFS RMS, the level v1's loops were cut to
@@ -120,6 +120,17 @@ export function createBeds(ctx, { destination = ctx.destination, materialSeed = 
     set('wRate', r.buffet / sr, at, 0.2); set('wPan', pn.wind, at, 0.3);
     set('bus', g.bus, at, 0.3); set('dist', z.dist, at, 0.3);
     set('rigG', g.rig, at, 0.4); set('rigPan', pn.rig, at, 0.3); set('whistleG', g.whistle, at, 0.6); set('whBP', z.whistleCs, at, 0.4); set('whBP2', z.whistle, at, 0.8);
+    // Reuse the bed's pink noise. Only allocate on first flight. The
+    // effects switch still applies, without the distant boat's low pass.
+    if (!h.shell && g.airframe > 0) {
+      const shell = G(), mode = F('bandpass', 130, 4.2);
+      chain(pinkA0, mode, shell, boatSw);
+      h.shell = H(shell.gain); h.shellHz = H(mode.frequency);
+    }
+    if (h.shell) {
+      set('shell', g.airframe ?? 0, at, 0.07);
+      set('shellHz', z.airframe ?? 130, at, 0.15);
+    }
     set('hissG', g.hiss ?? 0, at, 0.08);
     for (const sh of m.shots ?? []) {
       hold(swG.gain, at); swG.gain.setTargetAtTime(sh.gain, at, SHOT.attack); swG.gain.setTargetAtTime(0, at + SHOT.holdS, SHOT.decay);

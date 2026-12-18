@@ -231,7 +231,9 @@ export function stepFrame(c, ctl, air, groundY, dt) {
 }
 
 export const airspeed = (c) => Math.hypot(c.v.x, c.v.y, c.v.z);
-export const indicated = (c) => airspeed(c) * Math.sqrt(rho(c.p.y) / RHO0);
+// Drawn and replayed poses carry true speed and lake-relative height.
+export const indicatedAt = (speed, y) => speed * Math.sqrt(rho(y) / RHO0);
+export const indicated = (c) => indicatedAt(airspeed(c), c.p.y);
 export const energy = (c) => { const V = airspeed(c); return 0.5 * V * V + G * c.p.y; };
 export const teVario = (prevE, c, dt) => (energy(c) - prevE) / (G * dt);
 

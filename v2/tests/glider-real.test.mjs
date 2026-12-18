@@ -7,6 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GLIDER_WGSL, SAIL_GLASS, WEB, POD_FOLD, POD_STRAP, POD_SIDE, HELMET, HANG_FOLD, solidRuns, SEAT_CHUTE, createGliderRender } from '../render/glider.js';
+import { indicatedAt } from '../sim/glider/flight.js';
 import { GLIDER_LOOK_WGSL, LOOK, GROUND, COAT } from '../render/gliderLook.js';
 import { FACE_AO, FRONT, LIPS, EAR, HEAD_LOOK, CAP_FORM, spline, earAt, capAt } from '../render/pilotHead.js';
 import { COCKPIT_SUN, SEAT_BACK, seatPt, bodyAt } from '../render/sailplaneMesh.js';
@@ -135,17 +136,27 @@ test('the craft\'s record carries its height over the ground under it, from the 
   const device = new Proxy({ createBuffer: (d) => obj(d?.label), queue: { writeBuffer: (b, off, data) => { if (b?.label) writes.set(b.label, Float32Array.from(data)); } } }, { get: (t, k) => (k in t ? t[k] : () => obj()) });
   const reg = { shader: () => ({}), add() {}, get: () => ({}), group: () => null };
   const ground = (x, z) => 1900 + 0.01 * x - 0.02 * z;
-  const R = createGliderRender({ device, reg, frameBGL: {}, frameStruct: 'struct Frame { x: vec4f }', sky: { skyBGL: {}, skyBG: {} }, hdrTarget: { format: 'rgba16float' }, shadow: { view: {}, sampler: {}, buffer: {} }, height: ground });
-  // the height row is the record's third last, before the shed panel's two (render/glider.js GR, SR = GR + 1, REC = SR + 2)
-  const at = (x, y, z) => { R.update({ craft: 'sailplane', x, y, z, heading: 0, pitch: 0, bank: 0, t: 0 }, null, 0, [x, y + 1, z + 20], 1000); const I = writes.get('glider-instance'); return I[I.length - 12]; };
+  const R = createGliderRender({ device, reg, frameBGL: {}, frameStruct: 'struct Frame { x: vec4f }', sky: { skyBGL: {}, skyBG: {} }, hdrTarget: { format: 'rgba16float' }, shadow: { view: {}, sampler: {}, buffer: {} }, height: ground,
+    canopyWeather: () => ({ on: 1, rain: 1 }), rainWind: () => ({ vx: 2, vz: 0 }) });
+  // The final four rows hold ground and instruments, two shed-panel rows and canopy water.
+  const at = (x, y, z) => { R.update({ craft: 'sailplane', x, y, z, heading: 0, pitch: 0, bank: 0, t: 0 }, null, 0, [x, y + 1, z + 20], 1000); const I = writes.get('glider-instance'); return I[I.length - 16]; };
   assert.ok(Math.abs(at(100, 2200, 0) - (2200 - ground(100, 0))) < 1e-3, 'over the ground under it');
   assert.ok(Math.abs(at(-300, 2050, 500) - (2050 - ground(-300, 500))) < 1e-3, 'another place, another height');
-  // a crash's shed panel rides in the record's last two rows: its side, its joint and its tip in the airframe's frame; none when whole
-  const shed = (sh) => { R.update({ craft: 'sailplane', x: 0, y: 2100, z: 0, heading: 0, pitch: 0, bank: 0, t: 0, shed: sh }, null, 0, [0, 2101, 20], 1000); return [...writes.get('glider-instance').slice(-8)]; };
+  // a crash's shed panel rides just before the water row: its side, its joint and its tip in the airframe's frame; none when whole
+  const shed = (sh) => { R.update({ craft: 'sailplane', x: 0, y: 2100, z: 0, heading: 0, pitch: 0, bank: 0, t: 0, shed: sh }, null, 0, [0, 2101, 20], 1000); return [...writes.get('glider-instance').slice(-12, -4)]; };
   const rows = shed({ side: -1, joint: [-5.1, 3.2, 0.4], tip: [-7.3, 4.9, 1.1] });
   assert.deepEqual(rows.map((v) => +v.toFixed(3)), [-1, -5.1, 3.2, 0.4, -7.3, 4.9, 1.1, 0], 'the panel where the tumble left it');
   assert.equal(shed(null)[0], 0, 'a whole wing: no panel shed');
   assert.equal(R.stats.shed, 0);
+  for (let i = 0; i <= 30; i++) {
+    R.update({ craft: 'sailplane', x: 0, y: 2100, z: -i, heading: 0, pitch: 0, bank: 0, t: i / 30, V: 30 }, null, 0, [0, 2101, 20], 1000);
+  }
+  const data = writes.get('glider-instance');
+  assert.ok(Math.abs(data.at(-13) - indicatedAt(30, 2100)) < 1e-4, 'pitot speed in the instrument row');
+  assert.equal(data[14], 30, 'true airspeed retained for the yaw string');
+  const [water, side, aft, phase] = data.slice(-4);
+  assert.ok(water > 0.5 && side > 1 && aft > 25 && phase > 0, 'the last row carries moving rain');
+  assert.equal(data.at(-12), 0, 'the rain left the wing whole');
 });
 
 test('the ground\'s mirror: the land\'s stands near, hazed to the sky far off, its patches faded to their mean once a pixel spans them', () => {

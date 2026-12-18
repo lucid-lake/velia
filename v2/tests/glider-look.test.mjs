@@ -118,9 +118,11 @@ test('the crafts and their pilots take the west crest\'s shadow at sunset: a sun
   // the film's pass over the east lake at 20:27 (the sun 0.4 deg under the level): in the crest's shadow 12 m up, in the light 1,000 m up
   assert.equal(crestLit([8100, 12, -1450], dir(-0.4, 302)), 0);
   assert.equal(crestLit([8100, 1000, -1450], dir(-0.4, 302)), 1);
-  const env = { v: { world: 0 }, n: 0, nF: 0, sun: 0, s: 0, F: { sun: { xyz: 0 } }, normalize: (x) => x, dot: () => 0.5, shadowAt: () => 1, crestLit: () => 0 };
+  const env = { v: { world: 0 }, n: 0, nF: 0, sun: 0, s: 0, F: { sun: { xyz: 0 } }, normalize: (x) => x, dot: () => 0.5, shadowAt: () => 1, crestLit: () => 0, cloudSunAt: () => 1 };
   const W = GLIDER_WGSL('');
+  const shaded = { ...env, crestLit: () => 0.5, cloudSunAt: () => 0.4 };
   for (const fs of ['@fragment fn fsSolid(', '@fragment fn fsWire(', '@fragment fn fsGlass(']) {
+    assert.equal(wgslScope(W, fs).expr('sunVis = ', shaded), 0.2, 'cloud and crest attenuate direct sun together');
     assert.equal(wgslScope(W, fs).expr('sunVis = ', env), 0, `${fs} reads the crest's shadow`);
   }
   assert.equal(wgslScope(pilotSkinWgsl(''), 'sunVis = shadowAt').expr('', env), 0, 'the pilot too');

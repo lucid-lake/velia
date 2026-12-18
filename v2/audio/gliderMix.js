@@ -51,6 +51,18 @@ export function gliderWind(o, s, K = GLIDER_WIND) {
   const quiet = 1 - Math.max(0, Math.min(1, s.cut ?? 0));
   o.gains.wind *= quiet; if (o.gains.rig != null) o.gains.rig *= quiet;
   o.pan.wind = 0; o.pan.rig = 0;
+  if (s.seated && s.craft === 'sailplane') {
+    // The shell damps the upper wind. Pressure at the tips biases the
+    // stereo field toward the rising wing. The panel rings under load.
+    const side = Math.tanh(s.spanLift ?? 0);
+    const brakes = Math.max(0, Math.min(1, s.spoiler ?? 0));
+    const flex = Math.min(1, Math.abs((s.load ?? 1) - 1) + 0.4 * Math.abs(s.gust ?? 0));
+    o.hz.wind *= 0.78 + 0.12 * brakes;
+    o.pan.wind = -0.22 * side;
+    o.rate.buffetDepth += 0.14 * brakes + 0.08 * flex;
+    o.gains.airframe = quiet * smooth(5, 16, V) * (0.028 + 0.21 * flex + 0.12 * brakes);
+    o.hz.airframe = 96 + Math.min(60, V) * 1.7;
+  }
   if (s.shots?.length && o.shots) o.shots.push(...s.shots);
   o.gains.hiss = K.hiss * Math.max(0, Math.min(1, s.hiss ?? 0));
   return o;
