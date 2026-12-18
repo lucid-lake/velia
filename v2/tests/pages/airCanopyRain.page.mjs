@@ -46,10 +46,14 @@ check(back.wet > 0.4 && tip.wet > 0.4 && tip.view === 'tip' && tip.phase > back.
 await t.eval(() => window.__velia.weatherMenu.pick('fair'), null, 'end squall');
 await t.sailFor(2);
 const drying = await sample();
-await t.sailFor(15);
+// Fair starts the clearing arc. Time the drain from the last rainfall.
+await t.until(() => window.__velia.storm.weather.rain === 0, null,
+  { what: 'rain stopped', within: 30, step: 0.25, timeout: 120000, alsoWall: true });
+const lastDrop = await sample();
+await t.sailFor(8);
 const clear = await sample();
-check(drying.wet > 0 && drying.wet < tip.wet && clear.rain === 0 && clear.wet < 0.05,
-  `film drains as rain stops (${tip.wet} → ${drying.wet} → ${clear.wet})`);
+check(drying.wet > 0 && drying.wet < tip.wet && lastDrop.wet < drying.wet && clear.rain === 0 && clear.wet < 0.05,
+  `film drains as rain stops (${tip.wet} → ${drying.wet} → ${lastDrop.wet} → ${clear.wet})`);
 await t.page.keyboard.press('t');
 await t.sailFor(2);
 check(await t.eval(() => window.__velia.played.as === 'boat' && !window.__velia._stats().glider?.render?.canopyRain?.wet, null, 'boat'),

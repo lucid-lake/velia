@@ -77,7 +77,7 @@ import { setStreamMusic } from '../src/audioFormat.js';   // music: every piece 
 import { visitSeed } from '../src/visitSeed.js';   // music: a seed per visit for the pieces' order (v1's)
 import { createWeatherWind, steerFlow } from './sim/weatherWind.js';   // the one wind every weather effect reads (the rain, the clouds' drift, the gulls' calls, the storm's track)
 import { mistDrift, mistLevel, mistFlagOf } from './sim/mist.js';   // storm round 2: the spray mist's drift and level
-import { createWeatherLook, createLensWater, fillLookRecord } from './sim/weatherLook.js';   // a look per weather; the lens's water
+import { createWeatherLook, createLensWater, createLensMotion, fillLookRecord } from './sim/weatherLook.js';   // a look per weather; the lens's water
 import { createWeatherLookBuffer } from './render/weatherLook.js';
 import { createBoatSim, waterFor, START, FOLLOW, DESK_TRIM } from './sim/boat.js';
 import { keysToAxes, keysToTrim, isPortrait, CODES, HELD_CODES } from './sim/controls.js';
@@ -1111,7 +1111,7 @@ async function boot() {
   const wlook = createWeatherLook({ force: flags.wlook ?? null });
   const lensWater = createLensWater(), lensRec = { amount: 0, gx: 0, gy: 1, wet: 0 }, sprayRig = feature('lensSpray').on ? createSprayLens() : null;   // sprayRig: the Action camera's spray drops (sim/actionCam.js)
   const lensPolicy = feature('lensRain').on && stormOn && flags.lensrain;   // ?lensrain=0: a dry lens (stills);   //: no storm, no rain on the lens (a phone)
-  const camVel = [0, 0, 0]; let camWas = null, camT = null;   //: the rainbow's amount the composite draws (0 on a phone)
+  const lensMotion = createLensMotion(), camVel = lensMotion.velocity;
   storm.begin({ natural: flags.storms === 'natural' });
   const stormUrl = stormSim ? stormSim.stormFromParams(flags) : null;   // a phone: ?weather=storm is skipped
   if (stormUrl) storm.start({ s0: stormUrl.s0, rate: stormUrl.rate, ref: stormUrl.ref, t0: clock.t });
@@ -1685,20 +1685,15 @@ async function boot() {
     U.set4('moon', moonNow.x, moonNow.y, moonNow.z, moonNow.lit);
     U.set4('night', lv.air, lv.domes, lv.band, lv.k);
     U.set4('look', waterKeep(P.exposure, sunNow.elevDeg, moonShareNow, expNow()), gradeLut ? gradeStrength(sunNow.elevDeg) : 0, gradeSky ? skyStrength(sunNow.elevDeg) : 0, skyMatchStrength(sunNow.elevDeg)); U.set4('skyNoon', skyNoonShare(sunNow.elevDeg), +!!airSky); bakeLut(skyNoonShare(sunNow.elevDeg));   // fix(v2) frame look: AgX (> 0) with the water's keep, the LUT's, the polariser's and the sky match's strengths by the sun
-    // A reduced-motion preference suppresses the visual discharge. The
-    // cell still produces its rain and schedules the same delayed thunder.
-    const flashes = P.headless || !reducedNow();
-    const shadeNow = storm.fillFrame(U, eye, lookNow.haze, flashes, airSky?.ceilM ?? 0);   // M5e: the storm rows (storm, rain, cell, front, bow); the look's share of the storm's mist
-    { // the camera's own velocity on the scene clock (the rain's streaks lie along the drops' motion past it; the air on the lens)
-      const dtc = camT == null ? 0 : clock.t - camT; camT = clock.t;
-      if (camWas && dtc > 0 && dtc < 0.25) { for (let i = 0; i < 3; i++) camVel[i] = (eye[i] - camWas[i]) / dtc; if (Math.hypot(camVel[0], camVel[1], camVel[2]) > 40) camVel.fill(0); }
-      else if (!(dtc > 0)) { /* a frozen clock keeps the last */ } else camVel.fill(0);
-      camWas = [eye[0], eye[1], eye[2]];
-      const rx = -fwd[2], rz = fwd[0], rl = Math.hypot(rx, rz) || 1; const lensOn = lensPolicy && !UNDER_STATE.on && !(!P.headless && reducedNow());   // Reduced Motion: no lens
-      const L = lensWater.update({ rain: storm.weather.on > 0.5 ? storm.weather.rain : 0, on: lensOn, air: { x: weatherWind.eye.vx - camVel[0], z: weatherWind.eye.vz - camVel[2] }, right: [rx / rl, 0, rz / rl], fwd, t: clock.t, cut: clock.cuts });
+    const motionAllowed = P.headless || !reducedNow();
+    const shadeNow = storm.fillFrame(U, eye, lookNow.haze, motionAllowed, airSky?.ceilM ?? 0);   // M5e: the storm rows (storm, rain, cell, front, bow); the look's share of the storm's mist
+    {
+      const motion = lensMotion.update(eye, fwd, weatherWind.eye, clock.t, clock.cuts);
+      const off = UNDER_STATE.on || !motionAllowed;
+      const L = lensWater.update({ ...motion, rain: storm.weather.on > 0.5 ? storm.weather.rain : 0, on: lensPolicy && !off });
       const viewK = airView === 'eye' ? 0 : 1 - (m4?.views?.k ?? 0);   // the helm view's eye takes none (the skipper's eye is not a lens); the follow and chase cameras do
       lensRec.amount = L.amount * viewK; lensRec.gx = L.gx; lensRec.gy = L.gy; lensRec.wet = L.wet;
-      sprayRig?.update(lensRec, { share: actionShare(m4, cruise), off: UNDER_STATE.on || (!P.headless && reducedNow()), core: wakeFx?.spray?.core, eye, fwd, air: { x: weatherWind.eye.vx - camVel[0], z: weatherWind.eye.vz - camVel[2] }, right: [rx / rl, 0, rz / rl], t: clock.t, cut: clock.cuts });
+      sprayRig?.update(lensRec, { ...motion, share: actionShare(m4, cruise), off, core: wakeFx?.spray?.core, eye });
       fillLookRecord(wlookBuf.data, lookNow, { aspect: w / h, tanHalf: Math.tan(0.5 * fovDeg * DEG), shade: shadeNow, lens: lensRec, t: clock.t });
       wlookBuf.write(device.queue);
     }
@@ -1737,7 +1732,8 @@ async function boot() {
     // M5e: the rain and the bolt for this frame, the thunder of the new strikes at the distance's delay (live pages)
     { const Fr = storm.frame, W = storm.weather;
       if (Fr.ran && stormDraw) {
-        stormDraw.update({ rain: W.rain, vx: weatherWind.rain.vx, vz: weatherWind.rain.vz, cvx: camVel[0], cvy: camVel[1], cvz: camVel[2], t: clock.t, dark: W.dark, strike: Fr.bolt, flash: flashes ? Fr.boltGlow * Fr.k : 0, groundY: Fr.bolt ? Math.max(0, terrain.field.height(Fr.bolt.x, Fr.bolt.z)) : 0 });
+        stormDraw.update({ rain: W.rain, vx: weatherWind.rain.vx, vz: weatherWind.rain.vz, cvx: camVel[0], cvy: camVel[1], cvz: camVel[2], t: clock.t, dark: W.dark, strike: Fr.bolt,
+          flash: motionAllowed ? Fr.boltGlow * Fr.k : 0, groundY: Fr.bolt ? Math.max(0, terrain.field.height(Fr.bolt.x, Fr.bolt.z)) : 0 });
         if (thunder && audio.running && storm.state) for (const s of Fr.strikes) { const th = stormSim.thunderOf(s, Fr.L), dueT = stormSim.sceneTimeOf(storm.state, s.s) + th.delayS; thunder.play(thunder.bus.context.currentTime + Math.max(0, dueT - clock.t), { ...th, seed: s.seed }); }
       } else if (stormDraw && (stormDraw.stats.drops || stormDraw.stats.boltGlow)) stormDraw.update({});
     }
