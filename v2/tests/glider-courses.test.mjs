@@ -74,7 +74,10 @@ test('medals: gold at 1.1 times the pilot\'s time, silver 1.3, bronze 1.6; a sco
   const prox = courseOf('pine-skim'), sp = prox.pars.hang;
   assert.equal(medalOf(prox, 'hang', sp / 1.1), 'gold');
   assert.equal(medalOf(prox, 'hang', sp / 1.1 - 1), 'silver');
-  assert.equal(medalOf(prox, 'hang', sp / 1.6 - 1), null);
+  assert.deepEqual(goalOf(prox, 'hang'), { medal: 'bronze', value: 25 });
+  assert.equal(medalOf(prox, 'hang', 24), null);
+  assert.equal(medalOf(prox, 'hang', 25), 'bronze');
+  assert.deepEqual(goalOf(prox, 'hang', 25), { medal: 'silver', value: sp / 1.3 });
   assert.deepEqual(goalOf(ring, 'hang', null), { medal: 'bronze', value: par * 1.6 });
   assert.deepEqual(goalOf(ring, 'hang', par * 1.2), { medal: 'gold', value: par * 1.1 });
   assert.deepEqual(goalOf(ring, 'hang', par), { medal: 'best', value: par });
