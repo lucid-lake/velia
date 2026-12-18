@@ -1112,6 +1112,20 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       let strand = dw * (1.0 - smoothstep(0.14, 0.55, steep)) * (1.0 - fshare) * (1.0 - smoothstep(0.4, 2.6, h));
       A *= mix(vec3f(1.0), mix(vec3f(0.65, 0.68, 0.71), vec3f(1.15, 1.10, 1.01), smoothstep(0.0, 0.9, h)), strand);
     }
+    // Above the forest the aerial colour loses relief at lake distances.
+    // Large, oblique fracture planes and narrower erosion gullies share
+    // world coordinates across grid levels. Suppress detail on snow and
+    // fade each scale before the camera can undersample it.
+    let alpine = smoothstep(2200.0, 2560.0, elev) * (1.0 - snow) * (1.0 - fshare)
+      * smoothstep(0.17, 0.54, steep) * (1.0 - smoothstep(22.0, 58.0, fp));
+    if (alpine > 0.0) {
+      let q = vec2f(p.x + p.z * 0.43, p.z - p.x * 0.43);
+      let block = vnoise((q + p.y * vec2f(0.42, -1.27)) / 178.0) - 0.5;
+      let split = vnoise((q + vec2f(31.0 * block, p.y * 0.23)) / 46.0) - 0.5;
+      let cut = (0.5 - smoothstep(-0.27, 0.21, split)) * (1.0 - smoothstep(5.0, 19.0, fp));
+      A *= 1.0 + alpine * (0.48 * block - 0.26 * cut);
+      n = normalize(n + alpine * vec3f(0.42 * block, 0.0, 0.22 * cut));
+    }
     // fix(v2) mountains: v1's far ground (src/core/farLook.js albedoK, src/terrain-mesh.js depthTint): darker past 6–18 km
     // (never the snow), a little richer and darker within 0.6–2.2 km, toward the deep slate past 2.5–14 km
     A *= mix(1.0, ${LAND_LOOK.albedoK.toFixed(3)}, smoothstep(${LAND_LOOK.albedoNear.toFixed(1)}, ${LAND_LOOK.albedoFar.toFixed(1)}, dist) * (1.0 - snow));

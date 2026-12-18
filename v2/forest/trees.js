@@ -170,6 +170,14 @@ export function buildTree(layer, shape, lod0 = false) {
       const a = ph + (j + (r1 - 0.5) * 0.6) * TAU / Mn;
       let L = R * lerp(S.Lk[0], S.Lk[1], r2); if (r8 < 0.08) L *= 1.22; else if (r8 > 0.93) L *= 0.6;
       if (S.foliage === 'snag') L = (0.025 + 0.06 * r2) * H * (1.1 - u * 0.6);
+      // A gap lasts several whorls on the exposed side. Keep the same
+      // branch roots in the atlas and the close mesh, including on descent.
+      if (S.foliage === 'pine' || S.foliage === 'fir' || S.foliage === 'cedar') {
+        const exposure = sat((Math.cos(a - la + 0.65 * Math.sin(7 * u)) - 0.25) / 0.75);
+        const gap = 0.5 + 0.5 * Math.cos(13 * u + ka);
+        const loss = S.foliage === 'pine' ? 0.48 : 0.32;
+        L *= 1 - loss * exposure * (0.35 + 0.65 * gap) * (1 - u * u);
+      }
       // T1: the crown's own taper bounds a bough (a long one reaches a third past it), not the card's frame: the frame
       // (render/forest.js SHAPES R) is sized to hold the whole crown, so the safety cut below binds on no bough (the
       // tests count `clipped`; the old frame cut every lower fir bough to one length: a column)
