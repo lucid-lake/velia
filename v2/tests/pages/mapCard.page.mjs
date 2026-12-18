@@ -64,7 +64,10 @@ const BAY = '?mode=sail&hour=15&seed=1&attract=0&chartground=webp&birth=fannette
 const goShown = (page) => page.evaluate(() => !!document.querySelector('#lk-load .lk-go')?.getClientRects().length);
 const sailClick = (page, tap = false) => pickMode(page, 'sail', { tap });
 // the panel's float plan: the ledger's rows (waters, vessel, start, the ship's clock, the weather and wind)
-const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-ledger > .lr')].filter((b) => b.getClientRects().length).map((b) => (b.querySelector('.v') ?? b.querySelector('[data-vb][aria-checked=true]')).textContent.trim()));   // the vessel row: the chosen button
+// the vessel row: the chosen button; the starts: the lit tile's name (its words, not Tessie's mark's title)
+const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-ledger > .lr')].filter((b) => b.getClientRects().length).map((b) => {
+  if (b.matches('.sl')) { const n = b.querySelector('[aria-checked=true] .nm b'); return n ? [...n.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join('').trim() : ''; }
+  return (b.querySelector('.v') ?? b.querySelector('[data-vb][aria-checked=true]')).textContent.trim(); }));
 
 // ---------------- the opening view after a pick: always the whole lake ----------------
 {
@@ -259,17 +262,18 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   await page.click('#lk-load .lk-ledger [data-vb=halcyon]'); await page.waitForTimeout(300);   //: the vessel row's buttons (no plate)
   const vb = await page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-ledger [data-lr=vessel] [data-vb]')].map((b) => `${b.textContent.trim()}${b.getAttribute('aria-checked') === 'true' ? '*' : ''}`));
   check(!(await plate()).shown && vb.join() === 'Saila 28 ft sloop*,Tessiethe lake monster,Glidersilent flight over the lake', `the vessel row: Sail | Tessie | Glider, Sail chosen; a press closes the open plate and opens none (${vb.join('|')})`);
-  // the activity legend and the sub-modes in the chart's language: no fill over a row or a word, the chosen one's one amber mark (its
-  // cartouche, the word's pip), Set sail the card's one amber fill
+  // the activity legend and its options in the chart's language: no fill over an activity, the chosen one's amber cartouche; the chosen
+  // option's cell amber (the option row's one fill, no pip); Set sail the card's other amber fill
   {
     const ac = await page.evaluate(() => { const am = (c) => c === 'rgb(247, 192, 96)', root = document.getElementById('lk-load');
       const tabs = [...root.querySelectorAll('.lk-ledger [data-vb]')].map((b) => ({ fill: getComputedStyle(b).backgroundColor, disc: getComputedStyle(b.querySelector('svg .cart')).fill, on: b.getAttribute('aria-checked') === 'true',
         cut: [...b.querySelectorAll('.nm b, .nm i')].some((t) => t.scrollWidth > t.clientWidth + 1) }));
       const picks = [...root.querySelectorAll('.lk-row.plan .lk-pick')].map((b) => ({ fill: getComputedStyle(b).backgroundColor, pip: getComputedStyle(b, '::before').backgroundColor, on: b.getAttribute('aria-checked') === 'true' }));
       const fills = [...root.querySelectorAll('.lk-card *')].filter((e) => e.checkVisibility() && am(getComputedStyle(e).backgroundColor) && e.getBoundingClientRect().width > 40).map((e) => e.className);
-      return { tabs, picks, fills, am: tabs.map((t) => am(t.disc)), pm: picks.map((p) => p.on && am(p.pip)) }; });
-    check(ac.tabs.every((t) => !/247, 192/.test(t.fill) && !t.cut) && ac.am.join() === 'true,false,false' && ac.pm.filter(Boolean).length === 1 && ac.picks.every((p) => !/247, 192/.test(p.fill)) && ac.fills.length === 1 && /lk-go/.test(ac.fills[0]),
-      `activity legend and sub-modes: no fills, one amber cartouche and one amber pip for the chosen, Set sail the one amber fill (${JSON.stringify(ac)})`);
+      return { tabs, picks, fills, am: tabs.map((t) => am(t.disc)), pm: picks.map((p) => p.on === am(p.fill) && !am(p.pip)) }; });
+    check(ac.tabs.every((t) => !/247, 192/.test(t.fill) && !t.cut) && ac.am.join() === 'true,false,false' && ac.pm.every(Boolean)
+      && ac.fills.length === 2 && ac.fills.some((c) => /lk-go/.test(c)) && ac.fills.some((c) => /lk-pick/.test(c)),
+      `activity legend and its options: one amber cartouche, the chosen mode's cell the option row's one amber fill (no pip), Set sail the other (${JSON.stringify(ac)})`);
   }
   await page.click('#lk-load .lk-ledger [data-lr=cond]'); await page.waitForTimeout(300);
   await page.mouse.click(900, 400); await page.waitForTimeout(250);
@@ -277,7 +281,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   // the starts on the card: a tile per start Just sail can use, Off Fannette with Tessie's mark; a pick selects its pin like a click (the
   // entrance picks it); no start
   const tiles = await page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-ledger [data-lr=place] [data-st]')].map((x) => `${x.querySelector('.nm b').textContent.trim()}${x.querySelector('.tg') ? '~' : ''}${x.getAttribute('aria-checked') === 'true' ? '*' : ''}`));
-  check(tiles.length === 7 && tiles.includes('Zephyr Cove') && tiles.includes('Off Ski Run') && tiles.includes('Lakeside Marina') && tiles.some((c) => /^Off Fannette ?~\*?$/.test(c)) && !tiles.includes('Surprise me'),
+  check(tiles.length === 7 && tiles.includes('Zephyr Cove') && tiles.includes('Off Ski Run') && tiles.includes('Lakeside Marina') && tiles.some((c) => /^Off Fannette\b.*~\*?$/.test(c)) && !tiles.includes('Surprise me'),
     `starts: the card lists the birthplaces, no Surprise me (${tiles.join('|')})`);
   await page.click('#lk-load .lk-ledger [data-st="fannette"]'); await page.waitForTimeout(900);
   const afterPick = await page.evaluate(() => ({ sel: window.__velia.m4.ui.services.get('liveChart').state.selected, chosen: window.__velia.m4.ui.services.get('birthplace').chosen, st: document.getElementById('lk-load').dataset.state,

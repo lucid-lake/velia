@@ -135,7 +135,7 @@ try {
     check(L.legend === '2' && ids === 'halcyon,tessie,glider,kayak,helicopter,ski', `six rows: two columns, appended in order (${L.legend}: ${ids})`);
     check(/^Sail, a 28 ft sloop$/.test(L.lgcap ?? '') && !!L.picks, `Sail's line in the caption, its sub-modes under the legend (${L.lgcap})`);
     check(L.rows.every((r) => !r.cut.length && r.h >= 42), `every name whole, rows of 42 px or more (${JSON.stringify(L.rows.flatMap((r) => r.cut))})`);
-    check(L.go.y < 480, `the go button stays high (y ${L.go.y})`);
+    check(L.go.b + 60 <= 720, `the go button and the page links under it on screen (the button ends at ${L.go.b})`);
     await page.click('#lk-load .lk-ledger [data-vb=ski]'); await page.waitForTimeout(400); L = await read(page);
     check(L.go.word === 'Drop in' && /^Ski, the slopes above the lake$/.test(L.lgcap ?? '') && /Ski starts/.test(L.cap?.text ?? ''), `a new row's own go word, line and caption (${L.go.word}; ${L.lgcap}; ${L.cap?.text})`);
     check(!errors.length, `no page errors (${errors.slice(0, 2).join(' | ')})`);
