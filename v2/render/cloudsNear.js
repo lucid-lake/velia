@@ -14,7 +14,8 @@
 //   composite a full-size pass onto the frame's resolved colour before the bloom and the tone map: the 3 × 3 nearest texels weighted
 //            by a tent (NEAR.upsampleR texels wide) × depth likeness to the pixel's own depth, hidden where the cloud lies behind the scene
 //   createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruct, sky, clouds, graph, counts }) → { frame, update, encode, stats, active }
-import { ATMO_WGSL, TRANS_READ, NIGHT_SKY_WGSL } from './sky.js';
+import { STORM_BASE_WGSL } from './stormBase.js';
+import { STORM_COLOUR_WGSL, ATMO_WGSL, TRANS_READ, NIGHT_SKY_WGSL } from './sky.js';
 import { CLOUD_STRUCT } from './cloud-read.js';
 import { CLOUD_SHARED_WGSL, NOISE_WGSL } from './clouds.js';
 import { cloudHistoryCut, NEAR, nearSize, phaseTexel, jitter, noiseShift, lightTaps, insideTaps } from '../sim/cloudsNear.js';
@@ -358,6 +359,8 @@ ${NEAR_STRUCT}
 @group(1) @binding(3) var tQD: texture_2d<f32>;
 @group(1) @binding(4) var tDepth: ${msaa > 1 ? 'texture_depth_multisampled_2d' : 'texture_depth_2d'};
 ${RAY_WGSL}
+${STORM_COLOUR_WGSL}
+${STORM_BASE_WGSL}
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
   return vec4f(p[i], 0.0, 1.0);
@@ -382,7 +385,14 @@ const UP_R = ${NEAR.upsampleR};
     let vis = 1.0 - smoothstep(0.9, 1.0, textureLoad(tHistD, p, 0).r / max(sd, 1.0));
     col += vec4f(h.rgb * vis, 1.0 - vis * (1.0 - h.a)) * w; wSum += w;
   } }
-  return col / wSum;
+  let cloud = col / wSum;
+  // Light the visible cloud after temporal resolve so a flash leaves no trail.
+  let opacity = 1.0 - cloud.a;
+  if (F.storm.x > 0.5 && F.rain.x > 0.03 && opacity > 0.001) {
+    let dir = rayOf(pxNdc(pos.xy, NU.a.zw));
+    return vec4f(rainBase(cloud.rgb / opacity, dir, stormFogColour()) * opacity, cloud.a);
+  }
+  return cloud;
 }`;
 
 export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruct, sky, clouds, graph, counts = [1] }) {

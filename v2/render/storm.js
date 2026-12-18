@@ -77,15 +77,24 @@ struct BoltU { glow: f32, light: f32, core: f32, width: f32 }
 @group(1) @binding(0) var<uniform> B: BoltU;
 struct BV { @builtin(position) pos: vec4f, @location(0) x: f32, @location(1) taper: f32 }
 @vertex fn vs(@location(0) p: vec3f, @location(1) along: vec3f, @location(2) side: vec2f) -> BV {
-  let across = normalize(cross(normalize(along), normalize(F.cam.xyz - p)));
-  var o: BV; o.pos = F.viewProj * vec4f(p + across * (side.x * side.y * B.width), 1.0); o.x = side.x; o.taper = side.y; return o;
+  let axis = cross(along, F.cam.xyz - p);
+  let across = axis * inverseSqrt(max(dot(axis, axis), 1e-8));
+  // Reserve a filter footprint even for distant leaders. Attenuate their
+  // energy instead of letting subpixel segments break into dotted lines.
+  let radius = max(B.width * side.y, distance(F.cam.xyz, p) * 0.0016);
+  let base = select(900.0, F.track.w, F.track.w > 0.0);
+  let visibility = 1.0 - smoothstep(base * 0.62, base * 1.08, p.y);
+  var o: BV; o.pos = F.viewProj * vec4f(p + across * (side.x * radius), 1.0);
+  o.x = side.x; o.taper = visibility * sqrt(side.y) * (B.width * side.y / radius); return o;
 }
 @fragment fn fs(v: BV) -> @location(0) vec4f {
   let x = abs(v.x);
-  var prof = pow(1.0 - x, 2.2); var col = vec3f(0.55, 0.6, 1.0); var k = 2.2;
-  if (B.core > 0.5) { prof = 1.0 - smoothstep(0.35, 1.0, x); col = mix(vec3f(1.0, 0.98, 1.0), vec3f(0.85, 0.82, 1.0), x); k = 60.0; }
-  // the core at ≈ 60 × a sunlit wall's luminance (the tonemap rolls it to white), the glow at ≈ 2 ×
-  return vec4f(col * prof * B.glow * B.light * k * (v.taper * 0.6 + 0.4), 1.0);
+  var light = vec3f(0.46, 0.58, 1.0) * exp(-5.0 * x) * 1.6;
+  if (B.core > 0.5) {
+    let width = clamp(fwidth(v.x) * 0.42, 0.14, 0.58);
+    light = vec3f(0.93, 0.96, 1.0) * (1.0 - smoothstep(0.42 - width, 0.42 + width, x)) * 32.0;
+  }
+  return vec4f(light * B.glow * B.light * v.taper, 1.0);
 }`;
 
 // bolts false (a phone: the registry's lightningBolts row): no bolt mesh, buffers or pipeline; the rain draws as

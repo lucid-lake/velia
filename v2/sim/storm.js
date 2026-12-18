@@ -83,7 +83,7 @@ export function sunShadeAt(x, y, z, W) {
 }
 
 // --- the bolt's channel (src/weather/lightning.js boltPaths, copied: that module imports three): polylines from the
-// cloud base to the ground by midpoint displacement, branches from a third of the joints; the strike's own seed ---
+// cloud base to the ground by midpoint displacement, short tapering side branches; the strike's own seed ---
 export function boltPaths(strike, groundY, { topY = CELL.baseM + 500 } = {}) {
   const r = (k) => hash(strike.seed, k, 9);
   let k = 0;
@@ -96,20 +96,23 @@ export function boltPaths(strike, groundY, { topY = CELL.baseM + 500 } = {}) {
   };
   const top = [strike.x + (r(900) - 0.5) * 600, topY, strike.z + (r(901) - 0.5) * 600];
   const end = [strike.x, groundY, strike.z];
-  const main = [...jag(top, end, 6, 0.55), end];
+  const main = [...jag(top, end, 8, 0.43), end];
   const paths = [{ pts: main, w: 1 }];
-  for (let i = 4; i < main.length - 8; i += 5) {
-    if (r(1000 + i) > 0.45) continue;
-    const a = main[i], L = (main.length - i) * 0.4 * (Math.hypot(main[1][0] - main[0][0], main[1][1] - main[0][1]) || 30);
+  // Keep the fork budget fixed as channel resolution changes. Bound each
+  // leader by its own height so no branch can compete with the ground contact.
+  // The upper half is buried in the storm cloud. Spend forks below it.
+  for (let i = Math.floor(main.length / 2); i < main.length - 10; i += 9) {
+    if (r(1000 + i) > 0.64) continue;
+    const a = main[i], L = Math.min(560, Math.max(0, a[1] - groundY)) * (0.24 + r(1300 + i) * 0.66);
     const ang = r(1100 + i) * Math.PI * 2;
-    const b = [a[0] + Math.cos(ang) * L * 0.5, a[1] - L * (0.5 + r(1200 + i) * 0.4), a[2] + Math.sin(ang) * L * 0.5];
-    paths.push({ pts: [...jag(a, b, 4, 0.6), b], w: 0.45 });
+    const b = [a[0] + Math.cos(ang) * L * 0.78, a[1] - L * 0.69, a[2] + Math.sin(ang) * L * 0.78];
+    paths.push({ pts: [...jag(a, b, 5, 0.48), b], w: 0.36 + 0.13 * r(1400 + i) });
   }
   return paths;
 }
 // the channel as camera-facing ribbons' vertices (pos xyz, along xyz, side x, taper) and triangle indices, as v1's
 // lightning.js build(); at most maxVerts vertices. Returns { verts: Float32Array × 8, index: Uint32Array, nv, ni }
-export const BOLT = Object.freeze({ maxVerts: 2400, coreM: 16, glowM: 170, light: 0.9 });
+export const BOLT = Object.freeze({ maxVerts: 2400, coreM: 3.2, glowM: 42, light: 0.9 });
 export function boltMesh(strike, groundY, verts = new Float32Array(BOLT.maxVerts * 8), index = new Uint32Array(BOLT.maxVerts * 3)) {
   const paths = boltPaths(strike, groundY);
   let v = 0, t = 0;
@@ -117,7 +120,7 @@ export function boltMesh(strike, groundY, verts = new Float32Array(BOLT.maxVerts
     if (v + pts.length * 2 > BOLT.maxVerts) break;
     for (let i = 0; i < pts.length; i++) {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-      const taper = w * (1 - 0.6 * i / pts.length);
+      const taper = w === 1 ? 1 : w * (1 - i / (pts.length - 1));
       for (const sx of [-1, 1]) {
         const o = v * 8;
         verts[o] = pts[i][0]; verts[o + 1] = pts[i][1]; verts[o + 2] = pts[i][2];

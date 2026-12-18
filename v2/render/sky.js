@@ -1,3 +1,4 @@
+import { STORM_BASE_WGSL } from './stormBase.js';
 // The sky: a physically based atmosphere in WGSL, after Hillaire 2020 ("A Scalable and Production Ready Sky and
 // Atmosphere Rendering Technique", EGSR 2020) with Bruneton's transmittance parametrisation (Bruneton & Neyret 2008,
 // "Precomputed Atmospheric Scattering"). Written from the papers; no code was ported. Three LUTs:
@@ -469,6 +470,18 @@ const APN = ${AP.size}u; const APS = ${AP.slices}u; const APMAX = ${AP.maxKm.toF
 
 // #18 r2 (moved out of AP_READ by the frame look, so the water's mirror marches fog the reflected land as the land: render/terrain.js
 // REFLECT_WGSL, render/towns.js SHORE_MIRROR_WGSL; it reads F only)
+export const STORM_COLOUR_WGSL = `fn stormFogColour() -> vec3f {
+  let e = normalize(F.sun.xyz).y;
+  let light = min(1.0, (max(e, 0.0) + ${EXPOSURE.floor.toFixed(3)}) / ${(Math.sin(8.5 * Math.PI / 180) + EXPOSURE.floor).toFixed(6)});
+  // v1's MIST (night 0x3a4452, dawn 0xd9cfc2, day 0xc8d3dc, linear) by the sun's sine
+  var mist = mix(vec3f(0.693, 0.624, 0.540), vec3f(0.578, 0.651, 0.716), clamp((e - 0.08) / 0.3, 0.0, 1.0));
+  if (e < 0.08) { mist = mix(vec3f(0.0423, 0.0578, 0.0844), vec3f(0.693, 0.624, 0.540), clamp((e + 0.05) / 0.13, 0.0, 1.0)); }
+  let steel = vec3f(0.86, 0.92, 1.0) * 0.62;
+  // A distant shaft lives beneath the anvil, in shade, even when
+  // the eye is still in sunlight outside the local haze.
+  let shaft = F.track.z * (1.0 - smoothstep(0.0, 0.8, F.rain.z));
+  return mix(mix(mist * 2.0, steel, 0.85 * F.rain.z), steel * 0.52, shaft) * (0.6 * light / max(F.params.x, 1e-6));
+}`;
 export const STORM_FOG_WGSL = `
 // Slanted rain shaft in flight. Clip the eye-to-surface segment to the
 // underside of the deck and the lake, then to a wind-sheared cylinder.
@@ -530,18 +543,7 @@ fn stormFog(p: vec3f) -> f32 {
   let integral = A / invB * exp(-invB * F.cam.y) * (1.0 - exp(-invB * dy * dist)) / dy;
   return clamp(1.0 - exp(-integral - shaftDepth(ray / dist, dist)), 0.0, 1.0);
 }
-fn stormFogColour() -> vec3f {
-  let e = normalize(F.sun.xyz).y;
-  let light = min(1.0, (max(e, 0.0) + ${EXPOSURE.floor.toFixed(3)}) / ${(Math.sin(8.5 * Math.PI / 180) + EXPOSURE.floor).toFixed(6)});
-  // v1's MIST (night 0x3a4452, dawn 0xd9cfc2, day 0xc8d3dc, linear) by the sun's sine
-  var mist = mix(vec3f(0.693, 0.624, 0.540), vec3f(0.578, 0.651, 0.716), clamp((e - 0.08) / 0.3, 0.0, 1.0));
-  if (e < 0.08) { mist = mix(vec3f(0.0423, 0.0578, 0.0844), vec3f(0.693, 0.624, 0.540), clamp((e + 0.05) / 0.13, 0.0, 1.0)); }
-  let steel = vec3f(0.86, 0.92, 1.0) * 0.62;
-  // A distant shaft lives beneath the anvil, in shade, even when
-  // the eye is still in sunlight outside the local haze.
-  let shaft = F.track.z * (1.0 - smoothstep(0.0, 0.8, F.rain.z));
-  return mix(mix(mist * 2.0, steel, 0.85 * F.rain.z), steel * 0.52, shaft) * (0.6 * light / max(F.params.x, 1e-6));
-}
+${STORM_COLOUR_WGSL}
 // the overcast's grey (the storm mist x STORM_OVERCAST.gain): the deck above the horizon and the storm foam's white take it
 fn stormMurkColour() -> vec3f { return stormFogColour() * ${STORM_OVERCAST.gain.toFixed(2)}; }
 // the storm deck's grey seen at elevation sine e (dark overhead, lighter toward the horizon's rain): STORM_DECK
@@ -921,6 +923,7 @@ ${NIGHT_READ(2, 0)}
 ${MOON_WGSL}
 ${POLAR_WGSL}
 ${STORM_FOG_WGSL}
+${STORM_BASE_WGSL}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let d = viewDir(v.ndc);
   var c = skyMatch(skyRadianceShown(d), d.y);   // fix(v2) frame look: v2's sky radiance as v1's (render/grade.js SKY_MATCH), then its polariser below
@@ -967,6 +970,7 @@ ${STORM_FOG_WGSL}
   if (F.track.z > 0.0) {
     o = mix(o, stormFogColour(), 1.0 - exp(-shaftDepth(d, 40000.0)));
   }
+  if (F.storm.x > 0.5) { o = rainBase(o, d, stormFogColour()); }
   return vec4f(o, 1.0);
 }`;
 

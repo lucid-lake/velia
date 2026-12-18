@@ -1589,10 +1589,7 @@ async function boot() {
     if (regatta?.on) regatta.frame(viewProj, w, h, lastDt, eye);   // Regatta: the props, the lines and the tags at this frame's camera
     huntStep(lastDt);   // the cups' hunts: the corners found by sailing there
     sun.sunAt(clock.hour, sunNow);
-    // M5e: the storm's step (the arc, the outflow on the wind field, the strikes), then the sea from the wind under the
-    // outflow at the eye (v1's modifier: the lull, the line, the gusty veer behind it): the composed tables rebuild only when
-    // the rounded wind moves, the cheap re-composition takes the rest; the Weather menu's ease of the deck
-    // storm round 2: the day's wind first, so the storm's step rides its steering flow (sim/weatherWind.js steerFlow: the cell's track)
+    // The day's wind steers the cell. Its outflow then drives the sea at the eye.
     windNowAt(clock.hour);
     storm.update(clock.hour, { steer: steerFlow(windNow.dirDeg), cut: clock.cuts });
     const airPlayer = plug('glider')?.play, airSky = airPlayer?.sky?.() ?? null; gliderSky.air(!!airSky);   // the glider's sky while it flies: its thermals' cumulus
@@ -1684,7 +1681,10 @@ async function boot() {
     U.set4('grid', g.x, g.z, water.grid.a, water.grid.b);
     U.set4('moon', moonNow.x, moonNow.y, moonNow.z, moonNow.lit);
     U.set4('night', lv.air, lv.domes, lv.band, lv.k);
-    U.set4('look', waterKeep(P.exposure, sunNow.elevDeg, moonShareNow, expNow()), gradeLut ? gradeStrength(sunNow.elevDeg) : 0, gradeSky ? skyStrength(sunNow.elevDeg) : 0, skyMatchStrength(sunNow.elevDeg)); U.set4('skyNoon', skyNoonShare(sunNow.elevDeg), +!!airSky); bakeLut(skyNoonShare(sunNow.elevDeg));   // fix(v2) frame look: AgX (> 0) with the water's keep, the LUT's, the polariser's and the sky match's strengths by the sun
+    U.set4('look', waterKeep(P.exposure, sunNow.elevDeg, moonShareNow, expNow()),
+      gradeLut ? gradeStrength(sunNow.elevDeg) : 0, gradeSky ? skyStrength(sunNow.elevDeg) : 0, skyMatchStrength(sunNow.elevDeg));
+    U.set4('skyNoon', skyNoonShare(sunNow.elevDeg), +!!airSky, storm.frame.bolt?.x ?? 0, storm.frame.bolt?.z ?? 0);
+    bakeLut(skyNoonShare(sunNow.elevDeg));
     const motionAllowed = P.headless || !reducedNow();
     const shadeNow = storm.fillFrame(U, eye, lookNow.haze, motionAllowed, airSky?.ceilM ?? 0);   // M5e: the storm rows (storm, rain, cell, front, bow); the look's share of the storm's mist
     {
