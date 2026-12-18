@@ -55,6 +55,15 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const FOV = { tripod: 20, flyby: 38, track: 30, orbit: 32, chase: 55, ship: 35 }, TAU = { tripod: 0.5, flyby: 0.4, track: 1.2, orbit: 0.6, chase: 1, ship: 0.3 };
 const FRAMES = ['craft', 'line', 'start', 'world'];
 
+// a track's offset and aim at take time t, blended toward its "to"
+export function trackAt(cam, t) {
+  const off = cam.off, aim = cam.aim ?? [0, 0, 0], m = cam.to;
+  if (!m) return { off, aim };
+  const u = Math.min(1, Math.max(0, (t - m.from) / (m.until - m.from))), s = u * u * (3 - 2 * u);
+  const mix = (a, b) => a.map((v, j) => v + (b[j] - v) * s);
+  return { off: mix(off, m.off ?? off), aim: mix(aim, m.aim ?? aim) };
+}
+
 // A keyed value's curve: the keys that carry `field` (a number or a vector), flown as a cubic through them on their times, at
 // rest at a key with "stop", held before the first and after the last. → (t) => value, or null when no key carries it.
 export function keyed(keys, field) {
@@ -142,7 +151,8 @@ export class GliderRig {
     }
     const now = this.t0 + this.t, F = ship ? this.shipFrame(c) : null, at = (o) => (F.h == null ? add(F.o, o) : add(F.o, level(F.h, o)));
     const moving = K.kind === 'track' || K.kind === 'orbit' || (ship && K.look === 'frame');
-    const mark = ship ? this.look?.(now) ?? [0, 0, 0] : K.aim ?? [0, 0, 0];
+    const T = K.kind === 'track' ? trackAt(K, now) : null;
+    const mark = ship ? this.look?.(now) ?? [0, 0, 0] : T ? T.aim : K.aim ?? [0, 0, 0];
     const goal = ship && K.look === 'frame' ? at(mark) : add(p, level(chase ? c.heading : moving || ship ? this.head : this.h0, mark));
     // a tripod's head turns after the craft on the spring, led by the craft's velocity (the spring's lag at a steady speed is the
     // speed times tau: a fast pass would leave a long lens), so a steady craft sits still in the frame and only a change of speed
@@ -152,7 +162,7 @@ export class GliderRig {
     else if (!moving) for (let j = 0; j < 3; j++) [this.aim[j], this.aimV[j]] = damp(this.aim[j], this.aimV[j], goal[j] + v[j] * this.tau, this.tau, dt);
     else this.aim = goal;
     let pos = this.eye;
-    if (K.kind === 'track') pos = add(p, level(this.head, K.off));
+    if (K.kind === 'track') pos = add(p, level(this.head, T.off));
     if (K.kind === 'orbit') {
       const a = this.h0 + ((K.fromDeg ?? 90) + (K.rateDeg ?? 12) * this.t) * DEG;
       pos = add(p, [Math.sin(a) * K.radius, K.up ?? 0, -Math.cos(a) * K.radius]);
@@ -180,3 +190,42 @@ export class GliderRig {
 
 // the craft one frame on at its velocity: the pose a take's camera is asked for before the page steps that frame
 export const ahead = (c, dt) => ({ ...c, x: c.x + c.vx * dt, y: c.y + c.vy * dt, z: c.z + c.vz * dt });
+
+// A pilot's head on the game's own eye (the cockpit's view; a shot's "head", with no "camera"): the pose { head: { yaw, pitch, roll
+// (deg), right, up, fwd (m) } } the page lays on its eye (v2/living/gliderPlayer.js filmHead). Never shaky: every part is slow.
+//   "lead": [ { "t": 6, "yaw": 0, "stop": true }, { "t": 6.6, "yaw": -4, "stop": true }, … ]   keyed looks on the take's clock (s, as
+//       a ship's keys; yaw + right, pitch + up): the head turns into a turn before the wing rolls, and back after
+//   "follow": 0.2    the share of the bank the head holds back toward the horizon, on an under-damped spring (about 0.7 Hz): it
+//       lags the roll in, then settles a little past it on the roll out
+//   "sway": 1        the scale of a slow drift of the head (about 0.5 deg and 1.5 cm, 0.05 to 0.3 Hz)
+//   "bob": 1         the scale of the head's heave: its lag behind a change in the craft's climb (a gust's lift or sink; up to 3 cm) and a
+//       light bob (0.6 cm); a steady climb or sink moves it not at all
+const wave = (t, parts) => parts.reduce((s, [a, hz, ph]) => s + a * Math.sin(2 * Math.PI * hz * t + ph), 0);
+export class HeadRig {
+  constructor(h = {}, t0 = 0) {
+    this.h = h; this.t0 = t0; this.t = 0; this.first = true;
+    this.yaw = keyed(h.lead, 'yaw'); this.pitch = keyed(h.lead, 'pitch');
+    this.roll = 0; this.rollV = 0; this.vy = 0; this.vyV = 0;
+  }
+  pose(c, dt) {
+    const h = this.h, follow = h.follow ?? 0.2, sway = h.sway ?? 1, bob = h.bob ?? 1, aim = -follow * (c.bank ?? 0) / DEG;
+    if (this.first) { this.first = false; this.roll = aim; this.vy = c.vy ?? 0; }
+    else {
+      this.t += dt;
+      const w = 2 * Math.PI * 0.7, zeta = 0.55, a = w * w * (aim - this.roll) - 2 * zeta * w * this.rollV;
+      this.rollV += a * dt; this.roll += this.rollV * dt;
+      [this.vy, this.vyV] = damp(this.vy, this.vyV, c.vy ?? 0, 0.4, dt);
+    }
+    const t = this.t0 + this.t, lag = Math.max(-0.03, Math.min(0.03, 0.02 * (this.vy - (c.vy ?? 0))));
+    const head = {
+      yaw: (this.yaw?.(t) ?? 0) + sway * wave(t, [[0.32, 0.11, 1.3], [0.18, 0.23, 0.4], [0.08, 0.31, 2.7]]),
+      pitch: (this.pitch?.(t) ?? 0) + sway * wave(t, [[0.22, 0.13, 2.1], [0.1, 0.29, 0.9]]) + bob * wave(t, [[0.08, 0.9, 0.2], [0.05, 1.4, 1.9]]),
+      roll: this.roll + sway * wave(t, [[0.25, 0.09, 0.7], [0.1, 0.21, 2.2]]),
+      right: sway * wave(t, [[0.012, 0.07, 0.3], [0.004, 0.19, 1.6]]),
+      up: bob * (lag + wave(t, [[0.004, 0.9, 0.5], [0.002, 1.4, 2.4]])) + sway * wave(t, [[0.006, 0.17, 1.1]]),
+      fwd: sway * wave(t, [[0.01, 0.05, 2.0]]),
+    };
+    for (const k in head) head[k] = +head[k].toFixed(5);
+    return { head };
+  }
+}

@@ -154,6 +154,24 @@ const RING_CSS = `#lk-gfly{position:fixed;z-index:3;left:0;top:0;width:${2 * RIN
 #lk-gfly[data-on]{opacity:1}
 #lk-gfly i{position:absolute;left:${RING.r - RING.knob}px;top:${RING.r - RING.knob}px;width:${2 * RING.knob}px;height:${2 * RING.knob}px;border-radius:50%;background:rgb(var(--lk-cream) / .85)}`;
 
+// A film take's head on a view's eye (?filmcam=1, a pose { head }: tools/film/gliderCam.mjs HeadRig): the eye moved right, up and
+// forward (m) in its own frame, then turned yaw (deg, + right), pitch (+ up) and roll (+ the right side down) about itself, its
+// lens and its distance to the mark kept. → the eye drawn.
+export function filmHead(eye, h) {
+  const D = Math.PI / 180, p = eye.pos, t = eye.target, up0 = eye.up ?? [0, 1, 0];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len = (a) => Math.hypot(a[0], a[1], a[2]);
+  const unit = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix = (a, ka, b, kb) => [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const d = len(sub(t, p)) || 1;
+  let f = unit(sub(t, p)), r = unit(cross(f, up0)), u = cross(r, f);
+  const pos = [0, 1, 2].map((j) => p[j] + r[j] * (h.right ?? 0) + u[j] * (h.up ?? 0) + f[j] * (h.fwd ?? 0));
+  const y = (h.yaw ?? 0) * D, x = (h.pitch ?? 0) * D, z = (h.roll ?? 0) * D;
+  [f, r] = [mix(f, Math.cos(y), r, Math.sin(y)), mix(r, Math.cos(y), f, -Math.sin(y))];
+  [f, u] = [mix(f, Math.cos(x), u, Math.sin(x)), mix(u, Math.cos(x), f, -Math.sin(x))];
+  u = mix(u, Math.cos(z), r, Math.sin(z));
+  return { ...eye, pos, target: [pos[0] + f[0] * d, pos[1] + f[1] * d, pos[2] + f[2] * d], up: u };
+}
+
 export function createGliderPlayer(ctx) {
   const { B, height } = ctx;
   // the craft: the one picked (ctx.craft(): the menu card's craft row, the settings' glider), read at each Launch; a flight keeps its own
@@ -1184,10 +1202,10 @@ export function createGliderPlayer(ctx) {
       return true;
     },
     // a film take's camera (?filmcam=1; tools/film/glider.mjs): the pose { pos, target, fov, up? } is drawn in the view's place until a
-    // null hands the view back (up: a camera that rolls; the world's without); answers where the wing is drawn, its bank and its
-    // velocity over the ground, for the take's next pose
+    // null hands the view back (up: a camera that rolls; the world's without); a pose { head } is a pilot's head on the view's own eye
+    // (filmHead); answers where the wing is drawn, its bank and its velocity over the ground, for the take's next pose
     film(pose) {
-      if (ctx.film && pose !== undefined) filmCam = pose && { pos: [...pose.pos], target: [...pose.target], up: pose.up ? [...pose.up] : [0, 1, 0], fov: pose.fov, near: pose.near ?? 0.5 };
+      if (ctx.film && pose !== undefined) filmCam = pose && (pose.head ? { head: { ...pose.head } } : { pos: [...pose.pos], target: [...pose.target], up: pose.up ? [...pose.up] : [0, 1, 0], fov: pose.fov, near: pose.near ?? 0.5 });
       const k = S.craft;
       if (!k) return null;
       // on the ramp the pilot's own pace down the deck; on the cable the launch's velocity; else the flight's over the ground
@@ -1230,8 +1248,9 @@ export function createGliderPlayer(ctx) {
     self.camera = (dt, c, orbit) => {
       const out = view(dt, c, orbit);
       if (!filmCam || !S.active || !S.craft) return out;
-      self.seeFrom(filmCam);
-      return filmCam;
+      const eye = filmCam.head ? filmHead(out, filmCam.head) : filmCam;
+      self.seeFrom(eye);
+      return eye;
     };
   }
   return self;
