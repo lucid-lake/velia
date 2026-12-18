@@ -173,7 +173,8 @@ export function installPicture(R) {
     R.ui.line(cap ? { kind: 'coach', id: 'preview', text: cap.text, sub: cap.sub } : leanLine(raceLine(R.coach.line)));
     if (R.ui.pickerOpen && r.clock >= 0) R.ui.picker(false);   // the first race's picker goes at the gun
     // the watch: line 1 the leg (marks.js legLine); line 2's tack cue only while its line is on the water (lines.js laylinesShown)
-    if (full) R.ui.watch({ clock: r.clock, status: v.status, ocs: !!v.ocs || v.status === 'ocs', line: pic.start, slotIn: slotMe > 0 && v.status !== 'racing' && v.status !== 'finished' ? slotMe - r.clock : null, wind: { from: compass(windFrom / DEG), kn: Math.round(tws / KN) },
+    if (full) R.ui.watch({ clock: r.clock, status: v.status, ocs: !!v.ocs || v.status === 'ocs', line: pic.start,
+      slotIn: slotMe > 0 && v.status !== 'racing' && v.status !== 'finished' ? slotMe - r.clock : null, wind: { from: compass(windFrom / DEG), kn: Math.round(tws / KN) },
       legMs: v.status === 'racing' && !sit.inZone ? legSpeed(s, R.course.legs[v.leg]) : null,
       holding: R.S.helper && ['luff', 'hold'].includes(R.S.helperBrain?.state?.phase),
       sog: s.sog, compact: R.ui.compactScreen,

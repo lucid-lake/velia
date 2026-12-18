@@ -36,7 +36,8 @@ html.v2-regatta .lk-hint{display:none!important}
 #rg .watch .clk{grid-row:1 / span 2;height:calc(var(--rh) * 1.5);min-width:58px;padding:0 10px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.02em;background:rgb(var(--lk-brand-navy) / .88);border-radius:var(--rr) 0 0 var(--rr);border-left:3px solid rgb(var(--lk-cream) / .85)}
 #rg .watch .clk{position:relative}
 #rg .watch .clk.timing::before,#rg .watch .clk.timing::after{content:"";position:absolute;bottom:4px}
-#rg .watch .clk.timing::before{left:10%;width:80%;height:2px;background:linear-gradient(to right,transparent,rgb(var(--lk-cream) / .5) 48%,rgb(var(--lk-cream)) 48% 52%,rgb(var(--lk-cream) / .5) 52%,transparent)}
+#rg .watch .clk.timing::before{left:10%;width:80%;height:2px;
+  background:linear-gradient(to right,transparent,rgb(var(--lk-cream) / .5) 48%,rgb(var(--lk-cream)) 48% 52%,rgb(var(--lk-cream) / .5) 52%,transparent)}
 #rg .watch .clk.timing::after{left:var(--arrival);width:6px;height:6px;border-radius:100%;transform:translate(-50%,2px);background:rgb(var(--lk-amber))}
 #rg .watch.warn .clk{border-left-color:rgb(var(--lk-amber));color:rgb(var(--lk-amber))}
 #rg .watch .l{font-size:var(--rf);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
