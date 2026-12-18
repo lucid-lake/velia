@@ -99,7 +99,7 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
   function release(owner) {
     if (!owner) return;
     for (const [key, entry] of cache) {
-      if (entry.owner !== owner) continue;
+      if (entry.flight !== owner) continue;
       cache.delete(key);
       entry.controller?.abort();
       entry.vb?.destroy();
@@ -116,7 +116,7 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
     const previous = cache.get(key);
     if (previous?.vb) return previous;
     if (previous && (!previous.retryAt || now() < previous.retryAt)) return null;
-    const entry = { key, owner: sortie, controller: new AbortController(), attempts: (previous?.attempts ?? 0) + 1 };
+    const entry = { key, flight: sortie, controller: new AbortController(), attempts: (previous?.attempts ?? 0) + 1 };
     cache.set(key, entry);
     load(entry);
     return null;
@@ -153,7 +153,7 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
     for (const p of flight.peers) {
       const key = WING_KEYS[p.index];
       if (!key || cache.has(key)) continue;
-      const entry = { key, owner: flight };
+      const entry = { key, flight };
       try {
         upload(entry, wingData(flight.mesh, flight.id, p.index));
         cache.set(key, entry);
