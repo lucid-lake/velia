@@ -26,6 +26,8 @@
 //   gates    { count: n | all, low: 0.45, leadS: 4 }                          the course's gates in order: aimed at a point on each one's axis leadS s
 //                                                                             of flight ahead of the craft's place along it (0: straight at the gate), then through
 //   land     { at: [x, z], brakeM: 8, flareM: 2.5 }                           down a glide line to the point, the brake under brakeM, S to flare
+//   aim      { at: [x, y, z], downDeg: 35 }                                     straight at a world point (a boat, Tessie): its ground track banked onto its bearing,
+//                                                                             the path down (or up) to its height; ends once it is passed (behind the wing)
 //   crash    { agl: 0, afterS: 1.2 }                                          a steep dive into the surface on purpose, then R after afterS
 //   run      {}                                                               W held on the ramp until the pilot flies off its lip
 //   wait     { s, until: "aloft" | "countdown" | "run" }                      hands off (the game's own hands-off glide): s seconds, or until the flight
@@ -168,6 +170,16 @@ export function createPilot(plan, { flight = 'arcade', glideDeg = 4.5, gates = n
         const e = wrapDeg(bearing(s.x, s.z, ax, az) - s.heading);
         const dist = Math.max(10, Math.hypot(ax - s.x, az - s.z) + back);
         return { bank: clamp(e * PILOT.headK, -55, 55), gamma: clamp(Math.atan2(y - s.y, dist) / DEG, -ARC.downDeg, ARC.upDeg) };
+      }
+      case 'aim': {
+        // steered on the ground track, not the heading: the wind's drift would carry the craft off the point
+        const [tx, ty, tz] = m.at, d = Math.hypot(tx - s.x, tz - s.z);
+        if (M.px != null && Math.hypot(s.x - M.px, s.z - M.pz) > 0.05) M.track = bearing(M.px, M.pz, s.x, s.z);
+        M.px = s.x; M.pz = s.z;
+        const e = wrapDeg(bearing(s.x, s.z, tx, tz) - (M.track ?? s.heading));
+        if (Math.abs(e) > 90 && d < 200) return null;   // passed: the point is behind the wing
+        const g = clamp(Math.atan2(ty - s.y, Math.max(10, d)) / DEG, -(m.downDeg ?? ARC.downDeg), ARC.upDeg);
+        return { bank: d > 30 ? clamp(e * PILOT.headK, -(m.bankDeg ?? 40), m.bankDeg ?? 40) : 0, gamma: g };
       }
       case 'land': {
         const [tx, tz] = m.at, d = Math.hypot(tx - s.x, tz - s.z), e = wrapDeg(bearing(s.x, s.z, tx, tz) - s.heading);

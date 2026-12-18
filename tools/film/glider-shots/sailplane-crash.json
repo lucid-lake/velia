@@ -1,0 +1,60 @@
+{
+  "name": "sailplane-crash",
+  "about": "In game view (the top bar, the two dials, the glider HUD on): the sailplane dives low across the lake at the paddle-wheeler, flown on the player's keys, clears her sun deck by a few metres, and goes on down into the water: the game's own crash, its replay and word, then the card.",
+  "duration": 10,
+  "fps": 60,
+  "size": [
+    1920,
+    1080
+  ],
+  "page": [
+    1536,
+    864
+  ],
+  "dpr": 2,
+  "url": {
+    "birth": "ski-run",
+    "hour": 18.6,
+    "cloudcov": 0.3,
+    "seed": 1,
+    "paddle": "8400,-1500,0,0"
+  },
+  "craft": "sailplane",
+  "flight": "arcade",
+  "start": "ready",
+  "pin": 30,
+  "view": "chase",
+  "place": {
+    "x": 8180,
+    "z": -1500,
+    "y": 45,
+    "headingDeg": 90,
+    "speed": 45
+  },
+  "clean": false,
+  "preroll": 2,
+  "pilot": [
+    {
+      "do": "aim",
+      "at": [
+        8400,
+        15,
+        -1490
+      ],
+      "downDeg": 20
+    },
+    {
+      "do": "crash",
+      "bankDeg": -40,
+      "afterS": 99
+    }
+  ],
+  "stills": [
+    0.5,
+    1.5,
+    2.5,
+    4,
+    6,
+    8
+  ]
+}
