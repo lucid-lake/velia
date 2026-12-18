@@ -1037,8 +1037,7 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 /* the glider's courses (shown with the glider picked) under its strip, above the start; without an order they led the card, over the title */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr[data-lr=course],
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr[data-lr=place]{order:6}
-/* the courses: an event list in the legend's language. The head: Courses in small caps, the flight switch at its right (two cells on a
-   navy hairline, the lit one amber: the medals and bests below are that flight's). Each tile: its ring (amber when chosen), its name in
+/* the courses: an event list in the legend's language. The head: Courses in small caps. Each tile: its ring (amber when chosen), its name in
    small caps over its kind and shore in italic, its best and medal at the right; hairlines between the tiles, the chosen one on a soft
    amber wash. Free flight last, its ring dashed; its start row sits under it, indented to the names. */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.cl{display:block;min-height:0;margin:2px 0 4px;padding:0;border-top:0;cursor:default}
@@ -1046,15 +1045,7 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.cl[hidden]{display:none}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .ct{display:flex;align-items:center;justify-content:space-between;height:36px}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .cap{font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;color:rgb(28 35 64 / .8)}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .fms{display:flex;height:28px;box-sizing:border-box;border:1px solid rgb(28 35 64 / .55);border-radius:999px;overflow:hidden}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .lk-fm{all:unset;box-sizing:border-box;display:flex;align-items:center;padding:0 14px;cursor:pointer;white-space:nowrap;
-  color:rgb(28 35 64 / .82);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.08em}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .lk-fm + .lk-fm{border-left:1px solid rgb(28 35 64 / .55)}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .lk-fm:hover{color:rgb(28 35 64)}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .lk-fm[aria-checked=true]{background:rgb(var(--lk-amber));color:rgb(28 35 64)}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .lk-fm:focus-visible{outline:2px solid var(--navy);outline-offset:-4px;border-radius:999px}
 html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:not([data-pg]) .lk-ledger .cl .ct{height:48px}
-html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:not([data-pg]) .lk-ledger .cl .fms{height:46px}   /* its cells 44 px inside the hairline */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .css{display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}   /* fitLists */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .cs{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:22px minmax(0,1fr) auto;
   align-items:center;column-gap:10px;

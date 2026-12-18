@@ -66,7 +66,7 @@ While the glider flies, the key is the glider's sky:
   300–900 m over the base go with the strength. A weaker or shallower column is a blue thermal: lift, no cloud. At most one cloud
   stands in 1.5 km (sources are 250 m apart): the stronger source (its noon heating; the launch's pin first) holds the place, and a
   held-out cloud shows only the share its neighbour leaves, so nothing pops. A cloud grows over 3 min from its thermal's birth and
-  thins over 5 min after it ends. The lift already ends at the base (`ceilFadeM`: none at or above the ceiling, Sim and arcade alike).
+  thins over 5 min after it ends. The lift already ends at the base (`ceilFadeM`: none at or above the ceiling).
 - **Counts** (seeds 1–3, 10 km round Emerald Bay): at 11:00 15–22 full clouds and ~70 small ones; at 14:00 41–46 full; at 17:00 0–2
   (the low sun heats less); at golden hour none: a blue evening, the far sky's deck clouds only.
 - **In the march.** `rasterClouds` draws them into a 256² rg8 map over 20 km round the craft (coverage; a paraboloid dome for the top),

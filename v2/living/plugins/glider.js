@@ -28,7 +28,6 @@ import { regionNamesOf, gliderSitesOf } from '../../sim/regions.js';
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 import { levelKeyOfBirth } from '../../terrain/region.js';
 import { pageSettings } from '../../ui/settingsStore.js';
-import { proWanted } from '../../ui/modeSwitch.js';
 import { cardUp } from '../../ui/cardUp.js';
 import { loadAirPack, groupBuilt, PACK } from '../airPack.js';
 import { createAirLoading } from '../../ui/airLoading.js';
@@ -37,7 +36,6 @@ import { AIR_WATER } from '../../render/waterAir.js';
 import { COURSES, medalOf } from '../../sim/flightCourses.js';
 import { COURSE_KINDS } from '../../ui/chart/panelPlates.js';
 import { bestKey } from '../../ui/gliderGame.js';
-import { flightOf } from '../../ui/crafts.js';
 
 // the first standard-mapping gamepad (the glider polls it while you fly), or null
 const firstPad = () => { for (const g of globalThis.navigator?.getGamepads?.() ?? []) if (g?.connected && g.mapping === 'standard') return g; return null; };
@@ -55,12 +53,12 @@ function makeRender(c, side) {
   if (!c.pipesDefer) { side.ready = true; return; }
   c.reg.release('glider').then(() => { side.ready = true; }, (e) => c.errors.push(`glider pipelines: ${e?.message ?? e}`));
 }
-// the loading screen's courses: each one's medal in the craft it is flown in (the craft picked, else its first) and the flight picked
+// the loading screen's courses: each one's medal in the craft it is flown in (the craft picked, else its first)
 function courseList(c) {
-  const st = pageSettings(), pick = st.get('glider'), bests = st.get('gliderBests') ?? {}, flight = flightOf(c.feature('pro').on && proWanted(c.flags, st));
+  const st = pageSettings(), pick = st.get('glider'), bests = st.get('gliderBests') ?? {};
   return COURSES.map((k) => {
     const craft = k.crafts.includes(pick) ? pick : k.crafts[0];
-    return { name: k.name, kind: COURSE_KINDS[k.type], medal: medalOf(k, craft, bests[bestKey(k.id, craft, flight)] ?? null), on: st.get('gliderCourse') === k.id };
+    return { name: k.name, kind: COURSE_KINDS[k.type], medal: medalOf(k, craft, bests[bestKey(k.id, craft)] ?? null), on: st.get('gliderCourse') === k.id };
   });
 }
 // where the air pack's load stands (the loading screen's phase): the chunk, the wing's compiles, the trees and the launch; null once it flies
