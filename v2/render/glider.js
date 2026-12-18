@@ -673,9 +673,10 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
   var n = normalize(v.n); if (!ff) { n = -n; }
   let sun = normalize(F.sun.xyz);
   rimGlow = ${f(CRAFT_RIM)};
-  // the terrain's shadow (either face: the sail lit from behind is lit by the same sun); the sunlit ground's light on the faces
-  // turned down (the sail's lower surface, the tubes' undersides)
-  sunVis = shadowAt(v.world, abs(dot(n, sun)));
+  // the terrain's shadow (either face: the sail lit from behind is lit by the same sun) and the west crest's at sunset (the near
+  // shadow map holds only the ground round the eye; a low sun behind the Sierra crest lights no craft over the lake); the sunlit
+  // ground's light on the faces turned down (the sail's lower surface, the tubes' undersides)
+  sunVis = shadowAt(v.world, abs(dot(n, sun))) * crestLit(v.world, sun);
   // the sky's light and the ground's bounce where the craft hides them from itself (the occlusion Blender baked: the sailplane's)
   skyAdd = groundBounce(n.y) * v.ao; skyMul *= v.ao;
   gEnvLand = GI[${PR}].w; gGround = GI[${GR}].x; gCraft = vec2f(GI[0].w, GI[2].w); gHz = array<vec4f, ${HZ_N / 4}>(${[0, 1, 2, 3].map((i) => `GI[${HR + i}]`).join(', ')}); gSh = array<vec4f, ${HZ_N / 4}>(${[4, 5, 6, 7].map((i) => `GI[${HR + i}]`).join(', ')});
@@ -1568,7 +1569,7 @@ fn lineEnd(e: vec4f, sc: vec2f) -> vec3f {
   let cover = clamp(0.5 * max(v.w, 1.0) + 0.5 - abs(v.across), 0.0, 1.0) * weight;
   // the hang glider's black-coated steel: the sky's light on a dark sheath and a thin glint of the sun along it; the paraglider's
   // lines in their row's colour (LINE_LOOK), matte sheathed Dyneema
-  sunVis = shadowAt(v.world, 0.5);
+  sunVis = shadowAt(v.world, 0.5) * crestLit(v.world, normalize(F.sun.xyz));
   var alb = vec3f(0.018); var glint = 0.004;
   if (v.row >= 0.0) { alb = array<vec3f, 4>(${LINE_LOOK.colour.map(v3).join(', ')})[u32(clamp(v.row, 0.0, 3.0))]; glint = 0.0015; }
   if (v.row < -1.5) { alb = ${v3(CABLE.alb)}; glint = 0.002; }
@@ -1601,7 +1602,7 @@ fn glassN(p: vec3f) -> vec3f {
   if (lodCut(floor(v.pos.xy), v.cut)) { discard; }
   var n = normalize(v.n); if (!ff) { n = -n; }
   let s = normalize(F.sun.xyz); let V = normalize(F.cam.xyz - v.world);
-  sunVis = shadowAt(v.world, abs(dot(n, s)));
+  sunVis = shadowAt(v.world, abs(dot(n, s))) * crestLit(v.world, s);
   gEnvLand = GI[${PR}].w; gGround = GI[${GR}].x; gCraft = vec2f(GI[0].w, GI[2].w); gHz = array<vec4f, ${HZ_N / 4}>(${[0, 1, 2, 3].map((i) => `GI[${HR + i}]`).join(', ')}); gSh = array<vec4f, ${HZ_N / 4}>(${[4, 5, 6, 7].map((i) => `GI[${HR + i}]`).join(', ')});
   let fr = 0.04 + 0.96 * pow(1.0 - abs(dot(n, V)), 5.0);
   // the eye in the airframe: inside, under the glass (the pilot's)

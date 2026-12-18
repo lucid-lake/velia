@@ -19,7 +19,7 @@ const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const mix = (a, b, t) => a + (b - a) * t;
 
 test('the land in the gelcoat fades over the gloss lobe: half at the skyline, all of it COAT.blur under, none COAT.blur over', () => {
-  const land = (below) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['R', 'below', 'land'], { V: 0, nm: 0, cc: 1, levelView: () => 0, reflect: () => ({ y: -below }), skylineAt: () => 0, landStands: () => 1 }).land;
+  const land = (below) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['R', 'below', 'rg', 'wl', 'land'], { ringOf: () => ({ i: 0, w: 0 }), ringAt: () => -1.5, V: 0, nm: 0, cc: 1, levelView: () => 0, reflect: () => ({ y: -below }), skylineAt: () => 0, landStands: () => 1 }).land;
   assert.equal(land(0), 0.5, 'the skyline itself half way');
   assert.equal(land(COAT.blur), 1); assert.equal(land(-COAT.blur), 0);
   assert.ok(land(COAT.blur / 2) > 0.6 && land(COAT.blur / 2) < 0.95, `a soft ramp, never a step: ${land(COAT.blur / 2)}`);
@@ -37,7 +37,7 @@ test('the land\'s dark follows the forest\'s stands: darker over a stand, lighte
   const st = (g) => wgslScope(GLIDER_LOOK_WGSL, 'fn landStands(').expr('return ', { k: g });
   assert.ok(Math.abs(st(1) - (1 + COAT.stands[2])) < 1e-9 && Math.abs(st(0) - (1 - COAT.stands[2])) < 1e-9 && st(0.5) === 1);
   // wired: the stand's factor scales the land's share in the white
-  const land = (s) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['R', 'below', 'land'], { V: 0, nm: 0, cc: 1, levelView: () => 0, reflect: () => ({ y: -1 }), skylineAt: () => 0, landStands: () => s }).land;
+  const land = (s) => wgslScope(GLIDER_LOOK_WGSL, 'fn gelcoat(').lets(['R', 'below', 'rg', 'wl', 'land'], { ringOf: () => ({ i: 0, w: 0 }), ringAt: () => -1.5, V: 0, nm: 0, cc: 1, levelView: () => 0, reflect: () => ({ y: -1 }), skylineAt: () => 0, landStands: () => s }).land;
   assert.equal(land(1.4), 1.4); assert.equal(land(0.6), 0.6);
   // the stands vary along the mirrored bearing
   const k = (t) => wgslScope(GLIDER_LOOK_WGSL, 'fn landStands(').lets(['r', 'k'], { R: 0, ringOf: () => ({ t }), below: 0.02, vec2f: (a, b) => [a, b], gn: (p) => Math.sin(p[0] * 1.7) * 0.5 + 0.5 }).k;
