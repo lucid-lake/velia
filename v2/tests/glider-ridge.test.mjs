@@ -112,7 +112,8 @@ test('the circling pilot turns toward the column, then round it on its turning s
 // the sailplane's ridge-line start (Sand Harbor at 18:45: its 90 m circle is wider than a young column low over the trees, so it mostly
 // keeps the tow's release); each hands off for 2 min never within 15 m of the crowns, the ground or the lake, never down
 test('the sweep\'s nearest starts: hands off for 2 min never within 15 m of the crowns, the ground or the lake; the sailplane\'s ridge-line start too', () => {
-  for (const [craft, id, hour, ridge] of [['para', 'tahoe-city', 18.75, true], ['para', 'narrows', 18.75, true], ['para', 'zephyr-cove', 15, true], ['sailplane', 'sand-harbor', 18.75, true]]) {
+  for (const [craft, id, hour, ridge] of [['para', 'tahoe-city', 18.75, true], ['para', 'narrows', 18.75, true], ['para', 'zephyr-cove', 15, true],
+    ['para', 'zephyr-cove', 12, true], ['sailplane', 'sand-harbor', 18.75, true]]) {
     const r = flyLaunch({ birth: BIRTHS.find((b) => b.id === id), hour, pilot: 'hands', craft });
     assert.ok(r.clear >= RIDGE.clearM, `${craft} ${id} ${hour}: ${r.clear.toFixed(1)} m`);
     assert.equal(r.ground, false, `${craft} ${id} ${hour}: down`);

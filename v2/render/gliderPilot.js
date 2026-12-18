@@ -144,7 +144,7 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
   // the capped pilot's own head and neck over the cut: the sculpted head takes their place (render/pilotHead.js NECK_CUT)
   if (INS[I + 11u].w > 0.5 && v.bp.y > ${NECK_CUT.y.toFixed(3)} + ${NECK_CUT.rise.toFixed(3)} * max(abs(v.bp.x) - ${NECK_CUT.x0.toFixed(3)}, 0.0)) { discard; }
   if (INS[I + 12u].w >= 0.0 && INS[I + 12u].w < ${IN_POD.k.toFixed(3)} && v.bp.y < ${IN_POD.y.toFixed(3)}) { discard; }
-  sunVis = shadowAt(v.world, max(dot(nF, normalize(F.sun.xyz)), 0.0)) * crestLit(v.world, normalize(F.sun.xyz));   // and the west crest's shadow at sunset, as the craft's
+  sunVis = shadowAt(v.world, max(dot(nF, normalize(F.sun.xyz)), 0.0)) * crestLit(v.world, normalize(F.sun.xyz)) * cloudSunAt(v.world, normalize(F.sun.xyz));   // and the west crest's shadow at sunset, as the craft's
   rimGlow = ${CRAFT_RIM.toFixed(4)};
   { let c0 = vec3f(INS[I].x, INS[I + 1u].x, INS[I + 2u].x); let c1 = vec3f(INS[I].y, INS[I + 1u].y, INS[I + 2u].y); let c2 = vec3f(INS[I].z, INS[I + 1u].z, INS[I + 2u].z);
     let s = normalize(F.sun.xyz); let w = INS[I + 12u].w; pilotLight(v.lp, vec3f(dot(c0, nF), dot(c1, nF), dot(c2, nF)), vec3f(dot(c0, s), dot(c1, s), dot(c2, s)), clamp(w, 0.0, 1.0), select(-1.0, -w, w < 0.0));
@@ -327,10 +327,11 @@ export function runTargets(tg, k, phase) {
 // world's up in the craft's frame: rows, the craft's pose rows), looks into the turn (LOOK.turn of the bank's lean, at most LOOK.max)
 // and glances about slowly (two slow sines of LOOK.glance rad, t the real seconds)
 export const LOOK = Object.freeze({ turn: 1.2, max: 0.6, glance: Object.freeze([0.15, 0.07]), hz: Object.freeze([0.059, 0.175]) });
-export function pilotLook(tg, rows, t) {
+export function pilotLook(tg, rows, t, spanLift = 0) {
   const ux = rows[4], uy = rows[5], uz = rows[6], lean = tg.headUp?.[2] ?? 0;
   tg.headUp = [ux, uy, uz + lean];
-  const into = Math.max(-LOOK.max, Math.min(LOOK.max, -LOOK.turn * ux));
+  // A wing lifting first draws a glance toward that side.
+  const into = Math.max(-LOOK.max, Math.min(LOOK.max, -LOOK.turn * ux - 0.16 * Math.tanh(spanLift)));
   tg.headYaw = (tg.headYaw ?? 0) + into + LOOK.glance[0] * Math.sin(2 * Math.PI * LOOK.hz[0] * t) + LOOK.glance[1] * Math.sin(2 * Math.PI * LOOK.hz[1] * t + 1.3);
   return tg;
 }

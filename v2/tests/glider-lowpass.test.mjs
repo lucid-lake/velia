@@ -131,3 +131,19 @@ test('the spray\'s drag slows the wing (energy lost, the rest of the model as it
   assert.ok(airspeed(b) < airspeed(a) - 0.05, `${airspeed(a).toFixed(2)} vs ${airspeed(b).toFixed(2)} m/s`);
   assert.deepEqual(fly(0), a, 'no drag: the same flight');
 });
+
+test('a seated sailplane loads the shell and pans toward the lifting tip, then goes quiet', () => {
+  const mix = new BedsMix(), ear = { state: {}, earWind: 25, hour: 12, t: 0 };
+  const at = (extra) => mix.stepWind({ ...ear, windAdjust: (o) => gliderWind(o, {
+    craft: 'sailplane', seated: true, airspeed: 25, vTrim: 23, vs: 16, hAgl: 300, ...extra,
+  }) });
+  const steady = at({}).gains.airframe;
+  assert.ok(steady > 0 && at({ load: 1.5 }).gains.airframe > steady);
+  assert.ok(at({ spoiler: 1 }).gains.airframe > steady);
+  assert.ok(at({ spanLift: 1 }).pan.wind < 0 && at({ spanLift: -1 }).pan.wind > 0);
+  assert.equal(at({ cut: 1 }).gains.airframe, 0);
+  assert.equal(at({ seated: false }).gains.airframe, 0);
+  assert.equal(at({ craft: 'para' }).gains.airframe, 0);
+  at({ gust: 2 });
+  assert.equal(mix.stepWind(ear).gains.airframe, 0);
+});

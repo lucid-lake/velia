@@ -179,3 +179,23 @@ export function createWeatherLook({ force = null } = {}) {
     },
   };
 }
+
+// Rain streaks, drops and spray share the same moving camera. A frozen
+// clock retains the velocity. Discard teleports and stale samples.
+export function createLensMotion() {
+  const velocity = [0, 0, 0], last = [0, 0, 0];
+  let time = null;
+  function update(eye, fwd, wind, t, cut) {
+    const dt = time == null ? 0 : t - time;
+    if (dt > 0 && dt < 0.25) {
+      for (let i = 0; i < 3; i++) velocity[i] = (eye[i] - last[i]) / dt;
+      if (Math.hypot(...velocity) > 40) velocity.fill(0);
+    } else if (dt > 0) velocity.fill(0);
+    for (let i = 0; i < 3; i++) last[i] = eye[i];
+    time = t;
+    const rx = -fwd[2], rz = fwd[0], length = Math.hypot(rx, rz) || 1;
+    const air = { x: wind.vx - velocity[0], z: wind.vz - velocity[2] };
+    return { air, right: [rx / length, 0, rz / length], fwd, t, cut };
+  }
+  return { velocity, update };
+}

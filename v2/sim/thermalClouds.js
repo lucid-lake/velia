@@ -82,15 +82,29 @@ export function rasterClouds(clouds, m, cx, cz, data, C = C0) {
   data.fill(0);
   for (let k = 0; k < m; k++) {
     const c = clouds[k];
+    // Rotate three overlapping updrafts with the thermal's identity.
+    // Both marches and the shadow bake read the same profile, even when
+    // the map snaps to another texel or the list changes order.
+    const seed = Math.imul(c.id ?? 0, 0x9e3779b1) >>> 0;
+    const angle = (seed >>> 16) * (2 * Math.PI / 65536);
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const shoulder = 0.65 + 0.25 * (seed & 255) / 255;
     const i0 = Math.max(1, Math.floor((c.x - c.rM - cx + half) / tm)), i1 = Math.min(N - 2, Math.ceil((c.x + c.rM - cx + half) / tm));
     const j0 = Math.max(1, Math.floor((c.z - c.rM - cz + half) / tm)), j1 = Math.min(N - 2, Math.ceil((c.z + c.rM - cz + half) / tm));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const d = Math.hypot(cx - half + (i + 0.5) * tm - c.x, cz - half + (j + 0.5) * tm - c.z) / c.rM;
+      const x = (cx - half + (i + 0.5) * tm - c.x) / c.rM;
+      const z = (cz - half + (j + 0.5) * tm - c.z) / c.rM;
+      const d = Math.hypot(x, z);
       if (d >= 1) continue;
       const cov = c.w * C.cover * (1 - smooth(0.3, 1, d)), o = 2 * (j * N + i);
       if (cov * 255 <= data[o]) continue;
       data[o] = Math.round(cov * 255);
-      data[o + 1] = Math.round(255 * Math.min(1, (c.topM / C.thickM) * (0.15 + 0.85 * (1 - d * d))));
+      const u = cos * x + sin * z, v = cos * z - sin * x;
+      const crown = Math.max(0.28,
+        1 - 2.8 * d * d,
+        shoulder - 3.6 * ((u - 0.5) ** 2 + (v + 0.12) ** 2),
+        0.64 - 3 * ((u + 0.29) ** 2 + (v - 0.41) ** 2));
+      data[o + 1] = Math.round(255 * Math.min(1, (c.topM / C.thickM) * crown));
     }
   }
   return data;

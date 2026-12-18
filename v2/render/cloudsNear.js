@@ -17,8 +17,7 @@
 import { ATMO_WGSL, TRANS_READ, NIGHT_SKY_WGSL } from './sky.js';
 import { CLOUD_STRUCT } from './cloud-read.js';
 import { CLOUD_SHARED_WGSL, NOISE_WGSL } from './clouds.js';
-import { KEY } from '../sim/clouds.js';
-import { NEAR, nearSize, phaseTexel, jitter, noiseShift, lightTaps, insideTaps } from '../sim/cloudsNear.js';
+import { cloudHistoryCut, NEAR, nearSize, phaseTexel, jitter, noiseShift, lightTaps, insideTaps } from '../sim/cloudsNear.js';
 
 const TEX = globalThis.GPUTextureUsage ?? { COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
 const BUF = globalThis.GPUBufferUsage ?? { COPY_DST: 8, UNIFORM: 64 };
@@ -26,7 +25,7 @@ const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 
 const FINE = NEAR.fine, IN = NEAR.inside;
 
 // the grid's uniform: last frame's view-projection, a: the grid (qw, qh) and the frame (fw, fh), b: the texel drawn this frame (x, y),
-// the ray's offset, the texel's size in pixels s, c: 1 once a history exists, the frame's shift of the offsets' noise pattern (texels)
+// the ray's offset, the texel's size in pixels s, c: 1 once a history exists, the frame's shift of the offsets' noise pattern (texels), zw: wind displacement since the preceding frame (m)
 const NEAR_STRUCT = `struct NearU { prevVP: mat4x4f, a: vec4f, b: vec4f, c: vec4f }`;
 const NEAR_FLOATS = 28;
 
@@ -131,7 +130,7 @@ fn scudLift(p: vec3f, t: f32) -> f32 {
 fn occupied(p: vec3f) -> bool {
   let tc = textureSampleLevel(tTherm, sLin, (p.xz - CL.i.yz) / THERM_M + 0.5, 0.0).r * CL.i.w;
   let far = smoothstep(THERM_FADE.x, THERM_FADE.y, length(p.xz - CL.i.yz));
-  return tc > 0.0 || far > 0.0 || cellAt(p) * step(0.001, CL.d.w + CL.e.x) > 0.0;
+  return tc > 0.0 || far > 0.0 || shelfAt(p) > 0.0 || cellAt(p) * step(0.001, CL.d.w + CL.e.x) > 0.0;
 }
 // the key's erosion and, within the fine tile's fade, the finer Worley octaves: wisps the wing passes, not a blur. The fine tile is read
 // at a spot swirled by its own coarsest octaves (a domain warp), so the rim frays into curls rather than cells; the edge rule (sim
@@ -182,9 +181,9 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
   let th0 = CL.b.w; let base = CL.b.z; let top = base + th0 + CL.e.x;
   // the slab along the ray, up or down (the key's own rule), its floor lowered by the scud's drop
   let dy = select(max(dir.y, 1e-5), dir.y, dir.y < -1e-5);
-  let tBase = (base - SCUD.x - ro.y) / dy; let tTop = (top - ro.y) / dy;
+  let tBase = (base - CL.j.y - SCUD.x - ro.y) / dy; let tTop = (top - ro.y) / dy;
   var tNear = max(min(tBase, tTop), 0.0); var tFar = max(tBase, tTop);
-  if (ro.y > base - SCUD.x && ro.y < top) { tNear = 0.0; }
+  if (ro.y > base - CL.j.y - SCUD.x && ro.y < top) { tNear = 0.0; }
   // the eye's own immersion (sim immersion): 0 in clear air, 1 in the cloud
   let eyeIn = smoothstep(IN_EYE.x, IN_EYE.y, baseDensity(ro).d);
   let tEnd = min(min(tFar, sceneD), CL.h.z + ${NEAR.blendM}.0);
@@ -198,16 +197,20 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
     var t = tNear + fract(ign(vec2f(q) + NU.c.y) + NU.b.z) * mix(max(IN_FIRST.x, min(tNear * IN_FIRST.y, IN_STEP)), EMPTY_STEP, smoothstep(IN_R.x, IN_R.y, tNear));
     let clear = mix(vec2f(0.0, 20.0), IN_CLEAR, eyeIn);
     var nC = 0;
+    var refined = false;
+    var nextHalf = 0.0;
     for (var it = 0; it < MAX_IT; it++) {
       if (t >= tEnd || T < 0.01 || nC >= MAX_CLOUD) { break; }
       let p = ro + dir * t;
       let far = smoothstep(IN_R.x, IN_R.y, t);
       let inStep = max(IN_FIRST.x, min(t * IN_FIRST.y, IN_STEP));   // from the eye the steps grow with the distance: the first veils weigh most
-      if (!occupied(p)) { t += mix(2.0 * inStep, EMPTY_STEP, far); continue; }
+      if (!occupied(p)) { nextHalf = 0.0; t += mix(2.0 * inStep, EMPTY_STEP, far); continue; }
       nC++;
       // round an eye inside the cloud it is cut to veils with lanes of clearer air between (sim veilCut)
       let inK = eyeIn * (1.0 - far);
       let dt = mix(inStep, STEP0, far) + t * STEPK;
+      var segment = min(select(dt, nextHalf, nextHalf > 0.0), tEnd - t);
+      nextHalf = 0.0;
       let b = baseDensity(p + vec3f(0.0, scudLift(p, t), 0.0));
       var d = 0.0;
       if (b.d > 0.0) {
@@ -215,6 +218,13 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
         d *= mix(1.0, smoothstep(IN_VEIL.x, IN_VEIL.y, veilN) * IN_THIN, inK);
       }
       if (d > 0.002) {
+        // Split the first long extinction interval at the rim. The second
+        // sample spends one of the existing steps and cannot cross scene depth.
+        if (!refined && segment > IN_STEP && nC < MAX_CLOUD && it + 1 < MAX_IT) {
+          segment *= 0.5;
+          nextHalf = segment;
+          refined = true;
+        }
         var od = 0.0;
         if (inK > 0.0) { od = sunOdIn(p, s, b.d); } else { od = sunOdNear(p, s, t); }
         let sigma = d * dens;
@@ -231,12 +241,12 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
         // of it on a cloud seen from outside (sim insideGlow)
         let gw = max(eyeIn * mix(GLOW_W.x, 1.0, 1.0 - smoothstep(IN_R.x, IN_R.y * 2.0, t)), GLOW_W.y * (1.0 - smoothstep(FINE_FADE.x, FINE_FADE.y, t)));
         let glow = (li.sun * (GLOW.x + GLOW.y * pow(max(c, 0.0), GLOW_POW)) / (1.0 + GLOW.z * od * dens) + li.top * GLOW.w) * gw;
-        let Tstep = exp(-sigma * dt);
+        let Tstep = exp(-sigma * segment);
         let a = T * (1.0 - Tstep);
         L += (sunL + amb + glow) * a; tSum += a * t;
         T *= Tstep;
       }
-      t += dt;
+      t += segment;
     }
     // the air between the eye and the cloud: the key's own mix (its medium at the deck's height, the horizon's sky in this azimuth)
     let op = 1.0 - T;
@@ -294,7 +304,10 @@ const STILL = vec2f(${NEAR.still[0]}, ${NEAR.still[1]}); const FAST = vec3f(${NE
   if (NU.c.x > 0.5) {
     // the history where this texel's cloud was: the eye's ray at the cloud's distance (the far sky at a long one), through last frame's matrix
     let ndc = pxNdc((vec2f(q) + 0.5) * NU.b.w, NU.a.zw);
-    let P = F.cam.xyz + rayOf(ndc) * min(dMin, 8000.0);
+    // The noise moves with the wind, while the thermal footprint stays
+    // anchored. Track only near wisps and taper to the fixed tower.
+    let wisp = 1.0 - smoothstep(${IN.rangeM[0]}.0, ${IN.rangeM[1]}.0, dMin);
+    let P = F.cam.xyz + rayOf(ndc) * min(dMin, 8000.0) - vec3f(NU.c.z, 0.0, NU.c.w) * wisp;
     let pc = NU.prevVP * vec4f(P, 1.0);
     if (pc.w > 0.0) {
       let uv = vec2f(pc.x / pc.w * 0.5 + 0.5, 0.5 - pc.y / pc.w * 0.5);
@@ -306,7 +319,12 @@ const STILL = vec2f(${NEAR.still[0]}, ${NEAR.still[1]}); const FAST = vec3f(${NE
         let raw = textureSampleLevel(tHist, sLin, uv, 0.0);
         let moved = length(uv * vec2f(qd) - (vec2f(q) + 0.5));
         let mv = smoothstep(STILL.x, STILL.y, moved);
-        let h = mix(raw, clamp(raw, max(lo - slack, vec4f(0.0)), hi + slack), mv);
+        // A lighting change can invalidate even stationary history. Reject
+        // only a coherent shift outside the whole sampled neighbourhood.
+        let bounded = clamp(raw, max(lo - slack, vec4f(0.0)), hi + slack);
+        let delta = abs(raw - bounded);
+        let change = smoothstep(0.04, 0.24, max(max(delta.r, delta.g), max(delta.b, delta.a)));
+        let h = mix(raw, bounded, max(mv, change));
         // a drawn texel takes its new sample's share; in a moving view the others take the fresh samples' mean round them at half
         // that, so a veil's edge crossing the grid shows no row of the pattern ahead of the rest
         col = mix(h, col, select(NEW.y * 0.5 * mv, mix(NEW.x, NEW.y, mv), drawn));
@@ -404,6 +422,7 @@ export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruc
   const own = [];
   const mk = (label, w, h, format) => { const t = device.createTexture({ label, size: [w, h], format, usage: TEX.STORAGE_BINDING | TEX.TEXTURE_BINDING }); own.push(t); return t; };
   const prevVP = new Float32Array(16);
+  let lastDriftX = 0, lastDriftZ = 0, lastCut, lastView;
   const state = { active: false, frame: 0, haveHist: 0, lastEye: null, pending: false };
   const stats = { on: false, grid: null, scale: 0, rays: 0, frames: 0, texBytes: 0, resets: 0, finePx: FINE.side ** 3 };
 
@@ -456,19 +475,30 @@ export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruc
     get active() { return state.active; },
     // each frame, before the clouds' own update: whether the march runs (air mode, a cloud to draw, the layer on), its state updated; returns
     // the hand-over distance for the key (m; 0: the march is off and the key holds the whole ray). hand: ?nearhand= (0: NEAR.handM)
-    frame({ layer, air, clouds: key, storm, hand, eye, viewProj }) {
+    frame({ layer, air, clouds: key, storm, hand, eye, viewProj, drift, cut, view }) {
       const on = layer !== false && !!air && key.on && ((air.n > 0 && (key.stats.air?.weight ?? 1) > 0.001) || storm.on > 0.5);
-      this.update({ on, eye, viewProj });
+      this.update({ on, eye, viewProj, drift, cut, view });
       return on ? (hand > 0 ? hand : NEAR.handM) : 0;
     },
     // each frame, before the passes: on (air mode, the policy, the layer, some cloud to draw), the eye and this frame's matrix. The frame's uniform is
     // written here; the matrix kept for the next frame's reprojection. A camera jump or an inactive frame drops the history
-    update({ on, eye, viewProj }) {
+    update({ on, eye, viewProj, drift, cut, view }) {
       if (on && !baked && reg.ready('cloudsnear')) bakeFine();   // the finer tile, once, when its pipeline is built
       state.active = !!on && !!size && baked;
       stats.on = state.active;
       if (!state.active) { state.haveHist = 0; state.lastEye = null; state.pending = false; return; }
-      if (state.lastEye && Math.hypot(eye[0] - state.lastEye[0], eye[1] - state.lastEye[1], eye[2] - state.lastEye[2]) > KEY.jumpM) { state.haveHist = 0; stats.resets++; }
+      const dx = (drift?.[0] ?? 0) - lastDriftX;
+      const dz = (drift?.[1] ?? 0) - lastDriftZ;
+      if (state.haveHist && (view !== lastView || cut !== lastCut || cloudHistoryCut(prevVP, viewProj, state.lastEye, eye, dx, dz))) {
+        state.haveHist = 0;
+        stats.resets++;
+      }
+      lastView = view;
+      lastCut = cut;
+      lastDriftX = drift?.[0] ?? 0;
+      lastDriftZ = drift?.[1] ?? 0;
+      nu[26] = dx;
+      nu[27] = dz;
       state.lastEye = [eye[0], eye[1], eye[2]];
       const [px, py] = phaseTexel(state.frame);
       nu.set(prevVP, 0);

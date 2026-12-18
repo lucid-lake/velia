@@ -470,6 +470,44 @@ const APN = ${AP.size}u; const APS = ${AP.slices}u; const APMAX = ${AP.maxKm.toF
 // #18 r2 (moved out of AP_READ by the frame look, so the water's mirror marches fog the reflected land as the land: render/terrain.js
 // REFLECT_WGSL, render/towns.js SHORE_MIRROR_WGSL; it reads F only)
 export const STORM_FOG_WGSL = `
+// Slanted rain shaft in flight. Clip the eye-to-surface segment to the
+// underside of the deck and the lake, then to a wind-sheared cylinder.
+// Its crosswind bands travel with the cell, including on a clear approach.
+fn shaftDepth(dir: vec3f, rangeM: f32) -> f32 {
+  if (F.track.z <= 0.0) { return 0.0; }
+  let top = F.track.w;
+  let drift = F.track.xy;
+  let slope = 0.32 * drift;
+  let origin = F.cam.xz - F.cell.xy - slope * (top - F.cam.y);
+  let v = dir.xz + slope * dir.y;
+  let radius = max(F.cell.z * 0.94, 1.0);
+  let vv = max(dot(v, v), 1e-7);
+  let t = -dot(origin, v) / vv;
+  let offset = origin + t * v;
+  let halfPath = sqrt(max(0.0, (radius * radius - dot(offset, offset)) / vv));
+  var first = max(0.0, t - halfPath);
+  var last = min(rangeM, t + halfPath);
+  if (abs(dir.y) > 1e-6) {
+    let y = (vec2f(0.0, top) - F.cam.y) / dir.y;
+    first = max(first, min(y.x, y.y));
+    last = min(last, max(y.x, y.y));
+  } else if (F.cam.y < 0.0 || F.cam.y > top) { return 0.0; }
+  if (last <= first) { return 0.0; }
+  // Integrate several parcels through the chord. A band evaluated at
+  // the midpoint alone pivots with the eye and projects as radial lines.
+  let ds = (last - first) * 0.25;
+  var path = 0.0;
+  for (var i = 0; i < 4; i++) {
+    let parcel = origin + (first + (f32(i) + 0.5) * ds) * v;
+    let along = dot(parcel, drift);
+    let crossM = dot(parcel, vec2f(-drift.y, drift.x));
+    let fold = sin(crossM * 0.0038 + along * 0.0016);
+    let rain = 0.83 + 0.12 * fold + 0.05 * sin(along * 0.004 + crossM * 0.009 + fold * 1.5);
+    path += rain * (1.0 - smoothstep(0.28, 1.0, length(parcel) / radius));
+  }
+  return 0.00029 * F.track.z * path * ds;
+}
+
 // #18 r2: v1's storm haze (src/core/sky.js valley mist, src/core/farLook.js, src/weather/storm.js, src/daylight.js): an
 // exponential height fog, density A·exp(−y / B) integrated along the view ray (Quilez). v1's A is FOG_A × mistK (0.35, the
 // far look) × (1 + 22 × haze); its fair share is v2's aerial perspective, so A here is the storm's share, FOG_A × 0.35 × 22
@@ -477,7 +515,7 @@ export const STORM_FOG_WGSL = `
 // the way to the storm's steel grey (0.62 of a sunlit white × light × (0.86, 0.92, 1)); lum is a sunlit white at 0.6 on
 // screen, so here ÷ the exposure factor. 0 with no storm.
 fn stormFog(p: vec3f) -> f32 {
-  if (F.storm.x < 0.5 || F.rain.z <= 0.0) { return 0.0; }
+  if (F.storm.x < 0.5 || (F.rain.z <= 0.0 && F.track.z <= 0.0)) { return 0.0; }
   let A = ${FOG_A} * ${STORM_FOG.mistK} * ${STORM_FOG.gain.toFixed(1)} * F.rain.z; let invB = ${(1 / FOG_B).toFixed(6)};
   // the fog is in the air: a point under the water (the lake bed seen through it) is fogged only to where its ray meets the
   // surface. Integrated on down, exp(−y / B) grows under y = 0 and the shallows' bed went a pale sheet round the dark deep
@@ -487,7 +525,7 @@ fn stormFog(p: vec3f) -> f32 {
   let ray = q - F.cam.xyz; let dist = max(length(ray), 1e-3);
   var dy = ray.y / dist; if (abs(dy) < 1e-3) { dy = 1e-3; }
   let integral = A / invB * exp(-invB * F.cam.y) * (1.0 - exp(-invB * dy * dist)) / dy;
-  return clamp(1.0 - exp(-integral), 0.0, 1.0);
+  return clamp(1.0 - exp(-integral - shaftDepth(ray / dist, dist)), 0.0, 1.0);
 }
 fn stormFogColour() -> vec3f {
   let e = normalize(F.sun.xyz).y;
@@ -496,7 +534,10 @@ fn stormFogColour() -> vec3f {
   var mist = mix(vec3f(0.693, 0.624, 0.540), vec3f(0.578, 0.651, 0.716), clamp((e - 0.08) / 0.3, 0.0, 1.0));
   if (e < 0.08) { mist = mix(vec3f(0.0423, 0.0578, 0.0844), vec3f(0.693, 0.624, 0.540), clamp((e + 0.05) / 0.13, 0.0, 1.0)); }
   let steel = vec3f(0.86, 0.92, 1.0) * 0.62;
-  return mix(mist * 2.0, steel, 0.85 * F.rain.z) * (0.6 * light / max(F.params.x, 1e-6));
+  // A distant shaft lives beneath the anvil, in shade, even when
+  // the eye is still in sunlight outside the local haze.
+  let shaft = F.track.z * (1.0 - smoothstep(0.0, 0.8, F.rain.z));
+  return mix(mix(mist * 2.0, steel, 0.85 * F.rain.z), steel * 0.52, shaft) * (0.6 * light / max(F.params.x, 1e-6));
 }
 // the overcast's grey (the storm mist x STORM_OVERCAST.gain): the deck above the horizon and the storm foam's white take it
 fn stormMurkColour() -> vec3f { return stormFogColour() * ${STORM_OVERCAST.gain.toFixed(2)}; }
@@ -583,6 +624,10 @@ fn landHaze(col: vec3f, p: vec3f) -> vec3f {
   let lobe = pow(max(dot(dh, sh), 0.0), ${LAND_HAZE.lobe.toFixed(1)}) * low * gone;
   var k = (1.0 - exp(-(d - ${LAND_HAZE.near.toFixed(1)}) / ${LAND_HAZE.L.toFixed(1)})) * exp(-max(p.y, 0.0) / ${(2 * LAND_HAZE.H).toFixed(1)});
   k = min(k * (1.0 + ${LAND_HAZE.dusk.toFixed(2)} * duskW() + ${LAND_HAZE.sun.toFixed(2)} * lobe), ${LAND_HAZE.max.toFixed(2)}) * mix(${LAND_HAZE.goneK.toFixed(2)}, 1.0, gone);
+  // Low valleys hold more air than exposed crests. Restore separation
+  // between the second and third ridges when looking down from a wing.
+  let valley = F.skyNoon.y * smoothstep(280.0, 920.0, F.cam.y) * (1.0 - smoothstep(120.0, 1250.0, p.y));
+  k += (1.0 - k) * 0.14 * valley * smoothstep(2600.0, 13500.0, d) * gone;
   let hd = normalize(vec3f(dh.x, ${LAND_HAZE.up.toFixed(3)}, dh.z));
   // away from a low sun, and everywhere once it has set, the air over the land stands in the earth's shadow: its blue, not the band's glow
   let hz = duskGlow(hd, skyRadianceShown(hd)); let sd = 1.0 - smoothstep(${Math.sin(LAND_HAZE.shadeDeg[0] * Math.PI / 180).toFixed(5)}, ${Math.sin(LAND_HAZE.shadeDeg[1] * Math.PI / 180).toFixed(5)}, s.y);
@@ -915,6 +960,9 @@ ${STORM_FOG_WGSL}
     o = mix(o - k.rgb * (${STORM_DECK.cloudK.toFixed(2)} * wd), stormDeckColour(d.y), wd * ${STORM_DECK.cover.toFixed(2)});
     let w = smoothstep(0.4, 1.0, F.storm.z) * (1.0 - F.storm.w) * (1.0 - wd) * (${STORM_OVERCAST.near.toFixed(2)} + ${(STORM_OVERCAST.far - STORM_OVERCAST.near).toFixed(2)} * (1.0 - smoothstep(0.0, ${STORM_OVERCAST.band.toFixed(2)}, d.y)));
     o = mix(o, stormMurkColour(), w);
+  }
+  if (F.track.z > 0.0) {
+    o = mix(o, stormFogColour(), 1.0 - exp(-shaftDepth(d, 40000.0)));
   }
   return vec4f(o, 1.0);
 }`;

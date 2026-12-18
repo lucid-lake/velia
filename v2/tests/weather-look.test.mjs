@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWeatherWind, rainDrift, aloftWind, towardOf, WEATHER_WIND } from '../sim/weatherWind.js';
-import { WEATHER_LOOKS, LOOK_ROWS, IDENTITY, lookWeights, blendLook, gradeColour, createWeatherLook, createLensWater, fillLookRecord, isIdentity, WLOOK_FLOATS } from '../sim/weatherLook.js';
+import { WEATHER_LOOKS, LOOK_ROWS, IDENTITY, lookWeights, blendLook, gradeColour, createWeatherLook, createLensWater, createLensMotion, fillLookRecord, isIdentity, WLOOK_FLOATS } from '../sim/weatherLook.js';
 import { TONEMAP, TONEMAP_MODES } from '../render/shaders.js';
 
 // a wind field that blows from a bearing at a speed, with a gust bump in time
@@ -176,4 +176,15 @@ test('rain on the lens: wets in rain and dries slowly, wetter facing into the ai
   // off: Reduced Motion or the helm view or the policy
   const off = createLensWater().update({ rain: 1, on: false, ...into, t: 0 });
   assert.equal(off.amount, 0);
+});
+
+test('rain and spray share camera motion, freeze on pause and reject jumps', () => {
+  const lens = createLensMotion();
+  const sample = (x, t) => lens.update([x, 0, 0], [0, 0, -1], { vx: 5, vz: -4 }, t, 0);
+  assert.equal(sample(0, 0).air.x, 5);
+  assert.deepEqual(sample(2, 0.1).air, { x: -15, z: -4 });
+  assert.deepEqual(lens.velocity, [20, 0, 0]);
+  assert.equal(sample(2, 0.1).air.x, -15);
+  assert.equal(sample(102, 0.2).air.x, 5);
+  assert.equal(sample(103, 1).air.x, 5);
 });

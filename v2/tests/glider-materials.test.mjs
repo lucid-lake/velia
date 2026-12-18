@@ -130,7 +130,7 @@ test('the pod\'s paint worn through only in its worn patches, as ragged flecks a
   assert.ok(worn(1, 1) === 1 && worn(1, 0.5) === 0, 'in a patch only at the noise\'s peaks');
   for (const [x, y] of PANEL.wear.at) {
     for (const [gx, gy, r] of PANEL_POD.gauges) assert.ok(Math.hypot(x - gx, y - gy) > r + 0.01, `the patch at ${x}, ${y} off the instrument at ${gx}`);
-    for (const [cx, cy, hx, hy] of [...PANEL.placards, [...PANEL.radio.c, ...PANEL.plate]]) {
+    for (const [cx, cy, hx, hy] of [...PANEL.placards, [...PANEL.radio.c, ...PANEL.plate], [...PANEL.height.c, ...PANEL.height.half]]) {
       assert.ok(Math.abs(x - cx) > hx || Math.abs(y - cy) > hy, `the patch at ${x}, ${y} off the card at ${cx}, ${cy}`);
     }
   }
@@ -203,4 +203,27 @@ test('the seated pilot mirrors the sky only where the reflection looks up out of
 
 test('the sailplane\'s four-point harness reads on the pilot\'s shirt: its webbing a mid grey, not the shirt\'s navy', () => {
   assert.ok(lum(SEAT_HARNESS.web) > 0.1 && lum(SEAT_HARNESS.web) < 0.2, `webbing ${lum(SEAT_HARNESS.web).toFixed(3)}`);
+});
+
+test('the counter crosses the analogue rollover and stays clear of the dials and radio', () => {
+  const height = (ft) => wgslScope(W, 'let feet = u32(').lets(['feet'], { ft, round: Math.round, u32: Math.trunc }).feet;
+  assert.equal(height(-1), 0);
+  assert.equal(height(3993.1), 3990);
+  assert.equal(height(4001.9), 4000);
+  assert.equal(height(13549), 13550);
+  const { c: [x, y], half: [w, h] } = PANEL.height;
+  for (const [cx, cy, r] of PANEL_POD.gauges) {
+    assert.ok(Math.hypot(Math.max(0, Math.abs(x - cx) - w), Math.max(0, Math.abs(y - cy) - h)) > r + PANEL_POD.bezelR);
+  }
+  for (const [cx, cy, hw, hh] of [...PANEL.placards, [...PANEL.radio.c, ...PANEL.plate]]) {
+    assert.ok(Math.abs(x - cx) > w + hw || Math.abs(y - cy) > h + hh);
+  }
+});
+
+test('a dial stroke covers its full centre up close and conserves width below one pixel', () => {
+  const coverage = (d, halfWidth, pixel) => wgslScope(W, 'fn dialStroke(').expr('return ', { d, halfWidth, pixel });
+  assert.equal(coverage(0, 1, 1), 1);
+  assert.equal(coverage(1, 1, 1), 0.5);
+  assert.equal(coverage(0, 0.1, 1), 0.2);
+  assert.equal(coverage(0.7, 0.1, 1), 0);
 });

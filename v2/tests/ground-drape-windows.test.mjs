@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGround } from '../render/ground.js';
-import { DRAPE, drapeWindow, drapeTiles, PHOTO_SETS, streamOrder, tileUrl } from '../terrain/photo.js';
+import { DRAPE, nextDrapeTile, drapeWindow, drapeTiles, PHOTO_SETS, streamOrder, tileUrl } from '../terrain/photo.js';
 
 const BASE = 'http://velia.test/';
 const N = DRAPE.span, T = DRAPE.tile;
@@ -65,6 +65,19 @@ test('the entry: the coarse tier asked first, then the fine window; every tile w
   const tex = S.made.find((x) => x.label === 'ground-photo-drape');
   assert.deepEqual(tex.size, [T * N, T * N, DRAPE.layer0 + 2], 'the base\'s layers and a window a tier');
   assert.ok(S.recs[0][6] - S.recs[0][4] === N * T && S.recs[1][6] > S.recs[1][4], 'both tiers\' records on');
+});
+
+test('a jump clears every departed slot but rebuilds the fine tier only once', async (t) => {
+  const S = stage(t);
+  await S.g.loadDrape([5000, 0, 5000]); await S.settle();
+  const before = S.g.stats.bakes;
+  S.g.steerDrape([14000, 0, 14000], 1, [1, 0, 0]);
+  assert.equal(S.clears.length, N * N);
+  assert.equal(new Set(S.clears.map((p) => p.join())).size, N * N);
+  assert.equal(S.g.stats.bakes - before, 1);
+  await S.settle();
+  assert.equal(S.g.stats.drape.tiles, 25 + N * N);
+  assert.deepEqual(S.errors, []);
 });
 
 test('a flight: the window follows by whole tiles, what leaves is cleared and its place reused; the landed count never passes a window', async (t) => {
@@ -138,4 +151,16 @@ test('the base tiles still queued when air mode is entered reach the drape\'s co
   const baseWrites = S.writes.filter((o) => o[2] < DRAPE.layer0).map(String);
   const want = [...S.baseTiles.values()].map((q) => String([q.px, q.py, q.layer]));
   assert.deepEqual(baseWrites.sort(), want.sort(), 'each queued base tile written into the drape\'s base layers in its own place');
+});
+
+test('a turn redirects the next open lane without losing older ground or the basin', () => {
+  const eye = [0, 900, 0], east = [1, 0, 0], west = [-1, 0, 0];
+  const tile = { x0: -200, x1: -100, z0: -50, z1: 50, tier: 0, ring: 1, d2: 10000, since: 3 };
+  const q = [tile, { ...tile, x0: 100, x1: 200 }, { ...tile, ring: 2, since: 1 }];
+  assert.equal(nextDrapeTile(q, eye, east, false), 1);
+  assert.equal(nextDrapeTile(q, eye, west, false), 0);
+  assert.equal(nextDrapeTile(q, eye, east, true), 2);
+  assert.equal(nextDrapeTile(q, eye, [0, -1, 0], false), 0);
+  q.unshift({ ...tile, ring: -1 });
+  assert.equal(nextDrapeTile(q, eye, east, true), 0);
 });

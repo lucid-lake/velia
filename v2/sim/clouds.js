@@ -261,7 +261,7 @@ export function fillParams(out, { cur = 0, prev = 0, fade = 1, on = 1, deck = DE
   // steering flow, v2/sim/storm.js); 30 the near march's hand-over distance in air mode (m; 0: the key holds the whole ray)
   out[28] = w.on && w.dir ? w.dir[0] : 0; out[29] = w.on && w.dir ? w.dir[1] : 0; out[30] = air ? near : 0; out[31] = w.on ? w.tall : 0;
   out[32] = air ? 1 : 0; out[33] = air ? air.cx : 0; out[34] = air ? air.cz : 0; out[35] = air ? air.weight : 0;
-  out[36] = air && cubic ? 1 : 0; out[37] = 0; out[38] = 0; out[39] = 0;
+  out[36] = air && cubic ? 1 : 0; out[37] = air && w.on ? w.shelfDrop ?? 0 : 0; out[38] = 0; out[39] = 0;
   return out;
 }
 const NO_WEATHER = createWeatherState();

@@ -56,6 +56,15 @@ test('the uniform rows carry the state; off, every row is 0 and the shade is 1',
   assert.equal(U.view[o.storm], 1, 'on');
   assert.ok(U.view[o.storm + 1] < 0.2, `under the cell's core the sun is shaded: ${U.view[o.storm + 1]}`);
   assert.ok(U.view[o.rain] > 0.9 && U.view[o.cell + 2] > 4000 && U.view[o.bow + 3] === 0, 'the rain, the cell, the arc\'s time');
+  S.weather.flash = 0.75; S.weather.flashAdd = 0.5;
+  const rain = U.view[o.rain];
+  S.fillFrame(U, [0, 2, 0], 1, false);
+  assert.equal(U.view[o.rain + 1], 0);
+  assert.equal(U.view[o.bow + 2], 0);
+  assert.equal(U.view[o.rain], rain, 'reducing flash leaves rainfall unchanged');
+  S.fillFrame(U, [0, 2, 0]);
+  assert.equal(U.view[o.rain + 1], 0.75);
+  assert.equal(U.view[o.bow + 2], 0.5);
   void shade;
 });
 
@@ -127,3 +136,25 @@ test('#18 r2: the storm fog is v1\'s valley mist (FOG_A, FOG_B) and its storm ga
   const { FAR_LOOK } = await import('../../classic/src/core/farLook.js'); assert.equal(STORM_FOG.mistK, FAR_LOOK.mistK);
 });
 
+
+test('the glider samples rain, shade and the moving outflow independently of the camera', () => {
+  let t = 0;
+  const S = createStorm({ windField: field(), seed: 1, now: () => t, eye: () => [18000, 1000, 18000],
+    sunDir: () => ({ x: 0, y: 1, z: 0 }), sunElev: () => 80, exposure: () => 1, deck: { base: 700, thickness: 900 } });
+  S.start({ s0: 105, ref: [0, 0], t0: 0 });
+  S.update(14);
+  const a = S.air, D = S.weather.dir, offset = -60 * Math.sin(1.3) - 35 * Math.sin(-0.4);
+  assert.ok(a.front(offset * D[0], offset * D[1]) > 0.99);
+  assert.ok(a.front(500 * D[0], 500 * D[1]) < 0.001);
+  t = 60;
+  S.update(14);
+  assert.equal(S.weather.rain, 0);
+  assert.equal(a.rainAt(0, 0), 1);
+  assert.equal(a.cellMask(0, 0), 1);
+  assert.ok(a.shade(0, 0, 0) < 0.1 && a.roughness(0, 0) > 0.5);
+  assert.equal(a.rainAt(18000, 18000), 0);
+  S.stop();
+  assert.equal(a.roughness(0, 0), 0);
+  assert.equal(a.cellMask(0, 0), 0);
+  assert.equal(a.shade(0, 0, 0), 1);
+});

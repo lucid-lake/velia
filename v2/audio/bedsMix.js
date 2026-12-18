@@ -129,7 +129,7 @@ export class BedsMix {
     const u = earWind / BEDS.windRefMs, uk = Math.min(u, 1);
     const pan = Math.max(-BEDS.panMax, Math.min(BEDS.panMax, (inp.pan ?? 0) * BEDS.panMax));
     const o = this.windOut ??= { gains: {}, hz: {}, rate: {}, pan: {}, events: [], shots: [] };
-    o.shots.length = 0; o.gains.hiss = 0;   // the played thing's ear's one-shots this frame (the glider's crown swishes) and its spray's hiss, set by windAdjust
+    o.shots.length = 0; o.gains.airframe = 0; o.gains.hiss = 0;   // the played thing's ear's one-shots this frame (the glider's crown swishes) and its spray's hiss, set by windAdjust
     o.t = inp.t ?? 0; o.rough = this.rough; o.earWind = earWind; o.aws = aws;
     o.gains.wind = Math.hypot(amb.gains.wind_light, amb.gains.wind_strong); o.gains.lap = amb.gains.lake_lap; o.gains.rain = amb.gains.rain_water; o.gains.birds = amb.gains.birds_dawn; o.gains.loon = amb.gains.loon;
     o.hz.wind = 300 + 830 * u ** 1.1; o.hz.windShelfDb = lerp(-4, 0, smoothstep(4, 14, earWind)); o.hz.lap = amb.lakeLowpassHz; o.hz.whistleCs = 760 + 950 * uk;

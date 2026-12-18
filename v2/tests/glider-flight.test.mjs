@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { POLARS, steadyGlide, quadPolar, checkPolar, speedsOf, RHO0 } from '../sim/glider/polars.js';
-import { createCraft, stepFrame, tick, rho, clTarget, airspeed, indicated, energy, teVario, poseOf, lerpPose } from '../sim/glider/flight.js';
+import { createCraft, stepFrame, tick, rho, clTarget, airspeed, indicated, indicatedAt, energy, teVario, poseOf, lerpPose } from '../sim/glider/flight.js';
 import { createStepper, clampFrame } from '../../src/sim/sail/stepper.js';
 import { mulberry32 } from '../../src/sim/core/rng.js';
 
@@ -323,5 +323,15 @@ test('indicated airspeed: what a pitot reads (true x sqrt(rho / RHO0)), so the s
     const c = craft({ y, speedMs: stall * Math.sqrt(RHO0 / rho(y)) });
     near(indicated(c), stall, 1e-9, `the stall at ${y} m, indicated`);
     assert.ok(airspeed(c) > indicated(c) * 1.08, `${y} m: the true ${airspeed(c).toFixed(2)} m/s is over 8 % above the indicated (the lake sits at 1897 m)`);
+  }
+});
+
+test('the cockpit pitot agrees with the flight dial from lake level to wave height', () => {
+  for (const y of [0, 1100, 4000]) {
+    const c = { v: { x: 24, y: 7, z: 0 }, p: { y } };
+    const speed = indicatedAt(25, y);
+    assert.equal(speed, indicated(c));
+    near(speed, 25 * Math.sqrt(rho(y) / RHO0), 1e-6, 'indicated speed');
+    assert.ok(speed < 25);
   }
 });

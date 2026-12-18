@@ -1063,6 +1063,31 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // the air drape over all of the above: the photo's colour (its crowns, the gaps between, the roads and roofs as flown), the detail's grain near the eye
     let grainD = mix(grainK, vec3f(1.0), smoothstep(0.42, 0.62, steep) * smoothstep(${DRAPE_RELIGHT.weave[0].toFixed(2)}, ${DRAPE_RELIGHT.weave[1].toFixed(2)}, fp));   // (no weave on a steep face: DRAPE_RELIGHT)
     A = mix(A, dr.rgb * ${DRAPE.albedo.toFixed(3)} * grainD, dw);
+    // From altitude the drape can hide all slope detail. Preserve the
+    // surveyed albedo and use two world scales for jointed granite. Work
+    // in 3D so the strata continue around steep faces. Fade before aliasing.
+    if (F.skyNoon.y > 0.5 && dw > 0.0) {
+      let substrate = dw * max(rockFace * rockW, smoothstep(0.32, 0.68, steep) * smoothstep(375.0, 700.0, h)) * (1.0 - fshare) * smoothstep(180.0, 460.0, dist);
+      if (substrate > 0.0 && fp < 20.0) {
+        let slab = vec3f(p.x + p.z * 0.32, p.y - p.x * 0.17, p.z - p.x * 0.32);
+        let joint = vnoise3(slab / vec3f(61.0, 21.0, 58.0));
+        let fissure = 1.0 - smoothstep(0.0, 0.1, abs(joint - 0.47));
+        let chip = vnoise3(slab / vec3f(14.0, 7.0, 16.0)) - 0.5;
+        let k = substrate * (1.0 - smoothstep(4.0, 20.0, fp));
+        let band = chip * (1.0 - smoothstep(1.2, 5.5, fp));
+        A *= 1.0 + k * (0.074 - 0.44 * fissure + 0.46 * band);
+        n = normalize(n + k * vec3f(0.26 * band, 0.0, 0.3 * (joint - 0.5)));
+      }
+      // Break up uniform tree stands at the scale of groups of crowns.
+      // Leave the gaps, snow, clearings and buildings carried by the photo.
+      let trees = dw * fshare * smoothstep(0.0, 0.16, (2.0 * A.g - A.r - A.b) / max(0.02, A.r + A.g + A.b));
+      let grove = vnoise(p.xz / 54.0) - 0.5;
+      A *= mix(vec3f(1.0), vec3f(0.83, 0.93, 1.03) * (1.0 + grove * 0.32), trees);
+      // Wet sand beside the water, then a narrow exposed mineral strand.
+      // Broad sloping rock and forest retain the aerial photograph.
+      let strand = dw * (1.0 - smoothstep(0.14, 0.55, steep)) * (1.0 - fshare) * (1.0 - smoothstep(0.4, 2.6, h));
+      A *= mix(vec3f(1.0), mix(vec3f(0.65, 0.68, 0.71), vec3f(1.15, 1.10, 1.01), smoothstep(0.0, 0.9, h)), strand);
+    }
     // fix(v2) mountains: v1's far ground (src/core/farLook.js albedoK, src/terrain-mesh.js depthTint): darker past 6–18 km
     // (never the snow), a little richer and darker within 0.6–2.2 km, toward the deep slate past 2.5–14 km
     A *= mix(1.0, ${LAND_LOOK.albedoK.toFixed(3)}, smoothstep(${LAND_LOOK.albedoNear.toFixed(1)}, ${LAND_LOOK.albedoFar.toFixed(1)}, dist) * (1.0 - snow));
@@ -1075,7 +1100,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // low sun the lidar's metre bumps self-shadowed in the 2.4 m map and the ground near the eye (Fannette, every wooded slope)
     // showed a hard camouflage dapple of acne; a real ridge or a wall still shadows (its occluder is tens of metres off)
     let pS = p + normalize(m.n.xyz) * (SH.p.w * 1.5);
-    if (nl2 > 0.001) { if (dist < 1500.0) { shadow = shadowAt(pS, nl); } else { shadow = shadowAt1(pS); } shadow *= crestLit(p, s); }   // a face turned from the sun needs no read; far ground one tap (2.4 m texels are under a pixel there)
+    if (nl2 > 0.001) { if (dist < 1500.0) { shadow = shadowAt(pS, nl); } else { shadow = shadowAt1(pS); } shadow *= crestLit(p, s) * cloudSunAt(p, s); }   // a face turned from the sun needs no read; far ground one tap (2.4 m texels are under a pixel there)
     // fix(v2) terrain shadow: the sky's light as v1's (the atmosphere light's sky irradiance by the face's tilt plus the
     // sky's environment diffuse, render/sky.js skyIrrN), so a face in shadow or turned from the sun keeps the sky
     // fix(v2) mountains: the sky's share by the ground's open sky (v1's skyline visibility, src/horizon-fine.js sky()^3, as

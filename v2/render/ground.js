@@ -22,7 +22,7 @@
 //   its mips re-baked) and its place taken by the one that enters, so the array's bytes never grow. A tile holds its colour
 //   premultiplied by its alpha (the tier's own soft edge), so a cleared or unlanded neighbour never darkens it in a mip or a bilinear
 //   read. A capture primes the windows round its eye. Air mode left binds the base again and frees the array a second later.
-import { PHOTO_SETS, LAYER, TILE, DRAPE, textureSize, streamOrder, drapeWindow, drapeTiles, drapeOrder, drapeRecord, drapeGpuBytes, tileUrl, drapeTileUrl, withRegion, BUDGET_BYTES } from '../terrain/photo.js';
+import { PHOTO_SETS, LAYER, TILE, DRAPE, textureSize, streamOrder, drapeWindow, drapeTiles, drapeOrder, nextDrapeTile, drapeRecord, drapeGpuBytes, tileUrl, drapeTileUrl, withRegion, BUDGET_BYTES } from '../terrain/photo.js';
 
 export const DETAIL = Object.freeze({ size: 512, layers: 12, files: [{ url: '/terrain/ground/albedo.webp', layer0: 0, scale: 1, count: 6 }, { url: '/terrain/ground/pack.webp', layer0: 6, scale: 2, count: 6 }] });
 // the close rock's two layers (render/rockDetail.js ROCK_LAYER): the albedo at 512², the pack (normal x, y, height) at 512²
@@ -163,7 +163,7 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
     const enc = device.createCommandEncoder({ label: 'ground-drape-copy' });
     enc.copyTextureToTexture({ texture: photoTex }, { texture: tex }, [PW, PH, DRAPE.layer0]);
     device.queue.submit([enc.finish()]);
-    drape = { tex, blank, bgs: mipBG(tex, dmipsDrape), mips: dmipsDrape, man, gen: ask, wins: man.tiers.map(() => null), slots: man.tiers.map(() => []), order: [], flying: 0, lead: [0, 0] };
+    drape = { tex, blank, bgs: mipBG(tex, dmipsDrape), mips: dmipsDrape, man, gen: ask, wins: man.tiers.map(() => null), slots: man.tiers.map(() => []), order: [], flying: 0, generation: 0, requests: 0, lead: [0, 0] };
     // a base tile landed but not yet written is not in the copy: it goes to the drape's base layers too when the pump reaches it
     for (const j of queue.slice()) if (j.kind === 'tile') queue.push({ ...j, kind: 'copy', drape: ask, tex, bgs: drape.bgs, mips: dmipsDrape });
     for (let l = 0; l < DRAPE.layer0; l++) bakeMips({ x: 0, y: 0, w: PW, h: PH, layer: l, mips: dmipsDrape, bgs: drape.bgs });
@@ -171,13 +171,25 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
     terrain.setLook({ drape: 1 });
     return drape;
   }
-  // a place cleared on the GPU: the blank tile copied over it, its mips re-baked
-  function clearSlot(D, i, t) {
+  // Clear all stale slots in a tier before deriving its mip chain. A
+  // relocation can evict the whole 8 × 8 window. Submitting an encoder
+  // and rebuilding shared mips after each tile stalls the first frame.
+  function clearSlots(D, i, stale) {
+    if (!stale.length) return;
+    const layer = DRAPE.layer0 + i, size = DRAPE.tile;
     const enc = device.createCommandEncoder({ label: 'ground-drape-clear' });
-    enc.copyTextureToTexture({ texture: D.blank }, { texture: D.tex, origin: [t.px, t.py, DRAPE.layer0 + i] }, [DRAPE.tile, DRAPE.tile, 1]);
+    let x = DW, y = DW, right = 0, bottom = 0;
+    for (const k of stale) {
+      const px = (k % DRAPE.span) * size, py = Math.floor(k / DRAPE.span) * size;
+      enc.copyTextureToTexture({ texture: D.blank }, { texture: D.tex, origin: [px, py, layer] }, [size, size, 1]);
+      x = Math.min(x, px); y = Math.min(y, py);
+      right = Math.max(right, px + size); bottom = Math.max(bottom, py + size);
+    }
     device.queue.submit([enc.finish()]);
-    bakeMips({ x: t.px, y: t.py, w: DRAPE.tile, h: DRAPE.tile, layer: DRAPE.layer0 + i, mips: D.mips, bgs: D.bgs });
-    stats.drape.cleared++;
+    // Slots between the cleared strips keep their base pixels. Rebuilding
+    // from that base also fixes the shared levels past one texel per tile.
+    bakeMips({ x, y, w: right - x, h: bottom - y, layer, mips: D.mips, bgs: D.bgs });
+    stats.drape.cleared += stale.length;
   }
   // the windows put round the aim, the eye moved by the lead (m; in a tier at most DRAPE.leadMax of its window's span): each tier's that
   // moved gives the places of the tiles that left to the ones that entered (cleared first where they held one), its record follows,
@@ -190,17 +202,20 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
       const win = drapeWindow(D.man, T, ...aim(T), D.wins[i]), was = D.wins[i];
       if (was && was.tx0 === win.tx0 && was.ty0 === win.ty0) return;
       moved = true; D.wins[i] = win;
-      const n = DRAPE.span, held = new Map(drapeTiles(D.man, T, win).map((t) => [t.slot, t]));
+      const stale = [], n = DRAPE.span, held = new Map(drapeTiles(D.man, T, win).map((t) => [t.slot, t]));
       for (let k = 0; k < n * n; k++) {
         const sl = slotAt(D, i, k), t = held.get(k), key = t?.key ?? null;
         if (sl.key === key) continue;
-        if (sl.state === 'landed') { clearSlot(D, i, { px: (k % n) * DRAPE.tile, py: Math.floor(k / n) * DRAPE.tile }); stats.drape.tiles--; }
-        sl.key = key; sl.state = key ? 'wanted' : 'empty';
+        if (sl.state === 'landed') { stale.push(k); stats.drape.tiles--; }
+        sl.since = D.generation; sl.key = key; sl.state = key ? 'wanted' : 'empty';
       }
+      clearSlots(D, i, stale);
       terrain.setDrapeTier(i, drapeRecord(D.man, T, i, win, held.size > 0));
     });
     if (!moved) return;
+    D.generation++;
     D.order = drapeOrder(D.man, D.wins, ...aim(D.man.tiers[0])).filter((t) => D.slots[t.tier][t.slot].state === 'wanted');
+    for (const t of D.order) t.since = D.slots[t.tier][t.slot].since;
     stats.drape.tilesTotal = D.slots.reduce((s, L) => s + L.filter((sl) => sl?.key).length, 0);
     stats.drape.loadMs = null; D.t0 ??= performance.now();
     kickDrape(D);
@@ -209,7 +224,8 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
   // the fetches: DRAPE.lanes in flight, the next wanted tile of the order each time one ends
   function kickDrape(D) {
     while (drape === D && D.flying < DRAPE.lanes && D.order.length) {
-      const t = D.order.shift(), sl = D.slots[t.tier][t.slot];
+      const pick = nextDrapeTile(D.order, D.eye, D.fwd, ++D.requests % DRAPE.lanes === 0);
+      const [t] = D.order.splice(pick, 1), sl = D.slots[t.tier][t.slot];
       if (sl.key !== t.key || sl.state !== 'wanted') continue;
       sl.state = 'flying'; D.flying++;
       fetchImage(new URL(drapeTileUrl(D.man.tiers[t.tier], t), document.baseURI).href, 1, D.man.alpha === 'straight').then((msg) => {   // (straight colour: premultiplied as it decodes)
@@ -248,11 +264,11 @@ export function createGround({ device, reg, terrain, variant = 'full', photo = t
   }
   // the flight's frame at the clock's t (s): the aim moved ahead of the eye by the mean of its velocity (over DRAPE.tauS s: a
   // thermal's circles average to the eye itself; a cut to another place starts the mean again), and the windows after it
-  function steerDrape(eye, t) {
+  function steerDrape(eye, t, fwd) {
     const D = drape;
     if (!D) return;
     const dt = t - (D.t ?? t), dx = eye[0] - (D.eye?.[0] ?? eye[0]), dz = eye[2] - (D.eye?.[2] ?? eye[2]);
-    D.t = t; D.eye = [eye[0], 0, eye[2]];
+    D.t = t; D.fwd = fwd; D.eye = [eye[0], 0, eye[2]];
     if (dt > 0 && dt < 1 && Math.hypot(dx, dz) < DRAPE.cutM) { const k = 1 - Math.exp(-dt / DRAPE.tauS); D.lead[0] += (dx / dt - D.lead[0]) * k; D.lead[1] += (dz / dt - D.lead[1]) * k; }
     else if (dt !== 0) D.lead = [0, 0];
     aimDrape(D, eye, [D.lead[0] * DRAPE.leadS, D.lead[1] * DRAPE.leadS]);

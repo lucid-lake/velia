@@ -298,3 +298,24 @@ test('a gust passing a column\'s source swings its lean over 30 s, not at once',
   for (let i = 0; i < 1800; i++) { t += 0.1; air.frame(wing); }
   near(lean(), full, 1e-3, 'three minutes on it leans as the gust does');
 });
+
+test('a cold cloud survey yields without changing the wind used for flight and retries at the current instant', () => {
+  const field = wind(2, 3);
+  let time = 5, calls = 0;
+  field.sampleWithin = (x, z, t, over) => { calls++; return over() ? undefined : { vx: t, vz: z }; };
+  const thermals = { T: THERMALS, lives(x, z, r, now, hour, sun, env, out) {
+    out[0] = env.windAt(x, z);
+    out[1] = env.windAt(x, z + 1);
+    return 2;
+  } };
+  const air = createAir({ windField: field, windT: () => time, thermals, height: () => 0,
+    hour: () => 14, tReal: () => time, sun: () => NOON });
+  const eye = { x: 30, z: 40 }, out = [];
+  assert.equal(air.lives(eye, 10, out, 0, () => true), null);
+  assert.equal(calls, 1);
+  time++;
+  assert.equal(air.lives(eye, 10, out, 0, () => false), 2);
+  assert.deepEqual(out, [{ vx: 6, vz: 40 }, { vx: 6, vz: 41 }]);
+  assert.equal(air.lives(eye, 10, out, 0), 2);
+  assert.equal(out[0].vx, 2);
+});

@@ -121,3 +121,24 @@ test('the craft setting takes the sailplane, kept across a reload', () => {
   createSettings({ storage }).set('glider', 'sailplane');
   assert.equal(createSettings({ storage }).get('glider'), 'sailplane');
 });
+
+test('seated load response keeps the eye fixed and respects reduced motion and cuts', () => {
+  const pose = { x: 0, y: 700, z: 0, heading: 0, bank: 0, gamma: 0 };
+  const view = (fps, load, reduced = false) => {
+    const cam = createGliderCam(GCAM_SAIL);
+    cam.view('eye');
+    let e;
+    for (let i = 0; i < fps; i++) e = cam.step(1 / fps, { ...pose, ...load }, null, { reduced });
+    const dy = e.target[1] - e.pos[1];
+    assert.equal(e.pos[1], pose.y + GCAM_SAIL.eye.at[1]);
+    cam.reset();
+    const reset = cam.step(1 / fps, pose, null, { reduced });
+    return [dy, reset.target[1] - reset.pos[1]];
+  };
+  const hard = { load: 2, gust: 1, spoiler: 1 };
+  const [dy, zero] = view(30, hard);
+  assert.ok(dy < zero && zero - dy < 0.07);
+  assert.equal(view(60, {})[0], zero);
+  assert.ok(Math.abs(view(120, hard)[0] - dy) < 1e-7);
+  assert.equal(view(60, hard, true)[0], view(60, {}, true)[0]);
+});

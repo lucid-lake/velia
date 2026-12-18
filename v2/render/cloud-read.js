@@ -2,6 +2,7 @@
 // (render/sky.js SKY_READ, bindings 7–9) so the sky draw, the water and the terrain composite the deck with one fetch.
 // Its one import is the key's numbers (sim/clouds.js, pure): render/sky.js and render/clouds.js both import this file.
 import { KEY, HIGH_DECK } from '../sim/clouds.js';
+import { THERMAL_CLOUDS } from '../sim/thermalClouds.js';
 const KEY_LAYERS = KEY.layers;   // the blended layer's index (render/clouds.js BLEND_LAYER)
 export const KEY_ANISO = 4;   // the far water's shimmer fix: the view sampler's anisotropy (render/sky.js sView), for cloudAtUEGrad
 // the params record every reader and the bake share (sim/clouds.js fillParams writes it)
@@ -11,7 +12,7 @@ struct CloudU { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, f: vec4f, g: v
 // d: the storm cell x, z, radius (m), its cover   e: the cell's slab (m), its shade, density (/m), the layer being baked
 // f: seed, the night floor, rows this dispatch, the evening's high deck (0–1: sim/clouds.js highDeckShare)   g: the light as v1's camera shows it: sun gain, sky gain, sky chroma, the low sun's softening
 // (sim/clouds.js cloudLightMatch)   h: the storm cell's drift x, z, the near march's hand-over (m; air mode, 0 off), #18 the towers' growth (0–1)
-// i: air mode (1), the thermal map's centre x, z, the thermal clouds' weight   j: the thermal map's read (1 the cubic B-spline, 0 bilinear), 0, 0, 0`;
+// i: air mode (1), the thermal map's centre x, z, the thermal clouds' weight   j: the thermal map's read (1 the cubic B-spline, 0 bilinear), sun map active, 0, 0`;
 
 // The evening's high deck (sim/clouds.js HIGH_DECK tells what it is): two thin shells over the lake, the cirrus's streaks and under
 // them the altocumulus's field, each read from the deck's noise tile where the view's ray meets the shell (the planet's curve kept:
@@ -128,6 +129,21 @@ export const CLOUD_READ = (g = 1) => `${CLOUD_STRUCT}
 @group(${g}) @binding(7) var<uniform> CL: CloudU;
 @group(${g}) @binding(8) var tKey: texture_2d_array<f32>;
 @group(${g}) @binding(9) var tKeyD: texture_2d_array<f32>;
+// Intersect the sun ray with cloud base, including a backwards projection
+// inside the slab. Interpolate the remaining light up to clear sky at the top.
+fn cloudSunAt(point: vec3f, sun: vec3f) -> f32 {
+  if (CL.j.y < 0.5 || point.y >= CL.b.z + CL.b.w) { return 1.0; }
+  let delta = point.xz - CL.i.yz + sun.xz * ((CL.b.z - point.y) / max(sun.y, 0.1));
+  let weight = (1.0 - smoothstep(6500.0, 9000.0, length(delta))) * smoothstep(0.11, 0.3, sun.y);
+  if (weight <= 0.0) { return 1.0; }
+  let dims = vec2f(textureDimensions(tKey, 1));
+  let uv = (delta / ${THERMAL_CLOUDS.map.spanM}.0 + 0.5) * dims.y / dims;
+  let tr = textureSampleLevel(tKey, sLin, uv, 0, 1.0);
+  let height = clamp((point.y - CL.b.z) / CL.b.w, 0.0, 1.0) * 4.0;
+  let layer = min(i32(height), 3);
+  let next = vec4f(tr.yzw, 1.0);
+  return mix(1.0, mix(tr[layer], next[layer], height - f32(layer)), weight);
+}
 // the key's direction mapping: u the azimuth, v = sqrt(elevation / 90°): the texels packed at the horizon. In air mode (CL.i.x 1) the
 // key holds the full sphere, so a glider sees clouds level and below: v = 0.5 ± 0.5 sqrt(|elevation| / 90°), the horizon mid-key; the
 // readers' guard d.y <= -2 CL.i.x is Sail's "nothing under the horizon" and never true in air mode (one compare, no branch: the

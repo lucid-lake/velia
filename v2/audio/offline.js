@@ -11,7 +11,7 @@ import { createRecorded } from './recorded.js';
 
 // the voices and one-shots of each bed (an A/B clip plays one bed alone)
 export const GROUPS = {
-  wind: { gains: ['wind', 'rig', 'whistle'], events: [] },
+  wind: { gains: ['wind', 'rig', 'whistle', 'airframe'], events: [] },
   hull: { gains: ['chuckle', 'rush', 'roar', 'hiss', 'still', 'lap'], events: ['slap', 'slam'] },
   sails: { gains: ['flutter', 'flog', 'hum', 'note', 'run'], events: ['snap', 'roundup', 'creak', 'sheet', 'stall', 'sigh', 'click', 'sheetCreak'] },
   rain: { gains: ['rain', 'deck'], events: [] },
