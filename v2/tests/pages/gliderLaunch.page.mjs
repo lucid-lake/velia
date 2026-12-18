@@ -4,6 +4,11 @@
 // clear; the run is saved as seen; the next Launch stands you there again, and R starts already flying.
 // Run by `npm run test:pages:v2 -- gliderLaunch` (LAKESHORE_BASE set), or node v2/tests/pages/gliderLaunch.page.mjs --base http://127.0.0.1:<port>
 import { harness } from './lib/harness.mjs';
+import { gliderSitesOf } from '../../sim/regions.js';
+import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
+
+// the north ramp (the region row's): where the Launch stands you, its windsock 7.4 m east of the deck's top
+const NORTH = gliderSitesOf(CURRENT_WATERS).hills.flatMap((hl) => hl.ramps).find((r) => r.id === 'north'), SOCK = [NORTH.at[0] + 7.4, NORTH.at[1] + 0.5];
 
 const h = await harness();
 const { check } = h;
@@ -21,11 +26,11 @@ try {
   // the rows on the skipper's line over 8 s (a first-time line waits for a quiet moment)
   await t.until(() => { for (const r of document.querySelectorAll('.lk-hint .row')) (window.__said ??= new Set()).add(r.textContent); return false; }, null, { what: 'standing 8 s', within: 8, step: 0.1 }).catch(() => {});
   const s0 = await G(t);
-  check(s0.state === 'stand' && s0.launch.ramp === 'north' && Math.hypot(s0.launch.at.x + 536, s0.launch.at.z + 356) < 20, `standing: the north ramp (${JSON.stringify(s0.launch)}), still after 8 s`);
+  check(s0.state === 'stand' && s0.launch.ramp === 'north' && Math.hypot(s0.launch.at.x - NORTH.at[0], s0.launch.at.z - NORTH.at[1]) < 20, `standing: the north ramp (${JSON.stringify(s0.launch)}), still after 8 s`);
   // the launch's props in the landmarks' drawing (render/launchSite.js): the ramps, the wings and the cars, and each windsock flown
   // downwind in the wind at its mast
-  const P = await t.eval(() => { const L = window.__velia.launchProps(), f = L.flight(0), w = window.__velia.windField?.sample?.(-528.6, -355.5, window.__velia.boat?.sim?.t ?? 0);
-    return { st: L.stats, f, w: w ? { vx: w.vx, vz: w.vz } : null }; }, null, 'the launch\'s props');
+  const P = await t.eval(([sx, sz]) => { const L = window.__velia.launchProps(), f = L.flight(0), w = window.__velia.windField?.sample?.(sx, sz, window.__velia.boat?.sim?.t ?? 0);
+    return { st: L.stats, f, w: w ? { vx: w.vx, vz: w.vz } : null }; }, SOCK, 'the launch\'s props');
   const down = P.w ? (P.f.fx * P.w.vx + P.f.fz * P.w.vz) / Math.hypot(P.w.vx, P.w.vz) : 1;
   check(P.st.props.triangles > 20000 && P.st.socks === 4 && P.st.samples > 0 && down > 0.9, `the launch's props drawn (${P.st.props.triangles} triangles), the socks (the two ramps' and the airfield's two) flown downwind (${down.toFixed(2)})`);
   const line = await t.eval(() => [...(window.__said ?? [])].join(' | '), null, 'the skipper\'s rows');
