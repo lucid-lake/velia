@@ -1620,12 +1620,17 @@ struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a
     o.pos = F.viewProj * vec4f(w, 1.0); o.a = alpha; o.world = w; return o;
   }
   let cp = F.viewProj * vec4f(m.xyz, 1.0);
-  let sizeM = array<f32, 6>(0.006, 0.074, 0.55, 0.11, 0.022, ${f(TWIG.len / 2)})[kind]; let rN = sizeM * 2.1445 / max(cp.w, 0.1);   // its radius on the screen (NDC, the 50° lens), at least 1.5 px
+  let sizeM = array<f32, 6>(0.006, 0.074, 0.55, 0.14, 0.022, ${f(TWIG.len / 2)})[kind]; let rN = sizeM * 2.1445 / max(cp.w, 0.1);   // its radius on the screen (NDC, the 50° lens), at least 1.5 px
   let rMin = 3.0 * F.res.w; let r = max(rN, rMin);
   // a twig or a clump of needles: a thin stick (TWIG; the needles' a stubbier sliver) turning in the screen's plane at its own rate
   var c = corner;
   if (kind == ${FX.trees.twigKind}u || kind == 1u) { let h = fract(sin(f32(ii) * 12.9898) * 43758.5453); let an = h * 6.2831853 + F.cam.w * ${f(TWIG.spin)} * (h - 0.5);
     let sc = vec2f(corner.x, corner.y * select(${f(TWIG.needleAspect)}, ${f(TWIG.aspect)}, kind == ${FX.trees.twigKind}u)); c = vec2f(sc.x * cos(an) - sc.y * sin(an), sc.x * sin(an) + sc.y * cos(an)); }
+  // A fan of spray. Vary each plume by its stable slot so it stays coherent in replay.
+  if (kind == 3u) {
+    let h = fract(f32(ii) * 0.618034);
+    c = vec2f(corner.x * (0.28 + h * 0.35) + corner.y * (h - 0.5), corner.y * (0.8 + h));
+  }
   let gain = select(1.0, 40.0, kind == 0u);   // a thermal's mote carries a faint alpha; the crash's carry their own
   o.pos = vec4f(cp.xy + c * r * cp.w * vec2f(F.res.y * F.res.z, 1.0), cp.zw);
   o.a = alpha * min(1.0, (rN / r) * (rN / r)) * gain; o.world = m.xyz; return o;
@@ -1651,7 +1656,9 @@ struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a
   let wet = v.kind == 3u || v.kind == 4u; let g = select(0.3, 0.6, v.kind == 0u || wet); let mu = dot(V, s); let hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) / 12.566;
   // the crash's spray and dust soft to their edge (a drop seen through its own blur, a puff of dust; never a hard pale dot)
   let edge = select(1.0 - r2, (1.0 - r2) * (1.0 - r2), v.kind == 3u || v.kind == 2u);
-  let a = clamp(v.a * edge, 0.0, select(0.9, 0.6, v.kind == 0u));
+  var opacity = edge;
+  if (v.kind == 3u) { opacity *= 0.22 + 0.54 * gn(v.q * vec2f(4.0, 2.0) + v.world.xz); }
+  let a = clamp(v.a * opacity, 0.0, select(0.9, 0.6, v.kind == 0u));
   let alb = select(array<vec3f, 5>(${MOTE_ALB.map(v3).join(', ')})[min(v.kind, 4u)], ${v3(TWIG.alb)}, v.kind == ${FX.trees.twigKind}u);
   // needles, twigs and dust: lit like leaves, bark and soil (the sun's diffuse share and the sky); spray: forward-scattering, as the motes
   let lit = select(alb * (sunPerp() * 0.3 + sky * 0.5), alb * (sunPerp() * (0.25 + hg * 2.0) + sky * 0.6), wet);
