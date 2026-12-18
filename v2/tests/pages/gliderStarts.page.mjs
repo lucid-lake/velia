@@ -59,10 +59,9 @@ for (const craft of ['hang', 'para', 'sailplane']) {
     await openMenu(`${craft} ${via}: the menu`);
     await pickCraft(craft);
     if (via === 'row') {
-      await page.click('#lk-load .lk-ledger [data-lr=place]');
-      await page.locator(`#lk-cond [data-pc="start:${to}"]`).waitFor({ state: 'visible', timeout: 10000 });
-      if (!n && SHOTS) { await t.wait(500); await shot('1-start-plate'); }
-      await page.click(`#lk-cond [data-pc="start:${to}"]`);
+      await page.locator(`#lk-load .lk-ledger [data-st="${to}"]`).waitFor({ state: 'visible', timeout: 10000 });
+      if (!n && SHOTS) { await t.wait(500); await shot('1-start-tiles'); }
+      await page.click(`#lk-load .lk-ledger [data-st="${to}"]`);
     } else {
       await lc((r) => window.__velia.m4.ui.services.get('liveChart').setView({ center: { x: r.x, z: r.z }, mpp: 3, animate: false }), r);
       await t.wait(300);
@@ -111,8 +110,7 @@ await t.until(() => window.__veliaLoading?.state === 'gone', null, { what: 'back
 await lc(() => window.__velia.activities.pick('glider'));
 if (await h.maybe(t.until(() => { const G = window.__velia.played.get?.('glider'); if (G?.stats?.()?.state === 'stand') G.runNow(); return G?.stats?.()?.state === 'aloft'; }, null, { what: 'far: aloft', within: 60, timeout: 180000, step: 0.25 }), 'far: aloft')) {
   await openMenu('far: the menu');
-  await page.click('#lk-load .lk-ledger [data-lr=place]');
-  await page.click('#lk-cond [data-pc="start:zephyr-cove"]');
+  await page.click('#lk-load .lk-ledger [data-st="zephyr-cove"]');
   await t.until(() => window.__velia.m4.ui.services.get('liveChart').state.card?.action === 'Launch here', null, { what: 'far: Zephyr Cove\'s card', within: 10 });
   let navs = 0; page.on('framenavigated', (f) => { if (f === page.mainFrame()) navs++; });
   await page.click('.lk-livechart .lkc-card .go');

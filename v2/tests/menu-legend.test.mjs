@@ -70,17 +70,21 @@ test('the glider\'s crafts: a radio per craft in the crafts\' order (the chosen 
   const { craftsHtml } = await import('../ui/chart/panelPlan.js');
   const { CRAFTS } = await import('../ui/crafts.js');
   const { craftArt, CRAFT_ART } = await import('../ui/activityArt.js');
-  const { CRAFT_ICONS } = await import('../ui/activityArt.js');
-  const bs = [...craftsHtml('para').matchAll(/data-craft="(\w+)" aria-checked="(\w+)" tabindex="(-?\d)">(<svg class="vg"[^]*?<\/svg>)<span>([^<]+)<\/span><\/button>/g)]
+  const { CRAFT_ICONS, MODE_ICONS, optionIcon } = await import('../ui/activityArt.js');
+  const bs = [...craftsHtml('para').matchAll(/data-craft="(\w+)" aria-checked="(\w+)" tabindex="(-?\d)">(<svg class="vg op"[^]*?<\/svg>)<span>([^<]+)<\/span><\/button>/g)]
     .map((m) => [m[1], m[2], m[3], m[5], m[4]]);
   assert.deepEqual(bs.map((b) => b.slice(0, 4)), CRAFTS.map(([id, word]) => [id, String(id === 'para'), id === 'para' ? '0' : '-1', word]));
-  // each craft its own icon over its name: its silhouette in a small cartouche of its own (a clip id apart from the activities')
-  for (const [id, , , word, svg] of bs) {
-    assert.equal(svg, vignette({ id: `craft-${id}`, label: word, art: CRAFT_ICONS[id] }), `${id}: its icon`);
-    assert.match(svg, new RegExp(`<clipPath id="lgc-craft-${id}">`));
+  // each craft its own small icon over its name, borderless (an option, not an activity: no cartouche)
+  for (const [id, , , , svg] of bs) {
+    assert.equal(svg, optionIcon(CRAFT_ICONS[id]), `${id}: its icon`);
+    assert.doesNotMatch(svg, /class="cart/, `${id}: no cartouche`);
     assert.notEqual(CRAFT_ICONS[id].fine, CRAFT_ICONS[id].bold, `${id}: a 1x cut of its own`);
   }
   assert.equal(new Set(Object.values(CRAFT_ICONS).map((a) => a.bold)).size, 3, 'three different silhouettes');
+  // Sail's modes in the same hand: Just sail, Cruise, Regatta each their own
+  assert.deepEqual(Object.keys(MODE_ICONS), ['sail', 'cruise', 'regatta']);
+  assert.equal(new Set(Object.values(MODE_ICONS).map((a) => a.bold)).size, 3);
+  assert.doesNotMatch(optionIcon(MODE_ICONS.cruise), /class="cart/);
   assert.equal(craftArt('hang'), ART.glider, 'the hang glider: the row\'s own scene');
   assert.equal(craftArt('para'), CRAFT_ART.para, 'the paraglider: its canopy');
   assert.equal(craftArt('sailplane'), CRAFT_ART.sailplane, 'the sailplane: its long wing');

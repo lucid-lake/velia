@@ -24,7 +24,7 @@ const read = (t) => t.eval(() => {
   return { crafts: all('.lk-craft').filter((b) => b.getClientRects().length).map((b) => `${b.dataset.craft}:${b.getAttribute('aria-checked')}`),
     craftBoxes: all('.lk-craft').filter((b) => b.getClientRects().length).map((b) => ({ box: box(b), icon: b.querySelector('svg.vg') ? box(b.querySelector('svg.vg')) : null,
       name: box(b.querySelector('span')), cut: b.querySelector('span').scrollWidth > b.querySelector('span').clientWidth + 1,
-      lit: b.querySelector('.vg .cart') ? getComputedStyle(b.querySelector('.vg .cart')).fill : '' })),
+      lit: getComputedStyle(b).backgroundColor })),
     flight: all('.cl .lk-fm[aria-checked=true]').map((b) => b.dataset.fm).join(),
     tiles: all('.cl [data-cs]').filter((b) => b.getClientRects().length).map((b) => [b.dataset.cs, b.getAttribute('aria-checked') === 'true', b.querySelector('.nm i').textContent, b.hasAttribute('data-off')]),
     place: place && !place.hidden && place.getClientRects().length ? { sub: place.hasAttribute('data-sub'), text: place.textContent.trim() } : null,
@@ -46,7 +46,7 @@ try {
   const C = G.craftBoxes, amber = (f) => /^rgb\(24[0-9], 1[89][0-9], 9[0-9]\)$/.test(f);
   check(C.length === 3 && C.every((c) => c.icon && c.icon[1] + c.icon[3] <= c.name[1] + 1 && c.box[3] >= 44 && !c.cut) && C.every((c) => Math.abs(c.box[2] - C[0].box[2]) <= 1 && c.box[1] === C[0].box[1]),
     `the crafts: three equal columns, each its icon over its name, 44 px or more, no name cut (${JSON.stringify(C.map((c) => [c.box, c.icon]))})`);
-  check(amber(C[0].lit) && !amber(C[1].lit) && !amber(C[2].lit), `the chosen craft's cartouche amber, the others paper (${C.map((c) => c.lit).join(' | ')})`);
+  check(amber(C[0].lit) && !amber(C[1].lit) && !amber(C[2].lit), `the chosen craft's cell amber, the others clear (${C.map((c) => c.lit).join(' | ')})`);
   check(G.tiles.map((r) => r[0]).join() === 'narrows,pine-skim,tea-time,runway-18,free' && lit(G) === 'narrows', `the courses up front, Free flight last, The Narrows lit (${JSON.stringify(G.tiles)})`);
   check(G.tiles[0][2] === 'Ring run · Emerald Bay' && G.tiles[3][2] === 'Spot landing · South Lake' && G.tiles[4][2] === 'Fly anywhere', `each tile its kind and shore (${G.tiles.map((r) => r[2]).join(' | ')})`);
   check(!G.place && /^Fly The Narrows$/i.test(G.go), `no Start row for a course; the go button reads ${G.go}`);

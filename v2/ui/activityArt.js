@@ -42,7 +42,7 @@ export const CRAFT_ART = Object.freeze({
   }),
 });
 export const craftArt = (id) => CRAFT_ART[id] ?? ART.glider;
-// the crafts' own icons on the card's craft row (chart/panelPlan.js craftsHtml), each in a small cartouche of its own, drawn for 40 x 27 px:
+// the crafts' own icons on the card's craft row (chart/panelPlan.js craftsHtml, through optionIcon), drawn for 30 x 20 px:
 // one plain silhouette per craft, no ground line, so the three tell apart at a glance
 //   hang       the delta wing from ahead, its keel, the A-frame under it and the pilot lying prone across it, head forward
 //   sailplane  from above: the long straight wing, the slim fuselage with its canopy, the tailplane on the fin's top (the T-tail)
@@ -75,6 +75,31 @@ export const CRAFT_ICONS = Object.freeze({
       + '<circle class="nf" cx="24" cy="21.2" r="1.6"/><path class="nf" d="M22 22.8H26L26.6 25.8H21.4Z"/><path class="n" d="M26.2 25.4l3 .9"/>',
   }),
 });
+
+// Sail's modes as the card's mode row shows them (chart/panelPlan.js), in the crafts' hand: a sloop under sail (Just sail), the compass
+// with a course laid across it (Cruise: the pilot holds a course), a race mark on its start line (Regatta)
+export const MODE_ICONS = Object.freeze({
+  sail: Object.freeze({
+    fine: '<path class="s" d="M24 4.5V22.5H33.5Q31.5 12 24 4.5Z"/><path class="s" d="M22.4 8 13.6 22.5H21Q21.8 14 22.4 8Z"/>'
+      + '<path class="k" d="M24 11h3.4M24 16.4h6.4M21.6 14.6l-2.4.8"/><path class="s" d="M12.5 23.6H35.5L34 26.8H17Q13.8 26.8 12.5 23.6Z"/>'
+      + '<path class="g" d="M15 25.2H33.6"/>',
+    bold: '<path class="s" d="M24.6 5V22.4H34Q32 12.2 24.6 5Z"/><path class="s" d="M22.6 8.6 14.4 22.4H21.2Q21.9 14.2 22.6 8.6Z"/>'
+      + '<path class="s" d="M12.4 23.8H35.6L34 27H17Q13.8 27 12.4 23.8Z"/>',
+  }),
+  cruise: Object.freeze({
+    fine: '<circle class="s" cx="24" cy="16" r="10.6"/><path class="k" d="M24 6.6v2.2M24 23.2v2.2M14.6 16h2.2M31.2 16h2.2"/>'
+      + '<path class="g" d="M16.6 23.4 31.4 8.6"/><path class="nf" d="M24 9.4 26.2 16 24 22.6 21.8 16Z"/>',
+    bold: '<circle class="s" cx="24" cy="16" r="10.6"/><path class="n" d="M17 23 31 9"/><path class="nf" d="M24 9 26.6 16 24 23 21.4 16Z"/>',
+  }),
+  regatta: Object.freeze({
+    fine: '<path class="s" d="M24 5.4 17.4 22.4H30.6Z"/><path class="k" d="M20.2 15.2h7.6M21.6 11.6h4.8"/><path class="g" d="M18.6 19.2h10.8"/>'
+      + '<path class="w" d="M4.6 26.4h7M15 26.4h6M27 26.4h6M36.4 26.4h7"/>',
+    bold: '<path class="s" d="M24 5 17 22.6H31Z"/><path class="n" d="M19.4 17.4h9.2"/><path class="n" d="M4.6 26.6h7M15 26.6h6M27 26.6h6M36.4 26.6h7"/>',
+  }),
+});
+// an option's icon (a mode's, a craft's): the scene alone, no cartouche, cropped to its middle (the option row's cells are small)
+export const optionIcon = (art) => `<svg class="vg op" viewBox="4 3 40 26" aria-hidden="true"><g class="f">${art.fine ?? art.bold}</g>`
+  + `<g class="b">${art.bold ?? art.fine}</g></svg>`;
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // the glyph's own drawing, set in the cartouche's middle on its 24 px grid (no transform: the stroke keeps its weight)

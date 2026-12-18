@@ -115,7 +115,9 @@ export function installHomeScreen({ win = globalThis, doc = globalThis.document,
   let rec = store ? onLoad(read(), now()) : readRecord(null);
   if (store) write(rec);
 
-  win.addEventListener?.('beforeinstallprompt', (e) => { e.preventDefault?.(); deferred = e; });
+  // the browser's own prompt kept for our Install button only where we offer one (a phone, not launched from the Home Screen); elsewhere
+  // the event is left alone (a kept prompt never shown logs "Banner not shown" on every load)
+  win.addEventListener?.('beforeinstallprompt', (e) => { if (!phone() || standalone()) return; e.preventDefault?.(); deferred = e; });
   win.addEventListener?.('appinstalled', () => { deferred = null; hide(); });
 
   function hide() { if (!card) return; const c = card; card = null; c.classList.remove('on'); setTimeout(() => c.remove(), 320); }

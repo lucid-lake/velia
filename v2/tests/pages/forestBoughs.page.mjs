@@ -38,6 +38,7 @@
 // Run by `npm run test:pages:v2 -- forestBoughs` (LAKESHORE_BASE set), or node v2/tests/pages/forestBoughs.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
+import { SEEN } from './lib/harness.mjs';
 import { AIR_SCENES } from '../../living/airScene.js';
 import { DRAPE } from '../../terrain/photo.js';
 
@@ -189,7 +190,9 @@ async function photoOf(page, agl) {
 async function views(hour, list, { drape = true, layers = '' } = {}) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  const seen = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
+  // the first-visit cards seen and Free flight picked: the glider flies free air here at the page's hour (a course reloads the page to
+  // its start, at its own hour)
+  const seen = SEEN;
   await page.addInitScript((v) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(v)); } catch { /* blocked */ } }, seen);
   await page.goto(`${BASE}/?birth=${S.birth}&hour=${hour}&weather=fair&wind=2&wlook=clear&seed=1&birds=0${layers ? `&layers=${layers}` : ''}&headless=1`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });

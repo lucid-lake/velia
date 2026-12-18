@@ -40,7 +40,9 @@ async function open(opt, query = '?mode=sail&hour=15&seed=1&attract=0&chartgroun
 const boat = (page) => page.evaluate(() => { const s = window.__velia.boat.state; return { x: s.x, z: s.z }; });
 // the desktop panel (owner, 2026-11-18): a mode press selects, Set sail enters; the start is the float plan's third row
 const enter = (page, mode) => pickMode(page, mode);
-const startRow = (page) => page.evaluate(() => document.querySelector('#lk-load .lk-ledger [data-lr=place] .v')?.textContent.trim() ?? null);
+// the lit start tile's name (its words, not Tessie's mark's title)
+const startRow = (page) => page.evaluate(() => { const b = document.querySelector('#lk-load .lk-ledger [data-lr=place] [aria-checked=true] .nm b');
+  return b ? [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim() : null; });
 const voyage = (page) => page.evaluate(() => document.querySelector('#lk-load .lk-sum').innerText.replace(/\s+/g, ' ').replace(/^Lake and boat: /, '').trim());
 const ROW = { fannette: [210, 50], narrows: [800, -910], harbour: [12897.15, -552.81] };
 const near = (b, [x, z], m = 60) => Math.hypot(b.x - x, b.z - z) < m;
