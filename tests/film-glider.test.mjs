@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { GliderRig, fixedEye, ahead } from '../tools/film/gliderCam.mjs';
+import { GliderRig, HeadRig, fixedEye, ahead } from '../tools/film/gliderCam.mjs';
+import { filmHead } from '../v2/living/gliderPlayer.js';
 import { takeQuery, takeFrames, cleanCss, KEEP, frameSize, prerollRuns } from '../tools/film/glider-shot.mjs';
 
 const DT = 1 / 60, DEG = Math.PI / 180;
@@ -100,7 +101,8 @@ test('the film\'s 18 shots, each one a file: numbered 1 to 18, a game view by it
     // the clocks pinned past the Launch's load; a course in the game's own light is the course's from its countdown instead
     if (s.light === 'default') assert.ok(s.course && s.start === 'course', `${s.name}: the game's light on a course from its start`);
     else assert.ok(s.pin >= 20, `${s.name}: the clocks pinned past the Launch's load`);
-    assert.ok(s.clean === true || s.clean?.keep?.every((k) => KEEP[k]), `${s.name}: a clean frame`);
+    if (s.clean === false) assert.ok(s.shot == null && s.view && !s.camera && s.pilot?.length, `${s.name}: unnumbered gameplay with real controls`);
+    else assert.ok(s.clean === true || s.clean?.keep?.every((k) => KEEP[k]), `${s.name}: a clean frame`);
     if (!s.course && s.start === 'ready') assert.ok(s.place && (s.place.x != null || s.place.column != null || s.place.cloud != null), `${s.name}: a free flight placed in the world`);
     if (s.marks === false) assert.ok(s.course, `${s.name}: marks are a course's`);
     for (const e of s.inputs ?? []) assert.ok(Number.isFinite(e.t) && e.t < s.duration, `${s.name}: an input inside the take`);
@@ -165,4 +167,35 @@ test('the overlays: a caption is spaced caps, cream on a navy plate; the title c
   assert.equal(fadeFilter(TIMING.caption), 'format=rgba,fade=t=in:st=0:d=0.2:alpha=1,fade=t=out:st=1.84:d=0.16:alpha=1');
   assert.equal(fadeFilter(TIMING.title), 'format=rgba,fade=t=in:st=0:d=0.4:alpha=1');
   assert.throws(() => overlayHtml('card', {}, [1, 1]), /unknown kind/);
+});
+
+test('a pilot\'s head: slow and small, it looks into the turn before the bank, holds part of the bank back and settles after', () => {
+  // a left bank of 12 deg rolled in over 6.8-7.2 s, held, rolled out over 8.0-8.4 s; the head looks 4 deg left from 6.6 s
+  const bankAt = (t) => -12 * Math.min(1, Math.max(0, Math.min((t - 6.8) / 0.4, (8.4 - t) / 0.4))) * DEG;
+  const head = { lead: [{ t: 6, yaw: 0, stop: true }, { t: 6.6, yaw: -4, stop: true }, { t: 8, yaw: -4 }, { t: 8.9, yaw: 0, stop: true }], follow: 0.2 };
+  const run = () => { const r = new HeadRig(head, 0), out = []; for (let i = 0; i <= 600; i++) { const t = i * DT; out.push(r.pose({ ...craftAt(t), vy: -1 + 1.2 * Math.cos(3 * t), bank: bankAt(t) }, i ? DT : 0).head); } return out; };
+  const a = run();
+  assert.deepEqual(a, run(), 'the same flight, the same head');
+  for (let i = 1; i < a.length; i++) {
+    assert.ok(Math.abs(a[i].yaw - a[i - 1].yaw) < 0.2 && Math.abs(a[i].pitch - a[i - 1].pitch) < 0.05 && Math.abs(a[i].roll - a[i - 1].roll) < 0.12, `frame ${i}: no jolt`);
+    assert.ok(Math.abs(a[i].up - a[i - 1].up) < 0.004 && Math.abs(a[i].right - a[i - 1].right) < 0.002, `frame ${i}: no jolt in place`);
+  }
+  for (const h of a) assert.ok(Math.abs(h.pitch) < 1 && Math.abs(h.right) < 0.03 && Math.abs(h.up) < 0.05 && Math.abs(h.fwd) < 0.02);
+  const at = (t) => a[Math.round(t * 60)];
+  assert.ok(at(6.8).yaw < -3.2, `looking into the turn before the wing rolls (${at(6.8).yaw})`);
+  assert.ok(Math.abs(at(5).yaw) < 0.8 && Math.abs(at(10).yaw) < 0.8, 'straight ahead before and after');
+  assert.ok(at(7.1).roll < at(7.9).roll, 'the head lags the roll in');
+  assert.ok(at(7.9).roll > 1.8 && at(7.9).roll < 3.2, `holding about a fifth of the bank back (${at(7.9).roll})`);
+  assert.ok(Math.min(...a.slice(504, 600).map((h) => h.roll)) < -0.05, 'it settles a little past level on the roll out');
+  assert.ok(Math.abs(at(10).roll) < 0.5, 'and level again');
+});
+
+test('a head on the eye: nothing moves it nowhere; yaw, pitch and roll turn the lens about itself', () => {
+  const eye = { pos: [0, 10, 0], target: [0, 10, -20], up: [0, 1, 0], fov: 40, near: 0.1 }, near = (a, b) => a.every((v, j) => Math.abs(v - b[j]) < 1e-9);
+  const z = filmHead(eye, {});
+  assert.ok(near(z.pos, eye.pos) && near(z.target, eye.target) && near(z.up, eye.up) && z.fov === 40 && z.near === 0.1);
+  assert.ok(near(filmHead(eye, { yaw: 90 }).target, [20, 10, 0]), 'yaw + right');
+  assert.ok(near(filmHead(eye, { pitch: 90 }).target, [0, 30, 0]), 'pitch + up');
+  assert.ok(near(filmHead(eye, { roll: 90 }).up, [1, 0, 0]), 'roll + the right side down');
+  assert.ok(near(filmHead(eye, { right: 1, up: 0.5, fwd: 2 }).pos, [1, 10.5, -2]), 'moved in its own frame');
 });

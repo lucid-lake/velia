@@ -183,6 +183,15 @@ def hang():
     for s in (1, -1):
         t = top(s); block(Fr, [s * 0.035, (t[1] + H['keelY'] - 0.05) / 2, t[2]], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.006, 0.035, 0.03], 'fitting')
         bolt(Fr, [s * 0.041, (t[1] + H['keelY'] - 0.05) / 2, t[2]], [s, 0, 0], 0.008, 0.006, 'fitting')
+        # Stainless clevis pin, keeper and collar at the lower side-wire anchor.
+        b = base(s)
+        pin = add(b, [s * 0.044, 0.009, 0])
+        tube(Fr, add(pin, [-s * 0.014, 0, 0]), add(pin, [s * 0.012, 0, 0]), 0.007, 8, 'fitting', cap1=True)
+        torus(Fr, add(pin, [s * 0.008, 0.012, 0]), [0, 0, 1], 0.012, 0.0015, 10, 4, 'fitting')
+        # The moulded end of the bar wraps a short way onto the foil.
+        for d in (0.058, 0.081):
+            a = add(b, [-s * d, 0, 0])
+            streamlined(Fr, a, add(a, [-s * 0.009, 0, 0]), [q + 0.002 for q in F['bt']], 12, 'fitting')
     parts[('near', 'frame')] = Fr
     # ── near: the nose cone and the keel pocket, cloth bodies ──
     Cl = Part()
@@ -351,6 +360,8 @@ def para():
                 strap(P, [[sg * 0.19, -0.10, 0.10], [sg * 0.2, 0.08, 0.06], cara(sg)], 0.04, 0.006, 'strap', lambda p, i: [sg, 0, 0])
                 o = cara(sg); ring = [[o[0], o[1] + 0.045 * math.sin(2 * math.pi * i / 10), o[2] + 0.025 * math.cos(2 * math.pi * i / 10)] for i in range(11)]
                 for i in range(10): tube(P, ring[i], ring[i + 1], 0.005, 6, 'fitting')
+                # Sleeve on the forward gate. Follow the chord of the two adjoining links.
+                tube(P, ring[4], ring[6], 0.009, 8, 'fitting')
             else:
                 tp = spine(0.47, 0.10); tp[0] = sg * 0.11; sh = [sg * 0.17, 0.46, 0.0]
                 tube(P, tp, sh, 0.014, 4, 'strap'); tube(P, sh, cara(sg), 0.014, 4, 'strap'); tube(P, [sg * 0.19, -0.10, 0.10], cara(sg), 0.013, 4, 'strap')

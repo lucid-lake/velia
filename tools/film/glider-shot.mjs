@@ -16,6 +16,7 @@
 //     "start": "stand" | "aloft" | "winch" | "course" | "ready",   what the take waits for after the Launch (a course: its countdown;
 //                                               ready: standing, lined up or aloft, for a take that places its craft)
 //     "view": "chase" | "eye" | "tip" | "side" | "front",   the game's own view, set before the take (its dip is off camera)
+//     "head": { "lead": [...], "follow": 0.2, "sway": 1, "bob": 1 },   a pilot's head on the game's own eye (the "eye" view), never with a "camera" (gliderCam.mjs HeadRig)
 //     "place": { "x", "y" | "agl", "z", "headingDeg", "bankDeg" } | { "ahead", "right", "agl", "turnDeg" },   the craft put at a world pose, or off its own
 //              | { "column": m, "y", … } | { "cloud": m, "y", … }   or that far east of the launch's thermal column at height y, or of
 //                                               the nearest full cumulus's centre (the air's places are not the same on every run)
