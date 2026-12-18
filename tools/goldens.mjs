@@ -3,6 +3,7 @@
 //   npm run goldens -- --only glare,dusk  # a subset
 //   npm run goldens -- --bless <name|all> # write new references (the owner must have OK'd the look first)
 //   npm run goldens -- --twice            # determinism check: capture every frame twice, compare the two (no golden involved)
+//   npm run goldens -- --twice --references  # also compare both captures to the reviewed image (release gate)
 //   npm run goldens -- --reverse          # the frames in the opposite order (with or without --twice: run order must not matter)
 // Output under renders/goldens/: <name>.png (now), <name>.diff.png, failures-sheet.png (before | now | diff per failed frame),
 // references-sheet.png (all references, after a bless). The sheet's strip colours: grey = before, green = now, red = diff.
@@ -159,14 +160,17 @@ try {
     const a = await shot(twice ? '.run1' : '');
     if (a.errors.length) { errs.push([f.name, a.errors]); console.log(`  WARN ${f.name}: ${a.errors.length} page error(s): ${a.errors.slice(0, 2).join(' | ')}`); }
     if (!a.path) { failed++; console.log(`  FAIL ${f.name}: not shot  [${((Date.now() - t1) / 1000).toFixed(0)} s]`); continue; }
+    const shots = [a];
     if (twice) {
       const b = await shot('.run2');
       if (b.errors.length) errs.push([`${f.name} (run 2)`, b.errors]);
       if (!b.path) { failed++; console.log(`  FAIL ${f.name}: run 2 not shot`); continue; }
       const r = compare(read(a.path), read(b.path), resolve(OUT, `${f.name}.twice.diff.png`));
-      const ok = r.pct <= 0.1; if (!ok) failed++;
+      const ok = r.pct <= 0.1 && !a.errors.length && !b.errors.length; if (!ok) failed++;
       console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${f.name}: run1 vs run2 ${r.n} px (${r.pct.toFixed(4)} %)  [${((Date.now() - t1) / 1000).toFixed(0)} s]`);
-      continue;
+      // Determinism alone cannot certify the intended look.
+      if (opt('references') !== true || bless) continue;
+      shots.push(b);
     }
     const gp = resolve(ROOT, GOLD, `${f.name}.png`);
     if (bless) {
@@ -178,11 +182,15 @@ try {
     // a new frame waiting on the owner's eyes (frames.json "pending": true): captured for review, not a failure until blessed
     if (!existsSync(gp) && f.pending) { console.log(`  pend ${f.name}: no reference yet, the capture is ${a.path} (bless after the owner OK, then drop "pending")`); continue; }
     if (!existsSync(gp)) { console.log(`  FAIL ${f.name}: no reference (run --bless ${f.name} after the owner OK)`); failed++; continue; }
-    const g = read(gp), n = read(a.path);
-    const r = compare(g, n, resolve(OUT, `${f.name}.diff.png`));
-    const tol = f.tolerance ?? 0.1, ok = r.pct <= tol && !a.errors.length;
-    if (!ok) { failed++; fails.push({ f, g, n, d: r.diff }); }
-    console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${f.name}: ${r.n} px differ (${r.pct.toFixed(3)} %), tolerance ${tol} %${a.errors.length ? `, ${a.errors.length} page error(s)` : ''}  [${((Date.now() - t1) / 1000).toFixed(0)} s]`);
+    const g = read(gp);
+    for (const [i, shotResult] of shots.entries()) {
+      const tag = twice ? `.run${i + 1}` : '';
+      const n = read(shotResult.path);
+      const r = compare(g, n, resolve(OUT, `${f.name}${tag}.diff.png`));
+      const tol = f.tolerance ?? 0.1, ok = r.pct <= tol && !shotResult.errors.length;
+      if (!ok) { failed++; fails.push({ f, g, n, d: r.diff }); }
+      console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${f.name}${tag}: ${r.n} px differ (${r.pct.toFixed(3)} %), tolerance ${tol} %${shotResult.errors.length ? `, ${shotResult.errors.length} page error(s)` : ''}  [${((Date.now() - t1) / 1000).toFixed(0)} s]`);
+    }
   }
   if (bless) {
     const refs = CFG.frames.filter((f) => existsSync(resolve(ROOT, GOLD, `${f.name}.png`))).map((f) => half(read(resolve(ROOT, GOLD, `${f.name}.png`))));

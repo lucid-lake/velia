@@ -35,3 +35,16 @@ test('two workers drain the queue, preserve order and carry failures through', a
   assert.deepEqual(seen, ['a', 'b', 'c', 'd']);
   assert.deepEqual(results, ['a', 'FAIL', 'c', 'd']);
 });
+
+test('time-sensitive pages finish alone before shared GPU work begins', async () => {
+  const order = [];
+  const inputs = ['a', 'msaaLive.page.mjs', 'b', 'loadingFeel.page.mjs'];
+  const out = await runQueue(inputs, 2, async name => {
+    order.push(name);
+    await new Promise(ok => setImmediate(ok));
+    order.push('end ' + name);
+    return name;
+  });
+  assert.deepEqual(order.slice(0, 4), ['msaaLive.page.mjs', 'end msaaLive.page.mjs', 'loadingFeel.page.mjs', 'end loadingFeel.page.mjs']);
+  assert.deepEqual(out, inputs);
+});
