@@ -11,8 +11,8 @@
 //             rider leaning with her, a rooster tail of spray off the pump (roosterTail: droplets for the splash system); her loop stays
 //             off the swimmers' beaches (80 m off the shore, 4 m of water, the weave included).
 // Where each is when a page opens comes from the day's clock and the seed (a seeded offset run at her mean speed), so a reload at the
-// same ?hour and ?seed finds them in the same places. A first birth in the region (Ski Run) shifts the runabout that comes nearest and
-// the jet ski once so each passes in view within a minute (birthS: cheat on when, never on motion). Power gives way: each keeps clear
+// same ?hour and ?seed finds them in the same places. At a sailing start, phase at most one runabout and
+// one ski for a pass along the reach. They steer their own routes from then on. Power gives way: each keeps clear
 // of the player, the paddle-wheeler (she has right of way), the sailboats (power gives way to sail) and the kayakers: an evasion turn
 // (busyLake.js evadeHeading, no no-go cone for an engine) and a slow-down when a pass would still be close, never into shoal water
 // or a pier. The player meets a soft hull (two circles each: v2/sim/channelMarks.js createMarkBodies). Each is out in her cast row's
@@ -58,8 +58,11 @@ export const POWER = Object.freeze({
   sharpDeg: 55, sharpAheadM: 70, sharpKn: 12,   // a turn of more than sharpDeg in the next sharpAheadM: down to sharpKn
   avoid: Object.freeze({ everyS: 0.25, aheadS: 20, rangeM: 450, playerM: 60, paddleM: 75, boatM: 40, kayakM: 45, holdS: 4, stepDeg: 10, maxDeg: 80, noGoDeg: -1, slowS: 10 }),
   clear: Object.freeze({ depthM: 3.0, pierM: 30, lookM: [20, 60, 110] }),
-  // the first birth: a pass within nearM of the player's reach within withinS (at every speed he may make), at least minM off at the start
-  birth: Object.freeze({ withinS: 90, nearM: 450, minM: 250, closeM: 80, speeds: Object.freeze([2, 3.25, 4.5]), stepM: 40, probeS: 5 }),
+  // One-time phase on the existing route. Leave space at launch and between passes.
+  birth: Object.freeze({
+    withinS: 90, nearM: 215, minM: 250, closeM: 80, speeds: Object.freeze([2, 3.25, 4.5]), stepM: 35, probeS: 5,
+    boldShare: 0.18, crossingM: 38, passM: 110, viewM: 260, viewS: 10,
+  }),
   // Tessie: a runabout knocked down heels to peakDeg over upS, cut engine, righted over rightS, idles holdS; the jet ski's rider ducks duckS
   knock: Object.freeze({ peakDeg: 38, upS: 0.5, rightS: 3.5, holdS: 6 }), duckS: 2.2,
   // a runabout is rocked: heel to rockDeg, engine stopped, a drift, then
@@ -113,22 +116,63 @@ export function wayOut(row, c) {
 // a day boat's way in to her anchor (her row's route, the region's edge first, the anchor last) and out again, on past the edge
 export function wayIn(row) { const pts = (row.route ?? []).map((e) => (Array.isArray(e) ? e : e.at)); return openPath([...pts, row.anchor]); }
 
-// the first birth: s along her loop such that she passes within nearM of the player's reach at every speed within withinS, closing at
-// least closeM, at least minM off at the start; the seed picks among those (null: none passes)
-export function birthS(row, loop, birth, { seed = 1, K = POWER } = {}) {
-  const B = K.birth, h = (birth.headingDeg ?? 0) * DEG, sx = Math.sin(h), sz = -Math.cos(h), u = meanKn(row) * KN * 0.85, ok = [];
+// Score legal starting points once. Prefer a visible approach ahead of the
+// bow, with room to pass even if the skipper holds the initial course.
+// The seeded windows separate the ski and launch. No live player tracking.
+export function birthS(row, loop, birth, { seed = 1, K = POWER, knots = meanKn(row), bold = false, early = false } = {}) {
+  const B = K.birth, h = (birth.headingDeg ?? 0) * DEG, sx = Math.sin(h), sz = -Math.cos(h);
+  const ski = row.kind === 'jetski';
+  const offset = ski ? (bold ? 46 : 25) : (bold ? 72 : 54);
+  const targetS = (early ? 26 : offset) + 16 * hash01(seed, strHash(row.id) + 99);
+  const u = knots * KN;
+  let best = Infinity, phase = null;
   for (let s = 0; s < loop.length; s += B.stepM) {
     const p0 = aimAt(row, loop, s), d0 = Math.hypot(p0.x - birth.x, p0.z - birth.z);
-    if (d0 < B.minM) continue;
-    let hi = 0;
-    for (const w of B.speeds) {
-      let dmin = Infinity;
-      for (let t = B.probeS; t <= B.withinS; t += B.probeS) { const p = aimAt(row, loop, s + u * t), d = Math.hypot(p.x - birth.x - sx * w * t, p.z - birth.z - sz * w * t); if (d <= d0 - B.closeM) dmin = Math.min(dmin, d); }
-      hi = Math.max(hi, dmin);
+    if (d0 < B.minM || d0 > u * B.withinS + B.nearM) continue;
+    let worst = 0;
+    for (const speed of B.speeds) {
+      let nearest = Infinity, when = 0, ahead = 0;
+      for (let t = B.probeS; t <= B.withinS; t += B.probeS) {
+        const p = aimAt(row, loop, s + u * t);
+        const x = p.x - birth.x - sx * speed * t, z = p.z - birth.z - sz * speed * t;
+        const d = Math.hypot(x, z);
+        if (d < nearest) { nearest = d; when = t; }
+        if (d < B.viewM && x * sx + z * sz > 0.72 * d) ahead += B.probeS;
+      }
+      if (nearest > B.nearM || nearest > d0 - B.closeM) { worst = Infinity; break; }
+      // In metres of score, missing the view costs twice as much per second
+      // as being early or late. Score the least favourable sailing speed.
+      const miss = Math.abs(nearest - (bold ? B.crossingM : B.passM));
+      const score = (bold ? 1.6 : 1) * miss + 3 * Math.abs(when - targetS) + 6 * Math.max(0, B.viewS - ahead);
+      worst = Math.max(worst, score);
+      if (worst >= best) break;
     }
-    if (hi <= B.nearM) ok.push(s);
+    if (worst < best) { best = worst; phase = s; }
   }
-  return ok.length ? ok[Math.min(ok.length - 1, Math.floor(hash01(seed, strHash(row.id) + 99) * ok.length))] : null;
+  return phase;
+}
+
+const ESCAPE_TURNS = [0, 35, -35, 70, -70, 105, -105];
+const ESCAPE_THROTTLES = [1, 0.1];
+
+// evadeHeading tests straight courses. At close range a planing hull can
+// take several seconds to reach one. Check the turn it can actually make,
+// including the risk of braking to a stop in front of the player.
+function turnGap(b, heading, speed, traffic) {
+  const dt = 0.5, C = b.C, rate = C.yawFast * DEG;
+  let x = b.x, z = b.z, v = b.v, h = b.heading, yaw = b.yawRate, gap = Infinity;
+  for (let i = 1; i <= 20; i++) {
+    v += Math.max(-C.decel * dt, Math.min(C.accel * dt, speed - v));
+    const want = Math.max(-rate, Math.min(rate, wrap(heading - h) * 1.6));
+    yaw += (want - yaw) * 0.75;
+    h += yaw * dt;
+    x += Math.sin(h) * v * dt; z -= Math.cos(h) * v * dt;
+    for (const o of traffic) {
+      const d = (o.u ?? 0) * i * dt;
+      gap = Math.min(gap, Math.hypot(x - o.x - Math.sin(o.heading) * d, z - o.z + Math.cos(o.heading) * d) / o.m);
+    }
+  }
+  return gap;
 }
 
 // the rooster tail (the jet ski): droplets thrown aft and up off her pump this step, by her speed; spawn(x, y, z, vx, vy, vz, size,
@@ -170,12 +214,17 @@ export function createPowerTraffic({ rows = [], cast = castOf(CURRENT_WATERS), s
     const b = { id: row.id, kind: row.kind, row, C, loop, i, s: 0, x: 0, z: 0, heading: 0, v: 0, yawRate: 0, heel: 0, trim: 0, plane: 0, phase: anchor ? 'away' : 'home', anchor, home: c?.home ?? null, homeReal,
       way, inPath, path: null, joinS: way?.joinS ?? 0, toJoin: false, swing: { theta: null, heading: 0 },
       lap: 0, lapKn: null, live: false, docked: false, life: lives.get(row.id) ?? null, evade: null, evadeUntil: -1, avoidT: (i * 0.07) % K.avoid.everyS, slowK: 1, knockT: null, knockSide: 0, knockRule: 'knock', idleOff: false, duckT: null, duck: 0,
-      trail: [], trailT: 0, piers: nearPiers(loop ?? routeLoop((row.route ?? []).map((e) => ({ at: Array.isArray(e) ? e : e.at, fast: false })).concat([{ at: anchor ?? [0, 0], fast: false }]))), bodies: null, circles: null, born: false };
+      trail: [], trailT: 0, piers: nearPiers(loop ?? routeLoop((row.route ?? []).map((e) => ({ at: Array.isArray(e) ? e : e.at, fast: false })).concat([{ at: anchor ?? [0, 0], fast: false }]))), bodies: null, circles: null, born: false, boldLeft: 0 };
     b.lapKn = row.kn ? row.kn[0] + (row.kn[1] - row.kn[0]) * hash01(seed, strHash(row.id) + 1) : 18;
     b.circles = C.hull.map(([f, r], k) => ({ id: `${row.id}:${k}`, f, x: 0, z: 0, r, mass: C.circleKg }));
     b.bodies = createMarkBodies(b.circles, { onBump, rode: { period: 4, tau: 1.2, maxOff: 0.4 } });
     return b;
   });
+  // One rider or driver at most takes a tighter crossing on the first reach.
+  // Pick once, independent of frame rate, and never redirect anyone to chase.
+  const placed = new Set();
+  const draw = hash01(seed, 997);
+  const boldKind = draw < K.birth.boldShare ? 'jetski' : draw < 2 * K.birth.boldShare ? 'power' : null;
   // the first look: each where the clock has her, at most the tier's count out (table order: the jet ski and the near runabout first)
   { let n = 0; for (const b of boats) { placeAtClock(b, hour, true); if (!b.anchor && b.live && ++n > cap) setPhase(b, 'home'); } }
   // her place at the clock (a page opening, or the clock moved while nobody saw her)
@@ -193,14 +242,27 @@ export function createPowerTraffic({ rows = [], cast = castOf(CURRENT_WATERS), s
     const tr = b.way ? b.way.path.length / slowV(b) : 0;
     if (b.way && tIn < tr && !(first && birth)) { setPhase(b, 'out', b.way.path, tIn * slowV(b)); return; }
     let s = clockS(b.row, b.loop, seed, hr);
-    // a first birth in her region: the jet ski and the runabout whose loop comes nearest pass in view within a minute
-    const bs = first && birth ? birthS(b.row, b.loop, birth, { seed, K }) : null;
-    if (bs != null) { s = bs; b.born = true; stats.births++; }
-    else if (b.way && first && birth && tIn < tr) { setPhase(b, 'out', b.way.path, tIn * slowV(b)); return; }
+    if (first && birth && (b.kind === 'jetski' || b.row.kn?.[0] > K.power.slowKn)) {
+      const bold = b.kind === boldKind, early = b.kind === 'power' && boldKind === 'jetski';
+      const pass = placed.has(b.kind) ? null : birthS(b.row, b.loop, birth, { seed, K, knots: b.lapKn, bold, early });
+      if (pass != null) {
+        s = pass; b.born = true; stats.births++; placed.add(b.kind);
+        b.boldLeft = bold ? K.birth.withinS : 0;
+      } else {
+        // A second launch stays on its clock unless it would start too close.
+        for (let back = 0; back < b.loop.length; back += K.birth.stepM) {
+          const p = aimAt(b.row, b.loop, s);
+          if (Math.hypot(p.x - birth.x, p.z - birth.z) >= K.birth.minM) break;
+          s = (s - K.birth.stepM + b.loop.length) % b.loop.length;
+        }
+      }
+    }
+    if (!b.born && b.way && first && birth && tIn < tr) { setPhase(b, 'out', b.way.path, tIn * slowV(b)); return; }
     setPhase(b, 'loop', null, s);
   }
   // keep: a craft already under way changes phase where she is (her way meets her loop, she turns for home): no jump
   function setPhase(b, phase, path = null, s = 0, keep = false) {
+    if (phase !== 'loop') b.boldLeft = 0;
     b.phase = phase; b.path = path; b.s = s; b.toJoin = false; b.evade = null;
     if (keep) { b.live = true; b.docked = false; return; }
     if (phase === 'home') {
@@ -292,6 +354,7 @@ export function createPowerTraffic({ rows = [], cast = castOf(CURRENT_WATERS), s
   }
   function step(b, dt, S, othersNow, t, windFromDeg) {
     const C = b.C, st = b;
+    if (b.boldLeft > 0) b.boldLeft = Math.max(0, b.boldLeft - dt);
     // Tessie's knockdown (a runabout): heeled hard, the engine cut, righted, a few seconds at idle
     if (b.knockT != null) {
       b.knockT += dt; const rocked = b.knockRule !== 'knock', k = rocked ? { ...K.rock, peakDeg: K.rock.rockDeg } : K.knock, u = b.knockT;
@@ -309,7 +372,14 @@ export function createPowerTraffic({ rows = [], cast = castOf(CURRENT_WATERS), s
     if (b.avoidT <= 0) {
       b.avoidT = K.avoid.everyS; threats.length = 0;
       const A = K.avoid, near = (o) => Math.abs(o.x - b.x) < A.rangeM && Math.abs(o.z - b.z) < A.rangeM;
-      if (S && near(S)) threats.push({ x: S.x, z: S.z, heading: S.heading ?? 0, u: Math.max(0, S.u ?? 0), m: A.playerM });
+      if (S && near(S)) {
+        // Only accept a smaller gap on a fast, transverse pass ahead of a
+        // moving sloop. A turn into traffic restores the normal give-way rule.
+        const h = S.heading ?? 0, u = Math.max(0, S.u ?? 0);
+        const crossing = b.boldLeft > 0 && b.v > 5 && u > 1 && Math.abs(S.yawRate ?? 0) < 0.05
+          && Math.abs(Math.sin(b.heading - h)) > 0.55 && (b.x - S.x) * Math.sin(h) - (b.z - S.z) * Math.cos(h) > 0;
+        threats.push({ x: S.x, z: S.z, heading: h, u, m: crossing ? K.birth.crossingM : A.playerM });
+      }
       // the moored hulls, the balls and a craft at anchor are what she threads past on her way to and from her own berth: kept clear on her loop
       for (const o of othersNow) if (near(o) && !(onPath(b) && o.u === 0)) threats.push(o);
       for (const o of boats) if (o !== b && o.live && near(o) && (o.i < b.i || o.phase === 'anchored') && !(onPath(b) && o.phase === 'anchored')) threats.push({ x: o.x, z: o.z, heading: o.heading, u: o.v, m: A.boatM, boat: true });   // the later in the list gives way
@@ -324,6 +394,25 @@ export function createPowerTraffic({ rows = [], cast = castOf(CURRENT_WATERS), s
         const tc = vv < 1e-6 ? 0 : Math.max(0, Math.min(A.slowS, -(px * vx + pz * vz) / vv)), d = Math.hypot(px + vx * tc, pz + vz * tc), dNow = Math.hypot(px, pz);
         if (d < o.m && tc < A.slowS) k = Math.min(k, Math.max(0.08, (d / o.m) * (tc / A.slowS) + 0.15));
         if (dNow < o.m * 0.9) k = Math.min(k, Math.max(0.05, dNow / o.m - 0.4));
+      }
+      if (S && !onPath(b) && Math.hypot(b.x - S.x, b.z - S.z) < 170 && b.v > 0.5) {
+        const course = b.evade ?? want, v = wantV(b);
+        let best = turnGap(b, course, v * k, threats);
+        if (best < 0.85) {
+          // Prefer maintaining speed if the turn already clears every hull.
+          const clear = clearOf(b);
+          for (const turn of ESCAPE_TURNS) {
+            if (best >= 0.95) break;
+            const dir = b.heading + turn * DEG;
+            if (!clear(dir, 0, b)) continue;
+            for (const throttle of ESCAPE_THROTTLES) {
+              const margin = Math.min(1, turnGap(b, dir, v * throttle, threats));
+              if (margin > best + 0.05) {
+                best = margin; b.evade = dir; b.evadeUntil = t + A.everyS; k = throttle;
+              }
+            }
+          }
+        }
       }
       if (k < 1 && b.slowK >= 1) stats.slows++;
       b.slowK = k;

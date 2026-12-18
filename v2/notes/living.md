@@ -270,9 +270,13 @@ fleet's step ≈ 0.1 ms a frame (node, 6 kayaks), the plan 22–56 ms once when 
   speed, rolled up to 14° into the curves, her rider leaning 0.6 × that more (the vertex shader); a rooster tail off the pump (up to
   240 droplets a second through the splash system, living/kayaks-splash.js, its own `craft-spray` pipeline; none on a phone). Her loop
   with the weave stays 80 m off the shore in 4 m of water (busy-lake.test.mjs). The runabouts: 16–23 kn and 15–22 kn.
-- Made only for a start in South Lake (ctx.levelKey 'south-lake'): a bay start makes no sim, no pipeline. Where each is: a seeded
-  offset run at her mean speed since midnight (?hour and ?seed). A first birth at Ski Run shifts the jet ski and the runabout past
-  Ski Run once so each passes within 450 m in the first 90 s.
+- At Ski Run, Zephyr Cove and Tahoe City, choose a starting point on the published loop for up to one active jet ski
+  and one fast runabout. Score the first 90 seconds at three sailing speeds, favouring time ahead in view and staggered
+  passes within 215 m. Start at least 250 m away. Other launches keep their seeded clock unless too close at launch.
+  Once moving they follow the route, even if the player changes course.
+- A seed gives the ski or the runabout an 18% chance each (mutually exclusive) of a closer crossing. Only a fast crossing
+  ahead of a moving, steady sloop during those 90 seconds can use a 38 m margin. At close range, forecast ten seconds
+  of turning and braking to avoid stalling in the sloop's path.
 - Power gives way: to the player (60 m), the paddle-wheeler (75 m), the sailboats (40 m; rule 18), the kayakers (45 m) and the boat
   earlier in the list: busyLake.js evadeHeading with no no-go cone (starboard first), plus a slow-down when a pass would still be close;
   never into water under 3 m or within 30 m of a pier. A soft hull for the player (two circles each). Out in their cast rows' hours
