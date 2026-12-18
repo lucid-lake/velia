@@ -116,8 +116,16 @@ test('the sailplane\'s marks on the white gelcoat: the navy band round each wing
   assert.equal(mark({ x: 0, y: lineY, z: BODY.noseZ + 0.1 }, false, false, 0), 0, 'the nose white');
   assert.equal(mark({ x: 0, y: lineY, z: 3 }, false, true, 0), 0, 'none on the tail');
   // the skin's colour where a mark is whole, and the fuselage in the wing's mirror at the root: the navy
-  const env = { gap: 0, bugs: 0, belly: 0, ink: 0, tape: 0, sailMarks: () => 1, v: {}, wing: false, tail: false, au: 0, aa: 0 };
+  const env = { gap: 0, bugs: 0, belly: 0, ink: 0, tape: 0, sailMarks: () => 1, v: {}, wing: false, tail: false, au: 0, aa: 0.8, spanPixel: 0.02 };
   const skin = rgb((v) => wgslScope(W, 'let ink = select(0.0, sailLetters').lets(['paint'], { ...env, vec3f: v }).paint);
+  // At a grazing angle only the wing bands use the narrower span footprint.
+  for (const wing of [false, true]) {
+    const sailMarks = (lp, w, tail, au, width) => {
+      assert.equal(width, wing ? env.spanPixel : env.aa);
+      return 1;
+    };
+    wgslScope(W, 'let ink = select(0.0, sailLetters').lets(['paint'], { ...env, wing, sailMarks, vec3f: (x) => x });
+  }
   const mirror = rgb((v) => wgslScope(W, 'fn sailFuseMirror(').expr('let white = ', { sailMarks: () => 1, q: {}, lit: 1, vec3f: v }));
   for (const [k, c] of [['the marked skin', skin], ['the mirrored line', mirror]]) {
     assert.deepEqual(c.map((x) => +x.toFixed(4)), DYE.navy.map((x) => +x.toFixed(4)), `${k} navy`); inPalette(c, k);
