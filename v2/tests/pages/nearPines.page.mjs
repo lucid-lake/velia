@@ -16,6 +16,7 @@
 // Run by `npm run test:pages:v2 -- nearPines` (LAKESHORE_BASE set), or node v2/tests/pages/nearPines.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
+import { SEEN } from './lib/harness.mjs';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -52,7 +53,9 @@ const browser = await chromium.launch({ executablePath: CHROME, headless: true, 
 async function frames(tag, extra = '', drop = false, hour = 15) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-  const seen = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
+  // the first-visit cards seen and Free flight picked: the glider flies free air here at the page's hour (a course reloads the page to
+  // its start, at its own hour)
+  const seen = SEEN;
   await page.addInitScript((v) => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify(v)); } catch { /* blocked */ } }, seen);
   await page.goto(`${BASE}/?birth=zephyr-cove&hour=${hour}&weather=fair&wind=2&wlook=clear&seed=1&birds=0&attract=0${extra}&headless=1`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
