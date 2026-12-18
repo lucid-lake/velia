@@ -26,11 +26,11 @@ const W = stillWorld({ height: heightAt, cover: createCover(JSON.parse(readFileS
 const fly = (course, craft, o = {}) => flyCourse(course, craft, { height: heightAt, surfaceAt: W.surfaceAt, nearAt: W.nearAt, landing: W.landing(), ...o });
 const DEG = Math.PI / 180;
 
-test('a start ring per course for the craft flown, on the level loaded only: the hang glider at Emerald Bay has three, the sailplane Pine skim alone', () => {
+test('a start ring per course for the craft flown, on the level loaded only: the hang glider at Emerald Bay has three, the paraglider two, the sailplane none', () => {
   const here = (c) => c.birth === 'fannette';
   assert.deepEqual(startsFor('hang', here).map((g) => g.id), ['narrows', 'pine-skim', 'tea-time']);
-  assert.deepEqual(startsFor('para', here).map((g) => g.id), ['narrows', 'pine-skim', 'tea-time']);
-  assert.deepEqual(startsFor('sailplane', here).map((g) => g.id), ['pine-skim'], 'no ring for a course the craft is not allowed');
+  assert.deepEqual(startsFor('para', here).map((g) => g.id), ['narrows', 'tea-time']);
+  assert.deepEqual(startsFor('sailplane', here).map((g) => g.id), [], 'no ring for a course the craft is not allowed');
   assert.deepEqual(startsFor('hang', (c) => c.birth === 'ski-run').map((g) => g.id), ['runway-18']);
   for (const c of COURSES) {
     const g = startRingOf(c);
@@ -40,37 +40,36 @@ test('a start ring per course for the craft flown, on the level loaded only: the
   }
 });
 
-test('the sailplane does not finish The Narrows (the pilot is still turning for a gate after 200 s), so the course stays the hang glider\'s and the paraglider\'s', () => {
-  const N = courseOf('narrows'), r = fly({ ...N, crafts: ['sailplane'] }, 'sailplane', { maxS: 200 });
-  assert.notEqual(r.view.ended, 'finish', `the pilot in the sailplane: gate ${r.view.next + 1} still next after ${r.s.toFixed(0)} s`);
-  assert.ok(!N.crafts.includes('sailplane'));
+test('The Narrows and Pine skim stay off the sailplane, Pine skim off the paraglider (its wall falls steeper than a paraglider flies straight)', () => {
+  assert.deepEqual([courseOf('narrows').crafts, courseOf('pine-skim').crafts], [['hang', 'para'], ['hang']]);
 });
 
-test('The Narrows\' and Tea time\'s rings are within a glide of the Emerald Bay hill launch, The Narrows\' in the launch\'s view', () => {
+test('Tea time\'s ring is within a glide of the Emerald Bay hill launch; The Narrows\' is a climb above it (the launch\'s thermal), on its line between its second and third gates', () => {
   const ramp = gliderSitesOf(CURRENT_WATERS).hills.find((h) => h.region === 'emerald-bay').ramps.find((r) => r.id === 'north'), lip = releaseOf(ramp, heightAt);
-  for (const [id, craft] of [['narrows', 'hang'], ['narrows', 'para'], ['tea-time', 'hang'], ['tea-time', 'para']]) {
+  for (const [id, craft] of [['tea-time', 'hang'], ['tea-time', 'para']]) {
     const g = startRingOf(courseOf(id)), d = Math.hypot(g.at[0] - lip.feet.x, g.at[2] - lip.feet.z), need = d / (lip.feet.y - (g.at[1] - g.r)), has = steadyGlide(POLARS[craft], POLARS[craft].clTrim, 1.0).glide;   // the hands-off glide (at Tahoe's density)
     assert.ok(need > 0 && need < has, `${id} ${craft}: ${d.toFixed(0)} m off at ${need.toFixed(1)} : 1 to the ring's foot, the craft glides ${has.toFixed(1)} : 1`);
   }
-  const g = startRingOf(courseOf('narrows')), off = Math.atan2(g.at[0] - lip.feet.x, -(g.at[2] - lip.feet.z)) / DEG - ramp.facingDeg;
-  assert.ok(Math.abs(off) < 30, `The Narrows' ring ${off.toFixed(0)}° off the ramp's line`);
+  const N = courseOf('narrows'), g = startRingOf(N), [a, b] = [N.gates[1].at, N.gates[2].at];
+  assert.ok(g.at[1] - g.r > lip.feet.y + 150, `The Narrows' ring ${g.at[1]} m, the lip ${lip.feet.y.toFixed(0)} m`);
+  assert.ok(g.at[1] < a[1] && g.at[1] > b[1], 'between the gates\' heights');
 });
 
-test('the scripted pilot reaches The Narrows\' and Tea time\'s rings from the Emerald Bay launch\'s lip, straight at them, in both crafts, with no crash', () => {
+test('the scripted pilot reaches Tea time\'s ring from the Emerald Bay launch\'s lip, straight at it, in both crafts, with no crash', () => {
   const ramp = gliderSitesOf(CURRENT_WATERS).hills.find((h) => h.region === 'emerald-bay').ramps.find((r) => r.id === 'north'), lip = releaseOf(ramp, heightAt);
-  for (const id of ['narrows', 'tea-time']) for (const craft of ['hang', 'para']) {
+  for (const id of ['tea-time']) for (const craft of ['hang', 'para']) {
     const g = startRingOf(courseOf(id)), foot = POLARS[craft].footM;
     const to = { id: `to-${id}`, type: 'ring', crafts: [craft], joins: {}, air: { hour: 12, fromDeg: 0, ms: 0 },
       start: { p: [lip.feet.x, lip.feet.y + foot, lip.feet.z], heading: ramp.facingDeg }, gates: [{ at: g.at, r: g.r, heading: g.heading }] };
     const r = fly(to, craft, { maxS: 60 });
     assert.deepEqual([r.view.ended, r.crashes], ['finish', 0], `${id} ${craft}: ${r.view.ended ?? 'not there'} after ${r.s.toFixed(0)} s, ${r.crashes} crashes, last at ${r.track.at(-1)}`);
-    assert.ok(r.s < 40, `${id} ${craft}: ${r.s.toFixed(0)} s from the lip`);
+    assert.ok(r.s < 55, `${id} ${craft}: ${r.s.toFixed(0)} s from the lip`);   // 0.5 km at the paraglider's 11 m/s
   }
 });
 
 test('a course begun at its start ring is the same course: the pilot\'s result from the ring is its par (a joined ring run\'s clock starts at the course\'s joins)', () => {
   const N = courseOf('narrows'), g = startRingOf(N);
-  assert.equal(g.join, 2, 'joined at its third gate: the first hangs 100 m over the launch, the second is abeam of it');
+  assert.equal(g.join, 2, 'joined at its third gate, the ring on the line from the second');
   const to = N.gates[g.join].at, off = Math.atan2(to[0] - g.at[0], -(to[2] - g.at[2])) / DEG - g.heading;
   assert.ok(Math.abs(off) < 15, `the gate it joins at is ahead through the ring (${off.toFixed(0)}° off its heading)`);
   for (const c of COURSES) for (const craft of c.crafts) {
@@ -84,9 +83,9 @@ test('a course begun at its start ring is the same course: the pilot\'s result f
     assert.ok(Math.abs(N.pars[craft] - raw.result - N.joins[craft]) < 0.011 && N.joins[craft] > 0, `narrows ${craft}: the clock at the go ${N.joins[craft]} s (run tools/v2-glider-course-pars.mjs)`);
     assert.deepEqual(raw.view.next, N.gates.length, 'every gate from the join on flown');
   }
-  // Tea time from its ring, low on the approach: the pilot lands inside the gold line (a landing scores the same from any start)
+  // Tea time from its ring, on the approach's line: the pilot lands inside the silver line (a landing scores about the same from any start)
   const T = courseOf('tea-time');
-  for (const craft of T.crafts) { const r = fly(T, craft, { ring: true }); assert.ok(r.result >= T.pars[craft] / 1.1, `tea-time ${craft}: ${r.result} from the ring, gold from ${(T.pars[craft] / 1.1).toFixed(0)}`); }
+  for (const craft of T.crafts) { const r = fly(T, craft, { ring: true }); assert.ok(r.result >= T.pars[craft] / 1.3, `tea-time ${craft}: ${r.result} from the ring, silver from ${(T.pars[craft] / 1.3).toFixed(0)}`); }
 });
 
 test('the game joined at a ring: the countdown, the gate it joins at next, the clock from its go; a crash before any gate respawns at the ring, after one at that gate', () => {

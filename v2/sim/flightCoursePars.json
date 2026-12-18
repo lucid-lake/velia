@@ -1,25 +1,23 @@
 {
   "narrows": {
-    "hang": 72.03,
-    "para": 76.42
+    "hang": 115.42,
+    "para": 179.1
   },
   "pine-skim": {
-    "hang": 711,
-    "para": 751,
-    "sailplane": 245
+    "hang": 725
   },
   "tea-time": {
-    "hang": 978,
-    "para": 963
+    "hang": 777,
+    "para": 576
   },
   "runway-18": {
-    "hang": 849,
-    "para": 966
+    "hang": 629,
+    "para": 774
   },
   "$join": {
     "narrows": {
-      "hang": 10.81,
-      "para": 10.09
+      "hang": 30.7,
+      "para": 54.03
     }
   }
 }

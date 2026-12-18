@@ -37,25 +37,27 @@ const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) {
 
 export const COURSES = freeze([
   {
-    id: 'narrows', name: 'The Narrows', type: 'ring', line: 'Down the bay, round the tea house, out through the Narrows.', tip: 'Cut the corners low: the flow keeps your speed.',
+    // the gates step down the line at about 1 in 6 (a real wing's glide with its turns), so the last one is low over the Narrows
+    id: 'narrows', name: 'The Narrows', type: 'ring', line: 'Down the bay, round the tea house, out through the Narrows.', tip: 'Dive between the gates, pull up through them.',
     birth: 'fannette', crafts: ['hang', 'para'],
-    start: { p: [-640, 330, -610], heading: 140 },
+    start: { p: [-640, 454, -610], heading: 140 },
     air: { hour: 12, fromDeg: 200, ms: 2 },
-    ring: { at: [-482, 108, -184], heading: 150, join: 2 },
+    ring: { at: [-275, 337, -30], heading: 160, join: 2 },
     gates: [
-      { at: [-430, 215, -420], r: 15, heading: 150 },
-      { at: [-330, 70, -170], r: 15, heading: 165 },
-      { at: [-220, 16, 110], r: 15, heading: 135 },
-      { at: [10, 16, 200], r: 15, heading: 85 },
-      { at: [200, 16, 40], r: 15, heading: 10 },
-      { at: [60, 16, -190], r: 15, heading: 320 },
-      { at: [420, 16, -520], r: 15, heading: 45 },
-      { at: [790, 12, -890], r: 10, heading: 45 },
+      { at: [-430, 407, -420], r: 15, heading: 150 },
+      { at: [-330, 362, -170], r: 15, heading: 165 },
+      { at: [-220, 312, 110], r: 15, heading: 135 },
+      { at: [10, 271, 200], r: 15, heading: 85 },
+      { at: [200, 229, 40], r: 15, heading: 10 },
+      { at: [60, 185, -190], r: 15, heading: 320 },
+      { at: [420, 103, -520], r: 15, heading: 45 },
+      { at: [790, 16, -890], r: 10, heading: 45 },
     ],
   },
   {
+    // the hang glider's: the wall falls at about 1 in 3.5, steeper than a paraglider flies straight and too tight for a sailplane's turns
     id: 'pine-skim', name: 'Pine skim', type: 'prox', line: 'The west wall\'s pines, low, down to Vikingsholm\'s beach.', tip: 'Stay within 15 m of the pines; a climb breaks the chain.',
-    birth: 'fannette', crafts: ['hang', 'para', 'sailplane'],
+    birth: 'fannette', crafts: ['hang'],
     start: { p: [-1650, 470, 70], heading: 95 },
     air: { hour: 10.5, fromDeg: 90, ms: 3 },
     banners: [
@@ -64,16 +66,16 @@ export const COURSES = freeze([
     ],
   },
   {
-    id: 'tea-time', name: 'Tea time', type: 'spot', line: 'From 400 m up, land on Fannette\'s flat rock.', tip: 'Come in up the slope, then hold Space to the ground.',
+    id: 'tea-time', name: 'Tea time', type: 'spot', line: 'From 400 m up, land on Fannette\'s flat rock.', tip: 'Come in up the slope, Space to steepen, S to flare.',
     birth: 'fannette', crafts: ['hang', 'para'],
     start: { p: [-200, 420, -620], heading: 160 },
     air: { hour: 9, fromDeg: 0, ms: 0 },
-    ring: { at: [-220, 45, -160], heading: 130 },
+    ring: { at: [-42, 45, -160], heading: 180 },   // on the approach's line, within a glide of the hill launch
     target: { at: [-42, 18], rings: [3, 7, 12], approach: 180 },
   },
   {
     // Lake Tahoe Airport: runway 18's aiming point, 300 m in from its north threshold (towns/format.js RUNWAY), on a still morning
-    id: 'runway-18', name: 'Runway 18', type: 'spot', line: 'Over South Lake Tahoe, land on the airport\'s aiming point.', tip: 'Line up with the runway early, then hold Space down to the rings.',
+    id: 'runway-18', name: 'Runway 18', type: 'spot', line: 'Over South Lake Tahoe, land on the airport\'s aiming point.', tip: 'Line up with the runway early, Space to steepen, then S to flare short of the rings.',
     birth: 'ski-run', crafts: ['hang', 'para'],
     start: { p: [9520, 420, 5020], heading: 195 },
     air: { hour: 10, fromDeg: 193, ms: 0 },
