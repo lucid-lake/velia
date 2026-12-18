@@ -144,6 +144,12 @@ fn cloudSunAt(point: vec3f, sun: vec3f) -> f32 {
   let next = vec4f(tr.yzw, 1.0);
   return mix(1.0, mix(tr[layer], next[layer], height - f32(layer)), weight);
 }
+// Broken cloud returns some blocked sunlight as diffuse light. Approximate
+// that local fill on matte ground and trees. A clear column stays unchanged,
+// and lake glints still use direct transmission alone.
+fn cloudLandLight(point: vec3f, sun: vec3f) -> f32 {
+  return mix(0.22, 1.0, cloudSunAt(point, sun));
+}
 // the key's direction mapping: u the azimuth, v = sqrt(elevation / 90°): the texels packed at the horizon. In air mode (CL.i.x 1) the
 // key holds the full sphere, so a glider sees clouds level and below: v = 0.5 ± 0.5 sqrt(|elevation| / 90°), the horizon mid-key; the
 // readers' guard d.y <= -2 CL.i.x is Sail's "nothing under the horizon" and never true in air mode (one compare, no branch: the

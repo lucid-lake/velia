@@ -831,7 +831,7 @@ fn treeColor(n0: vec3f, B: vec4f, rel: vec3f, wt: vec3f, world: vec3f, V: vec3f,
   // daylight compromise), so their red is taken down as the sun goes red (the low sun's light and its sky; no change under a white
   // noon sun); and in a closed stand the neighbours' crowns block a grazing sun below the line h - spacing·tan(elevation), so under
   // about 11 degrees the sun reaches less and less of the crowns but their tops (a warm rim on a dark green forest, never a red one)
-  let SUN = lowSunLand(sunAt(wt.y, s), s) * crestLit(wt, s) * cloudSunAt(wt, s);   // (the alpenglow and the west crest's shadow at sunset: sim/crestShade.js)
+  let SUN = lowSunLand(sunAt(wt.y, s), s) * crestLit(wt, s) * cloudLandLight(wt, s);   // (the alpenglow and the west crest's shadow at sunset: sim/crestShade.js)
   let redK = saturate((SUN.r / max(SUN.g, 1e-4) - ${f(TREE_LIGHT.redLo)}) / ${f(TREE_LIGHT.redHi - TREE_LIGHT.redLo)});
   alb *= vec3f(1.0 - redK * mix(${f(TREE_LIGHT.redCut)}, ${f(TREE_LIGHT.redCut * 0.5)}, B.w), 1.0 - redK * ${f(TREE_LIGHT.redCut * 0.2)}, 1.0);
   let gap = ${f(TREE_LIGHT.spacing)} * (0.6 + 0.8 * fract(tint * 97.31 + hh0 * 3.7));   // this tree's gap to the next crown sunward (m)
