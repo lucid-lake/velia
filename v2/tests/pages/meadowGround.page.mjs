@@ -17,6 +17,9 @@ const shot = async (m) => {
       if (L?.dataset.state === 'home') L.querySelector('.lk-links .lk-go')?.click();
       return !!window.__velia.air?.()?.flying;
     } });
+  // The streamed aerial photograph covers the procedural grass once
+  // loaded. Isolate the meadow fallback on both sides of this comparison.
+  await t.eval(() => { window.__velia.ground.dropDrape(); }, null, 'isolate the meadow layer');
   await t.sailFor(3);
   const png = PNG.sync.read(await t.page.screenshot({ type: 'png' }));
   check(t.errors.length === 0, `meadow=${m}: no page errors (${t.errors[0] ?? 'none'})`);
