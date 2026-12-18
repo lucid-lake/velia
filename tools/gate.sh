@@ -13,6 +13,7 @@
 # pages) run one at a time. Each lane has a hard wall budget (LANE_S below; PAGE_S per page file); past it the lane is stopped and reads
 # TIMEOUT. A golden frame gets FRAME_S. The gate holds the Mac awake (caffeinate): a sleeping Mac froze lanes for many minutes.
 # When the load is low at the start the fast lanes' duration lint gates (tools/test-lane.mjs: 15 s alone, 30 s here beside the other lanes).
+#   LAKESHORE_PAGE_JOBS=1 serializes files on a busy GPU. Retries are always serial.
 #   --base   the rev named in the log header (default the sha in renders/last-gate-sha when it names a commit, else HEAD~1)
 #   --twice  with --release: goldens:v2 --twice (when re-blessing)
 #   --v1, --no-v1, --skip-goldens  accepted and ignored (the merge gate never runs them; --release always does)
@@ -33,7 +34,11 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-if ! git diff --quiet HEAD --; then
+START_SHA=$(git rev-parse HEAD) || exit 1
+PAGE_JOBS=${LAKESHORE_PAGE_JOBS:-2}
+if [ "${LAKESHORE_STRICT:-0}" = 1 ]; then PAGE_JOBS=1; fi
+case "$PAGE_JOBS" in 1|2) ;; *) echo "gate: LAKESHORE_PAGE_JOBS must be 1 or 2"; exit 2 ;; esac
+if ! git diff --quiet "$START_SHA" --; then
   echo "gate: refusing to run: tracked files have uncommitted changes (the gate tests the working tree but logs HEAD)."
   echo "gate: commit or stash them first:"
   git diff --name-only HEAD -- | sed 's/^/  /'
@@ -55,7 +60,7 @@ LOG="renders/postmerge-$n.log"
 LANES="renders/postmerge-$n.lanes"   # one log and one result file per lane, joined into LOG at the end
 rm -rf "$LANES"; mkdir -p "$LANES"
 echo "gate: $(git log --oneline -1 | cut -c1-80) ($MODE) → $LOG"
-echo "== gate $(date '+%F %T') $(git rev-parse --short HEAD) base $BASE $MODE" > "$LOG"
+echo "== gate $(date '+%F %T') ${START_SHA:0:8} base $BASE $MODE" > "$LOG"
 echo "uptime: $(uptime)" | tee -a "$LOG"
 cores=$(sysctl -n hw.ncpu 2>/dev/null || nproc)
 load1=$(uptime | sed -E 's/.*load averages?: *([0-9.]+).*/\1/')
@@ -98,10 +103,10 @@ if grep -q PASS "$LANES/build_v2.res"; then run dist-smoke $LANE_S node tools/di
 if [ -n "$REL" ]; then run goldens:v1 $LANE_S node tools/goldens.mjs; fi
 if [ -n "$REL" ]; then   # every page file
   npages=$(ls v2/tests/pages/*.page.mjs | wc -l)
-  run pages $(( (npages + 1) * PAGE_S )) node tools/test_pages.mjs --app v2 --rerun-failed
+  run pages $(( (npages + 1) * PAGE_S )) node tools/test_pages.mjs --app v2 --jobs="$PAGE_JOBS" --rerun-failed
 elif [ -n "$PAGES" ]; then
   npages=$(ls v2/tests/pages/*.page.mjs | grep -cE "$(echo $PAGES | tr ' ' '|')")
-  run pages $(( (npages + 1) * PAGE_S )) node tools/test_pages.mjs --app v2 --rerun-failed $PAGES
+  run pages $(( (npages + 1) * PAGE_S )) node tools/test_pages.mjs --app v2 --jobs="$PAGE_JOBS" --rerun-failed $PAGES
 fi
 wait $NODE_PID
 
@@ -124,8 +129,14 @@ fi
 rm -rf "$LANES"
 slowest=$(sed -n '/^v2: slowest five/,/^[^ ]/p' "$LOG" | grep '^  [0-9]' | head -5)
 if [ -n "$slowest" ]; then { echo "slowest fast tests (v2):"; echo "$slowest"; } | tee -a "$LOG" | cut -c1-140; fi
-line="gate $(git rev-parse --short HEAD):${SUMMARY% ·} → $LOG"
+# A side window can merge while the browser suite is serving source.
+# Never certify a revision that did not run from start to finish.
+if [ "$(git rev-parse HEAD)" != "$START_SHA" ] || ! git diff --quiet "$START_SHA" --; then
+  FAILED=1
+  SUMMARY="$SUMMARY checkout CHANGED"
+fi
+line="gate ${START_SHA:0:8}:${SUMMARY% ·} → $LOG"
 echo "$line" >> "$LOG"
 echo "$line"
-if [ "$FAILED" = 0 ] && [ -n "$REL" ]; then git rev-parse HEAD > renders/last-gate-sha; fi
+if [ "$FAILED" = 0 ] && [ -n "$REL" ]; then echo "$START_SHA" > renders/last-gate-sha; fi
 exit $FAILED

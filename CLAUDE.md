@@ -13,6 +13,10 @@ This guide is for every coding agent that works here. Read first: `README.md` (r
 
 ## Gates
 
+- During flight iteration use `npm run test:flight:unit` for controls, vapor, cloud physics and resource lifetimes. Use `npm run test:flight` for those checks plus real Chrome flights, film controls and visible vapor. Add the page files that cover the change, for example `npm run test:pages:v2 -- airCloudInside airCanopyRain` for cloud and cockpit work.
+- V2 page files share one private Vite server and run in two separate Chrome processes at most. Use `LAKESHORE_PAGE_JOBS=1` for a busy machine. Strict timing and retries run alone. Each finished file logs its number, elapsed time and status. A file selector must match at least one page.
+- For independent machines, run `npm run test:pages:v2 -- --shard=1/4` through `--shard=4/4` on the same revision with identical filters. Add `--list` to preview each assignment. Shards are diagnostic and cannot stamp a release. Keep the complete release gate in a clean checkout before uploading. A revision change during a gate invalidates its result.
+
 - Fast: `npm run test:v2` (about 45 s) and `npm test` (about 20 s). Both run in CI with the two builds. Wall-clock budgets in them gate only with `LAKESHORE_STRICT=1` (a quiet machine; use `budget()` from `tests/helpers/budget.mjs`, enforced by `tests/budget-lint.test.mjs`); otherwise they log the time, and work counts (box tests) are asserted always.
 - A fast test stays under 15 s. `tools/test-lane.mjs` records each test's time (`renders/test-durations-<lane>.jsonl`), prints the slowest five and fails an over-limit test when strict (`LAKESHORE_STRICT=1` or `LAKESHORE_DURATION_STRICT=1`; the gate sets it when the load is low and allows 30 s there, as its other lanes run beside the tests). A long sweep goes to the slow lane whole; the fast suite keeps a sample of it: the runs nearest each rule's edge, chosen by the rule's geometry and the sweep's tightest margins (for example `sampleRuns` in `v2/tests/helpers/shoreStarts.mjs`).
 - Slow lanes before a change to physics, wind, Cruise, the bottom, the starts or the Regatta: `npm run test:v2:slow`, `npm run test:slow`.
