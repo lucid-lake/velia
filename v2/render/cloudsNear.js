@@ -327,7 +327,12 @@ const STILL = vec2f(${NEAR.still[0]}, ${NEAR.still[1]}); const FAST = vec3f(${NE
         let h = mix(raw, bounded, max(mv, change));
         // a drawn texel takes its new sample's share; in a moving view the others take the fresh samples' mean round them at half
         // that, so a veil's edge crossing the grid shows no row of the pattern ahead of the rest
-        col = mix(h, col, select(NEW.y * 0.5 * mv, mix(NEW.x, NEW.y, mv), drawn));
+        // A grazing ray can alternate between empty sky and a bright
+        // lobe. Average those samples longer only at a stable silhouette.
+        // Keep fast veils, disocclusions and lightning responsive.
+        let rim = smoothstep(0.08, 0.55, hi.a - lo.a) * (1.0 - change) * (1.0 - mv);
+        let freshWeight = select(NEW.y * 0.5 * mv, mix(NEW.x, NEW.y, mv), drawn);
+        col = mix(h, col, freshWeight * (1.0 - 0.42 * rim));
         // a veil streaming past the eye crosses many texels a frame, and each texel of the 2 × 2 pattern would show it as it stood
         // at its own draw, up to three frames apart (a weave): there every texel takes this frame's samples round it, by a tent
         col = mix(col, wide / wn, FAST.z * smoothstep(FAST.x, FAST.y, moved));

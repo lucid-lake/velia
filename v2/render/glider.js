@@ -690,6 +690,9 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
   }
   let lp = v.lp; let au = abs(v.uc.x); let c = v.uc.y;
   let aa = max(length(fwidth(lp)), 1e-4);
+  // Only spanwise coverage filters the navy wing bands. The chord
+  // spans a whole pixel viewed from aft and would wash them out.
+  let spanPixel = max(fwidth(v.uc.x) * ${f(SAIL_WING.spanM / 2)}, 1e-4);
   // the sailplane's cockpit in the sills' shade: its tub, the handles and the stick lit only where the sun climbs in over the sills
   if (v.slot == ${SLOT.cockpit}u || v.slot == ${SLOT.knob}u || v.slot == ${SLOT.seat}u || (v.slot == ${SLOT.frame}u && (v.uc.x < 0.5 || v.uc.x > ${f(FRAME_CODE.tube - 0.5)}))) {
     sunVis *= cockpitSun(lp, vec3f(dot(vec3f(GI[0].x, GI[1].x, GI[2].x), sun), dot(vec3f(GI[0].y, GI[1].y, GI[2].y), sun), dot(vec3f(GI[0].z, GI[1].z, GI[2].z), sun)));
@@ -1108,7 +1111,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let nm = bumpN(n, v.rp, lam);
       n = bumpN(n, v.rp, lam + ${f(LOOK.peelM)} * gn(vec2f(v.lp.x * 47.0 + v.lp.y * 31.0, v.lp.z * 53.0)) * fine);
       // the sealing tape a cooler white than the gelcoat (a clear film over the hinge, its edge a band a chase camera still sees)
-      let paint = mix(${v3(LOOK.gelcoat)}, ${v3(SAIL_MARKS.paint)}, sailMarks(v.lp, wing, tail, au, aa));
+      let paint = mix(${v3(LOOK.gelcoat)}, ${v3(SAIL_MARKS.paint)}, sailMarks(v.lp, wing, tail, au, select(aa, spanPixel, wing)));
       let alb = paint * (1.0 - 0.85 * clamp(gap, 0.0, 1.0)) * (1.0 - 0.5 * bugs) * (1.0 - 0.22 * belly) * (1.0 - 0.93 * ink) * mix(vec3f(1.0), ${v3(SAIL_TAPE)}, tape);
       // the root's mirror: the fuselage and the canopy in the wing's polish (the wing's top inboard), from the airframe's frame
       var near = vec4f(0.0);
@@ -1146,7 +1149,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       // the airspeed (0 to 140 kn round 300°, on indicated airspeed), the vario (±5 m/s round ±135° from nine o'clock, total energy)
       // and the altimeter (a turn a 1000 ft, on the height over the lake), each instrument's four screws; the placards (PANEL.placards:
       // the black limits card with its red band, a label under each instrument, a warning card; their lines of print too small to read); the
-      // radio's grey LCD with its frequency
+      // signed climb rate below the altitude counter
       // A thin hand covers a fraction of a pixel. Integrate its width
       // across the pixel instead of attenuating both edges at the centre.
       let pixel = max(0.00001, aa * 0.707107);
@@ -1267,8 +1270,8 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       var rateInk = 0.0;
       if (lcd > 0.0) {
         let rate10 = u32(round(abs(climb) * 10.0));
-        let whole = seg7(rq + vec2f(0.004, 0.0), rate10 / 10u, 0.0048, 0.008, 0.00125, pixel);
-        let tenths = seg7(rq - vec2f(0.018, 0.0), rate10 % 10u, 0.0048, 0.008, 0.00125, pixel);
+        let whole = seg7(rq + vec2f(0.004, 0.0), rate10 / 10u, 0.0051, 0.0086, 0.00145, pixel);
+        let tenths = seg7(rq - vec2f(0.018, 0.0), rate10 % 10u, 0.0051, 0.0086, 0.00145, pixel);
         let point = dialStroke(length(rq - vec2f(0.007, -0.008)), 0.0018, pixel);
         let op = rq + vec2f(0.023, 0.0);
         let minus = length(vec2f(max(abs(op.x) - 0.005, 0.0), op.y));
@@ -1278,7 +1281,7 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       }
       alb = mix(alb, vec3f(0.008, 0.014, 0.015), lcd);
       // The hand repeats every thousand feet. A recessed counter above
-      // the radio reads the full height above the lake to the nearest ten.
+      // the rate display reads the full height above the lake to the nearest ten.
       let hq = q - ${v2(PANEL.height.c)};
       let hb = rbox(hq, ${v2(PANEL.height.half)}, 0.005);
       let rimH = 1.0 - smoothstep(-pixel, pixel, hb);
@@ -1311,9 +1314,13 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       col += watchGlass * clearInk * (windowLight + skyAdd) * 0.048 / PI;
       // A shielded lamp grazes the face, with cool light on the rate strip.
       col += panelLight * (alb * 0.055 + vec3f(0.0015)) * (1.0 - glassH);
-      col += panelLight * vec3f(0.60, 1.12, 1.38) * rateInk * lcd * 0.245;
+      // Rain and the storm grade reduce the contrast of small strokes.
+      // Compensate at the digits without raising the black level.
+      let wetBoost = smoothstep(0.0, 0.85, F.rain.x);
+      let rateLight = vec3f(0.60, 1.12, 1.38) * (0.36 + 0.29 * wetBoost);
+      col += panelLight * rateLight * rateInk * lcd;
       col += panelLight * face * max(ink * 0.135, needle * 0.29) * (1.0 - cap);
-      col += digits * glassH * (vec3f(1.0, 0.67, 0.31) * (windowLight + skyAdd) / PI + panelLight * 0.22);
+      col += digits * glassH * (vec3f(1.0, 0.67, 0.31) * (windowLight + skyAdd) / PI + panelLight * (0.24 + 0.11 * wetBoost));
     }
     case ${SLOT.hood}u: {
       // the pod's shroud: black flock (it kills the panel's reflection in the glass: no gloss) laid in sheets, its nap catching the

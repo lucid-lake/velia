@@ -502,10 +502,13 @@ fn shaftDepth(dir: vec3f, rangeM: f32) -> f32 {
     let along = dot(parcel, drift);
     let crossM = dot(parcel, vec2f(-drift.y, drift.x));
     let fold = sin(crossM * 0.0038 + along * 0.0016);
-    let rain = 0.83 + 0.12 * fold + 0.05 * sin(along * 0.004 + crossM * 0.009 + fold * 1.5);
+    // Wind-aligned sheets share the cell frame. A soft margin and
+    // denser inner curtains keep an approach readable against water.
+    let sheet = sin(along * 0.0013 + crossM * 0.012 + fold * 1.5);
+    let rain = 0.82 + 0.21 * fold + 0.16 * sheet;
     path += rain * (1.0 - smoothstep(0.28, 1.0, length(parcel) / radius));
   }
-  return 0.00029 * F.track.z * path * ds;
+  return 0.00045 * F.track.z * path * ds;
 }
 
 // #18 r2: v1's storm haze (src/core/sky.js valley mist, src/core/farLook.js, src/weather/storm.js, src/daylight.js): an
