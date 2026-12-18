@@ -32,11 +32,12 @@
 //                                                                             (a Launch's veil gone) or the course says so (s then the longest wait)
 //   card     { craft, flight, course, launch: true }                          the menu card opened (Esc) and clicked through by the runner's mouse: the
 //                                                                             Glider page, the craft, Arcade or Sim, the course's row, Launch
-// Arcade (flight 'arcade'): A/D command the bank (60° full), W/S the path (35° down, 25° up), hands off the glide; the keys ramp (0 to
-// full in 0.4 s, back in 0.2 s: v2/sim/gliderInput.js), so the pilot keeps its own copy of the ramp and holds each frame the key that
-// brings the ramped command closest to the one it wants (a thumb feathering a key). Sim (flight 'pro'): A/D the roll rate (the bank
-// held by feedback), W/S the speed; heights are flown through the bank and the speed only.
-import { KEY_RAMP } from '../../v2/sim/gliderInput.js';
+// Arcade (flight 'arcade'): A/D command the bank (60° full), W/S the path (35° down, 25° up), hands off the glide; the keys ease
+// (v2/sim/gliderInput.js: a held key leans its axis toward a target that grows with the hold, through a spring), so the pilot keeps
+// its own copy of the keys' state and holds each frame the key whose preview over the next lookS seconds comes nearest the command
+// it wants (a thumb feathering a key). Sim (flight 'pro'): A/D the roll rate (the bank held by feedback), W/S the speed; heights are
+// flown through the bank and the speed only.
+import { keyAxis, stepKeyAxis, KEY_FEEL } from '../../v2/sim/gliderInput.js';
 import { ARC } from '../../v2/sim/glider/arcade.js';
 
 const DEG = Math.PI / 180;
@@ -51,22 +52,23 @@ export const PILOT = Object.freeze({
   diveLead: 0.25,       // s of the sink a dive's pull-up is led by (the keys' ramp and the path's lag)
   gateLeadS: 4, gateLastM: 45,   // a gate's aim: a point on its axis this many s of flight ahead of the craft's own place along it, never past the gate
   headK: 1.6,           // bank (°) per ° of heading error, toward a point
+  lookS: 0.2,           // s a key's hold is previewed before it is chosen
 });
 const wrapDeg = (a) => ((a + 540) % 360) - 180;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const bearing = (x, z, tx, tz) => Math.atan2(tx - x, -(tz - z)) / DEG;   // heading 0 north (−z), clockwise
 
-// the ramp of v2/sim/gliderInput.js, as the pilot's thumbs know it: one step of an axis held to +1, −1 or 0
-const ramp = (x, target, dt) => { const rate = dt / (target === 0 ? KEY_RAMP.downS : KEY_RAMP.upS), d = target - x; return x + clamp(d, -rate, rate); };
-// the key (+1, 0, −1) whose ramp step brings x nearest u; ties to the gentler (0). live: the command never rests on 0 (hands off,
-// the game's guard takes the path: 12 m over water): a step lands there only on its way across to a command of the other sign
-// (one past LIVE_CROSS, more than a step of the ramp), so a small command is feathered on its own side with the two keys
-const LIVE_CROSS = 0.06;
-export function feather(x, u, dt, live = false) {
+// the key (+1, 0, −1) whose hold over the next PILOT.lookS seconds brings the axis a (v2/sim/gliderInput.js keyAxis, feel row f)
+// nearest u; ties to the gentler (0). live: the command never rests on 0 (hands off, the game's guard takes the path: 12 m over
+// water): 0 is not chosen once its preview has settled there, unless u lies past LIVE_CROSS on the other side
+const LIVE_CROSS = 0.06, probe = keyAxis();
+export function feather(a, u, dt, f, live = false) {
   let best = null, bd = Infinity;
   for (const k of [0, 1, -1]) {
-    const r = ramp(x, k, dt), d = Math.abs(r - u);
-    if (live && r === 0 && !(x * u < 0 && Math.abs(u) > LIVE_CROSS)) continue;
+    Object.assign(probe, a);
+    for (let t = 0; t < PILOT.lookS - 1e-9; t += dt) stepKeyAxis(probe, k, dt, f);
+    const d = Math.abs(probe.x - u);
+    if (live && k === 0 && probe.x === 0 && !(a.x * u < 0 && Math.abs(u) > LIVE_CROSS)) continue;
     if (d < bd - 1e-9) { bd = d; best = k; }
   }
   return best ?? (u < 0 ? -1 : 1);
@@ -79,9 +81,9 @@ export function pitchFor(gammaDeg, glideDeg) {
 // the climb (m/s) that brings agl to want, damped by the climb flown
 const climbFor = (s, want) => (want - s.agl) / PILOT.hTauS - PILOT.climbK * (s.climb - (want - s.agl) / PILOT.hTauS);
 
-export function createPilot(plan, { flight = 'arcade', glideDeg = 4.5, gates = null } = {}) {
-  const P = { i: -1, m: null, t0: 0, phase: 0, ph0: 0, mem: {}, roll: 0, pitch: 0, viewAt: -Infinity, view: null, lastView: null };
-  const pro = flight === 'pro';
+export function createPilot(plan, { flight = 'arcade', glideDeg = 4.5, gates = null, craft = 'hang' } = {}) {
+  const P = { i: -1, m: null, t0: 0, phase: 0, ph0: 0, mem: {}, roll: keyAxis(), pitch: keyAxis(), viewAt: -Infinity, view: null, lastView: null };
+  const pro = flight === 'pro', F = KEY_FEEL[craft] ?? KEY_FEEL.hang, fRoll = pro ? F.rate : F.roll;
   const begin = (s) => {
     P.i++; P.m = plan[P.i] ?? null; P.t0 = s.t; P.phase = 0; P.ph0 = s.t; P.mem = { h0: s.heading, turned: 0, lastH: s.heading };
     if (P.m?.view) P.view = P.m.view;
@@ -192,7 +194,7 @@ export function createPilot(plan, { flight = 'arcade', glideDeg = 4.5, gates = n
   }
   return {
     get beat() { return P.m ? `${P.i} ${P.m.do}` : null; },
-    get hands() { return { roll: P.roll, pitch: P.pitch }; },   // the ramped command as the pilot's thumbs know it (the page's own, when no card cut them)
+    get hands() { return { roll: P.roll.x, pitch: P.pitch.x }; },   // the ramped command as the pilot's thumbs know it (the page's own, when no card cut them)
     step(s) {
       const dt = s.dt ?? 1 / 60;
       if (P.i < 0) begin(s);
@@ -214,8 +216,8 @@ export function createPilot(plan, { flight = 'arcade', glideDeg = 4.5, gates = n
       }
       // the thumbs: the ramp as it stands (the page's, when it says), the key that brings it nearest the command
       // a path flown by the pilot never passes through hands off (the game's guard would take it)
-      const kr = w.free ? 0 : feather(P.roll, ur, dt), kp = w.free ? 0 : feather(P.pitch, up, dt, w.pitch == null && (w.gamma != null || w.climb != null));
-      P.roll = ramp(P.roll, kr, dt); P.pitch = ramp(P.pitch, kp, dt);
+      const kr = w.free ? 0 : feather(P.roll, ur, dt, fRoll), kp = w.free ? 0 : feather(P.pitch, up, dt, F.pitch, w.pitch == null && (w.gamma != null || w.climb != null));
+      stepKeyAxis(P.roll, kr, dt, fRoll); stepKeyAxis(P.pitch, kp, dt, F.pitch);
       const hold = [];
       if (kr > 0) hold.push(PILOT_KEYS.right); if (kr < 0) hold.push(PILOT_KEYS.left);
       if (kp > 0) hold.push(PILOT_KEYS.down); if (kp < 0) hold.push(PILOT_KEYS.up);

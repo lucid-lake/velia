@@ -35,7 +35,7 @@ try {
   let { craft, s } = await film(0, []);
   const rig = new GliderRig({ kind: 'chase', off: [0, 2.2, -9], roll: 0.8 });
   let pose = rig.pose(craft, 0), upOff = 0, tiltMax = 0;
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 240; i++) {   // D held 4 s: the keys' bank steepens to the full 60° past 2 s
     ({ craft, s } = await film(pose, ['KeyD']));
     upOff = Math.max(upOff, Math.hypot(...s.eye.up.map((v, j) => v - pose.up[j])));
     tiltMax = Math.max(tiltMax, Math.acos(Math.min(1, pose.up[1] / Math.hypot(...pose.up))) / DEG);

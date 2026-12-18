@@ -54,10 +54,10 @@ try {
     check(mode === 'arcade' && Math.abs(r.speed - ias) <= 1.5, `airspeed (${mode}): the dial ${r.speed} kn, the flight's ${ias.toFixed(1)} kn`);
     check(Math.abs(r.height - h) <= 3 && r.agl != null && r.agl < r.height, `height: ${r.height} m above the lake (the flight ${h.toFixed(0)} m), ${r.agl} m over the ground`);
     // circling in the launch thermal: the climb reads up and lights amber
-    await page.evaluate(() => window.__velia.played.get('glider').hold(['KeyD'])); await page.waitForTimeout(700);
+    await page.evaluate(() => window.__velia.played.get('glider').hold(['KeyD'])); await page.waitForTimeout(1400);   // the keys' moderate bank: about the turn 0.7 s of full bank made
     await page.evaluate(() => window.__velia.played.get('glider').hold([]));
-    let lift = null;
-    for (let i = 0; i < 40 && !lift; i++) { await page.waitForTimeout(250); const q = await read(page); if (q.lift) lift = q; }
+    let lift = null;   // the dial lit and the flight climbing in the same frame (the dial's vario lags the flight's)
+    for (let i = 0; i < 40 && !lift; i++) { await page.waitForTimeout(250); const q = await read(page); if (q.lift && q.g.climb > 0) lift = q; }
     check(!!lift && /^\+\d/.test(lift.climb) && lift.g.climb > 0, `in the thermal the climb reads up, amber (${lift ? `${lift.climb} m/s, the flight ${lift.g.climb}` : 'never'})`);
     // the climb figures as drawn (the font in use) inside the box the unit test keeps the speed needle out of (66 ± 21.2 in the face's units)
     const fig = await page.evaluate(() => { const b = document.querySelector('#lk-fly .fd-air .vr').getBBox(); return { x0: +b.x.toFixed(1), x1: +(b.x + b.width).toFixed(1) }; });
