@@ -705,10 +705,11 @@ fn forestNear(d: f32, aw: f32) -> f32 {
   return select(c, c * (1.0 - (d - fade) / (far - fade)), d > fade);
 }
 // air mode (TU.forest.w 2: the glider flies): the share of the view from above at a ground point, the cull's weight for a tree standing
-// there (forest/lod.js airViewK: the sine of the angle under the eye); 0 on the boat
+// there (forest/lod.js airViewK: the sine of the angle under the eye, less where a typical tree's side stands tall); 0 on the boat
 fn airAt(p: vec3f) -> f32 {
   if (TU.forest.w < 1.5) { return 0.0; }
-  return smoothstep(${AIR_VIEW.sin[0].toFixed(3)}, ${AIR_VIEW.sin[1].toFixed(3)}, (F.cam.y - p.y) / max(distance(F.cam.xyz, p), 1.0));
+  let d = max(distance(F.cam.xyz, p), 1.0); let sn = (F.cam.y - p.y) / d; let side = ${AIR_VIEW.hRef.toFixed(1)} * sqrt(max(0.0, 1.0 - min(1.0, sn * sn))) / d;
+  return smoothstep(${AIR_VIEW.sin[0].toFixed(3)}, ${AIR_VIEW.sin[1].toFixed(3)}, sn) * (1.0 - smoothstep(${AIR_VIEW.side[0].toFixed(3)}, ${AIR_VIEW.side[1].toFixed(3)}, side));
 }
 // the sun's irradiance on a surface square to it at altitude (m above the lake) h, HDR scale; zero below the horizon
 fn sunAt(h: f32, s: vec3f) -> vec3f {

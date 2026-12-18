@@ -169,7 +169,8 @@ test('the terrain\'s floor and canopy read the cull\'s weight at each point (air
   const src = TERRAIN_DRAW_WGSL(''), T = () => wgslScope(src, 'fn airAt(');
   for (const [cy, px, py] of [[80, 500, 0], [80, 2000, 150], [400, 600, 2], [30, 300, 10], [160, 900, 60]]) {
     const p = [px, py, 0], d = Math.hypot(px, cy - py);
-    const k = T().expr('1.5) { return 0.0; }\n  return ', { TU: { forest: { w: 2 } }, F: { cam: { y: cy, xyz: [0, cy, 0] } }, p: { y: py, xyz: p }, distance: () => d });
+    const env = { TU: { forest: { w: 2 } }, F: { cam: { y: cy, xyz: [0, cy, 0] } }, p: { y: py, xyz: p }, distance: () => d }, S = T();
+    S.lets(['d', 'sn', 'side'], env); const k = S.expr('return ', env);
     assert.ok(Math.abs(k - airViewK(cy - py, d)) < 1e-6, `eye ${cy} m, point ${px} m off ${py} m up: terrain ${k}, cull ${airViewK(cy - py, d)}`);
   }
 });
@@ -183,7 +184,7 @@ test('from the air a cabin keeps its yard trees past the cards: the picker takes
   const srcs = Array.from({ length: n }, (_, i) => [P.out[4 * i], P.out[4 * i + 2]]);
   assert.deepEqual(srcs, [[7, SOURCE.yard]], 'the yard cell alone, as a yard\'s');
   // the cull: a yard tree's fade and far are the ground's (U.fade.w, U.air.w), every other tree's the air reach's (U.lod)
-  const reach = (yard) => wgslScope(CULL_WGSL, 'fn decide(').lets(['ka', 'fade0', 'far0', 'fade', 'far', 'thin'], { yard, airViewK, distance: () => 1, rec: {}, U: { eye: {}, lod: { x: air.thin, y: air.fade, z: air.far, w: 1.5 }, fade: { w: L.fade }, air: { x: 0, w: L.far } } });
+  const reach = (yard) => wgslScope(CULL_WGSL, 'fn decide(').lets(['ka', 'fade0', 'far0', 'fade', 'far', 'thin'], { yard, airViewK, distance: () => 1, rec: {}, p: 0, U: { eye: {}, lod: { x: air.thin, y: air.fade, z: air.far, w: 1.5 }, fade: { w: L.fade }, air: { x: 0, w: L.far } } });
   assert.deepEqual([reach(true).fade, reach(true).far], [L.fade, L.far]);
   assert.deepEqual([reach(false).fade, reach(false).far], [air.fade, air.far]);
 });
@@ -228,7 +229,7 @@ test('in flight a tree the eye hands over fades over AIR_FADE.s, never at once, 
   for (let i = 0; i < 300; i++) { st = airFadeStep(st, 0.5, 0.5 + 0.9 * AIR_FADE.margin * Math.sin(i), true, dt); assert.equal(st.target, 1); }
   // a capture (dt 0) and a tree new to the cull take the rule at once
   assert.deepEqual(airFadeStep({ share: 1, target: 1 }, 0.5, 0.1, true, 0), { share: 0, target: 0 });
-  assert.equal(airFadeStep(null, 0.2, 0.9, true, dt).share, 1);
+  assert.ok(Math.abs(airFadeStep(null, 0.2, 0.9, true, dt).share - dt / AIR_FADE.s) < 1e-12, 'a tree new to the cull comes in from nothing');
 });
 
 test('the cull steps each tree\'s fade by the same rule (decide, evaluated against airFadeStep)', () => {
@@ -236,7 +237,7 @@ test('the cull steps each tree\'s fade by the same rule (decide, evaluated again
   // the count pass's new share for a known tree one frame on: the WGSL's clamp step against the JS twin's
   for (const [s0, tgt] of [[0, 1], [0.5, 0], [1, 1], [0.98, 1], [0.01, 0]]) {
     const step = 1 / 60 / 0.4;   // U.fade.x: a frame's dt over NEAR_FADE_S
-    const v = W().expr('let s0 = f32(was.z) / 65535.0; let st = ', { U: { fade: { x: step } } });
+    const v = W().expr('let st = ', { U: { fade: { x: step } } });
     const js = airFadeStep({ share: s0, target: tgt }, tgt ? 0 : 1, 0.5, true, 1 / 60).share;
     const wg = Math.min(1, Math.max(0, s0 + Math.min(v, Math.max(-v, tgt - s0))));
     assert.ok(Math.abs(wg - js) < 1e-9, `from ${s0} toward ${tgt}: WGSL ${wg}, JS ${js}`);

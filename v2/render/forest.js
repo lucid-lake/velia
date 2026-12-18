@@ -635,7 +635,10 @@ fn nearJoin(rec: vec4f, slot: u32, idx: u32) -> vec4f {
 // fill: a record of air mode's fill (forest/scatter.js AIR_FILL): shown within its reach of the eye, thinned by its own hash over the
 // reach's outer share (fillE: the distance, each axis, over the reach), so neither the eye's move nor the window's adds a row at once
 // yard: a yard tree's (forest/lod.js SOURCE.yard): it fades over the ground's reach (U.fade.w, U.air.w), the cards' own from the air
-fn airViewK(dy: f32, d: f32) -> f32 { return smoothstep(${f(AIR_VIEW.sin[0])}, ${f(AIR_VIEW.sin[1])}, dy / max(d, 1.0)); }
+fn airViewK(dy: f32, d: f32, h: f32) -> f32 {
+  let sn = dy / max(d, 1.0); let side = h * sqrt(max(0.0, 1.0 - min(1.0, sn * sn))) / max(d, 1.0);
+  return smoothstep(${f(AIR_VIEW.sin[0])}, ${f(AIR_VIEW.sin[1])}, sn) * (1.0 - smoothstep(${f(AIR_VIEW.side[0])}, ${f(AIR_VIEW.side[1])}, side));
+}
 fn decide(rec0: vec4f, idx: u32, guard: bool, fill: bool, yard: bool, out: ptr<function, vec4f>) -> bool {
   var rec = rec0;
   var p = bitcast<u32>(rec.w);
@@ -645,7 +648,7 @@ fn decide(rec0: vec4f, idx: u32, guard: bool, fill: bool, yard: bool, out: ptr<f
   let d = distance(U.eye.xyz, c);
   // the reach: the ground's (a yard tree's own, U.fade.w, U.air.w); in air mode a tree's falls by the view's angle to its foot (ka:
   // forest/lod.js airViewK, airReach; the terrain's airAt the same) to the air's near the eye
-  let ka = select(0.0, airViewK(U.eye.y - rec.z, distance(U.eye.xyz, rec.xzy)), U.air.x > 0.0 && !yard);
+  let ka = select(0.0, airViewK(U.eye.y - rec.z, distance(U.eye.xyz, rec.xzy), f32(p & 1023u) * 0.1), U.air.x > 0.0 && !yard);
   let fade0 = select(U.lod.y, U.fade.w, yard); let far0 = select(U.lod.z, U.air.w, yard);
   let fade = fade0 * pow(${f(AIR_CARDS.fade)} / fade0, ka); let far = far0 * pow(${f(AIR_CARDS.far)} / far0, ka);
   let thin = min(U.lod.x * pow(${f(AIR_CARDS.fade)} / U.lod.x, ka), fade); let wmax = U.lod.w;
@@ -678,10 +681,13 @@ fn decide(rec0: vec4f, idx: u32, guard: bool, fill: bool, yard: bool, out: ptr<f
     if (known && was.y == frame) { share = f32(was.z) / 65535.0; }
     else {
       var tgt = select(0u, 1u, hard && u < kk - ${f(AIR_FADE.margin)});
-      let fresh = known && (was.y + 1u) % ${1 << 24}u == frame;
+      // seen within the last AIR_FADE.stale frames (a tile out of the pick for a moment keeps its trees' states); a tree new to the
+      // cull comes in from nothing (a capture, and air mode's first frames, take the rule at once: U.fade.y)
+      let fresh = known && (frame + ${1 << 24}u - was.y) % ${1 << 24}u <= ${AIR_FADE.stale}u;
       if (fresh && hard && abs(u - kk) <= ${f(AIR_FADE.margin)}) { tgt = was.w; }
-      share = f32(tgt);
-      if (fresh) { let s0 = f32(was.z) / 65535.0; let st = U.fade.x * ${f(NEAR_FADE_S / AIR_FADE.s)}; share = clamp(s0 + clamp(f32(tgt) - s0, -st, st), 0.0, 1.0); }
+      share = select(f32(tgt), 0.0, U.fade.y < 0.5);
+      let s0 = select(0.0, f32(was.z) / 65535.0, fresh); let st = U.fade.x * ${f(NEAR_FADE_S / AIR_FADE.s)};
+      if (U.fade.y < 0.5) { share = clamp(s0 + clamp(f32(tgt) - s0, -st, st), 0.0, 1.0); }
       if (guard) { hand[at] = vec4u(seed, frame, u32(round(share * 65535.0)), tgt); }
     }
     keep = share > 0.0;
@@ -1334,7 +1340,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   // and air mode's fades (decide: a state per instance after the near ones), where air mode can run
   const FADE_AT = merged ? nInst : 1, fadeOn = canopyMapTier !== 'off';
   const handBuf = device.createBuffer({ label: 'forest-near-hand', size: (FADE_AT + (fadeOn ? nInst : 0)) * 16, usage: GPUBufferUsage.STORAGE });
-  let frameNo = 0;
+  let frameNo = 0, airFrames = 0;   // (airFrames: since air mode began, AIR_FADE.settle)
   const nearList = merged && device.createBuffer({ label: 'forest-near-list', size: NEAR_CAP_MAX * 16, usage: GPUBufferUsage.STORAGE });
   const nearArgs = merged && device.createBuffer({ label: 'forest-near-args', size: ATLAS_LAYERS * 20, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_SRC });
   const nearStart = merged && device.createBuffer({ label: 'forest-near-starts', size: 64, usage: GPUBufferUsage.STORAGE });
@@ -1776,7 +1782,8 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       fuData[39] = L.fade; fuData[47] = L.far;   // the yard trees' reach: the ground's (decide's yard)
       fuData[28] = eye[0]; fuData[29] = eye[1]; fuData[30] = eye[2]; fuData[31] = tileCount;
       fuData[35] = nearOn && !nearLevelOff && tuftsBaked ? 1 : 0;   // the near trees: only once their tuft masks are in (the cards hold till then)
-      fuData[36] = dt / NEAR_FADE_S; fuData[37] = snap || !(dt > 0) ? 1 : 0; fuData[38] = frameNo = (frameNo + 1) % (1 << 24);
+      airFrames = airK > 0 ? airFrames + 1 : 0;
+      fuData[36] = dt / NEAR_FADE_S; fuData[37] = snap || !(dt > 0) || (airK > 0 && airFrames <= AIR_FADE.settle) ? 1 : 0; fuData[38] = frameNo = (frameNo + 1) % (1 << 24);
       fuData[44] = airK; fuData[45] = dOff ? 1e6 : AIR_THIN.px;   // air mode (ABOVE), its thinning by the footprint (forest/lod.js AIR_THIN)
       fuData[46] = fwd ? lookDown(-fwd[1] / Math.hypot(fwd[0], fwd[1], fwd[2])) : 0;   // how steeply the view looks down (ABOVE.look)
       if (canopyMap) {
