@@ -129,6 +129,13 @@ fn lit(v: PV) -> vec3f {
         alb *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.06, plank)) * (1.0 - smoothstep(0.03, 0.09, pixelX));
       }` : ''}
     }
+    case ${SLOT.coat}u: {
+      let warm = (lp.x < 0.0) != (lp.z > 3.0);
+      alb = select(vec3f(0.027, 0.16, 0.21), vec3f(0.56, 0.105, 0.034), warm);
+      rough = 0.88;
+    }
+    case ${SLOT.skin}u: { alb = select(vec3f(0.32, 0.14, 0.08), vec3f(0.63, 0.34, 0.2), lp.z > 2.9); rough = 0.65; }
+    case ${SLOT.cap}u: { alb = select(vec3f(0.044, 0.032, 0.021), vec3f(0.61, 0.54, 0.39), lp.x > 0.0); rough = 0.87; }
     case ${SLOT.canvas}u: {
       alb = vec3f(0.022, 0.079, 0.135) * (0.92 + 0.08 * hi);
       rough = 0.85; spK = 0.22;

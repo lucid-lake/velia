@@ -15,7 +15,7 @@ import { PADDLE } from '../sim/paddleWheeler.js';
 
 export { VF };
 export const SLOT = Object.freeze({ hull: 0, deck: 1, cabin: 2, window: 3, rail: 4, railBand: 5, dark: 6, stack: 7, under: 8, flag: 9,
-  lensW: 10, lensR: 11, lensG: 12, guard: 13, fender: 14, line: 15, crown: 16, canvas: 17, wood: 18, wheel: 20, wheelDark: 21 });
+  lensW: 10, lensR: 11, lensG: 12, guard: 13, fender: 14, line: 15, crown: 16, canvas: 17, wood: 18, coat: 19, skin: 20, cap: 21, wheel: 22, wheelDark: 23 });
 export const LOD_M = Object.freeze({ near: 330, mid: 1500, hyst: 0.06 });   // m: the near LOD within near, mid within mid, far beyond
 export const DRAW_M = Object.freeze({ full: 7000, lite: 3500 });            // m: drawn this far (lite: a phone or a weak GPU)
 
@@ -115,6 +115,34 @@ export const PROMENADE = Object.freeze({
   awningX: 3.38, front: 3.02, back: 7.8, eave: 2.17, rise: 0.41,
 });
 
+// Groups leave the stairs and both ends of each bench clear. Row index,
+// offset from bench centre, seated height scale and lean toward the lake.
+const GROUPS = [
+  [[0, -0.51, 1, -0.08], [0, 0.25, 0.9, 0.07], [5, -0.38, 0.94, -0.04]],
+  [[1, 0.48, 0.97, 0.09], [4, -0.44, 0.91, 0.06], [4, 0.33, 1, -0.07]],
+];
+
+function passengers(B, side, near) {
+  for (const [row, offset, scale, lean] of GROUPS[side < 0 ? 0 : 1]) {
+    const x = side * PROMENADE.seatX + offset, z = PROMENADE.rows[row] + 0.25;
+    const point = (h, dx = 0, dz = 0) => [x + dx + lean * h, SHAPE.deck3.y1 + 0.46 + h * scale, z + dz - h * 0.1];
+    B.cyl(point(0.015), point(0.56), 0.15, near ? 8 : 4, SLOT.coat, { cap: true, r1: 0.19 });
+    B.ball(point(0.72), 0.118, SLOT.skin, near ? 4 : 3);
+    if (!near) continue;
+    B.cyl(point(0.52), point(0.66), 0.074, 4, SLOT.skin);
+    B.ball(point(0.78, 0, 0.018), 0.125, SLOT.cap, 4);
+    if (lean > 0) B.box(x - 0.09 + lean, point(0.76)[1], z - 0.28, x + 0.09 + lean, point(0.78)[1], z - 0.11, SLOT.cap);
+    for (const sign of [-1, 1]) {
+      const knee = point(0.06, sign * 0.105, -0.42);
+      B.cyl(point(0.06, sign * 0.1), knee, 0.083, 4, SLOT.dark);
+      B.cyl(knee, [knee[0], SHAPE.deck3.y1 + 0.02, knee[2] - 0.06], 0.061, 4, SLOT.dark);
+      const elbow = point(0.25, sign * 0.22, -0.09);
+      B.cyl(point(0.47, sign * 0.16), elbow, 0.069, 4, SLOT.coat);
+      B.cyl(elbow, point(0.17, sign * 0.1, -0.32), 0.048, 4, SLOT.skin, { cap: true });
+    }
+  }
+}
+
 function promenade(G, lod) {
   const { B } = G, P = PROMENADE, { deck3, deck2, stacks } = SHAPE;
   const y = deck3.y1, z = deck3.zc + deck3.b, near = lod === 'near';
@@ -144,6 +172,7 @@ function promenade(G, lod) {
       if (near) for (const foot of [l + 0.24, r - 0.24])
         B.box(foot - 0.045, y, a + 0.06, foot + 0.045, y + 0.38, a + 0.42, SLOT.dark, { top: false, bottom: false });
     }
+    passengers(B, side, near);
     // The stack's dark bolted foot and a narrow trim collar.
     const sx = side * stacks.x;
     B.cyl([sx, y, stacks.z], [sx, y + 0.34, stacks.z], 0.73, near ? 16 : 8, SLOT.dark, { cap: true, r1: 0.6 });
@@ -185,7 +214,7 @@ export function buildPaddle({ lod = 'near' } = {}) {
   G.sheet(bowZs.map((z) => { const b = hullHalfBeam(z), s = hullSheer(z); return [[-b, s, z], [0, s + 0.06, z], [b, s, z]]; }), SLOT.deck);
   { const b = hullHalfBeam(PADDLE.transomZ), s = hullSheer(PADDLE.transomZ), z = PADDLE.transomZ; G.fan([[-b, s, z], [b, s, z], [b * 0.98, -0.3, z], [-b * 0.98, -0.3, z]], SLOT.hull); }
   // --- the guards (the main deck's overhang round the hull), the cabins with their window bands, the decks over them
-  const n = near ? 40 : far ? 12 : 20, nC = near ? 36 : far ? 12 : 16;
+  const n = near ? 32 : far ? 12 : 16, nC = near ? 28 : far ? 12 : 16;
   G.slab(S.guard, n, SLOT.deck, SLOT.guard, SLOT.under);
   const cabin = (o, nn) => { G.wall(o, o.y0, o.win[0], nn, SLOT.cabin); G.wall(o, o.win[0], o.win[1], nn, SLOT.window); G.wall(o, o.win[1], o.y1, nn, SLOT.cabin); };
   cabin(S.cabin1, nC);
@@ -228,7 +257,7 @@ export function buildPaddle({ lod = 'near' } = {}) {
       G.obox([0, W.y + rd[1] * r, W.z + rd[2] * r], [W.halfW, 0, 0], [rd[0] * 0.36, rd[1] * 0.36, rd[2] * 0.36], [tg[0] * 0.045, tg[1] * 0.045, tg[2] * 0.045], SLOT.wheel);
     }
     const rims = near ? [-W.halfW + 0.15, -1.2, 1.2, W.halfW - 0.15] : [-W.halfW + 0.15, W.halfW - 0.15];
-    const rseg = near ? 22 : 16;
+    const rseg = near ? 18 : 14;
     for (const x of rims) {
       for (const rr of near ? [R - 0.72, R * 0.55] : [R - 0.72]) {
         const ring = Array.from({ length: rseg + 1 }, (_, i) => { const p = ax(rr, i / rseg * Math.PI * 2); return [x, p[1], p[2]]; });
@@ -244,7 +273,7 @@ export function buildPaddle({ lod = 'near' } = {}) {
   }
   if (!far) {
     // --- the railings: the guards (aft of the bow deck), the bow deck's bulwark rail, the second deck and the sun deck
-    const rn = near ? 48 : 28;
+    const rn = near ? 36 : 24;
     railing(G, sring(0, S.guard.y1, S.guard.zc, S.guard.a - 0.06, S.guard.b - 0.06, S.guard.e, rn).filter((p) => p[2] > gz0 + 0.4), { lod, closed: false });
     for (const sx of [-1, 1]) railing(G, bowZs.filter((z) => z < gz0 + 0.6).map((z) => [sx * (hullHalfBeam(z) - 0.06), hullSheer(z), z]), { lod, closed: false });
     railing(G, sring(0, S.deck2.y1, S.deck2.zc, S.deck2.a - 0.06, S.deck2.b - 0.06, S.deck2.e, rn), { lod });
@@ -256,10 +285,10 @@ export function buildPaddle({ lod = 'near' } = {}) {
     for (const sx of [-1, 1]) {
       B.box(sx > 0 ? 2.25 : -2.95, 8.0, -7.4, sx > 0 ? 2.95 : -2.25, 8.1, -6.6, SLOT.guard);
       B.box(sx > 0 ? 2.7 : -2.8, 8.1, -7.25, sx > 0 ? 2.8 : -2.7, 8.55, -6.75, SLOT.dark);
-      B.ball([sx * 2.75, 8.3, -7.0], 0.09, sx > 0 ? SLOT.lensG : SLOT.lensR, near ? 6 : 4);
+      B.ball([sx * 2.75, 8.3, -7.0], 0.09, sx > 0 ? SLOT.lensG : SLOT.lensR, near ? 4 : 3);
     }
-    B.ball([0, 13.0, -8.1 - 0.08], 0.1, SLOT.lensW, near ? 6 : 4);
-    B.ball([0, W.y + W.r + 0.9, W.z - 0.2], 0.1, SLOT.lensW, near ? 6 : 4);
+    B.ball([0, 13.0, -8.1 - 0.08], 0.1, SLOT.lensW, near ? 4 : 3);
+    B.ball([0, W.y + W.r + 0.9, W.z - 0.2], 0.1, SLOT.lensW, near ? 4 : 3);
     // --- the stern flag on its staff: a plain navy field with a cream stripe, set in a still ripple (no ensign, no marks)
     const F = S.flag, staffX = 1.55;
     B.cyl([staffX, F.y0, F.z], [staffX, F.y1, F.z], 0.045, near ? 6 : 4, SLOT.rail, { r1: 0.03 });

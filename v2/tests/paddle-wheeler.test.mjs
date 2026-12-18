@@ -355,3 +355,22 @@ test('the stair clears the upper cabin and flag, the canopy and open wheel survi
     assert.ok(roof > 0 && buckets >= PADDLE.wheel.buckets * 6, level);
   }
 });
+
+test('upper deck passengers sit on benches away from the stairs and stay below the canvas', () => {
+  for (const lod of ['near', 'mid', 'far']) {
+    const mesh = buildPaddle({ lod });
+    const rows = new Set();
+    for (let i = 0; i < mesh.length; i += VF) {
+      const slot = mesh[i + 6];
+      if (slot !== SLOT.coat && slot !== SLOT.skin && slot !== SLOT.cap) continue;
+      assert.ok(slot < SLOT.wheel);
+      const x = mesh[i], height = mesh[i + 1] - SHAPE.deck3.y1, z = mesh[i + 2];
+      assert.ok(height >= 0.45 && height < PROMENADE.eave);
+      assert.ok(Math.abs(Math.abs(x) - PROMENADE.seatX) < PROMENADE.halfSeat);
+      const row = PROMENADE.rows.findIndex(a => z >= a - 0.22 && z < a + PROMENADE.seatDepth);
+      assert.ok(row >= 0);
+      rows.add(Math.sign(x) * (1 + row));
+    }
+    assert.equal(rows.size, lod === 'far' ? 0 : 4);
+  }
+});
