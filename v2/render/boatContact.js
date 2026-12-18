@@ -158,8 +158,11 @@ ${!hero && L.plane > 0 ? `  // Across the transom, dist and s both vary only len
   let armW = arm;`}
 ${!hero && L.plane > 0 ? `  // planing: the roll tears into a spray sheet streaming aft along her chines (long streaks, fine across them), never one smooth smear;
   // it leaves her side a hand out (the sheet lifts off the chine), so no white rules her wetted plan's edge
-  let st = blN3(vec3f(s * 0.8 - tt * sp * 0.5, abs(x) * 9.0 - s * 0.6, tt * 1.7));   // streaks along her keel's line, not her plan's outline
-  let rollG = mix(smoothstep(0.15, 0.6, grain), smoothstep(0.35, 0.75, st) * smoothstep(0.1, 0.5, grain) * smoothstep(0.0, 0.25, dist), kp * kp);` : '  let rollG = smoothstep(0.15, 0.6, grain);'}
+  // Break long chine streaks into short torn sheets. Offset each side
+  // independently and carry the edge with the same grain as the stern.
+  let spray = vec3f(s * 2.6 - tt * sp * 0.5, x * 6.8 + grain * 1.7, tt * 1.7 + P.z * 1.4);
+  let st = blN3(spray);
+  let rollG = mix(smoothstep(0.15, 0.6, grain), smoothstep(0.35, 0.75, st) * smoothstep(0.26, 0.68, grain) * smoothstep(0.0, 0.25, dist), kp * kp);` : '  let rollG = smoothstep(0.15, 0.6, grain);'}
   let bow = max(bowAlong * rollG, armW * 0.7 * smoothstep(0.3, 0.8, grain)) * ${f(L.bow)} * k * edge;
   let za = z - hl;   // m aft of her transom
   let washL = ${f(L.washM)} + ${f(L.washS)} * sp;

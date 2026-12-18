@@ -378,3 +378,17 @@ test('the mid-distance rail stays open as the pixel footprint grows', () => {
     }
   }
 });
+
+test('planing spray breaks up along the chine and the two sides have independent noise samples', () => {
+  const source = codeOf('power', BOAT_CONTACT);
+  const sample = (x, s, grain, sp) => wgslScope(source, '@fragment fn fs(')
+    .expr('let spray = ', { s, x, sp, grain, tt: 9, P: { z: 10 } });
+  for (const knots of [4.3, 12, 15.5, 23]) {
+    const sp = knots * 0.514444, base = sample(1.1, 2, 0.5, sp);
+    const along = sample(1.1, 2.05, 0.5, sp)[0] - base[0];
+    const across = sample(1.15, 2, 0.5, sp)[1] - base[1];
+    assert.ok(along > 0 && across > along && across < 3 * along);
+    assert.notDeepEqual(sample(-1.1, 2, 0.5, sp), base);
+    assert.notDeepEqual(sample(1.1, 2, 0.7, sp), base);
+  }
+});
