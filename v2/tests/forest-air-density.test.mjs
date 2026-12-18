@@ -112,7 +112,9 @@ const CARD = () => wgslScope(CARD_DRAW_WGSL(wgslStruct(), 4, 128, 256), '@vertex
 test('from the air a tree seen from the side keeps the ground\'s reach and one seen from above the air\'s, by the angle to it alone', () => {
   const [s0, s1] = AIR_VIEW.sin;
   assert.equal(airViewK(0, 500), 0, 'level with the eye: the ground\'s reach');
-  assert.equal(airViewK(s0 * 1000, 1000), 0); assert.equal(airViewK(s1 * 1000, 1000), 1); assert.equal(airViewK(300, 300), 1);
+  assert.equal(airViewK(s0 * 5000, 5000), 0); assert.equal(airViewK(s1 * 5000, 5000), 1);
+  // a tree whose side still stands in the view stays a tree, unless the view is steep
+  assert.ok(airViewK(0.3 * 400, 400, 25) < 0.05, 'a 25 m pine 400 m off, 17 deg under the eye'); assert.equal(airViewK(0.9 * 400, 400, 25), 1, 'the same seen from high above'); assert.equal(airViewK(300, 300), 1);
   for (let k = 0; k < 40; k++) assert.ok(airViewK(k + 1, 400) >= airViewK(k, 400), `the weight rises with the angle: ${k} m under`);
   for (const V of [FOREST.desktop, FOREST.phone]) {
     const g = airReach(V, 0);
@@ -216,8 +218,8 @@ test('in flight a tree the eye hands over fades over AIR_FADE.s, never at once, 
   // the rule's share at the tree sweeps from keep to drop and back as the eye moves: the tree's share never steps more than a
   // frame's share of AIR_FADE.s, and it takes about AIR_FADE.s to go
   let st = airFadeStep(null, 0.5, 0.9, true, dt), worst = 0, frames = 0;
-  for (let i = 0; i < 600; i++) {
-    const kk = 0.5 + 0.4 * Math.cos(i / 100);
+  for (let i = 0; i < 1300; i++) {
+    const kk = 0.5 + 0.4 * Math.cos(i / 200);
     const nx = airFadeStep(st, 0.5, kk, true, dt);
     worst = Math.max(worst, Math.abs(nx.share - st.share)); if (nx.share > 0 && nx.share < 1) frames++;
     st = nx;

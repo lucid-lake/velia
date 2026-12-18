@@ -119,16 +119,17 @@ export function keepAt(d, u, L, shrub = false, air = null) {
 // 8 km in two seconds of a descent). The cull and the terrain's floor ↔ canopy blend read the same weight.
 export const AIR_CARDS = Object.freeze({ fade: 140, far: 240 });
 // sin: the sine of the angle under the eye over which a tree is seen from above (0 to 1, smooth); side: a tree whose side still
-// stands tall in the view (its height across the line of sight over its distance, rad: 0.04 to 0.08, about 40 to 80 px at 1080p)
+// stands in the view (its height across the line of sight over its distance, rad: 0.015 to 0.03, about 15 to 30 px at 1080p, so
+// the hand-over lands far off, a 20 m pine 700 to 1,300 m away)
 // stays a tree, so a stand beside and ahead of a low wing keeps its trees, unless it is seen from high above (top: the sine of
 // the angle, 0.5 to 0.8: straight down the photo is the stand whatever a crown's size); hRef: the tree the terrain
 // assumes at a point (it has no tree's own height: the stands' typical crown)
-export const AIR_VIEW = Object.freeze({ sin: Object.freeze([0.07, 0.2]), side: Object.freeze([0.04, 0.08]), top: Object.freeze([0.5, 0.8]), hRef: 18 });
+export const AIR_VIEW = Object.freeze({ sin: Object.freeze([0.07, 0.2]), side: Object.freeze([0.015, 0.03]), top: Object.freeze([0.5, 0.8]), hRef: 18 });
 // in air mode a tree the eye's move hands over (its view's angle, its distance, the thinning, the fill's edge) never appears or
 // goes at once: each tree's share eases toward its rule's over s seconds (the card's dissolve), and inside margin of its hash
 // either side of the rule's share its target stays where it was, so an edge the eye keeps crossing never flickers (render/forest.js
 // decide, a state per instance)
-export const AIR_FADE = Object.freeze({ s: 1.5, margin: 0.04, stale: 120, settle: 90 });   // stale, settle: frames (render/forest.js decide)
+export const AIR_FADE = Object.freeze({ s: 2.5, margin: 0.04, stale: 120, settle: 90 });   // stale, settle: frames (render/forest.js decide)
 // one frame of it: was { share, target } (null: a tree new to the cull, which takes its target at once), u its hash, kk the rule's
 // share, hard the rules its hash does not decide, dt the frame (s; 0: a capture, or air mode's first AIR_FADE.settle frames) → { share, target }
 export function airFadeStep(was, u, kk, hard, dt) {
