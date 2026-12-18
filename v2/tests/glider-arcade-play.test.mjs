@@ -114,7 +114,7 @@ test('a landing is forgiving: every craft is down calmly inside 15 s, whichever 
 
 test('S held near the ground lands from an unbraked pass too (the nose down onto it, then S): no float, no climb away', () => {
   for (const craft of ['para', 'hang', 'sailplane']) for (const [where, ground] of [['meadow', 50], ['lake', -50]]) {
-    const r = approach(craft, ground, (h, t) => (t < 0.25 ? ['KeyW'] : ['KeyS']), { upM: 3.5, s: 8 });
+    const r = approach(craft, ground, (h, t) => (t < 0.4 ? ['KeyW'] : ['KeyS']), { upM: 3.5, s: 8 });
     const calm = ground > 0 ? r.state === 'ground' && ['clean', 'runout'].includes(r.end?.grade) : r.state === 'water';
     assert.ok(calm, `${craft} on the ${where}: ${r.state} ${JSON.stringify(r.end && { grade: r.end.grade, cause: r.end.cause })} at ${r.t.toFixed(1)} s`);
   }

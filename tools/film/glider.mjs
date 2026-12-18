@@ -82,7 +82,7 @@ async function pin(t, glider, stats, s) {
   return { asked: shot.pin, clockT: +(await clockT()).toFixed(4), hour: now.hour };
 }
 // the take's pilot (the shot's "pilot"): its thumbs on the page's keys, its mouse on the menu card
-const pilot = shot.pilot ? createPilot(shot.pilot, { flight: shot.flight === 'sim' ? 'pro' : 'arcade', glideDeg: (ARCADE[shot.craft] ?? ARCADE.hang).glideDeg, gates: shot.course ? courseOf(shot.course)?.gates ?? null : null }) : null;
+const pilot = shot.pilot ? createPilot(shot.pilot, { flight: shot.flight === 'sim' ? 'pro' : 'arcade', craft: shot.craft ?? 'hang', glideDeg: (ARCADE[shot.craft] ?? ARCADE.hang).glideDeg, gates: shot.course ? courseOf(shot.course)?.gates ?? null : null }) : null;
 const rec = { shot: shot.name, url: `/?${query}&testclock=1`, seed: shot.url.seed ?? 1, settings, size: [W, H], fps, frames: [from, total - 1], preroll: shot.preroll ?? 0, samples: [], hashes: {} };
 let code = 0;
 try {
