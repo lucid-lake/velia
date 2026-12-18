@@ -74,7 +74,10 @@ test('medals: gold at 1.1 times the pilot\'s time, silver 1.3, bronze 1.6; a sco
   const prox = courseOf('pine-skim'), sp = prox.pars.hang;
   assert.equal(medalOf(prox, 'hang', sp / 1.1), 'gold');
   assert.equal(medalOf(prox, 'hang', sp / 1.1 - 1), 'silver');
-  assert.equal(medalOf(prox, 'hang', sp / 1.6 - 1), null);
+  assert.deepEqual(goalOf(prox, 'hang'), { medal: 'bronze', value: 25 });
+  assert.equal(medalOf(prox, 'hang', 24), null);
+  assert.equal(medalOf(prox, 'hang', 25), 'bronze');
+  assert.deepEqual(goalOf(prox, 'hang', 25), { medal: 'silver', value: sp / 1.3 });
   assert.deepEqual(goalOf(ring, 'hang', null), { medal: 'bronze', value: par * 1.6 });
   assert.deepEqual(goalOf(ring, 'hang', par * 1.2), { medal: 'gold', value: par * 1.1 });
   assert.deepEqual(goalOf(ring, 'hang', par), { medal: 'best', value: par });
@@ -215,4 +218,16 @@ test('each course names the start whose detail level it flies over: the start ne
     for (const [x, z] of ends) assert.equal(level(nearest(x, z).id), level(c.birth), `${c.id} at (${x}, ${z}): its start ${c.birth}'s level`);
   }
   assert.equal(level(courseOf('runway-18').birth), 'south-lake');
+});
+
+test('Pine skim catches a tablet pullout after the first points, but still requires the finish banner', () => {
+  const run = (z) => {
+    const game = createGame(courseOf('pine-skim'), { craft: 'hang' }).start();
+    const pose = (x, z, y, near) => ({ x, y, z, near, hOver: near });
+    play(game, Array.from({ length: 14 }, () => pose(-1450, 130, 320, 50)));
+    play(game, [pose(-1395, 135, 300, 50), pose(-730, 188, 64, 12), pose(-632, 109, 79, 73), pose(-604, z, 76, 71)]);
+    return game.view;
+  };
+  assert.equal(run(76).ended, 'finish');
+  assert.equal(run(42).missed, 1);
 });

@@ -4,7 +4,7 @@
 // Pure and closed form: the particles at time t after the contact come from a hash of their index, no state, no randomness, so a
 // replay draws the very same ones. They go into the glider's motes buffer (render/glider.js 'glider-motes': x, y, z, then the alpha
 // plus 2 × the kind, which picks the shader's size and colour; the foam sheet's record carries its radius in y, render/glider.js FOAM_SHEET).
-//   crashFx(kind, t, at, out, offset, max, share) → count written   kind 'trees' | 'ground' | 'water'; at { x, y, z } the contact;
+//   crashFx(kind, t, at, out, offset, max, share, velocity) → count written   kind 'trees' | 'ground' | 'water'; at { x, y, z } the contact;
 //     share: the part of each count drawn (1: the contact's own; less for a part striking along the slide)
 //   FX[kind] { n, s (life), kind (the shader's), … }
 // The crown's burst: each needle clump or twig thrown out at out m/s, slowed by the air over outS s, falling at its own terminal speed
@@ -18,11 +18,15 @@ export const FX = Object.freeze({
 });
 const hash = (i, k) => { let h = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(k + 7, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 13), 0x297a2d39); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
-export function crashFx(kind, t, at, out, offset = 0, max = Infinity, share = 1) {
+export function crashFx(kind, t, at, out, offset = 0, max = Infinity, share = 1, velocity = null) {
   const F = FX[kind];
   if (!F || !(t >= 0)) return 0;
+  // A glancing blow shears spray across the flight path. A dive drives the column higher.
+  const vx = velocity?.[0] ?? 0, vz = velocity?.[2] ?? 0;
+  const scale = Math.min(1, 30 / Math.max(1, Math.hypot(vx, vz)));
+  const plunge = Math.min(1, Math.max(0, -(velocity?.[1] ?? 0) / 15));
   let m = 0;
-  if (kind === 'water') m = splash(F, t, at, out, offset, max, share);
+  if (kind === 'water') m = splash(F, t, at, out, offset, max, share, plunge);
   for (let i = 0, N = Math.round(F.n * share); i < N && m < max; i++) {
     const t0 = F.delay * hash(i, 1), age = t - t0, life = F.s * (0.7 + 0.3 * hash(i, 2));
     if (age < 0 || age > life) continue;
@@ -45,7 +49,13 @@ export function crashFx(kind, t, at, out, offset = 0, max = Infinity, share = 1)
       const vy = F.up * (0.6 + 0.4 * hash(i, 7)), vr = r / F.s;
       x = at.x + Math.cos(a) * vr * age; z = at.z + Math.sin(a) * vr * age; y = Math.max(0, at.y + vy * age - 0.5 * F.fall * age * age);
     }
-    const fade = Math.sin((Math.PI * age) / life), o = 4 * (offset + m);
+    // Closed-form drag keeps replay scrubbing identical to live. Vary the carry across fragments.
+    const drift = (sk === F.twigKind ? 1.35 : 1) * scale * (1 - Math.exp(-age * 3)) * (0.08 + hash(i, 15) * 0.16);
+    const shear = kind === 'water' ? drift * (i % 2 ? 0.8 : -0.8) * (1 - plunge) : 0;
+    x += drift * vx - shear * vz;
+    z += drift * vz + shear * vx;
+    if (kind === 'ground') y += (at.dx ?? 0) * (x - at.x) + (at.dz ?? 0) * (z - at.z);
+    const fade = Math.min(1, age / 0.055) * (1 - age / life) ** 0.8, o = 4 * (offset + m);
     out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = 2 * sk + Math.min(0.999, (F.alpha ?? 0.8) * fade);
     m++;
   }
@@ -54,12 +64,12 @@ export function crashFx(kind, t, at, out, offset = 0, max = Infinity, share = 1)
 // the splash's column and its foam (the ring is crashFx's own loop): the column's drops up from round the contact under gravity, gone
 // as they fall back in; the foam one sheet on the water (the contact's alone: a part striking along the slide throws spray, no sheet),
 // its edge spreading fast then slowly, fading over its life
-function splash(F, t, at, out, offset, max, share) {
+function splash(F, t, at, out, offset, max, share, plunge) {
   const C = F.column, W = F.foam;
   let m = 0;
   for (let i = 0, N = Math.round(C.n * share); i < N && m < max; i++) {
-    const vy = C.up * (0.55 + 0.45 * hash(i, 11)), life = (2 * vy) / F.fall, age = t - 0.04 * hash(i, 12);
-    if (age < 0 || age > Math.min(life, C.s)) continue;
+    const vy = (C.up + 3 * plunge) * (0.55 + 0.45 * hash(i, 11)), life = Math.min(C.s, (2 * vy) / F.fall), age = t - 0.04 * hash(i, 12);
+    if (age < 0 || age > life) continue;
     const a = hash(i, 13) * 2 * Math.PI, r = C.r * Math.sqrt(hash(i, 14)) * (1 + age), o = 4 * (offset + m);
     out[o] = at.x + Math.cos(a) * r; out[o + 1] = Math.max(0, vy * age - 0.5 * F.fall * age * age); out[o + 2] = at.z + Math.sin(a) * r;
     out[o + 3] = 2 * F.kind + Math.min(0.999, 0.6 * (1 - age / life)); m++;

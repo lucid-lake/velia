@@ -24,7 +24,10 @@ export function hudWords(course, view, goal) {
   if (course.type === 'ring') {
     return { big: clockWords(view.clock), small: `${Math.min(view.next + (view.state === 'end' ? 0 : 1), view.count)} / ${view.count}`, note: view.missed != null ? `Missed gate ${view.missed + 1}. Go back through it.` : aim };
   }
-  if (course.type === 'prox') return { big: `${scoreWords(view.score)}${view.mult > 1 ? ` ×${view.mult}` : ''}`, small: view.next === 0 ? 'To the start banner' : 'Low and close', note: aim };
+  if (course.type === 'prox') {
+    const small = view.next === 0 ? 'Dive to the start banner' : view.score ? 'Low and close' : 'Within 15 m of the pines';
+    return { big: `${scoreWords(view.score)}${view.mult > 1 ? ` ×${view.mult}` : ''}`, small, note: aim };
+  }
   return { big: clockWords(view.clock), small: 'Land on the rings', note: aim };
 }
 

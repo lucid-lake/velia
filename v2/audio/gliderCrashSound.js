@@ -2,7 +2,7 @@
 // (audio/gliderMix.js cut); these are the contact. Trees: three to five branch cracks (band-passed noise, 2–5 kHz, 30 ms each) over
 // 0.3 s and the sail's thump (70 Hz). The ground and rock: a thud (60 Hz) and a 0.4 s gravel scrape. The water: the splash, loud.
 //   crashPlan(kind, seed) → [{ at (s), type: 'crack' | 'thump' | 'thud' | 'scrape' | 'splash', f (Hz), dur (s), gain }]   pure
-//   const S = createGliderCrashSound({ audio, seed });   S.play(kind)   (audio: engine/audio.js's door; a capture is silent)
+//   const S = createGliderCrashSound({ audio, seed });   S.play(kind, speed = 20)   (audio: engine/audio.js's door; a capture is silent)
 import { mulberry32 } from '../../src/sim/core/rng.js';
 
 export const CRASH_SOUND = Object.freeze({ gain: 0.9, crack: Object.freeze({ n: [3, 5], over: 0.3, f: [2000, 5000], dur: 0.03, gain: 0.32 }),
@@ -59,10 +59,12 @@ export function createGliderCrashSound({ audio, seed = 1 } = {}) {
   audio?.ready?.then(({ ctx: c, master }) => { ctx = c; out = new GainNode(c, { gain: C.gain }); out.connect(master); });
   return {
     get played() { return n; },
-    play(kind) {
+    play(kind, speed = 20) {
       if (!ctx || ctx.state === 'closed' || !out) return false;
       const when = ctx.currentTime + 0.005;
-      for (const v of crashPlan(kind, seed + n)) voice(ctx, out, v, when);
+      // Reserve full gain for hard strikes. Scale this hit alone so a retry cannot change the last tail.
+      const level = 0.4 + 0.6 * Math.min(1, speed / 20);
+      for (const v of crashPlan(kind, seed + n)) voice(ctx, out, { ...v, gain: level * v.gain }, when);
       n++;
       return true;
     },

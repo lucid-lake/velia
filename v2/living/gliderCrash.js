@@ -14,7 +14,7 @@
 //           a tip caught and the wing folding in a crown, the canopy over it and the pilot hanging; a skip or a nose-in on the lake; a
 //           tumble and a slide on the ground), settling by about 2.5 s; the camera keeps its own motion, slowing with τ 0.3 s, never
 //           under the surface; the wind cuts (the player's beds)
-//   0.6     the replay: the last REPLAY.preS s before the contact and postS after (the hit's motion), at a third of their speed, from
+//   0.6     the replay: the last REPLAY.preS s before the contact and postS after (the hit's motion), averaging a third speed, from
 //           the tripod beside the line (sim/glider/replay.js sideCamera), the word over it; any key skips it. Reduce Motion: no replay,
 //           a plain cut to the tripod, still, the word over it until the card
 //   then    the tripod holds on the craft as its motion settles; at waveS the pilot raises an arm and waves; at cardS the card
@@ -39,7 +39,7 @@ export const liveFov = (spanM, d, aspect = 16 / 9) => Math.max(K.fovMin, Math.mi
 const smooth01 = (u) => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x); };
 
 export function createCrashShow({ surfaceAt, height, word = null, sound = null, R = REPLAY }) {
-  const S = { quick: false, up: 0, tum: null, phase: 'off', tc: 0, rt: 0, r0: 0, r1: 0, tContact: 0, cut: false, reduced: false, replay: false, surface: 'ground', end: null, polar: null, hz: [1, 0], lineEnd: 0 };
+  const S = { quick: false, up: 0, tum: null, phase: 'off', tc: 0, rt: 0, raw: 0, r0: 0, r1: 0, tContact: 0, cut: false, reduced: false, replay: false, surface: 'ground', end: null, polar: null, hz: [1, 0], lineEnd: 0 };
   const p0 = { x: 0, y: 0, z: 0 }, v0 = [0, 0, 0], contact = {}, rp = {};
   const cam = { pos: [0, 0, 0], v: [0, 0, 0], target: [0, 0, 0] }, tripod = { pos: [0, 0, 0], fov: R.fov }, lens = { pos: null, fov: R.fov }, aim = [0, 0, 0];
   let ring = null;
@@ -67,7 +67,7 @@ export function createCrashShow({ surfaceAt, height, word = null, sound = null, 
       S.replay = ring.count >= 2 && S.r1 - S.r0 > 0.2;   // a crash in a flight's first frames has no line to replay: the still tripod
       S.up = polar.wingUpM / 2;   // the camera frames the craft's middle: the paraglider's pilot and canopy together, the wing over the pilot
       S.hz = Math.hypot(v0[0], v0[2]) > 0.5 ? [v0[0], v0[2]] : [fx, fz]; S.lineEnd = b;
-      if (!S.cut) sound?.play?.(S.surface);
+      if (!S.cut) sound?.play?.(S.surface, Math.hypot(...v0));
       if (S.cut) self.enterReplay(); else S.phase = 'live';
     },
     // the tripod, placed as the replay starts: beside the line in and the hit's motion up to postS (stepped ahead through the live
@@ -87,14 +87,17 @@ export function createCrashShow({ surfaceAt, height, word = null, sound = null, 
     enterReplay() {
       self.placeTripod();
       if (S.reduced || !S.replay) { S.phase = 'still'; word?.show(self.word); return; }
-      S.phase = 'replay'; S.rt = S.r0; word?.show(self.word);
+      S.phase = 'replay'; S.rt = S.raw = S.r0; word?.show(self.word);
     },
     skip() { if (S.phase === 'replay') self.endReplay(); },
     endReplay() { word?.hide(); S.phase = 'rest'; },
     step(dt, t) {
       if (S.phase === 'off') return;
       if (S.phase === 'replay') {
-        S.rt += dt * R.speed;
+        // Slow into the first fold, then accelerate out. Contact and the cut still land on their original beats.
+        S.raw += dt * R.speed;
+        const d = S.raw - S.tContact, span = d < 0 ? S.tContact - S.r0 : S.r1 - S.tContact;
+        S.rt = S.cut ? S.raw : S.tContact + d * (0.45 + 0.55 * Math.min(1, Math.abs(d) / Math.max(1e-6, span)));
         if (S.rt >= S.r1) self.endReplay();
       } else {
         S.tc += dt;
@@ -145,7 +148,7 @@ export function createCrashShow({ surfaceAt, height, word = null, sound = null, 
       const u = S.phase === 'replay' ? S.rt - S.tContact : S.tc;
       if (!(u >= 0)) return 0;
       S.tum.at(u, rp);   // the marks up to u
-      let m = crashFx(S.surface, u, { x: p0.x, y: S.surface === 'water' ? 0 : p0.y, z: p0.z }, out, offset, max);
+      let m = crashFx(S.surface, u, S.tum.impact, out, offset, max, 1, v0);
       for (const k of S.tum.marks) if (k.t <= u && m < max) m += crashFx(k.kind, u - k.t, k, out, offset + m, max - m, K.markShare);
       return m;
     },

@@ -2,19 +2,19 @@
   "cockpit_glb": "models/boat/cockpit.glb",
   "wheel_glb": "models/boat/wheel.glb",
   "triangles": {
-    "cockpit": 44598,
-    "cockpit_near_only": 25976,
+    "cockpit": 46438,
+    "cockpit_near_only": 27816,
     "cockpit_far_only": 576,
-    "wheel": 5348
+    "wheel": 7292
   },
   "draw_calls": {
-    "cockpit": 36,
-    "cockpit_near_only": 17,
-    "wheel": 4
+    "cockpit": 39,
+    "cockpit_near_only": 20,
+    "wheel": 6
   },
   "bytes": {
-    "cockpit": 1436404,
-    "wheel": 132912
+    "cockpit": 1519880,
+    "wheel": 181044
   },
   "wheel_axle_hull_frame": [
     0,

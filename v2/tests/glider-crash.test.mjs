@@ -73,7 +73,7 @@ function run(top, k, { reduced = false, skipAt = null } = {}) {
     if (skipAt != null && i === skipAt) show.skip();
     show.step(DT, t += DT);
     const c = show.camera(cam, DT), p = show.pose(pose);
-    frames.push({ phase: show.phase, tc: show.stats().tc, pos: [...c.pos], pose: p ? { ...p } : null, wave: p?.wave ?? 0, word: show.stats().word });
+    frames.push({ phase: show.phase, replay: show.stats().replay, tc: show.stats().tc, pos: [...c.pos], pose: p ? { ...p } : null, wave: p?.wave ?? 0, word: show.stats().word });
   }
   return { show, frames };
 }
@@ -90,6 +90,11 @@ test('the timeline: the hit moving live, the replay at a third of its speed from
   const live = frames.filter((f) => f.phase === 'live'), rep = frames.filter((f) => f.phase === 'replay');
   near(live.length * DT, REPLAY.liveS, 2 * DT, 'the hit shown live');
   near(rep.length * DT, (Math.min(REPLAY.preS, k.t - k.ring.span[0]) + REPLAY.postS) / REPLAY.speed, 3 * DT, 'the replay at a third');
+  const before = Math.min(REPLAY.preS, k.t - k.ring.span[0]);
+  const hit = Math.round(before / (REPLAY.speed * DT));
+  near(rep[hit].replay, before / (before + REPLAY.postS), 0.003, 'contact stays on its beat');
+  assert.ok(rep.every((f, i) => !i || f.replay >= rep[i - 1].replay), 'forward throughout the ramp');
+  assert.ok(rep[hit + 12].replay - rep[hit].replay < rep[12].replay * 0.7, 'dwell at impact');
   assert.ok(rep.every((f) => f.word === show.word && f.pos.every((v, i) => v === rep[0].pos[i])), 'the tripod never moves; the word over it');
   assert.ok(frames.filter((f) => f.phase === 'rest').every((f) => f.pos.every((v, i) => v === rep[0].pos[i])), 'nor after it');
   const wave = frames.find((f) => f.wave > 0);
@@ -346,4 +351,24 @@ test('the struck crown keeps two or three boughs bent: near the hit\'s height on
   assert.equal(droop(k, { dy: BOUGH_BENT.band + 0.5 }), 0, 'a bough far under the hit untouched');
   assert.equal(droop(-1), 0, 'the stem and the cards never bent');
   assert.equal(bentAmt(0), 0); assert.equal(bentAmt(BOUGH_BENT.inS), 1); assert.equal(bentAmt(60), 1, 'still bent a minute on');
+});
+
+test('the strike drives debris forward, a dive lifts more water, and replay samples stay deterministic', () => {
+  const burst = (kind, velocity) => {
+    const out = new Float32Array(4 * 100);
+    const n = crashFx(kind, 0.35, { x: 0, y: 0, z: 0 }, out, 1, 98, 1, velocity);
+    assert.equal(out[0], 0);
+    return Array.from({ length: n }, (_, i) => out.slice(4 * (i + 1), 4 * (i + 2)));
+  };
+  for (const kind of ['trees', 'ground', 'water']) {
+    const right = burst(kind, [20, -2, 0]), left = burst(kind, [-20, -2, 0]);
+    assert.deepEqual(right, burst(kind, [20, -2, 0]));
+    assert.ok(right.reduce((sum, p, i) => sum + p[0] - left[i][0], 0) > right.length);
+    assert.deepEqual(right.map(p => p[1]), left.map(p => p[1]));
+  }
+  const flat = burst('ground', [20, -2, 0]), slope = new Float32Array(4 * flat.length);
+  crashFx('ground', 0.35, { x: 0, y: 0, z: 0, dx: 0.5 }, slope, 0, flat.length, 1, [20, -2, 0]);
+  flat.forEach(([x, y], i) => near(slope[4 * i + 1], y + x * 0.5, 1e-5, 'dust follows the slope'));
+  const peak = v => Math.max(...burst('water', v).map(p => p[1]));
+  assert.ok(peak([0, -18, 0]) > peak([18, -1, 0]) + 0.75);
 });

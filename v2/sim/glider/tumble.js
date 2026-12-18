@@ -240,7 +240,19 @@ export function createTumble({ craft, pose, vel, surfaceAt, height, into = null,
     }
   }
   // the contact's own blow: the part that met the ground or the branches (a tip breaks)
-  if (blow) strike(lowest(), sp0, wetAt ? 'water' : 'ground'); else if (caught >= 0) strike(caught, sp0, 'trees');
+  // Capture the struck part once, before integration. Both views emit debris from the same point on the rig.
+  const first = caught >= 0 ? caught : lowest();
+  const impact = { x: X[3 * first], y: X[3 * first + 1] - Rr[first], z: X[3 * first + 2] };
+  if (caught < 0) {
+    const { x, z } = impact;
+    impact.y = wetAt ? 0 : Math.max(0, height(x, z));
+    // Tangent plane at the strike, sampled once. Dust follows the slope without querying terrain per particle.
+    if (!wetAt) {
+      impact.dx = height(x + 0.5, z) - height(x - 0.5, z);
+      impact.dz = height(x, z + 0.5) - height(x, z - 0.5);
+    }
+  }
+  if (blow) strike(first, sp0, wetAt ? 'water' : 'ground'); else if (caught >= 0) strike(caught, sp0, 'trees');
   function step() {
     t += h; steps++;
     vmax = 0;
@@ -350,6 +362,7 @@ export function createTumble({ craft, pose, vel, surfaceAt, height, into = null,
   }
   const self = {
     get rest() { return rest; },
+    impact,
     get marks() { return marks; },
     at(u, out) {
       const f = fill(u);

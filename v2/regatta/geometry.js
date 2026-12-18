@@ -6,11 +6,11 @@
 //   laylines(mark, windFromRad, alpha, L)  → { port: [a, b], stbd: [a, b] }: the lines a boat close-hauled on that tack fetches the
 //                                           mark along (red: port tack, green: starboard; owner 2026-11-14), each L m long from it
 //   ghostSpot(line, windFromRad, back)     → [x, z]: one boat length below the favoured end's quarter (the start helper's aim)
-//   lineReadout(line, pose, clock, vUp)    → { distM, timeS, burnS }: the metres to the line, the seconds at this speed, the time to burn
+//   lineReadout(line, pose, clock)    → { distM, timeS, burnS }: the metres to the line, the seconds at this speed, the time to burn
 //   ring(c, r, n) → [[x, z] ...] the zone (closed polyline)
 import { polarTargets } from '../../src/sim/ai/skipper.js';
 import { BOAT_LENGTH_M } from '../../src/sim/race/course.js';
-import { side, timeToLine } from '../../src/sim/race/line.js';
+import { along, side, timeToLine } from '../../src/sim/race/line.js';
 
 const DEG = Math.PI / 180;
 export const LEEWAY_DEG = 3;   // the sloop's leeway close-hauled: the course over the ground 2.9–3.1° below the heading at 3, 5 and 7 m/s (renders/regatta-r1r2: a pro AISkipper, 60 s on a board)
@@ -36,13 +36,29 @@ export function ghostSpot(line, windFromRad, back = BOAT_LENGTH_M) {
   return [T[0] - line.up[0] * back, T[1] - line.up[1] * back];
 }
 
-// distM: metres below the line (negative: over it); timeS: at this heading and speed (null when pointing away); burnS: the
-// seconds to spare before the gun if she sailed for the line now at vUp (m/s toward it, close-hauled), negative when late
-export function lineReadout(line, pose, clock, vUp) {
+// Use course and speed over ground throughout, including current and leeway. The rules accept
+// starts on the extended line, so keep the time estimate beyond either end but omit the marker.
+export function lineReadout(line, pose, clock) {
   const distM = -side(line, pose.x, pose.z);
-  const t = timeToLine(line, pose.x, pose.z, pose.heading, pose.u ?? 0);
-  const need = distM > 0 ? distM / Math.max(0.5, vUp) : 0;
-  return { distM, timeS: Number.isFinite(t) ? t : null, burnS: clock < 0 ? -clock - need : null };
+  const course = pose.cog ?? pose.heading, speed = pose.sog ?? pose.u ?? 0;
+  const t = timeToLine(line, pose.x, pose.z, course, speed);
+  // Avoid huge, unstable numbers when parked or sailing almost parallel to the line.
+  const timeS = Number.isFinite(t) && t < 600 && (t === 0 || distM / t >= 0.15) ? t : null;
+  const burnS = clock < 0 && timeS != null ? -clock - timeS : null;
+  let crossingAt = null;
+  if (timeS > 0 && timeS <= 45) {
+    const x = pose.x + speed * timeS * Math.sin(course), z = pose.z - speed * timeS * Math.cos(course);
+    const at = along(line, x, z);
+    if (at >= 0 && at <= 1) crossingAt = [x, z];
+  }
+  return { distM, timeS, burnS, crossingAt };
+}
+
+// Along the course axis, as on the race ladder. Closing directly on an upwind buoy can
+// go negative on a perfectly good board as the skipper approaches the tack line.
+export function legSpeed(pose, leg) {
+  if (!Number.isFinite(leg?.bearing) || !Number.isFinite(pose.cog) || !Number.isFinite(pose.sog)) return null;
+  return pose.sog * Math.cos(pose.cog - leg.bearing);
 }
 
 export function ring(c, r, n = 48) {
@@ -131,17 +147,27 @@ export function layFairCourse(course, windFromDeg, { loadCourse, snapCourse, dep
 }
 
 // the layline a boat sailing on reaches first: her heading's ray against each layline segment → { side: 'port' | 'stbd', m } | null
-export function laylineAhead(lay, x, z, heading) {
+export function laylineAhead(lay, x, z, heading, target = null) {
   if (!lay) return null;
   const dx = Math.sin(heading), dz = -Math.cos(heading);
   let best = null;
   for (const side of ['port', 'stbd']) {
+    if (target && side !== target) continue;
     const [a, b] = lay[side], ex = b[0] - a[0], ez = b[1] - a[1], den = dx * ez - dz * ex;
     if (Math.abs(den) < 1e-9) continue;
     const t = ((a[0] - x) * ez - (a[1] - z) * ex) / den, u = ((a[0] - x) * dz - (a[1] - z) * dx) / den;
     if (t > 0 && u >= 0 && u <= 1 && (!best || t < best.m)) best = { side, m: t };
   }
   return best;
+}
+
+// A boat on starboard wants to reach the port layline before tacking, and vice versa.
+// Drifting across the extension of our own board is never a reason to call for a tack.
+export function nextTack(lay, pose) {
+  const angle = pose.trueWind?.angle;
+  const target = angle > 0 ? 'port' : angle < 0 ? 'stbd' : null;
+  const course = pose.sog > 0.3 && Number.isFinite(pose.cog) ? pose.cog : pose.heading;
+  return laylineAhead(lay, pose.x, pose.z, course, target);
 }
 
 // The race's gusts kept fair (R3; the owner: weather stays, shifts and gusts yes, collapses no): the wind a racing boat feels, the

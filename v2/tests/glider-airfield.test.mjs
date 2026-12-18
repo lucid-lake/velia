@@ -96,11 +96,12 @@ test('the club: its sailplanes rest on the ground, each on its soft contact shad
 
 test('the sailplane from the south shore lines up on the runway, launches by winch, flies on; the next Launch lines up again', () => {
   const sun = createSun(), seen = { v: false }, fields = [];
+  let pose;
   const B = { state: { x: 11800, z: -875 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   assert.ok(airfieldNear(B.state.x, B.state.z) && !airfieldNear(210, 50), 'the south shore\'s start is near the airfield; Fannette is not');
   const w = wind(200);
   const G = createGliderPlayer({ B, height: heightAt, windField: { sample: () => ({ ...w, speed: 5 }) }, windT: () => 0, aloft: () => null,
-    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => null, reduced: () => false,
+    hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update(p) { pose = p; } }), services: () => null, reduced: () => false,
     veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => 'sailplane',
     winchedOnce: () => seen.v, setWinched: (v) => { seen.v = v; }, airfield: (l, winch) => fields.push(winch ? l.id : 'parked'), birds: () => null, heli: () => null });
   assert.ok(G.swap().ok);
@@ -108,7 +109,17 @@ test('the sailplane from the south shore lines up on the runway, launches by win
   step();
   let s = G.stats();
   assert.equal(s.state, 'winch'); assert.equal(s.launch.runway, '18'); assert.deepEqual(fields, ['18']);
-  for (let i = 0; i < 30 / DT && G.stats().state === 'winch'; i++) step();
+  let release = false;
+  for (let i = 0; i < 30 / DT && G.stats().state === 'winch'; i++) {
+    const pitch = pose.pitch, cable = !!pose.cable;
+    step();
+    if (cable && !pose.cable) {
+      assert.equal(G.stats().winch.state, 'free');
+      assert.ok(Math.abs(pose.pitch - pitch) < DEG, 'the nose unloads smoothly through cable release');
+      release = true;
+    }
+  }
+  assert.ok(release, 'the cable was visible and cleared at release');
   s = G.stats();
   assert.ok(s.state === 'aloft' && s.craft.y - ground(s.craft.x, s.craft.z) > AIRFIELD.topM && seen.v, `flying on its own, saved as seen (${JSON.stringify(s.craft)})`);
   for (let i = 0; i < 2 / DT; i++) step();
