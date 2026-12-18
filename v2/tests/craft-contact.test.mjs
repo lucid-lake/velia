@@ -339,3 +339,42 @@ test('the paddle-wheeler\'s full tier draws her own look\'s contact; the moored 
   near(alpha(0.95, 1.0, 0), at(0.95, 1.0).line + at(0.95, 1.0).ao * (1 - at(0.95, 1.0).line), 1e-9, 'a boat\'s a metre out: her line and shade whole');
   assert.ok(at(0.95, 1.0).ao > 0.3, 'her noon shade still deep a metre out');
 });
+
+test('the planing wash varies across the flat stern as well as along it, at any heading', () => {
+  const src = codeOf('power', BOAT_CONTACT);
+  // Probe the two noise coordinate fields, before a random value or foam
+  // threshold can obscure a collapsed axis. A 5 cm move must resolve both.
+  for (const h of [0, 0.6, 1.2, 2.5, 3.6, 4.7, 5.2]) {
+    const c = Math.cos(h), s = Math.sin(h);
+    const probe = (x, z) => {
+      const P = { x: c * x - s * z, z: s * x + c * z };
+      return wgslScope(src, '@fragment fn fs(').lets(['jetU', 'coarse', 'fine'], { x, z, hl: 3.3, tt: 45, P });
+    };
+    for (const z of [3.5, 4.5, 6.5, 12]) {
+      const base = probe(0, z), side = probe(0.05, z), aft = probe(0, z + 0.05);
+      for (const key of ['coarse', 'fine']) {
+        const shift = b => Math.hypot(...b[key].map((v, i) => v - base[key][i]));
+        assert.ok(shift(side) > 0.05 && shift(aft) > 0.04);
+        assert.ok(shift(aft) < 3 * shift(side));
+      }
+    }
+  }
+});
+
+test('the mid-distance rail stays open as the pixel footprint grows', () => {
+  for (const variant of ['3deck', '2deck']) {
+    const g = gpu();
+    createPaddleRender({ ...base(g), variant });
+    const src = g.codes[variant === '3deck' ? 'paddle' : 'paddle-2deck'];
+    for (const footprint of [0.025, 0.10, 0.25, 0.5, 0.67, 1.0]) {
+      let solid = 0;
+      for (let i = 0; i < 100; i++) {
+        const { keep } = wgslScope(src, 'fn lit(').lets(['fade', 'wy', 'wp', 'keep'],
+          { aaU: footprint, aaY: footprint, hh: (i + 0.5) / 100, dp: 0.5 });
+        if (keep) solid++;
+      }
+      assert.ok(solid <= 12, `${variant} at ${footprint} m/px: ${solid}% solid between posts`);
+      if (footprint <= 0.1) assert.ok(solid >= 8);
+    }
+  }
+});

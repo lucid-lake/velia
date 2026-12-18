@@ -12,7 +12,7 @@
 //   PR.drawContact(pass, c)                       after the water: her contact with it (render/boatContact.js; the full tier)
 import { COMMON } from './kayaks.js';
 import { lodDither, LOD_CUT_WGSL, lodFade, lodFadeState } from './lodCut.js';
-import { buildPaddleMeshes, buildPaddle, VF, SLOT, DRAW_M, lodFor, LOD_FADE, WINDOW_BANDS, RAIL_DECKS, SHAPE } from './paddleWheelerMesh.js';
+import { buildPaddleMeshes, buildPaddle, VF, SLOT, DRAW_M, lodFor, LOD_FADE, WINDOW_BANDS, RAIL_DECKS, SHAPE, PROMENADE } from './paddleWheelerMesh.js';
 import { buildPaddleTwo, lodForTwo, SHAPE_TWO, WINDOW_BANDS_TWO, RAIL_DECKS_TWO } from './paddleTwoMesh.js';
 import { poseRows } from '../sim/kayak-clip.js';
 import { PADDLE, PADDLE_TWO } from '../sim/paddleWheeler.js';
@@ -62,14 +62,14 @@ struct PV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   var o: PV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = q; o.ln = m; o.slot = u32(slot + 0.5); o.cut = PI_[ii * ${REC}u + 4u].x; return o;
 }
 // the glass boat's shade (render/tourBoat.js shadeK): the boat's light term for term, a broken specular
-fn shadeP(world: vec3f, n: vec3f, alb: vec3f, rough: f32, metal: f32, spK: f32) -> vec3f {
+fn shadeP(world: vec3f, n: vec3f, alb: vec3f, rough: f32, metal: f32, spK: f32, ao: f32, visibility: f32) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);
-  let eSun = sunPerp(); let eSky0 = ambientAt(n); let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * boatDay());
+  let eSun = sunPerp() * visibility; let eSky0 = ambientAt(n); let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * boatDay());
   let f0 = mix(vec3f(0.04), alb, metal);
-  let diff = alb * (1.0 - metal) / PI * (eSun * nl + eSky);
+  let diff = alb * (1.0 - metal) / PI * (eSun * nl + eSky * ao);
   var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-  return diff + (skyMirror(R) * fres * (1.0 - 0.8 * rough) + ggxSpec(n, V, s, rough, f0) * eSun) * spK;
+  return diff + (skyMirror(R) * ao * fres * (1.0 - 0.8 * rough) + ggxSpec(n, V, s, rough, f0) * eSun) * spK;
 }
 // the light the decks above and below take from a wall (a baked ambient occlusion by height): darker into each cabin's foot on its
 // deck and up under the deck that overhangs it, the hull's topsides under the guards' overhang
@@ -84,11 +84,19 @@ fn aoWall(y: f32) -> f32 {
 fn pwWhite(lp: vec3f, top0: f32) -> BlS { return blGelcoat(vec3f(0.8, 0.795, 0.77), PW_WEAR, PW_OWN, lp, 0.0, top0); }
 // the coordinate along a wall (its side: along her; its end: across her)
 fn along(lp: vec3f, ln: vec3f) -> f32 { return select(lp.x, lp.z, abs(ln.x) > abs(ln.z)); }
+// Project the sun through the canopy onto the benches and deck. The
+// instance's three rotation rows are the columns of the inverse rotation.
+fn roofLight(p: vec3f) -> f32 {
+  let localSun = mat3x3f(PI_[0].xyz, PI_[1].xyz, PI_[2].xyz) * F.sun.xyz;
+  let atRoof = p.xz + localSun.xz * ((${f(SHAPE.deck3.y1 + PROMENADE.eave)} - p.y) / max(0.05, localSun.y));
+  let edge = max(abs(atRoof.x) - ${f(PROMENADE.awningX)}, max(${f(PROMENADE.front)} - atRoof.y, atRoof.y - ${f(PROMENADE.back)}));
+  return mix(0.08, 1.0, smoothstep(-0.22, 0.22, edge));
+}
 fn lit(v: PV) -> vec3f {
   let p0 = PI_[3u];
   let night = p0.x; let lp = v.lp; let run = 1.0 - p0.w;
   // the derivatives first (uniform flow): a pixel along a wall and up it
-  let u = along(lp, v.ln);
+  let u = along(lp, v.ln); let pixelX = fwidth(lp.x);
   let aaU = max(fwidth(u), 1e-4); let aaY = max(fwidth(lp.y), 1e-4);
   if (lp.y < -0.03) { discard; }
   let V = normalize(F.cam.xyz - v.world);
@@ -97,6 +105,7 @@ fn lit(v: PV) -> vec3f {
   let lo = blN3(lp * 1.3); let hi = blN3(lp * 19.0);
   let wall = abs(v.ln.y) < 0.5;   // a wall (not a deck, a roof or an underside)
   var ao = select(1.0, aoWall(lp.y), wall);
+  var direct = 1.0;
   switch (v.slot) {
     case ${SLOT.hull}u: {   // the topsides in her worn white (rust-tea streaks under the scuppers), the dark-red boot top, then the waterline:
                             // the wet band, the scum line and the contact tone (render/boatLook.js)
@@ -108,22 +117,48 @@ fn lit(v: PV) -> vec3f {
       g = blWaterline(g, lp, PW_WEAR, PW_OWN, aaY); alb = g.alb; rough = g.rough; spK = g.spK;
       let pe = blPeel(n, v.world, lp, PW_OWN, rough); n = pe.xyz; rough = pe.w;
     }
-    case ${SLOT.deck}u: { alb = vec3f(0.36, 0.37, 0.35) * (0.9 + 0.1 * lo); rough = 0.8; spK = 0.4; }   // grey deck paint
+    case ${SLOT.deck}u: {
+      alb = vec3f(0.19, 0.205, 0.195) * (0.93 + 0.07 * lo); rough = 0.83; spK = 0.28;
+      ${V.S === SHAPE ? `if (abs(lp.y - ${f(SHAPE.deck3.y1)}) < 0.01) {
+        direct = roofLight(lp);
+        let foot = length(vec2f(abs(lp.x) - ${f(SHAPE.stacks.x)}, lp.z - ${f(SHAPE.stacks.z)}));
+        let row = ${PROMENADE.rows.map(z => 'abs(lp.z - ' + f(z + PROMENADE.seatDepth / 2) + ')').reduce((a, b) => 'min(' + a + ', ' + b + ')')};
+        let bench = max(abs(abs(lp.x) - ${f(PROMENADE.seatX)}) - ${f(PROMENADE.halfSeat)}, row - ${f(PROMENADE.seatDepth / 2)});
+        ao = (0.52 + 0.48 * smoothstep(0.59, 1.06, foot)) * (0.55 + 0.45 * smoothstep(-0.1, 0.18, bench));
+        let plank = abs(fract(lp.x / 0.16) - 0.5);
+        alb *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.06, plank)) * (1.0 - smoothstep(0.03, 0.09, pixelX));
+      }` : ''}
+    }
+    case ${SLOT.canvas}u: {
+      alb = vec3f(0.022, 0.079, 0.135) * (0.92 + 0.08 * hi);
+      rough = 0.85; spK = 0.22;
+    }
+    case ${SLOT.wood}u: {
+      alb = vec3f(0.23, 0.084, 0.034) * (0.82 + 0.18 * lo);
+      rough = 0.43; spK = 0.68;
+      direct = roofLight(lp); ao = mix(0.65, 1.0, direct);
+    }
     case ${SLOT.cabin}u: {   // the cabins' white panels: faint seams every 1.5 m
       let seam = 1.0 - smoothstep(0.0, aaU * 1.2 + 0.006, abs(fract(u / 1.5 + 0.5) - 0.5) * 1.5);
+      direct = smoothstep(0.45, 0.94, ao);
       let g = pwWhite(lp, 99.0); alb = g.alb * (0.95 + 0.05 * hi) * (1.0 - 0.12 * seam); rough = g.rough + 0.05 * lo; spK = g.spK;
     }
     case ${SLOT.window}u: {   // the window bands: panes 1.5 m wide between white mullions; dark glass by day, lit warm at night
       let pw = 1.5; let fr = fract(u / pw); let d = min(fr, 1.0 - fr) * pw;
-      let mull = 1.0 - smoothstep(0.06 - aaU, 0.06 + aaU, d);
+      // At distance a post only contributes its share of the pane.
+      let mull = mix(1.0 - smoothstep(0.045 - aaU, 0.045 + aaU, d), 0.09 / pw, smoothstep(0.035, 0.32, aaU));
       // the band's own top and bottom frame (each band's heights: render/paddleWheelerMesh.js WINDOW_BANDS)
       var fy = 9.0;
       ${V.WB.map(([a, b]) => `if (lp.y > ${f(a - 0.05)} && lp.y < ${f(b + 0.05)}) { fy = min(lp.y - ${f(a)}, ${f(b)} - lp.y); }`).join('\n      ')}
-      let frame = max(mull, 1.0 - smoothstep(0.07 - aaY, 0.07 + aaY, fy));
+      let rim = mix(1.0 - smoothstep(0.06 - aaY, 0.06 + aaY, fy), 0.09, smoothstep(0.03, 0.30, aaY));
+      let frame = max(mull, rim);
+      // A recessed ribbon of windows sits beneath the continuous deck lip.
+      direct = mix(0.18, 0.62, smoothstep(0.0, 0.4, fy));
+      ao *= 0.72;
       let pane = floor(u / pw); let level = floor(lp.y / 2.6);
       let h = blH3(vec3f(pane, level, 7.0)); let h2 = blH3(vec3f(pane * 1.7, level, 3.0));
       let on = step(1.0 - ${WINDOW_LIGHT.litShare.toFixed(2)}, h) * step(0.18, blH3(vec3f(floor(pane / 4.0), level, 11.0)));   // whole cabins dark now and then
-      alb = mix(vec3f(0.012, 0.014, 0.017), pwWhite(lp, 99.0).alb, frame); rough = mix(0.04, 0.4, frame); spK = 1.0;
+      alb = mix(vec3f(0.009, 0.022, 0.032) * (0.72 + h2 * 0.48), pwWhite(lp, 99.0).alb, frame); rough = mix(0.04, 0.4, frame); spK = 1.0;
       emit = ${v3(WINDOW_LIGHT.colour)} * ${WINDOW_LIGHT.radiance.toFixed(2)} * night * on * (0.6 + 0.8 * h2) * (1.0 - frame) * mix(${WINDOW_LIGHT.home.toFixed(2)}, 1.0, run);
     }
     case ${SLOT.rail}u: { alb = pwWhite(lp, 99.0).alb * (0.95 + 0.05 * hi); rough = 0.42; }
@@ -131,8 +166,11 @@ fn lit(v: PV) -> vec3f {
       var hh = -1.0;
       ${V.RD.map((d) => `if (lp.y > ${f(d - 0.02)} && lp.y < ${f(d + V.S.railH + 0.04)}) { hh = lp.y - ${f(d)}; }`).join('\n      ')}
       let fr = fract(u / 1.6); let dp = min(fr, 1.0 - fr) * 1.6;
-      let wy = max(aaY * 0.75, 0.035); let wp = max(aaU * 0.75, 0.025);
-      let keep = hh > ${f(V.S.railH)} - wy * 2.0 || abs(hh - ${f(V.S.railH / 2)}) < wy || dp < wp;
+      // A rail thinner than a sample must never expand to fill the whole
+      // opening. Reduce it into the fascia as the gap falls below two pixels.
+      let fade = 1.0 - smoothstep(0.16, 0.5, aaY);
+      let wy = 0.035 * fade; let wp = 0.025 * fade * (1.0 - smoothstep(0.15, 0.6, aaU));
+      let keep = hh >= 0.0 && fade > 0.0 && (hh > ${f(V.S.railH)} - wy * 2.0 || abs(hh - ${f(V.S.railH / 2)}) < 0.5 * wy || dp < wp);
       if (!keep) { discard; }
       alb = pwWhite(lp, 99.0).alb; rough = 0.42;
     }
@@ -168,7 +206,8 @@ fn lit(v: PV) -> vec3f {
     case ${SLOT.guard}u: {   // the decks' fascias and the wheel's beams: white, a navy rub strake low on the guards
       let g = pwWhite(lp, 99.0); alb = g.alb * (0.95 + 0.05 * hi); rough = g.rough;
       let rub = step(${f(V.guardY0 - 0.01)}, lp.y) * (1.0 - smoothstep(${f(V.guardY0 + 0.13)} - aaY, ${f(V.guardY0 + 0.13)} + aaY, lp.y));
-      alb = mix(alb, ${v3(NAVY)} * 1.2, rub);
+      let belt = select(0.0, 0.46, lp.y > ${f(V.guardY0 + 0.35)} && abs(v.ln.y) < 0.5);
+      alb = mix(alb, ${v3(NAVY)} * 1.2, max(belt, rub));
     }
     case ${SLOT.wheel}u: {   // the wheel: worn paint (V.wheel: the 46 m boat's dark red; the two-deck boat's yellow spokes, hub and rims
                              // with red buckets), wet low down (just out of the water)
@@ -178,7 +217,7 @@ fn lit(v: PV) -> vec3f {
     case ${SLOT.wheelDark}u: { alb = vec3f(0.05, 0.05, 0.055); rough = 0.3; metal = 0.6; }
     default: {}
   }
-  return shadeP(v.world, n, alb, rough, metal, spK) * ao + emit;
+  return shadeP(v.world, n, alb, rough, metal, spK, ao, direct) + emit;
 }
 // the level's cross-fade (render/lodCut.js): v.cut is the level's screen-door code
 ${LOD_CUT_WGSL}@fragment fn fs(v: PV) -> @location(0) vec4f {

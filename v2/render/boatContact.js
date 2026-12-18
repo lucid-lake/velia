@@ -133,9 +133,14 @@ ${!hero && L.wet > 0 ? `  // the wet line at her foot: the sky in the meniscus a
   let wet = (1.0 - smoothstep(0.5 * wW, wW, dist)) * (0.45 + 0.55 * smoothstep(0.25, 0.75, n)) * ${f(L.wet)};` : '  let wet = 0.0;'}
   let s = z + hl; let sf = max(s, 0.0);   // m aft of her stem
   // two grains: the wave's long folds, and the crest's broken white (so foam reads as torn lace on the lake, never one pale sheet)
-  let n2 = blN3(vec3f(s * 1.7 - tt * sp * 0.35, dist * 5.0, x * 0.3 + tt * 0.2));
+${!hero && L.plane > 0 ? `  // Across the transom, dist and s both vary only lengthwise. Anchor
+  // the foam to the lake and widen its transverse grain behind the drive.
+  let jetU = x / (1.0 + 0.085 * max(z - hl, 0.0));
+  let coarse = vec3f(jetU * 3.3, P.x * 1.35 + P.z * 0.65, P.z * 1.6 - tt * 0.85);
+  let fine = vec3f(jetU * 9.2, P.z * 4.2 + P.x * 1.3, P.x * 5.6 + tt * 1.5);
+  let grain = 0.6 * blN3(coarse) + 0.5 * blN3(fine);` : `  let n2 = blN3(vec3f(s * 1.7 - tt * sp * 0.35, dist * 5.0, x * 0.3 + tt * 0.2));
   let n3 = blN3(vec3f(s * 5.3 - tt * sp * 0.9, dist * 9.0, x * 0.7 + tt * 1.3));
-  let grain = 0.6 * n2 + 0.5 * n3;
+  let grain = 0.6 * n2 + 0.5 * n3;`}
   // the foam ends inside her quad (the look's reach), never on its straight edge: a long arm cut there read as a slab's hard, stepped
   // far side
   let kq = clamp(sp / ${f(L.full)}, 0.0, 1.0);
@@ -159,7 +164,7 @@ ${!hero && L.plane > 0 ? `  // planing: the roll tears into a spray sheet stream
   let za = z - hl;   // m aft of her transom
   let washL = ${f(L.washM)} + ${f(L.washS)} * sp;
   let wash = step(0.0, za) * (1.0 - smoothstep(0.2 * washL, washL, za)) * (1.0 - smoothstep(0.55 * hb, hb * 1.3 + 0.12 * za, abs(x)))
-    * smoothstep(0.3, 0.75, grain) * ${f(L.wash)} * k * edge;
+    * ${!hero && L.plane > 0 ? 'smoothstep(0.40, 0.83, grain) * mix(1.0, 0.35, smoothstep(0.18, 0.85, za / washL))' : 'smoothstep(0.3, 0.75, grain)'} * ${f(L.wash)} * k * edge;
   // sub-pixel foam fades to its mean, not to sparkle
 ${L.view ? `  // a small craft's foam fades in with the eye's height over it (v1's bow ripple: seen low across the water a flat V reads as bars)
   let el = degrees(atan2(F.cam.y - a.y, max(length(F.cam.xz - P.xz), 1e-3)));

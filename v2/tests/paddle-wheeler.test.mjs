@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { lodDither } from '../render/lodCut.js';
 import { createPaddleWheeler, parsePaddle, wheelRate, PADDLE, TRAIL_DT } from '../sim/paddleWheeler.js';
 import { lodFade, lodFadeState } from '../render/lodCut.js';
-import { buildPaddle, buildPaddleMeshes, lodFor, LOD_FADE, hullHalfBeam, hullSheer, SLOT, VF, LOD_M, DRAW_M } from '../render/paddleWheelerMesh.js';
+import { buildPaddle, buildPaddleMeshes, lodFor, LOD_FADE, hullHalfBeam, hullSheer, SLOT, VF, LOD_M, DRAW_M, PROMENADE, SHAPE } from '../render/paddleWheelerMesh.js';
 import { createPaddleRender } from '../render/paddleWheeler.js';
 import { createPaddlePlugin } from '../living/paddleWheeler.js';
 import { sources, createVesselWake, VESSEL } from '../render/vesselWake.js';
@@ -68,7 +68,7 @@ test('the model builds: about 46 m long on the guards and the wheel, 10 m on the
   assert.equal(runs.mid.first, runs.near.count); assert.equal(runs.far.first, runs.near.count + runs.mid.count);
 });
 
-test('the model: a sheer that rises to the bow, a fine entry, the wheel aft of her transom, its buckets in every LOD but the far drum', () => {
+test('the model: a sheer that rises to the bow, a fine entry, the wheel aft of her transom, its buckets in every LOD', () => {
   assert.ok(hullSheer(PADDLE.bowZ) > hullSheer(0) + 0.8, 'the sheer rises forward');
   assert.ok(hullSheer(PADDLE.transomZ) > hullSheer(0), 'and a little aft');
   assert.ok(hullHalfBeam(PADDLE.bowZ) < 0.05 && Math.abs(hullHalfBeam(0) - PADDLE.hullBeam / 2) < 1e-9, 'a stem and full sections amidships');
@@ -328,4 +328,30 @@ test('unnamed: no name, no lettering slot, no real boat\'s name in her rows', ()
   assert.ok(!Object.keys(SLOT).some((k) => /name|text|glyph|letter|logo|livery/i.test(k)), Object.keys(SLOT).join());
   const texts = [POLICIES.paddleWheeler.why, POLICIES.paddleWheeler.aliases, V2_ROWS.find((r) => r.name === 'paddle').doc];
   for (const t of texts) for (const w of ['Queen', 'Dixie', 'Rose', 'Zephyr', 'M.S.', 'Cruises']) assert.ok(!t.includes(w), `${w} in "${t}"`);
+});
+
+test('the stair clears the upper cabin and flag, the canopy and open wheel survive every level', () => {
+  const P = PROMENADE, { deck2, deck3, cabin2, flag } = SHAPE;
+  const top = deck3.zc + deck3.b, landing = top + P.run;
+  assert.ok(top > cabin2.zc + cabin2.b && landing < deck2.zc + deck2.b - 0.8);
+  assert.ok(landing < flag.z);
+  assert.ok(P.seatX - P.halfSeat > P.stairX && P.seatX + P.halfSeat < P.awningX);
+  assert.ok(P.eave >= 2 && P.front > P.rows[2] + P.seatDepth && P.back > P.rows.at(-1) + P.seatDepth);
+  const { data, runs } = buildPaddleMeshes();
+  assert.ok(data.byteLength <= 1097376, 'stay within the original combined mesh allocation');
+  for (const [level, run] of Object.entries(runs)) {
+    let roof = 0, buckets = 0;
+    for (let i = run.first * VF; i < (run.first + run.count) * VF; i += VF) {
+      if (data[i + 6] === SLOT.canvas) {
+        assert.ok(data[i + 1] > deck3.y1 + 1.8);
+        roof++;
+      }
+      if (data[i + 6] === SLOT.wheel) {
+        const w = PADDLE.wheel;
+        assert.ok(Math.hypot(data[i + 1] - w.y, data[i + 2] - w.z) > 0.20, 'no solid cap across the wheel');
+        buckets++;
+      }
+    }
+    assert.ok(roof > 0 && buckets >= PADDLE.wheel.buckets * 6, level);
+  }
 });
