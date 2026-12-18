@@ -38,18 +38,15 @@ const BOXES = () => [...document.querySelectorAll('.lk-helm .pad, .lk-helm .grp,
 // the baked asset's vertices (the file the page drew: the desktop asset, checked by its vertex count), the rig and a
 // projector to css px through the rig's view-projection (rig.js toScreen)
 async function CKV() {
-  const rig = window.__velia.m4.cockpit.rig, n = rig.json.layout.vertexCount;
-  if (!window.__ckPos || window.__ckPos.n !== n) {
+  const { rig, stats } = window.__velia.m4.cockpit, n = rig.json.layout.vertexCount;
+  const file = stats.bake;
+  if (window.__ckPos?.n !== n || window.__ckPos.file !== file) {
     const { parseCockpit } = await import('/render/cockpit/asset.js');
-    for (const f of ['desktop']) {
-      const a = await parseCockpit(new Uint8Array(await (await fetch(`/assets/cockpit/${f}.ckb.gz`)).arrayBuffer()));
-      if (rig.json.trim && f === 'desktop') {   // the trimmed coaming and the binoculars on deck: the page's own edits (render/cockpit.js)
-        const L = await import('/render/cockpit/lens.js'), { trimCockpit } = await import('/render/cockpit/trim.js');
-        L.dropConsoleTools(a); trimCockpit(a); if (rig.json.lens) L.addLens(a, { kind: rig.json.lens.kind });
-        if (rig.json.plate) (await import('/render/cockpit/plate.js')).addPlate(a);
-      }
-      if (a.json.layout.vertexCount === n) { window.__ckPos = { n, pos: a.streams.position, file: f }; break; }
-    }
+    const { editCockpit } = await import('/render/cockpit.js');
+    const a = await parseCockpit(await (await fetch(`/assets/cockpit/${file}.ckb.gz`)).arrayBuffer());
+    editCockpit(a, { trim: !!rig.json.trim });
+    if (a.json.layout.vertexCount !== n) throw Error(`${file}: reconstructed ${a.json.layout.vertexCount} vertices, expected ${n}`);
+    window.__ckPos = { n, pos: a.streams.position, file };
   }
   rig.compose();
   const vp = rig.vp, W = innerWidth, H = innerHeight;
