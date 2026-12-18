@@ -23,6 +23,7 @@ export const TRIM = Object.freeze({
   frontZ: -1.4,   // m (root z, + aft): the front coaming's box lies forward of this (its aft face at -1.47 m there); aft of it, the sole
   run: 0.03,      // m: the finish runs straight on this far past the corner
   inner: 0.15,    // m: the turn's inner radius (from the section's aft edge to the turn's axis)
+  sweep: 0.34,    // m: longitudinal radius of the inner rail, keeping the shoulder low and narrow
   aft: 6.0,       // m (root z): the side runs aft to here, the original shell's own aft end (well past the bottom of the screen)
   soleX: 2.38,    // m: the sole is cut here, under the side's inner face (cutX + run + inner), so no gap shows between them
   steps: 14,      // the quarter turn's stations
@@ -132,22 +133,28 @@ export function trimCockpit(a) {
   for (const [key, list] of segs) {
     const [mat, sideS, node] = key.split('|').map(Number), side = sideS;
     const lines = chains(list); t.sections += lines.length;
-    // the turn's axis: aft of the whole section by `inner`, at the end of the straight run
+    // Sweep a rigid cross-section along an ellipse. Using the tangent angle for
+    // the normal keeps the teak the same width around the entire shoulder.
     let zmax = -9; for (const L of lines) for (const q of L) zmax = Math.max(zmax, q.p[2]);
-    const xA = side * (C.cutX + C.run), zA = zmax + C.inner;
+    const xA = side * (C.cutX + C.run), zA = zmax + C.sweep;
     const part = { node, mat, p: [], n: [], uv: [], sh: [], i: [] };
-    const stations = [{ x: side * C.cutX, th: 0, s: 0 }, { x: xA, th: 0, s: C.run }];
-    for (let k = 1; k <= C.steps; k++) stations.push({ x: xA, th: (k / C.steps) * Math.PI / 2, s: null });
-    const dz = Math.max(0, C.aft - zA); if (dz > 0) stations.push({ x: xA, th: Math.PI / 2, s: null, dz });   // the side, straight aft
+    const stations = [{ x: side * C.cutX, z: zmax, th: 0, s: 0 }, { x: xA, z: zmax, th: 0, s: C.run }];
+    for (let k = 1; k <= C.steps; k++) {
+      const u = (k / C.steps) * Math.PI / 2, prev = stations[k];
+      const x = xA + side * C.inner * Math.sin(u), z = zA - C.sweep * Math.cos(u);
+      const th = Math.atan2(C.sweep * Math.sin(u), C.inner * Math.cos(u));
+      stations.push({ x, z, th, s: prev.s + Math.hypot(x - prev.x, z - prev.z) });
+    }
+    const dz = Math.max(0, C.aft - zA); if (dz > 0) stations.push({ ...stations.at(-1), z: C.aft, s: stations.at(-1).s + dz });   // the side, straight aft
     for (const L of lines) {
       const base = part.p.length / 3, nL = L.length;
       stations.forEach((st, si) => {
         const c = Math.cos(st.th), sn = Math.sin(st.th);
         for (const q of L) {
-          const r = zA - q.p[2];   // the point's distance forward of the axis
-          const x = st.x + side * r * sn, z = zA - r * c + (st.dz ?? 0);
+          const r = zmax - q.p[2];
+          const x = st.x + side * r * sn, z = st.z - r * c;
           const nx = q.n[0] * c + side * (-q.n[2]) * sn, nz = q.n[2] * c + side * q.n[0] * sn;   // the normal turned with the section
-          const arc = (st.s ?? C.run + r * st.th + (st.dz ?? 0));
+          const arc = st.s + r * st.th;
           part.p.push(x, q.p[1], z); part.n.push(nx, q.n[1], nz); part.uv.push(q.uv[0] + side * arc * 0.5, q.uv[1]); part.sh.push(...q.sh);
         }
         if (si) for (let j = 0; j + 1 < nL; j++) { const a0 = base + (si - 1) * nL + j, b0 = base + si * nL + j; if (side > 0) part.i.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); else part.i.push(a0, a0 + 1, b0, a0 + 1, b0 + 1, b0); }   // a mirrored side winds the other way (the shader turns a back face's normal)
@@ -158,7 +165,7 @@ export function trimCockpit(a) {
     {
       const teak = json.materials[mat].name === 'ck_teak_cap', pts = [];
       for (const L of lines) for (const q of L) pts.push(q);
-      const hull = hull2(pts.map((q) => [zA - q.p[2], q.p[1], q]));   // (distance forward of the axis, height): the section's plane at the end
+      const hull = hull2(pts.map((q) => [C.inner + zmax - q.p[2], q.p[1], q]));   // (distance forward of the axis, height): the section's plane at the end
       const cB = part.p.length / 3, xEnd = side * (C.cutX + C.run), zEnd = zA + dz + (teak ? 0.001 : 0);
       let my = 0, mr = 0; for (const h of hull) { mr += h[0]; my += h[1]; } my /= hull.length; mr /= hull.length;
       part.p.push(xEnd + side * mr, my, zEnd); part.n.push(0, 0, 1); part.uv.push(0, 0.5); part.sh.push(...hull[0][2].sh);

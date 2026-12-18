@@ -234,7 +234,7 @@ const CSS = `
 .lk-helm .rd.ap .pp.kf .fx.k,.lk-helm .rd.ap .pp.af .fx.a{opacity:1}
 .lk-helm .rd.ap .lab{font:600 var(--pd-fs,10px)/1 var(--lk-ui);letter-spacing:var(--pd-tr,.06em);text-anchor:middle;dominant-baseline:central;text-transform:uppercase}
 .lk-helm .rd.ap .lab.sm{font-size:var(--pd-fs2,8px);letter-spacing:.14em}
-.lk-helm .rd.ap .lab .cut{fill:#fff5e2}
+.lk-helm .rd.ap .lab .cut{fill:#fffaf1}
 .lk-helm .rd.ap .lab .lip{fill:#090e17}
 .lk-helm .rd.ap .dim .lab{opacity:.4}
 .lk-helm .rd.ap .ring{fill:none;stroke:rgb(var(--lk-amber));opacity:0;transition:opacity .15s linear;filter:drop-shadow(0 0 2.5px rgb(var(--lk-amber) / .8))}
@@ -266,7 +266,7 @@ export function padLayers(G) {
 }
 // the drawing (one SVG about the key's centre, every piece in css px)
 function padSvg(G, id) {
-  const Ly = padLayers(G), { r, ri, ro, dx } = G, { cs, b, cap } = Ly, W = ri + G.moon + 6, Hh = Math.max(r, ro) + 8;
+  const Ly = padLayers(G), { r, ri, ro } = G, { cs, b, cap } = Ly, W = ri + G.moon + 6, Hh = Math.max(r, ro) + 8;
   const g = (n) => `${id}-${n}`;
   // a crescent inset by d from its outline (the band between radii ri + d and an outer circle d smaller)
   const inset = (d) => moonInset(G, d);
@@ -279,12 +279,45 @@ function padSvg(G, id) {
   const W2 = W + r + 8;
   return `<svg class="pd" viewBox="${-r - 8} ${-Hh} ${W2} ${2 * Hh}" style="left:${-r - 8}px;top:${-Hh}px;width:${W2}px;height:${2 * Hh}px" aria-hidden="true">
 <defs>
- <linearGradient id="${g('steel')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f9fb"/><stop offset=".38" stop-color="#bcc3cb"/><stop offset=".5" stop-color="#8d959e"/><stop offset=".62" stop-color="#b4bbc3"/><stop offset="1" stop-color="#e3e7eb"/></linearGradient>
- <radialGradient id="${g('cap')}" cx=".42" cy=".3" r=".8"><stop offset="0" stop-color="#455564"/><stop offset=".6" stop-color="#233142"/><stop offset="1" stop-color="#101925"/></radialGradient>
- <radialGradient id="${g('capM')}" gradientUnits="userSpaceOnUse" cx="${(ri + G.moon * 0.4).toFixed(1)}" cy="${(-ro * 0.5).toFixed(1)}" r="${(ro * 1.3).toFixed(1)}"><stop offset="0" stop-color="#455564"/><stop offset=".6" stop-color="#233142"/><stop offset="1" stop-color="#101925"/></radialGradient>
- <linearGradient id="${g('case')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#454b55"/><stop offset=".5" stop-color="#2b2f37"/><stop offset="1" stop-color="#1a1d23"/></linearGradient>
- <linearGradient id="${g('edge')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(255 255 255 / .55)"/><stop offset=".45" stop-color="rgb(255 255 255 / .08)"/><stop offset="1" stop-color="rgb(0 0 0 / .55)"/></linearGradient>
- <linearGradient id="${g('dome')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(255 255 255 / .28)"/><stop offset=".5" stop-color="rgb(255 255 255 / 0)"/><stop offset="1" stop-color="rgb(0 0 0 / .1)"/></linearGradient>
+ <!-- The bezel reflects the sky, a narrow dark horizon and the warmer deck below. -->
+ <linearGradient id="${g('steel')}" x1=".27" y1="0" x2=".73" y2="1">
+  <stop offset="0" stop-color="#fff8df"/>
+  <stop offset=".23" stop-color="#b1bdc3"/>
+  <stop offset=".44" stop-color="#566877"/>
+  <stop offset=".5" stop-color="#32424e"/>
+  <stop offset=".56" stop-color="#928367"/>
+  <stop offset=".81" stop-color="#ead2a2"/>
+  <stop offset="1" stop-color="#89775a"/>
+ </linearGradient>
+ <radialGradient id="${g('cap')}" cx=".37" cy=".18" r=".86">
+  <stop offset="0" stop-color="#294760"/>
+  <stop offset=".65" stop-color="#102538"/>
+  <stop offset="1" stop-color="#06131f"/>
+ </radialGradient>
+ <radialGradient id="${g('capM')}" href="#${g('cap')}" gradientUnits="userSpaceOnUse" cx="${(ri + G.moon * 0.4).toFixed(1)}" cy="${(-ro * 0.5).toFixed(1)}" r="${(ro * 1.3).toFixed(1)}"/>
+ <linearGradient id="${g('case')}" x2="0" y2="1">
+  <stop offset="0" stop-color="#384a56"/>
+  <stop offset=".45" stop-color="#11202b"/>
+  <stop offset="1" stop-color="#030a10"/>
+ </linearGradient>
+ <linearGradient id="${g('edge')}" x2="0" y2="1">
+  <stop offset="0" stop-color="rgb(255 255 255 / .63)"/>
+  <stop offset=".38" stop-color="rgb(255 255 255 / .1)"/>
+  <stop offset="1" stop-color="rgb(0 0 0 / .7)"/>
+ </linearGradient>
+ <!-- Reverse the light on the inside of the socket so the cap sits below the lip. -->
+ <linearGradient id="${g('socket')}" x2="0" y2="1">
+  <stop offset="0" stop-color="#030a11"/>
+  <stop offset=".58" stop-color="#0b1927"/>
+  <stop offset="1" stop-color="#8a9ca2"/>
+ </linearGradient>
+ <linearGradient id="${g('dome')}" x2="0" y2="1">
+  <stop offset="0" stop-color="rgb(0 0 0 / .5)"/>
+  <stop offset=".1" stop-color="rgb(215 237 255 / .13)"/>
+  <stop offset=".36" stop-color="rgb(215 237 255 / 0)"/>
+  <stop offset=".9" stop-color="rgb(0 0 0 / .18)"/>
+  <stop offset="1" stop-color="rgb(142 185 213 / .22)"/>
+ </linearGradient>
  <filter id="${g('sh')}" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="${(1.8 * G.k).toFixed(2)}"/></filter>
  <path id="${g('arc')}" d="${arc}"/>
 </defs>
@@ -294,9 +327,9 @@ function padSvg(G, id) {
  <circle r="${r - 0.5}" fill="none" stroke="url(#${g('edge')})" stroke-width="1"/>
  <circle r="${rb}" fill="none" stroke="url(#${g('steel')})" stroke-width="${b}"/>
  ${turn}
- <circle r="${cap + 0.25}" fill="none" stroke="rgb(20 24 30 / .5)" stroke-width=".75"/>
  <circle r="${cap}" fill="url(#${g('cap')})"/>
  <circle r="${cap}" fill="url(#${g('dome')})"/>
+ <circle r="${cap}" fill="none" stroke="url(#${g('socket')})" stroke-width="1.1"/>
  <circle class="glow" r="${cap}" fill="rgb(255 255 255)"/>
  <circle class="hov" r="${cap}" fill="rgb(255 255 255)"/>
  <circle class="ring" r="${Ly.keyRing.toFixed(2)}" stroke-width="${Ly.ringW}"/>
@@ -306,8 +339,9 @@ function padSvg(G, id) {
  <path d="${moon}" fill="url(#${g('case')})"/>
  <path d="${moon}" fill="none" stroke="url(#${g('edge')})" stroke-width=".75"/>
  <path d="${mSteel}" fill="none" stroke="url(#${g('steel')})" stroke-width="${mb}" stroke-linejoin="round"/>
- <path d="${mCap}" fill="url(#${g('capM')})" stroke="rgb(20 24 30 / .5)" stroke-width=".6" stroke-linejoin="round"/>
+ <path d="${mCap}" fill="url(#${g('capM')})"/>
  <path d="${mCap}" fill="url(#${g('dome')})"/>
+ <path d="${mCap}" fill="none" stroke="url(#${g('socket')})" stroke-width=".85" stroke-linejoin="round"/>
  <path class="hov" d="${mCap}" fill="rgb(255 255 255)"/>
  <path class="mglow" d="${mCap}" fill="rgb(255 255 255)"/>
  <path class="ring" d="${mRing}" stroke-width="${Ly.ringW}" stroke-linejoin="round"/>

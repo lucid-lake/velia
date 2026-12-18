@@ -6,6 +6,28 @@ import { fitControls } from '../render/cockpit/fittings.js';
 import { createCockpitRig } from '../render/cockpit/rig.js';
 
 for (const bake of ['desktop', 'wide']) {
+  test(bake + ' split spokes clear the center mark and meet the leather within the old wheel envelope', async () => {
+    const asset = await parseCockpit(readFileSync(new URL('../assets/cockpit/' + bake + '.ckb.gz', import.meta.url)));
+    const { meshes, nodes } = asset.json;
+    fitControls(asset);
+    const points = name => meshes.filter(m => nodes[m.node].name === name).flatMap(m =>
+      Array.from(new Set(asset.indices.subarray(m.first, m.first + m.count)), i =>
+        asset.streams.position.subarray(3 * i, 3 * i + 3)));
+    const rim = points('wheel_rim');
+    assert.ok(rim.some(([x, y]) => Math.hypot(x, y) < 0.04), 'original hub retained');
+    assert.ok(rim.every(([x, y]) => Math.hypot(x, y) < 0.414), 'no projecting handles');
+    assert.ok(!rim.some(([x, y]) => Math.abs(x) < 0.07 && y > 0.10 && y < 0.35), 'open sightline');
+    for (const a of [Math.PI / 3, Math.PI, -Math.PI / 3]) {
+      const local = rim.map(([x, y]) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]);
+      for (const side of [-1, 1]) {
+        assert.ok(local.some(([w, h]) => w * side > 0.016 && Math.abs(h - 0.20) < 0.005), 'fork');
+        assert.ok(local.some(([w, h]) => Math.abs(w) < 0.02 && w * side > 0 && h > 0.37), 'contact');
+      }
+    }
+    const mark = points('wheel_turks').map(([x]) => x);
+    assert.ok(Math.min(...mark) < -0.035 && Math.max(...mark) > 0.035);
+  });
+
   test(bake + ' hardware keeps control anchors, follows its rig and stays within the mesh budget', async () => {
     const asset = await parseCockpit(readFileSync(new URL('../assets/cockpit/' + bake + '.ckb.gz', import.meta.url)));
     const { json } = asset, { nodes, meshes, roles } = json;
