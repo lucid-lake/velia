@@ -20,8 +20,9 @@ export const CANOPY_TOP = Object.freeze({ cellM: 16, crownK: 1.35, rMax: 12, con
 const K = CANOPY_TOP;
 
 // a crown's surface d metres from its stem: top at the stem, CONE of its height at its rim; −Infinity past the rim
+const crownRadius = (r) => Math.min(K.rMax, Math.max(0.5, K.crownK * r));
 export function crownAt(base, h, r, d) {
-  const R = Math.min(K.rMax, Math.max(0.5, K.crownK * r));
+  const R = crownRadius(r);
   if (d >= R) return -Infinity;
   const hd = h - (K.sink[0] + K.sink[1] * h);
   return base + hd * (1 - (1 - K.cone) * (d / R));
@@ -63,9 +64,11 @@ export function createCanopyTop({ height, cover }) {
           if (a < 0 || a >= idx.nx) continue;
           const k = b * idx.nx + a;
           for (let s = idx.start[k], e = idx.start[k + 1]; s < e; s++) {
-            const q = idx.list[s], tx = idx.f[4 * q], tz = idx.f[4 * q + 1], d = Math.hypot(tx - x, tz - z);
-            if (d >= K.rMax) continue;
-            const bits = idx.u[4 * q + 3], y = crownAt(idx.f[4 * q + 2], (bits & 1023) / 10, ((bits >>> 10) & 255) / 10, d);
+            // Cull against the individual crown's box before measuring distance. Preserve the exact cone and rim test.
+            const q = 4 * idx.list[s], bits = idx.u[q + 3], r = ((bits >>> 10) & 255) / 10;
+            const R = crownRadius(r), dx = idx.f[q] - x, dz = idx.f[q + 1] - z;
+            if (Math.abs(dx) >= R || Math.abs(dz) >= R) continue;
+            const y = crownAt(idx.f[q + 2], (bits & 1023) / 10, r, Math.hypot(dx, dz));
             if (y > best) best = y;
           }
         }
@@ -73,11 +76,11 @@ export function createCanopyTop({ height, cover }) {
       return best;
     },
     at(x, z) {
-      const g = Math.max(0, height(x, z));
+      const terrain = height(x, z), g = Math.max(0, terrain);
       const inside = idx && x >= idx.x0 - K.rMax && x <= idx.x1 + K.rMax && z >= idx.z0 - K.rMax && z <= idx.z1 + K.rMax;
       if (inside) return Math.max(g, self.crown(x, z));
       cover.coverOf(x, z, cv);
-      return height(x, z) >= 0 && cv.forest >= K.forestMin ? g + K.fallbackM * cv.forest : g;
+      return terrain >= 0 && cv.forest >= K.forestMin ? g + K.fallbackM * cv.forest : g;
     },
   };
   return self;
