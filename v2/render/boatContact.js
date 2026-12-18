@@ -48,7 +48,7 @@ export const CONTACT_LOOKS = Object.freeze({
     ringM: Object.freeze([0.3, 1.1]), lace: 2.2, laceM: 2.2, plane: 0 }),
   sloop: Object.freeze({ ...BOAT_CONTACT, line: 0.68, ao: 0.5, aoM: 1.0, ring: 0, lace: 0.9, plane: 0 }),
   small: Object.freeze({ ...BOAT_CONTACT, reach: 1.0, line: 0.75, lineM: 0.05, px: 2.5, ao: 0.45, aoM: 0.35, ring: 0.3, ringM: Object.freeze([0.04, 0.25]), lace: 0,
-    bow: 0.8, spread: 0.781, bowS: 0.6, armL: 0.9, armW: 0.04, roll: 0.25, rollM: 0.05, waves: 1.7, wash: 0, full: 1.3, plane: 0, lift: 0.04, view: Object.freeze([8, 18]),
+    bow: 0.52, spread: 0.781, bowS: 0.6, armL: 0.48, armW: 0.055, roll: 0.25, rollM: 0.05, waves: 1.7, wash: 0, full: 1.3, plane: 0, lift: 0.04, view: Object.freeze([8, 18]),
     endM: 0.06 }),
   logs: Object.freeze({ ...BOAT_CONTACT, reach: 1.6, line: 0.6, lineM: 0.05, ao: 0.4, aoM: 0.4, ring: 0.2, ringM: Object.freeze([0.06, 0.3]), lace: 0.8, laceM: 0.7, plane: 0 }),
 });
@@ -153,7 +153,10 @@ ${!hero && L.plane > 0 ? `  // Across the transom, dist and s both vary only len
   // a small hull's arms as short wavelets (v1's bow ripple: a slow hull's diverging waves, never one even streak): crests set across
   // the arm in echelon (each one tipped back off the arm's line), apart, and torn by a fine grain of their own
   let crest = pow(max(cos(${f(2 * Math.PI * L.waves)} * (sf - 2.0 * (dist - ${f(L.spread)} * sf))), 0.0), 3.0);
-  let brk = smoothstep(0.3, 0.7, blN3(vec3f(s * 6.0 - tt * 0.6, dist * 14.0, x * 2.0 + tt * 0.9)));
+  // Break each long, foreshortened crest with ripples anchored to
+  // the lake. The bow roll stays attached even in gaps in the ripple.
+  let fleck = blN3(vec3f(P.x * 23.0, P.z * 19.0, tt * 1.8));
+  let brk = smoothstep(0.31, 0.71, fleck) * (1.0 - smoothstep(0.3, 1.25, sf));
   let armW = arm * crest * brk;` : `
   let armW = arm;`}
 ${!hero && L.plane > 0 ? `  // planing: the roll tears into a spray sheet streaming aft along her chines (long streaks, fine across them), never one smooth smear;

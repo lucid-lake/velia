@@ -47,10 +47,12 @@ import { smooth } from '../../src/sim/core/math.js';
 export function createStroke({ clips, sex = 'male', seed = 1, phase = 0, opts = STROKE } = {}) {
   const r = mulberry32((Math.imul(seed | 0, 2654435761) ^ 0x51ed) >>> 0);
   const u = () => 2 * r() - 1;
+  const rateK = 1 + opts.rateVar * u(), wa = r() * 2 * Math.PI, wb = r() * 2 * Math.PI;
+  const twist = opts.twistVar * u(), lean = opts.leanVar * u();
   return {
     clips, sex, opts, ph: ((phase % 1) + 1) % 1, t: 0,
-    rateK: 1 + opts.rateVar * u(), wa: r() * 2 * Math.PI, wb: r() * 2 * Math.PI,
-    body: { yaw: 0, roll: 0, twistK: opts.twistVar * u(), lean: opts.leanVar * u() },
+    rateK, wa, wb, twist, lean, effort: 0,
+    body: { yaw: 0, roll: 0, twistK: twist, lean },
     pace: 1, gazeM: 0, gaze: 0, roll: 0, rollV: 0, dip: 0, F: 0, M: 0, rate: 0, hold: 0,
     wet: [false, false], blades: new Float64Array(12), tmp: new Float64Array(12),
     waterY: clips.json.kayak.draft,
@@ -62,6 +64,12 @@ export function strokeStep(st, a, dt) {
   const { clips, sex, opts: O } = st, w = a.w, v = a.v ?? 0;
   st.t += dt;
   const events = [];
+  // Set the extra reach in recovery and hold it steady in the pull. The blade-lock sampler and
+  // the visible rig must see exactly the same pose through each step.
+  const drive = (w.cruise ?? 0) + (w.sprint ?? 0);
+  st.effort += (drive - st.effort) * -Math.expm1(-dt * (1 - st.hold) / 0.24);
+  st.body.twistK = st.twist + 0.072 * st.effort;
+  st.body.lean = st.lean + 0.022 * st.effort;
   const b = clips.blade(sex, w, st.ph, st.body, st.blades);
   const dR = st.waterY - b[1], dL = st.waterY - b[4], side = dR >= dL ? 0 : 1, depth = Math.max(dR, dL);
   const hold = smooth(O.depth[0], O.depth[1], depth);

@@ -17,6 +17,7 @@ import { underPipe } from './underState.js';
 import { SEEN } from './underwater.js';   // the mirrors' sway and wind (render/boat.js's mirror terms)
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { boatLightWgsl, navLightWgsl, SHADOW_U_FLOATS } from './boat.js';
+import { outfitKayak } from './kayak/outfit.js';
 import { parseKayakAsset, CLASSES } from './kayak/asset.js';
 import { createClips, poseRows } from '../sim/kayak-clip.js';
 import { mulRows, invRigid, blendRows } from '../sim/kayak-rigid.js';
@@ -324,6 +325,15 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
       alb *= mix(1.0, 0.35, 1.0 - smoothstep(-0.02, 0.01, v.yl));   // the contact line at the water
       rough = mix(mix(0.58, 0.75, col.y), 0.72, scuff);
       rough = mix(rough, 0.42, wet);
+      // Co-moulded lower shell and a raised parting line following the
+      // rocker. Keep the scuppers and inside of the cockpit unpainted.
+      let side = smoothstep(0.085, 0.21, abs(v.lp.x) + abs(v.lp.z) * 0.058);
+      let rail = v.lp.y - (0.237 + 0.044 * v.lp.z * v.lp.z - 0.024 * v.lp.z);
+      let aa = max(fwidth(rail), 0.001);
+      let lower = 1.0 - smoothstep(-aa, aa, rail);
+      let seam = 1.0 - smoothstep(0.004, 0.008 + aa, abs(rail));
+      alb = mix(alb, alb * vec3f(0.56, 0.46, 0.4), side * lower);
+      alb = mix(alb, vec3f(0.032, 0.041, 0.052), side * seam * (1.0 - smoothstep(0.008, 0.04, aa)));
     }
     case ${CLASSES.kayak_nylon}u, ${CLASSES.kayak_paddle_rings}u: { alb = vec3f(0.032, 0.032, 0.034); rough = 0.6; }
     case ${CLASSES.kayak_cord}u: { alb = vec3f(0.024, 0.024, 0.026); rough = 0.85; }
@@ -331,7 +341,15 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
     case ${CLASSES.kayak_seatback}u: { alb = vec3f(0.012, 0.013, 0.016); rough = 0.95; }
     case ${CLASSES.kayak_seat_frame}u: { alb = vec3f(0.075, 0.078, 0.082); rough = 0.42; metal = 0.5; }
     case ${CLASSES.kayak_paddle_shaft}u: { alb = vec3f(0.018, 0.018, 0.020); rough = 0.4; metal = 0.25; }
-    case ${CLASSES.kayak_paddle_blades}u: { alb = INS[I + 12u].rgb; rough = 0.5; }
+    case ${CLASSES.kayak_paddle_blades}u: {
+      let span = abs(v.bp.x);
+      let tip = smoothstep(1.086, 1.115, span);
+      let flash = 1.0 - smoothstep(0.009, 0.018, abs(span - 1.048));
+      let wet = 1.0 - smoothstep(0.0, 0.19, v.yl);
+      alb = mix(INS[I + 12u].rgb, vec3f(0.82, 0.78, 0.62), flash * 0.9);
+      alb = mix(alb, vec3f(0.029, 0.038, 0.055), tip) * (1.0 - wet * 0.23);
+      rough = mix(0.44, 0.20, wet);
+    }
     case ${CLASSES.paddler_body}u: {
       // v1's body: the skin tone (× 0.82, its diffuse under the swatch), the top, the shorts and the shoes painted by the
       // garment weights. Cloth is matte (rough 0.9, fabric 1: no sun highlight, a soft pale sheen at the grazing edge), the
@@ -396,6 +414,11 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
       var pc = compensate(INS[I + 5u].rgb * (1.0 - channels * 0.22), nF, 1.0);
       pc = mix(pc, vec3f(0.03, 0.03, 0.035), max(zip, hem * 0.9));
       pc = mix(pc, vec3f(0.025, 0.025, 0.03), smoothstep(0.75, 0.8, col.z));
+      let belt = 1.0 - smoothstep(0.035, 0.052, abs(up - 0.31));
+      let panel = 1.0 - smoothstep(0.035, 0.045, abs(min(around, 1.0 - around) - 0.106));
+      let tape = panel * smoothstep(0.61, 0.64, up) * (1.0 - smoothstep(0.74, 0.77, up));
+      pc = mix(pc, vec3f(0.019, 0.024, 0.029), belt);
+      pc = mix(pc, vec3f(0.68, 0.73, 0.62), tape);
       alb = max(pc, vec3f(0.03)); rough = 0.72 + channels * 0.1; sheen = 0.5; fabric = 0.6;   // a nylon shell: a touch more sheen than cotton, no hot spot
     }
     case ${CLASSES.paddler_hair}u: { alb = INS[I + 10u].rgb; rough = 0.75; fabric = 0.6; sheen = 0.3; }
@@ -531,13 +554,14 @@ export function createKayaksRender({ device, reg, frameBGL, frameStruct, sky, sh
         const t = performance.now();
         const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
         const raw = new Uint8Array(await r.arrayBuffer()); stats.bytes = raw.length;
-        const a = await parseKayakAsset(raw);
+        const source = await parseKayakAsset(raw);
+        const a = outfitKayak(source);
         vb = device.createBuffer({ label: 'kayak-vertices', size: a.vertexBytes.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
         device.queue.writeBuffer(vb, 0, a.vertexBytes);
         ib = device.createBuffer({ label: 'kayak-indices', size: Math.ceil(a.indices.byteLength / 4) * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
         device.queue.writeBuffer(ib, 0, a.indices.buffer, a.indices.byteOffset, Math.ceil(a.indices.byteLength / 4) * 4);
-        parts = Object.fromEntries(a.json.parts.map((p) => [p.name, p]));
-        asset = a; clips = createClips(a); stats.loadMs = +(performance.now() - t).toFixed(1);
+        parts = Object.fromEntries(a.parts.map((p) => [p.name, p]));
+        asset = source; clips = createClips(source); stats.loadMs = +(performance.now() - t).toFixed(1);
         return clips;
       })().catch((e) => { errors.push(`kayaks: ${e?.message ?? e}`); loading = null; throw e; });
       return loading;

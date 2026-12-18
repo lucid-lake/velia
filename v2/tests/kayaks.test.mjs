@@ -15,6 +15,7 @@ import { okWater } from '../../src/sim/kayaks/routes.js';
 import { inflate, unpredict } from '../terrain/decode.js';
 import { shoreSampler, lakeTerrain, shoreGrid, SHORE_LEVELS } from '../sim/lake.js';
 import { createKayakFleet, kayakColours } from '../sim/kayaks.js';
+import { outfitKayak } from '../render/kayak/outfit.js';
 import { parseKayakAsset, CLASSES, GAIT_NAMES } from '../render/kayak/asset.js';
 import { createClips, poseRows } from '../sim/kayak-clip.js';
 import { createStroke, strokeStep, lookAt } from '../sim/kayak-stroke.js';
@@ -364,6 +365,27 @@ test('the forearm meets both the elbow and the held wrist through gait changes o
           }
         }
       }
+    }
+  }
+});
+
+test('deck fittings extend only the close draw and preserve every skinned part and mirror core', async () => {
+  const a = await asset(), kit = outfitKayak(a), stride = a.json.vertexStride;
+  const added = kit.indices.length - a.indices.length;
+  assert.ok(added > 0 && added <= 1500 && added % 3 === 0);
+  for (const p of a.json.parts) {
+    const q = kit.parts.find(v => v.name === p.name);
+    assert.equal(q.coreIndexCount, p.coreIndexCount);
+    assert.equal(q.indexCount - p.indexCount, p.name === 'kayakNear' ? added : 0);
+    assert.deepEqual(kit.indices.subarray(q.firstIndex, q.firstIndex + p.indexCount), a.indices.subarray(p.firstIndex, p.firstIndex + p.indexCount));
+    assert.deepEqual(new Uint8Array(kit.vertexBytes, q.firstVertex * stride, p.vertexCount * stride),
+      new Uint8Array(a.vertexBytes, p.firstVertex * stride, p.vertexCount * stride));
+    for (const index of kit.indices.subarray(q.firstIndex + p.indexCount, q.firstIndex + q.indexCount)) {
+      assert.ok(index >= p.vertexCount && index < q.vertexCount);
+      const r = new Uint8Array(kit.vertexBytes, (q.firstVertex + index) * stride, stride);
+      assert.equal(r[12], a.json.identitySlot);
+      assert.equal(r[16], 255);
+      assert.ok([CLASSES.kayak_seat_frame, CLASSES.kayak_nylon].includes(r[20]));
     }
   }
 });
