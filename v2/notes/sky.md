@@ -683,10 +683,12 @@ rainbow's amount; `src/sim/weather/weatherMenu.js` the Weather menu), wrapped fo
   camera-facing streak ≈ 0.6 m long in depth layers (the near ones longer, wider and fainter), none inside 1 m, gone by the
   box's edge, the drawn count the rain's share; grey at an overcast sky's level (v1's hand-set light: as bright as a sunlit
   white), blended, depth-tested, after the sky.
-- **The lightning** (render/storm.js `storm-bolt`): v1's channel (`boltPaths`, copied into sim/storm.js: midpoint
-  displacement from the cloud base to the ground, branches from a third of the joints, the strike's own seed) as camera-facing
-  ribbons rewritten on a new strike (one writeBuffer, ≤ 2,400 vertices), drawn twice: a 170 m soft glow and a 16 m core at
-  60 × a sunlit white (the tonemap rolls it to white), additive, its brightness the strike's flash. **The flash** lights the
+- **The lightning** uses a seeded channel with 256 segments and shorter, tapering forks below the cloud.
+  The mesh stays within 2,400 vertices. The additive core and halo use 3.2 m and 42 m half-widths respectively,
+  widened for distant strikes with energy compensation. The channel fades into the deck at the flight ceiling
+  or 900 m in Sail. Both sky and close clouds share the rain base in `render/stormBase.js`. The storm packs
+  the strike's horizontal position in `skyNoon.zw` and lights the underside after temporal resolve. The local
+  light follows the same reduced-motion switch as the global flash. **The flash** lights the
   whole scene in the composite's grade; its lift is held at the daytime screen level through v1's `flashAdd` (the flash
   scaled by the exposure's ratio to its base), so a night flash lights the scene instead of whiting it out. **The thunder:**
   v1's synthesis (`src/weather/stormAudio.js createThunder`: the crack, the roll, the bay's echoes, in a worker) on the

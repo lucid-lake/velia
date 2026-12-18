@@ -1684,7 +1684,7 @@ async function boot() {
     U.set4('grid', g.x, g.z, water.grid.a, water.grid.b);
     U.set4('moon', moonNow.x, moonNow.y, moonNow.z, moonNow.lit);
     U.set4('night', lv.air, lv.domes, lv.band, lv.k);
-    U.set4('look', waterKeep(P.exposure, sunNow.elevDeg, moonShareNow, expNow()), gradeLut ? gradeStrength(sunNow.elevDeg) : 0, gradeSky ? skyStrength(sunNow.elevDeg) : 0, skyMatchStrength(sunNow.elevDeg)); U.set4('skyNoon', skyNoonShare(sunNow.elevDeg), +!!airSky); bakeLut(skyNoonShare(sunNow.elevDeg));   // fix(v2) frame look: AgX (> 0) with the water's keep, the LUT's, the polariser's and the sky match's strengths by the sun
+    U.set4('look', waterKeep(P.exposure, sunNow.elevDeg, moonShareNow, expNow()), gradeLut ? gradeStrength(sunNow.elevDeg) : 0, gradeSky ? skyStrength(sunNow.elevDeg) : 0, skyMatchStrength(sunNow.elevDeg)); U.set4('skyNoon', skyNoonShare(sunNow.elevDeg), +!!airSky, storm.frame.bolt?.x ?? 0, storm.frame.bolt?.z ?? 0); bakeLut(skyNoonShare(sunNow.elevDeg));   // fix(v2) frame look: AgX (> 0) with the water's keep, the LUT's, the polariser's and the sky match's strengths by the sun
     const motionAllowed = P.headless || !reducedNow();
     const shadeNow = storm.fillFrame(U, eye, lookNow.haze, motionAllowed, airSky?.ceilM ?? 0);   // M5e: the storm rows (storm, rain, cell, front, bow); the look's share of the storm's mist
     {

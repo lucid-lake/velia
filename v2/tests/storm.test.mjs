@@ -158,3 +158,27 @@ test('the glider samples rain, shade and the moving outflow independently of the
   assert.equal(a.cellMask(0, 0), 0);
   assert.equal(a.shade(0, 0, 0), 1);
 });
+
+test('secondary channels taper to zero above ground and fit without truncation', () => {
+  for (let seed = 1; seed <= 64; seed++) {
+    const strike = { seed, x: 100, z: 600 };
+    const ground = seed * 13;
+    const paths = boltPaths(strike, ground);
+    const mesh = boltMesh(strike, ground);
+    let vertex = 0;
+    for (const { pts, w } of paths) {
+      const start = mesh.verts[vertex * 8 + 7];
+      vertex += pts.length * 2;
+      const end = mesh.verts[(vertex - 1) * 8 + 7];
+      if (w === 1) {
+        assert.equal(end, 1);
+      } else {
+        assert.ok(start > 0 && start < 0.5);
+        assert.equal(end, 0);
+        assert.ok(pts.at(-1)[1] > ground);
+        assert.ok(paths[0].pts.includes(pts[0]));
+      }
+    }
+    assert.equal(mesh.nv, vertex);
+  }
+});
