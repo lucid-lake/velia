@@ -1,5 +1,6 @@
 // Free flight's start rings on the real page at Emerald Bay (live, not a capture; sim/glider/startRings.js, render/gates.js,
 // ui/startRings.js): the hang glider launched from the hill launch with no course picked.
+//   the hero     standing on the ramp, Tea time's start ring (the hill launch's hero) in view ahead, its name under it
 //   the line     off the ramp, then placed 220 m short of The Narrows' start ring on its line (a climb above the launch, as a pilot
 //                who has climbed in its thermal): the ring in the view, its centre on screen, 60 px or more across, amber on both its
 //                sides, its name under it in the game's type at 15 px or more; the course HUD unseen
@@ -44,21 +45,27 @@ try {
   await t.until(() => window.__velia.played.get?.('glider')?.stats?.()?.state === 'stand', null, { what: 'standing on the ramp', within: 60, timeout: 180000, step: 0.25, alsoWall: true });
   await t.pause(1500);
   const { ring, par } = await t.eval(() => import('/sim/flightCourses.js').then((c) => ({ ring: c.startRingOf(c.courseOf('narrows')), par: c.courseOf('narrows').pars.hang })), null, 'The Narrows\' ring and par');
-  const hd = (ring.heading * Math.PI) / 180, sides = [-1, 1].map((s) => [ring.at[0] + Math.cos(hd) * ring.r * s, ring.at[1], ring.at[2] + Math.sin(hd) * ring.r * s]);
+  const ring0 = ring, hd = (ring.heading * Math.PI) / 180;
   // the ring in the frame: its centre's place, its width across (px), the amber found within 6 px of each side's place, its name's row
-  const seen = async () => {
+  const tea = await t.eval(() => import('/sim/flightCourses.js').then((c) => c.startRingOf(c.courseOf('tea-time'))), null, 'Tea time\'s ring');
+  const seen = async (ring = ring0, id = 'narrows') => {
+    const hr = (ring.heading * Math.PI) / 180, sides = [-1, 1].map((q) => [ring.at[0] + Math.cos(hr) * ring.r * q, ring.at[1], ring.at[2] + Math.sin(hr) * ring.r * q]);
     const s = await G(t), c = project(s.eye, ring.at), [a, b] = sides.map((q) => project(s.eye, q));
     const png = PNG.sync.read(await t.page.screenshot({ type: 'png' })), W = png.width;
     const amber = (p) => { for (let y = Math.round(p.y) - 6; y <= p.y + 6; y++) for (let x = Math.round(p.x) - 6; x <= p.x + 6; x++) { const o = (y * W + x) * 4; if (x >= 0 && x < W && y >= 0 && y < png.height && png.data[o] > 170 && png.data[o] - png.data[o + 2] > 60) return true; } return false; };
-    const name = await t.eval(() => { const r = document.querySelector('#lk-gstart .r[data-course=narrows]'); if (!r || r.hidden) return null; const b = r.getBoundingClientRect(), cs = getComputedStyle(r);
-      return { text: r.textContent, x: (b.left + b.right) / 2, top: b.top, px: parseFloat(cs.fontSize), op: +cs.opacity, font: cs.fontFamily }; }, null, 'the ring\'s name');
+    const name = await t.eval((k) => { const r = document.querySelector(`#lk-gstart .r[data-course=${k}]`); if (!r || r.hidden) return null; const b = r.getBoundingClientRect(), cs = getComputedStyle(r);
+      return { text: r.textContent, x: (b.left + b.right) / 2, top: b.top, px: parseFloat(cs.fontSize), op: +cs.opacity, font: cs.fontFamily }; }, id, 'the ring\'s name');
     return { s, c, wide: Math.hypot(a.x - b.x, a.y - b.y), amber: [amber(a), amber(b)], name, foot: project(s.eye, [ring.at[0], ring.at[1] - ring.r, ring.at[2]]) };
   };
   const inView = (v) => v.c.zf > 0 && v.c.x > 0 && v.c.x < 1280 && v.c.y > 0 && v.c.y < 720;
-  const named = (v) => v.name && v.name.text === 'The Narrows' && v.name.px >= 15 && v.name.op >= 0.8 && Math.abs(v.name.x - v.foot.x) < 8 && v.name.top > v.foot.y - 2;
+  const named = (v, word = 'The Narrows') => v.name && v.name.text === word && v.name.px >= 15 && v.name.op >= 0.8 && Math.abs(v.name.x - v.foot.x) < 8 && v.name.top > v.foot.y - 2;
   const st = await G(t);
   check(st.course === null && st.starts.join() === 'narrows,pine-skim,tea-time' && st.gates.starts === 3, `free flight: the start rings of the bay's three courses (${st.starts}; drawn ${st.gates.starts})`);
   check(await t.eval(() => document.getElementById('lk-ghud').hidden, null, 'the HUD'), 'free flight: no course HUD');
+  // standing on the ramp: the hill launch's hero ring (Tea time's) in the view ahead, its name under it
+  const hero = await seen(tea, 'tea-time');
+  check(inView(hero) && hero.wide >= 30 && hero.amber.some(Boolean), `standing on the ramp: Tea time's ring in view at (${hero.c.x.toFixed(0)}, ${hero.c.y.toFixed(0)}), ${hero.wide.toFixed(0)} px across, amber ${hero.amber}`);
+  check(named(hero, 'Tea time'), `its name under it: ${JSON.stringify(hero.name)}`);
   // off the ramp, then (as a pilot who has climbed in the launch's thermal) 220 m short of The Narrows' ring on its line, hands off
   await t.eval(() => window.__velia.played.get('glider').runNow(), null, 'the run');
   await t.until(() => window.__velia.played.get('glider').stats().state === 'aloft', null, { what: 'off the lip', within: 4, step: 1 / 30 });

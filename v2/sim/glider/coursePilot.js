@@ -37,7 +37,7 @@ import { wrap } from '../../../src/sim/core/math.js';
 const DEG = Math.PI / 180, DT = 1 / 60, FLARE_M = 3;   // FLARE_M: living/gliderPlayer.js PLAY.flareBelowM
 export const PILOT = Object.freeze({ leadK: 0.4, leadM: 90, lastM: 45, rollK: 2.5, tipM: 4, brakeOverM: 40, lowK: 0.2, clearM: 14, waterM: 6, aheadS: 3, stepM: 6, skimM: 7, skimClearM: 6, spanM: 10, spanK: 0.8,
   steepK: Object.freeze({ para: 0.3, hang: 0.5, sailplane: 0.8 }),   // the steepest straight line the pilot counts on (drop over distance)
-  spot: Object.freeze({ outM: 250, overM: 4, overK: 1.3, slackM: 25, aimM: 30, spiralM: 30, floatS: 1.8, riseM: 30 }) });
+  spot: Object.freeze({ outM: 250, minM: 80, reachK: 1.15, overM: 4, overK: 1.3, slackM: 25, aimM: 30, spiralM: 30, floatS: 1.8, riseM: 30 }) });
 
 export function createCoursePilot(course, { surfaceAt }) {
   const T = course.type;
@@ -90,12 +90,16 @@ export function createCoursePilot(course, { surfaceAt }) {
         pitchFor(c, view.next === 0 ? pathTo(c, foot, y, d, V) : pathTo(c, foot, y, a, V, PILOT.skimClearM + pad), out);
       } else {
         const t = course.target, h = (t.approach ?? 0) * DEG, ux = Math.sin(h), uz = -Math.cos(h), ty = surfaceAt(t.at[0], t.at[1]);
-        const ax = t.at[0] - ux * PILOT.spot.outM, az = t.at[1] - uz * PILOT.spot.outM;
-        const along = (c.p.x - ax) * ux + (c.p.z - az) * uz, across = (c.p.x - ax) * uz - (c.p.z - az) * ux, onLine = along > -PILOT.spot.slackM && along < PILOT.spot.outM + PILOT.spot.slackM && Math.abs(across) < PILOT.spot.slackM * 2;
+        // the approach's length: outM, shorter (to minM) where a craft low on its way in cannot glide to that point at the line's
+        // height; the approach point's height: the line in from it at overK of the craft's hands-off glide angle over the target
+        const k = Math.tan(-c.trimGamma), lineY = (o) => ty + foot + PILOT.spot.overM + o * k * PILOT.spot.overK;
+        let outM = PILOT.spot.outM;
+        while (outM > PILOT.spot.minM && c.p.y - Math.hypot(t.at[0] - ux * outM - c.p.x, t.at[1] - uz * outM - c.p.z) * k * PILOT.spot.reachK < lineY(outM)) outM -= 10;
+        const ax = t.at[0] - ux * outM, az = t.at[1] - uz * outM;
+        const along = (c.p.x - ax) * ux + (c.p.z - az) * uz, across = (c.p.x - ax) * uz - (c.p.z - az) * ux, onLine = along > -PILOT.spot.slackM && along < outM + PILOT.spot.slackM && Math.abs(across) < PILOT.spot.slackM * 2;
         const left = Math.hypot(t.at[0] - c.p.x, t.at[1] - c.p.z), hOver = c.p.y - foot - surfaceAt(c.p.x, c.p.z);
         if (!onLine) {
-          // the approach point's height: the line in from it at overK of the craft's hands-off glide angle over the target
-          const dA = Math.hypot(ax - c.p.x, az - c.p.z), ay = ty + foot + PILOT.spot.overM + PILOT.spot.outM * Math.tan(-c.trimGamma) * PILOT.spot.overK;
+          const dA = Math.hypot(ax - c.p.x, az - c.p.z), ay = lineY(outM);
           // too high to make the approach point down the steepest line the craft flies straight (PILOT.steepK): the spiral (full
           // bank, the nose down, the tool out) until it fits, as a pilot spirals down over the field
           if (c.p.y - ay > dA * PILOT.steepK[c.polar.id] + PILOT.spot.spiralM && hOver > PILOT.brakeOverM) { out.roll = 1; out.pitch = 1; out.brake = 1; return out; }
@@ -105,7 +109,7 @@ export function createCoursePilot(course, { surfaceAt }) {
           if (Math.atan2(ay - c.p.y, Math.max(dA, 1)) < c.trimGamma * 2 && hOver > PILOT.brakeOverM) out.brake = 1;
           return out;
         }
-        const on = Math.min(along + PILOT.spot.aimM, PILOT.spot.outM + 40);   // a point on the line aimM ahead of the craft's place along it
+        const on = Math.min(along + PILOT.spot.aimM, outM + 40);   // a point on the line aimM ahead of the craft's place along it
         steer(c, ax + ux * on, az + uz * on, out);
         // the last metres: S held, the flare (a soft touchdown, as a player lands)
         if (c.contact.hFeet < FLARE_M) { out.pitch = -1; out.brake = 0; return out; }

@@ -44,12 +44,14 @@ test('The Narrows and Pine skim stay off the sailplane, Pine skim off the paragl
   assert.deepEqual([courseOf('narrows').crafts, courseOf('pine-skim').crafts], [['hang', 'para'], ['hang']]);
 });
 
-test('Tea time\'s ring is within a glide of the Emerald Bay hill launch; The Narrows\' is a climb above it (the launch\'s thermal), on its line between its second and third gates', () => {
+test('Tea time\'s ring is the hill launch\'s hero: within a glide of its lip and within 25° of its ramp\'s line; The Narrows\' is a climb above it, on its line between its second and third gates', () => {
   const ramp = gliderSitesOf(CURRENT_WATERS).hills.find((h) => h.region === 'emerald-bay').ramps.find((r) => r.id === 'north'), lip = releaseOf(ramp, heightAt);
   for (const [id, craft] of [['tea-time', 'hang'], ['tea-time', 'para']]) {
     const g = startRingOf(courseOf(id)), d = Math.hypot(g.at[0] - lip.feet.x, g.at[2] - lip.feet.z), need = d / (lip.feet.y - (g.at[1] - g.r)), has = steadyGlide(POLARS[craft], POLARS[craft].clTrim, 1.0).glide;   // the hands-off glide (at Tahoe's density)
     assert.ok(need > 0 && need < has, `${id} ${craft}: ${d.toFixed(0)} m off at ${need.toFixed(1)} : 1 to the ring's foot, the craft glides ${has.toFixed(1)} : 1`);
   }
+  const tg = startRingOf(courseOf('tea-time')), off = ((Math.atan2(tg.at[0] - lip.feet.x, -(tg.at[2] - lip.feet.z)) / DEG - ramp.facingDeg + 540) % 360) - 180;
+  assert.ok(Math.abs(off) < 25, `Tea time's ring ${off.toFixed(0)}° off the ramp's line`);
   const N = courseOf('narrows'), g = startRingOf(N), [a, b] = [N.gates[1].at, N.gates[2].at];
   assert.ok(g.at[1] - g.r > lip.feet.y + 150, `The Narrows' ring ${g.at[1]} m, the lip ${lip.feet.y.toFixed(0)} m`);
   assert.ok(g.at[1] < a[1] && g.at[1] > b[1], 'between the gates\' heights');
@@ -83,9 +85,9 @@ test('a course begun at its start ring is the same course: the pilot\'s result f
     assert.ok(Math.abs(N.pars[craft] - raw.result - N.joins[craft]) < 0.011 && N.joins[craft] > 0, `narrows ${craft}: the clock at the go ${N.joins[craft]} s (run tools/v2-glider-course-pars.mjs)`);
     assert.deepEqual(raw.view.next, N.gates.length, 'every gate from the join on flown');
   }
-  // Tea time from its ring, on the approach's line: the pilot lands inside the silver line (a landing scores about the same from any start)
+  // Tea time from its ring, low ahead of the hill launch: the pilot lands inside the bronze line (a shorter approach from there)
   const T = courseOf('tea-time');
-  for (const craft of T.crafts) { const r = fly(T, craft, { ring: true }); assert.ok(r.result >= T.pars[craft] / 1.3, `tea-time ${craft}: ${r.result} from the ring, silver from ${(T.pars[craft] / 1.3).toFixed(0)}`); }
+  for (const craft of T.crafts) { const r = fly(T, craft, { ring: true }); assert.ok(r.result >= T.pars[craft] / 1.6, `tea-time ${craft}: ${r.result} from the ring, bronze from ${(T.pars[craft] / 1.6).toFixed(0)}`); }
 });
 
 test('the game joined at a ring: the countdown, the gate it joins at next, the clock from its go; a crash before any gate respawns at the ring, after one at that gate', () => {
