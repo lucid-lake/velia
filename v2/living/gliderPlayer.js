@@ -224,7 +224,7 @@ export function createGliderPlayer(ctx) {
   const handsOff = createHandsOff({ crownsAt: surface, groundY: (x, z) => Math.max(0, height(x, z)),
     makeAir: (clock) => createAir({ storm: ctx.storm, windField: ctx.windField, windT: () => ctx.windT() + clock(), aloft: ctx.aloft, height, thermals, sun: () => ctx.sunAt(ctx.hour()), hour: ctx.hour, tReal: () => tReal + clock(), seed: ctx.seed ?? 1, wave: waveW }) });
   const cams = {}, camOf = (id) => (cams[id] ??= createGliderCam(RIGS[id] ?? RIGS.hang)), ramp = createKeyRamp(), swing = createSwing();
-  let cam = camOf('hang'), dialsFor = null;
+  let cam = camOf('hang'), manualView = false, dialsFor = null;
   const brake = [0, 0], drawnSwing = { roll: 0, pitch: 0 };   // the paraglider's brakes as drawn (left, right: 0..1) and its canopy's swing
   const held = new Set();
   const keyCtl = { roll: 0, pitch: 0, brake: 0 }, padIn = { roll: 0, pitch: 0, brake: 0, look: null }, padPrev = [], fingerCtl = { roll: 0, pitch: 0, brake: 0 };
@@ -393,9 +393,15 @@ export function createGliderPlayer(ctx) {
     // the air: a course's own (L.airs, its fixed wind and hour), else the lake's
     air = L.airs?.air ?? lakeAir; S.ease = null;
     S.starts = startsFor(polar.id, (k) => ctx.courseHere?.(k) ?? true); watch.reset();
-    // the view kept across the crafts: the same view, else the one in its place in the other craft's order
+    // Defaults belong to the craft. Only a pilot's choice carries across
+    // craft changes (fall back to the same slot if the view has no twin).
     const next = camOf(polar.id);
-    if (next !== cam) { next.view(next.views.includes(cam.mode) ? cam.mode : next.views[cam.views.indexOf(cam.mode)] ?? next.views[0]); cam = next; }
+    if (next !== cam) {
+      const initial = polar.id === 'sailplane' ? 'eye' : 'chase';
+      const carried = next.views.includes(cam.mode) ? cam.mode : next.views[cam.views.indexOf(cam.mode)];
+      next.view(manualView ? carried ?? initial : initial);
+      cam = next;
+    }
     if (doc && dialsFor !== polar.id) {
       dials?.el?.remove();
       dials = mountFlightDials({ craft: polar.id, speeds: speedsOf(polar), doc, map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, { ...view, sea: false }) ?? null, sky: () => self.chart() });
@@ -1033,7 +1039,11 @@ export function createGliderPlayer(ctx) {
       else { hourHome(0); veiled(() => { dropCourse(); begin(launch()); }); }   // the search under the veil
       return true;
     },
-    setView(to) { if (S.active && to !== cam.mode && cam.views.includes(to)) veiled(() => cam.view(to), PLAY.dipOut, PLAY.dipIn); },
+    setView(to) {
+      if (!S.active || !cam.views.includes(to)) return;
+      manualView = true;
+      if (to !== cam.mode) veiled(() => cam.view(to), PLAY.dipOut, PLAY.dipIn);
+    },
     dives: false,
     threat: () => null,
     bubbles: () => null,
