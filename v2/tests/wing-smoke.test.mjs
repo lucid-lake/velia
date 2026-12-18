@@ -1,13 +1,6 @@
-// The wingtip smoke (render/wingSmoke.js): the tips of each craft where its drawn wing has them, a point laid each SMOKE.spacingM flown
-// through the air (placed and timed between frames, a frame at speed laying several, all in one write), a jump starting a new trail, the
-// ring wrapping in two writes, nothing drawn once the last trail has faded; the trail a thin soft line at birth, thickening with age,
-// straight from the tip and curling as it ages into fine, dense, jagged crinkles of mixed small sizes (no large meander), a fuzzy edge and a density that breaks up,
-// never a band by a chase camera yet faint and visible near the eye, its two threads a span apart, puffing and thinning, and dark grey
-// whatever the sun and the haze, a backlit trail at golden hour never orange or bright, the sun's rays never lit over it (the shader's twins); and the glider laying it
-// (living/gliderPlayer.js): only when G's choice has it on (off by default, in a course too), from the tips of the drawn pose, drifting with the wind.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wingTips, createWingSmoke, SMOKE, smokeWidth, smokePuff, smokeLit, smokeKink, smokeScreen, smokeRag, smokeInk, smokePx, smokeNear, smokeSeen, smokeGrain, smokeFine } from '../render/wingSmoke.js';
+import { wingTips, createWingSmoke, SMOKE, smokeWidth, smokePuff, smokeLit, smokeKink, vaporTarget, smokeRag, smokeInk, smokePx, smokeNear, smokeSeen, smokeGrain, smokeFine } from '../render/wingSmoke.js';
 import { ATMO, SUN, LAND_LOOK } from '../render/sky.js';
 import { SMOKE_WGSL } from '../render/wingSmoke.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
@@ -41,126 +34,34 @@ function puffRange(k) {
   for (let s = 0; s < 3000; s += 0.05) { const p = smokePuff(s, k); r.w = [Math.min(r.w[0], p.w), Math.max(r.w[1], p.w)]; r.a = [Math.min(r.a[0], p.a), Math.max(r.a[1], p.a)]; }
   return r;
 }
-test('thin at birth (under 0.15 m at its widest puff, as an air show\'s trail at the same distance), thickening as it ages to 3 to 5 times that', () => {
-  const widest = Math.max(puffRange(0).w[1], puffRange(1).w[1]);
-  assert.ok(smokeWidth(0) * widest <= 0.15, `${(smokeWidth(0) * widest).toFixed(3)} m wide at birth, its widest puff`);
-  let last = smokeWidth(0);
-  for (const age of [5, 20, SMOKE.lifeS[1]]) { assert.ok(smokeWidth(age) > last && smokeWidth(age) <= 5 * smokeWidth(0), `${smokeWidth(age).toFixed(3)} m at ${age} s`); last = smokeWidth(age); }
-  assert.ok(smokeWidth(SMOKE.lifeS[1]) >= 3 * smokeWidth(0), `${(smokeWidth(SMOKE.lifeS[1]) / smokeWidth(0)).toFixed(1)} × its birth width at its end`);
-});
 
-test('a soft line at any depth: its core at most 2.5 px a side at 1x and 5 px at 2x and the feather beyond it a px or so, down to a metre from the eye; far off a faint line, not gone', () => {
-  const fy = 1 / Math.tan((55 * Math.PI) / 360);   // a 55° view
-  for (const resY of [720, 1440]) {
-    const k = resY / 720;
-    for (const depth of [1, 3, 5, 10]) {
-      const d = smokePx(smokeWidth(0), depth, fy, resY);
-      assert.ok(d.half <= 2.5 * k && d.wide <= d.half + 1.7 * k && d.wide >= d.half + 1.2 * k && d.alpha === 1,
-        `${resY} lines, ${depth} m off: ${d.half.toFixed(2)} px a side, ${d.wide.toFixed(2)} with the feather`);
-    }
-    // 300 m off, 15 s old: thinner than its floor, it keeps at least a third of its alpha; 800 m off, fresh, under a half
-    const mid = smokePx(smokeWidth(15), 300, fy, resY), far = smokePx(smokeWidth(0), 800, fy, resY);
-    assert.ok(mid.half === SMOKE.minPx * k && mid.alpha >= 0.7, `300 m off: alpha ${mid.alpha.toFixed(2)}`);
-    // visible over a busy background: a core at least 1.6 px a side and, even at 800 m, over half of its alpha
-    assert.ok(far.half >= 1.6 * k && far.alpha >= 0.55 && far.alpha < 0.8, `800 m off: ${far.half} px a side at alpha ${far.alpha.toFixed(2)}`);
+test('vapor builds with load and bank, earlier in rain, never unloaded', () => {
+  const wet = { on: 1, rain: 1 };
+  for (const w of [wet, null]) {
+    assert.equal(vaporTarget(0, 1, w), 0);
+    assert.equal(vaporTarget(0.75, 0.4, w), 0);
+    assert.ok(vaporTarget(0, 2, w) > 0.65);
+    assert.equal(vaporTarget(0.6, 1.1, w), vaporTarget(-0.6, 1.1, w));
   }
+  assert.ok(vaporTarget(0.45, 1, wet) > vaporTarget(0.45, 1));
+  assert.equal(vaporTarget(0.45, 1, { on: 0, rain: 1 }), 0);
 });
 
-test('the stretch nearest the eye stays dark: most of its alpha at the eye, rising evenly to all of it from 10 m; its width never grows there', () => {
-  assert.ok(smokeNear(0) === SMOKE.nearMin && smokeNear(2) === SMOKE.nearMin && SMOKE.nearMin >= 0.8 && SMOKE.nearMin < 1, `at the eye ${smokeNear(0)}: dark, a touch softer`);
-  assert.ok(smokeNear(10) === 1 && smokeNear(400) === 1, 'from 10 m all of it');
-  let last = 0;
-  for (let d = 0; d <= 40; d += 0.5) { const v = smokeNear(d); assert.ok(v >= last, `rising at ${d} m`); last = v; }
-  // no band by a chase camera: however close, the core stays the cap and the whole width stays a few pixels (at most 4 a side)
-  const fy = 1 / Math.tan((55 * Math.PI) / 360);
-  for (const d of [0.5, 2, 4, 8]) { const p = smokePx(smokeWidth(0) * 1.3, d, fy, 720); assert.ok(p.wide <= 4, `${d} m: ${p.wide.toFixed(2)} px a side`); }
-});
-
-test('it puffs and thins along the trail: wider where denser, its core a touch lighter at the thin stretches, never translucent, each tip its own', () => {
+test('vapor spreads and dissipates within four seconds, soft even by the eye', () => {
+  assert.ok(SMOKE.lifeS[1] < 4 && SMOKE.alpha < 0.4 && SMOKE.flat === 0);
+  assert.ok(smokeNear(0) < 0.1 && smokeNear(10) === 1);
   for (const k of [0, 1]) {
-    const r = puffRange(k);
-    assert.ok(r.w[0] <= 0.85 && r.w[1] >= 1.2 && r.a[0] <= 0.95 && r.a[0] >= 0.9 && r.a[1] >= 0.99, `tip ${k}: width × ${r.w.map((v) => v.toFixed(2))}, alpha × ${r.a.map((v) => v.toFixed(2))}`);
+    assert.ok(smokeWidth(0) * puffRange(k).w[1] < 0.15);
+    assert.ok(smokeWidth(3) > smokeWidth(0) * 3);
+    assert.deepEqual(smokeKink(12, 0, k), [0, 0]);
+    assert.ok(Math.hypot(...smokeKink(12, 2, k)) > 0.01);
   }
-  const p = smokePuff(50, 0), q = smokePuff(50, 1);
-  assert.ok(p.w !== q.w);
-  assert.ok(SMOKE.alpha === 1, `the core ${SMOKE.alpha}: opaque, so it reads dark over the forest (the puffs thin it, the grain and the rag its feather)`);
-});
-
-// the trail's line seen side on (along it, across it) every h m from fromM over lenM, at an age
-const line = (k, age, fromM, lenM, axis, h) => Array.from({ length: Math.round(lenM / h) + 1 }, (_, i) => smokeKink(fromM + i * h, age, k)[axis]);
-test('straight from the tip, then curling as it ages into fine, dense, uneven, jagged crinkles of mixed small sizes: no large meander, '
-  + '450 or more bends per 400 m, the trail keeping its direction', () => {
-  for (const k of [0, 1]) for (const axis of [0, 1]) {
-    // the bends: where the line's direction changes by more than 0.25 rad between two points 0.1 m either side (a sharp turn, not a loop)
-    const h = 0.05, Y = line(k, 15, 40, 400, axis, h), turns = [];
-    for (let i = 2; i < Y.length - 2; i++) {
-      const a = Math.atan((Y[i] - Y[i - 2]) / (2 * h)), b = Math.atan((Y[i + 2] - Y[i]) / (2 * h));
-      turns.push(Math.abs(b - a));
-    }
-    const peaks = [];
-    for (let i = 1; i < turns.length - 1; i++) if (turns[i] > 0.12 && turns[i] > turns[i - 1] && turns[i] >= turns[i + 1]) peaks.push(i * h);
-    const gaps = peaks.slice(1).map((x, i) => x - peaks[i]), mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
-    const cv = Math.sqrt(gaps.reduce((a, b) => a + (b - mean) ** 2, 0) / gaps.length) / mean;
-    assert.ok(peaks.length >= 450, `tip ${k}, axis ${axis}: ${peaks.length} bends in 400 m (dense: 450 or more; a garden-hose meander has under 100)`);
-    assert.ok(cv >= 0.4, `irregular, not a sine: the gaps between bends vary by ${cv.toFixed(2)} of their mean`);
-    // jagged: the finest wobble has corners, so a 4 mm step turns as sharply as a 2 cm one (a round curve's turn falls with the step)
-    const turn = (g) => { const Z = line(k, 15, 40, 400, axis, g); let m = 0; for (let i = 2; i < Z.length; i++) m = Math.max(m, Math.abs(Math.atan((Z[i] - Z[i - 1]) / g) - Math.atan((Z[i - 1] - Z[i - 2]) / g))); return m; };
-    assert.ok(turn(0.004) >= 0.5 * turn(0.02), `corners: ${((turn(0.004) * 180) / Math.PI).toFixed(1)}° at a 4 mm step, ${((turn(0.02) * 180) / Math.PI).toFixed(1)}° at 2 cm`);
-    // crinkled, not a meander: an rms slope under a garden hose's (its 9 m and 27 m loops are 0.45 to 0.55), the line's range over 20 m
-    // under 0.6 m, its reach off the axis at most 0.4 m
-    const hh = 0.02, W = line(k, 15, 40, 400, axis, hh);
-    const slope = Math.sqrt(W.slice(1).reduce((a, y, i) => a + ((y - W[i]) / hh) ** 2, 0) / (W.length - 1));
-    assert.ok(slope >= 0.1 && slope <= 0.42, `rms slope ${slope.toFixed(2)}: dense crinkles, not a meander`);
-    let range = 0;
-    for (let i = 0; i + 1000 < W.length; i += 250) { const w = W.slice(i, i + 1000); range = Math.max(range, Math.max(...w) - Math.min(...w)); }
-    assert.ok(range <= 0.6 && Math.max(...W.map(Math.abs)) <= 0.4, `no large meander: ${range.toFixed(2)} m over 20 m, at most ${Math.max(...W.map(Math.abs)).toFixed(2)} m off its axis`);
+  for (const h of [720, 1440]) {
+    assert.ok(smokePx(0.3, 1, 1.6, h).wide <= 5 * h / 720);
+    assert.ok(smokePx(0.1, 800, 1.6, h).alpha < 0.2);
   }
-  assert.ok(Math.max(...SMOKE.curl.m) <= 0.15, 'the reach of each layer at most 15 cm');
-  // fresh from the nozzle the trail is still nearly straight
-  assert.ok(Math.max(...line(0, 0.05, 40, 40, 0, 0.02).map(Math.abs)) < 0.05, 'fresh: straight');
-  // it curls as it ages: the reach's rms at 2 s under half of it at 15 s, and still growing from 15 s to 30 s
-  const rms = (age) => { const Y = line(0, age, 40, 400, 0, 0.05); return Math.sqrt(Y.reduce((a, y) => a + y * y, 0) / Y.length); };
-  assert.ok(rms(2) < 0.5 * rms(15) && rms(30) > rms(15), `rms reach ${[2, 15, 30].map((a) => rms(a).toFixed(3)).join(', ')} m at 2, 15, 30 s`);
 });
-
-// a trail seen d m off by a 55° lens at `lines` lines: a pixel is mpp m across, k720 the lines over 720
 const seenAt = (d, lines = 720) => ({ mpp: d / (0.5 * lines * (1 / Math.tan((55 * Math.PI) / 360))), k720: Math.max(1, lines / 720) });
-// the screen-sized wobble in 720-line pixels along 400 m of tip k's trail, sampled each 0.01 m
-const screenLine = (d, k, axis, lines = 720) => {
-  const v = seenAt(d, lines);
-  return Array.from({ length: 40001 }, (_, i) => smokeScreen(40 + i * 0.01, 15, k, v.mpp, v.k720)[axis] / (v.mpp * v.k720));
-};
-
-test('a wobble sized on the screen, so the thread reads jagged at chase and far range: a few pixels of lateral jitter in dense small cells at 40 to 900 m, no big meander, each tip its own', () => {
-  for (const d of [40, 150, 400, 900]) for (const k of [0, 1]) for (const axis of [0, 1]) {
-    const Y = screenLine(d, k, axis), rms = Math.sqrt(Y.reduce((a, y) => a + y * y, 0) / Y.length), peak = Math.max(...Y.map(Math.abs));
-    assert.ok(rms >= 0.8 && rms <= 4.5 && peak <= 14, `${d} m, tip ${k}, axis ${axis}: ${rms.toFixed(2)} px rms, ${peak.toFixed(1)} px at most`);
-    // dense: the line along the trail turns (a local extreme) at least every 14 px of its run
-    const pxPerM = 1 / seenAt(d).mpp, step = 0.01;
-    let turns = 0;
-    for (let i = 1; i < Y.length - 1; i++) if ((Y[i] - Y[i - 1]) * (Y[i + 1] - Y[i]) < 0) turns++;
-    const run = 400 * pxPerM;
-    assert.ok(turns >= run / 14 || d >= 900, `${d} m: ${turns} turns over ${run.toFixed(0)} px of the line`);
-  }
-  assert.notEqual(smokeScreen(100, 15, 0, 0.2)[0], smokeScreen(100, 15, 1, 0.2)[0], 'each tip its own');
-});
-
-test('the screen-sized wobble reads the same at 1x and 2x (the same metres), is gone at birth, and drops its cells that fall under a pixel or grow past a meander', () => {
-  for (const d of [60, 300]) {
-    const a = seenAt(d, 720), b = seenAt(d, 1440);
-    for (const s of [41.3, 210.7, 377.2]) {
-      const p = smokeScreen(s, 15, 0, a.mpp, a.k720), q = smokeScreen(s, 15, 0, b.mpp, b.k720);
-      assert.ok(Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9, `${d} m, s ${s}: the same offset at 1x and 2x`);
-    }
-  }
-  assert.deepEqual(smokeScreen(100, 0, 0, 0.3), [0, 0], 'fresh: straight');
-  // the finest cells alone (0.3 m) are sub-pixel at 1 m a pixel and so dropped; the coarsest (9.6 m) is a meander at 0.05 m a pixel and so dropped
-  const only = (i) => ({ ...SMOKE, screen: { ...SMOKE.screen, lambda: [SMOKE.screen.lambda[i]] } });
-  assert.deepEqual(smokeScreen(100, 15, 0, 1, 1, only(0)), [0, 0], 'a 0.3 m cell under a pixel');
-  assert.deepEqual(smokeScreen(100, 15, 0, 0.05, 1, only(5)), [0, 0], 'a 9.6 m cell of 190 px');
-  assert.notDeepEqual(smokeScreen(100, 15, 0, 0.1, 1, only(0)), [0, 0], 'a 0.3 m cell of 3 px is kept');
-});
-
 test('a ragged edge in cells of about 3 pixels at any range, 1x or 2x: the core\'s width and the density break up between 1 less their share and 1, never wider than the quad', () => {
   for (const d of [30, 200, 800]) for (const lines of [720, 1440]) {
     const v = seenAt(d, lines), r = [];
@@ -178,15 +79,6 @@ test('a ragged edge in cells of about 3 pixels at any range, 1x or 2x: the core\
   assert.deepEqual(smokeRag(77.7, 0, a.mpp, a.k720), smokeRag(77.7, 0, b.mpp, b.k720));
   assert.notEqual(smokeRag(77.7, 0, a.mpp).edge, smokeRag(77.7, 1, a.mpp).edge);
 });
-
-test('the shader holds the screen-sized wobble: every octave in it, added after the ink (a few pixels never stretch a piece), the pixel taken at the point\'s depth', () => {
-  const w = SMOKE_WGSL('');
-  assert.equal((w.match(/lin1\(q\)/g) ?? []).length, SMOKE.screen.lambda.length, 'an octave each');
-  assert.ok(/let p0 = lensed\(w0, a, b, f0, k\); let p1 = lensed\(w1, a, b, f1, k\);/.test(w), 'the pieces are the wobbled points');
-  assert.ok(/distance\(w0, w1\)/.test(w) && !/distance\(p0, p1\)/.test(w), 'the ink from the metres\' wobble alone');
-  assert.ok(/distance\(p, F\.cam\.xyz\) \/ \(0\.5 \* F\.res\.y \* lensY\(\)\)/.test(w), 'a pixel\'s size at the point');
-});
-
 test('a fuzzy, broken-up thread: its density and its edge vary along it in fine and coarse cells, each tip its own; the finest cells fade out where they fall under a pixel', () => {
   for (const k of [0, 1]) {
     const a = [], e = [];
@@ -215,7 +107,7 @@ test('the ink kept: a piece\'s alpha falls as its wobbles stretch it, so a tight
       if (ink > SMOKE.inkMin) worst = Math.max(worst, (ink * len) / ds);
       least = Math.min(least, ink);
     }
-    assert.ok(worst <= 1 + 1e-9 && least < 0.97 && least >= SMOKE.inkMin, `tip ${k}: at most ${worst.toFixed(3)} of the run's ink; the least kept ${least.toFixed(2)}`);
+    assert.ok(worst <= 1 + 1e-9 && least < 1 && least >= SMOKE.inkMin, `tip ${k}: at most ${worst.toFixed(3)} of the run's ink; the least kept ${least.toFixed(2)}`);
   }
   assert.equal(smokeInk(50, 50 + ds, 0, 0), 1, 'fresh and straight: all of it');
 });
@@ -244,14 +136,14 @@ function sunAt(elevDeg) {
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const sat = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
 
-test('dark neutral grey in any sun: backlit or at golden hour, never warm, never orange, never bright', () => {
+test('cool vapor under a low sun with bounded forward scattering', () => {
   for (const elev of [2, 4, 8, 15, 30, 60]) {
     const sun = sunAt(elev);
     // the sun alone (no sky light to grey it): the colour's saturation and its share of the sun's light
     const back = smokeLit([0, 0, 0], sun, 1), side = smokeLit([0, 0, 0], sun, 0);
-    assert.ok(sat(back) <= 0.02 && sat(side) <= 0.02, `sun ${elev}°: backlit saturation ${sat(back).toFixed(3)} (the sun's own ${sat(sun).toFixed(2)}; ${back.map((v) => v.toFixed(4))})`);
+    assert.ok(sat(back) <= 0.22 && sat(side) <= 0.22, `sun ${elev}°: backlit saturation ${sat(back).toFixed(3)} (the sun's own ${sat(sun).toFixed(2)}; ${back.map((v) => v.toFixed(4))})`);
     assert.ok(lum(back) <= 1.5 * lum(side), `sun ${elev}°: backlit ${(lum(back) / lum(side)).toFixed(2)} × the side-lit trail`);
-    assert.ok(lum(back) <= 0.012 * lum(sun), `sun ${elev}°: backlit, ${((100 * lum(back)) / lum(sun)).toFixed(2)} % of the sun's light: dark`);
+    assert.ok(lum(back) > 0.1 * lum(sun) && lum(back) < 0.3 * lum(sun), `sun ${elev}°: backlit, ${((100 * lum(back)) / lum(sun)).toFixed(2)} % of the sun's light`);
   }
 });
 
@@ -267,7 +159,7 @@ test('the air: the trail takes the land\'s share of the aerial perspective, grey
   }
   // lit by a golden sky and a low sun, backlit: the light greyed too
   const gold = smokeLit([0.9, 0.55, 0.3], sunAt(3), 1);
-  assert.ok(sat(gold) <= 0.02, `a golden sky's light on it: saturation ${sat(gold).toFixed(2)}`);
+  assert.ok(sat(gold) <= 0.22, `a golden sky's light on it: saturation ${sat(gold).toFixed(2)}`);
 });
 
 // a blend state's result for a source and a destination (rgba), the factors the pipelines name
@@ -306,8 +198,8 @@ const make = (g, slots) => createWingSmoke({ device: g.device, reg: g.reg, frame
   sky: { skyBGL: {}, skyBG: 'sky' }, hdrTarget: { format: 'rgba16float' }, slots });
 const lay = (x, s) => ({ tips: [x - 5, 100, 0, x + 5, 100, 0], s, dir: [1, 0], drift: [2, -1] });
 // the points the ring holds, in the order written: for the left tip { x, t0, s, cut }
-const points = (writes) => writes.filter(([l]) => l === 'glider-smoke').flatMap(([, , f]) => Array.from({ length: f.length / 16 }, (_, i) => {
-  const o = i * 16;
+const points = (writes) => writes.filter(([l]) => l === 'glider-smoke').flatMap(([, , f]) => Array.from({ length: f.length / 20 }, (_, i) => {
+  const o = i * 20;
   return { x: f[o], t0: f[o + 3], drift: [f[o + 4], f[o + 5]], s: f[o + 6], cut: f[o + 7] > 5 };
 }));
 
@@ -353,34 +245,28 @@ test('a jump starts a new trail; a fast frame lays its points in one write, two 
   assert.deepEqual(g.destroyed.sort(), ['glider-smoke', 'glider-smoke-u']); assert.equal(S.stats.alive, false);
 });
 
-// the glider headless on flat ground, its smoke a spy; pick: G's kept choice (null: none made, off), set again by G (setSmoke);
 // course: a course's id to fly from its start, else a free flight
-function flyer(pick, course = '') {
+function flyer(course = '') {
   const sun = createSun(), fed = [];
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   const G = createGliderPlayer({ B, height: () => 50, windField: { sample: () => ({ vx: 3, vz: 0, speed: 3 }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => null, reduced: () => false, veil: null, headless: true,
     aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => 'hang',
     birds: () => ({ guide() {}, setAir() {} }), heli: () => ({ gliderPass: () => null, glider() {} }),
-    smoke: () => ({ update: (t, L) => fed.push(L && { ...L, tips: [...L.tips] }), stats: { points: fed.length } }), smokePick: () => pick, setSmoke: (v) => { pick = v; }, course: () => course });
+    smoke: () => ({ update: (t, L) => fed.push(L && { ...L, tips: [...L.tips] }), stats: { points: fed.length } }), course: () => course });
   G.swap();
   for (let i = 0; i < 120; i++) { G.camera(1 / 60, {}, null); G.step(1 / 60); }
   return { G, fed };
 }
 
-test('the glider lays its smoke only when G\'s choice has it on (off by default, in a course too), from its drawn tips, drifting downwind', () => {
-  const off = flyer(null), course = flyer(null, 'narrows'), offPick = flyer(false, 'narrows');
-  assert.ok(off.fed.length > 0 && off.fed.every((L) => L === null), 'free flight, no choice made: no smoke');
-  assert.equal(off.G.stats().smoke.on, false);
-  assert.ok(course.G.stats().course && course.fed.length > 0 && course.fed.every((L) => L === null), 'a course, no choice made: no smoke');
-  assert.equal(course.G.stats().smoke.on, false);
-  course.G.toggleSmoke();   // G (and the craft menu's row): on, kept
-  assert.equal(course.G.stats().smoke.on, true, 'a course, no choice made: G turns it on');
-  assert.ok(offPick.fed.every((L) => L === null), 'G\'s choice off: no smoke');
-  const coursePick = flyer(true, 'narrows');
-  assert.equal(coursePick.G.stats().smoke.on, true, 'a course, G\'s choice on: smoke');
-  const on = flyer(true), L = on.fed.at(-1), c = on.G.stats().craft;
-  assert.equal(on.G.stats().smoke.on, true);
+
+test('steady flight stays clear and a sustained steep bank sheds vapor from both tips', () => {
+  const on = flyer(), course = flyer('narrows');
+  assert.ok(on.fed.every(x => !x) && course.fed.every(x => !x));
+  on.G.hold(['KeyD']);
+  for (let i = 0; i < 240; i++) { on.G.camera(1 / 60, {}, null); on.G.step(1 / 60); }
+  const L = on.fed.at(-1), c = on.G.stats().craft;
+  assert.ok(L?.strength > 0.1, JSON.stringify(c));
   assert.ok(L && L.s > 0 && on.fed.filter(Boolean).every((x, i, a) => i === 0 || x.s > a[i - 1].s), 'the air flown grows each frame');
   const mid = [(L.tips[0] + L.tips[3]) / 2, (L.tips[2] + L.tips[5]) / 2];
   assert.ok(Math.hypot(mid[0] - c.x, mid[1] - c.z) < 3 && Math.abs(dist(L.tips) - HANG.spanM) < 0.5, `the tips about the craft (${mid.map((v) => v.toFixed(1))} by ${c.x}, ${c.z})`);

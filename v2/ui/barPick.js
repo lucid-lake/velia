@@ -6,7 +6,7 @@
 //   paintGrp(btn, { icon, word, label })   the button repainted (only what changed)
 //   const m = pickMenu({ button, host, name, rows: () => [[id, word, icon paths] | null], current: () => id | [id], pick(id), can: () => bool, eaten(button), toggles: [id] })
 //   (toggles: rows that switch on and off, menuitemcheckbox: a press on a lit one picks it too, to turn it off)
-//   (a null row: the clock menu's hairline before a second group, the craft menu's wingtip smoke under its crafts; current: one lit row a
+//   (a null row: the clock menu's hairline before a second group; current: one lit row a
 //   group, so an array where there are two)
 //   (eaten: a long press that showed the button's name, not a press: src/ui/tips.js consumed)
 //   m.open({ focus }) / m.close({ refocus }) / m.toggle({ focus }) / m.isOpen / m.el / m.dispose()

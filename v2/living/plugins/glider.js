@@ -128,8 +128,7 @@ export const GLIDER = {
           course: () => (c.flags.airscene ? '' : pageSettings().get('gliderCourse')), setCourse: (id) => pageSettings().set('gliderCourse', id),
           bests: () => pageSettings().get('gliderBests'), saveBest: (k, v) => { const st = pageSettings(); st.set('gliderBests', { ...st.get('gliderBests'), [k]: v }); },
           gates: () => (g.ready ? g.gates : null),
-          // the wingtip smoke's drawing and the G key's choice (off until a player turns it on, in a course too), kept on this device
-          smoke: () => (g.ready ? g.smoke : null), smokePick: () => pageSettings().get('gliderSmoke'), setSmoke: (v) => pageSettings().set('gliderSmoke', !!v),
+          smoke: () => (g.ready ? g.smoke : null), weather: () => c.storm?.weather,
           ranOnce: () => pageSettings().get('launchRun'), setRan: (v) => pageSettings().set('launchRun', !!v),   // the hill launch's run seen once
           winchedOnce: () => pageSettings().get('launchWinch'), setWinched: (v) => pageSettings().set('launchWinch', !!v),   // the winch launch seen once
           // the airfield's gliding club, its winch truck at the runway's far end for a winch launch (render/airfieldParts.js), drawn with the landmarks

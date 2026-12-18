@@ -73,7 +73,7 @@ See the lake from above. The glider is an activity on a desktop or a tablet. It 
 
 - **Three crafts.** A hang glider, a paraglider and a sailplane. Pick **Glider** on the start panel, pick a craft and press **Launch**. Or hold **T** while you sail and pick it from the list.
 - **One flight.** Each craft flies its real polar: point the nose and it goes, let go and it glides and levels its wings. A dive buys speed and a pull-up spends it. **Space** is the craft's way down: the sailplane's airbrakes, the hang glider's drogue, the paraglider's big ears. **W** with a full bank is the spiral.
-- **Fly.** **A D** bank. **W S** dive and climb. Near the ground, **S** flares. **C** changes the view: the chase, the pilot's eye (the sailplane's cockpit), the wingtip and more. **G** is wingtip smoke. **R** tries again after a crash. On a tablet, a finger on the right half flies. A gamepad works too.
+- **Fly.** **A D** bank. **W S** dive and climb. Near the ground, **S** flares. **C** changes the view: the chase, the pilot's eye (the sailplane's cockpit), the wingtip and more. Tight turns and pull-ups can leave wisps of vapor at the wingtips. **R** tries again after a crash. On a tablet, a finger on the right half flies. A gamepad works too.
 - **Stay up.** Climb in the thermals: circle where the eagle circles. Land into the wind, on a beach or a field.
 - **Courses.** Three over Emerald Bay, each with gold, silver and bronze. The Narrows: a ring run against the clock. Pine skim: low and close along the pines, for points. Tea time: land on Fannette's rock.
 
