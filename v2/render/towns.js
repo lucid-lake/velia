@@ -623,7 +623,8 @@ export function createTowns({ device, reg, graph, frameBGL, frameBG = null, U = 
     const sLin = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
     const sView = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'clamp-to-edge' });
     mBG = device.createBindGroup({ label: 'towns-mirror', layout: mBGL, entries: [{ binding: 0, resource: sky.textures.tT.createView() }, { binding: 1, resource: sky.textures.tV.createView() }, { binding: 2, resource: sLin }, { binding: 3, resource: sView },
-      { binding: 4, resource: shadow.view }, { binding: 5, resource: shadow.sampler }, { binding: 6, resource: { buffer: shadow.buffer } }, { binding: 7, resource: { buffer: mPX } }, { binding: 8, resource: { buffer: mirror.buffer } },
+      { binding: 4, resource: shadow.view }, { binding: 5, resource: shadow.sampler }, { binding: 6, resource: { buffer: shadow.buffer } },
+      { binding: 7, resource: { buffer: mPX } }, { binding: 8, resource: { buffer: mirror.buffer } },
       { binding: 9, resource: { buffer: bank?.buffer ?? mPX } }] });
     const mMod = reg.shader('towns-mirror', SHORE_MIRROR_WGSL(frameStruct));
     reg.add('towns-mirror', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, terrain.hbgl, mBGL] }), compute: { module: mMod, entryPoint: 'main' } });
