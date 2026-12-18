@@ -1717,6 +1717,7 @@ async function boot() {
       const ldt = Math.max(1e-3, lastDt || 1 / 60), ev3 = specksEyeWas ? [(eye[0] - specksEyeWas[0]) / ldt, (eye[1] - specksEyeWas[1]) / ldt, (eye[2] - specksEyeWas[2]) / ldt] : [0, 0, 0];
       specksVel = Math.hypot(...ev3) > 40 ? [0, 0, 0] : specksVel.map((v, i) => v + (ev3[i] - v) * Math.min(1, ldt / 0.15)); specksEyeWas = [eye[0], eye[1], eye[2]];
       underLight.update({ on: uwOn, level: Q.level, right: R, up: Up, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), bubbles, eyeVel: specksVel,
+        eye, wakeTrack: player.as === 'tessie' && wakeFx?.stats.on ? wakeFx.track : null,
         strength: shaftStrength({ sunY: sunNow.y, wind: windStorm.speedMs, storm: storm.weather.on > 0.5 ? Math.max(0.5, storm.weather.dark ?? 0) : 0, eyeDepth: underNow.depth }) });
     }
     if (underSplitOn) {   // phase 2a: the split's copy of the block, its eye just on the other side of the surface (the twins' placement and light read it)
@@ -1817,6 +1818,8 @@ async function boot() {
     const kts = kdFrame(P.headless ? n * clock.dt : dt); leadK = kts;   // K3: the knockdown's slow (1 while she sails)
     sailOutFrame(n * clock.dt * kts);   // the harbour pilot: its lever and course for this frame, before the boat's step
     if (n > 0) {
+      const spray = wakeFx?.spray;
+      if (spray) spray.gain.gust = gust?.on && !filmOn && !cruise?.on ? gustNow?.spray ?? 0 : 0;
       if (filmOn) B.filmStep(n * clock.dt);
       else { if (regatta?.on) regatta.beforeStep(h, m4.ui?.station?.steer ?? m4.ui?.flat?.helm ?? null); if (!(cruise?.on && cruise.step(n * clock.dt, P.headless ? n * clock.dt : dt))) { B.step(n * clock.dt * kts, h, P.headless ? n * clock.dt : dt); kdGame?.sail(n * clock.dt * kts, B.state.sog); } if (regatta?.on) regatta.afterStep(); if (gust && !cruise?.on) gustNow = gust.update(n * clock.dt, B.state); }   // audit W4: the gust's onset on the sim's clock (v1: gustFx.update(dt × timeScale))   // Regatta: a steer (keys, strip, the cockpit wheel in the hand: R3) hands the helm back; the fleet and the rules to the boat's time   // the hands on the frame's real dt (v1: the sim at timeScale ×, the hands at dt); Cruise: its autopilot each tick
     }

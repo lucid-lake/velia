@@ -11,6 +11,7 @@
 //   (railWet × speedK, the drawn heel: the physics' heel plus the waves' roll) and, heeled and fast, a bow dropping into
 //   chop throws a little spray up off the windward bow that the wind carries aft; both from this pool, both × S.gain
 //   (the quality level's share: v2/sim/speedFeel.js FEEL_Q; 0: none, no draw made)
+import { smooth } from '../../src/sim/core/math.js';
 import { mulberry32 } from '../../src/sim/core/rng.js';
 import { speedK, leeK, railWet } from './speedFeel.js';
 import { kdRoll } from './knockdownFx.js';
@@ -44,7 +45,7 @@ export function createSpraySim({ length = 7.26, beam = 3.15, count = 640, seed =
   const slapAt = [0, 0, 0];   // the rig's point in the water this step (world)
   const S = {
     core: { pos, rel, size, alpha, age, life, big, count },
-    gain: { rail: 1, bow: 1, kd: 1 },   // the speed feel's share and the knockdown's (main.js sets them from the quality level; 0 turns a kind off)
+    gain: { rail: 1, bow: 1, kd: 1, gust: 0 },   // the speed feel's share and the knockdown's (main.js sets them from the quality level; 0 turns a kind off)
     fed: { rail: 0, bow: 0, kdRail: 0, kdSlap: 0 },    // droplets each has thrown (the tests, the budget)
     get alive() { return alive; }, get version() { return version; },
     update(state, wave = { heave: 0, pitch: 0 }, dt = 1 / 60) {
@@ -58,11 +59,21 @@ export function createSpraySim({ length = 7.26, beam = 3.15, count = 640, seed =
       carry += rate * dt; carrySlam += SPRAY.slamRate * slamL * dt; carrySurf += SPRAY.surfRate * surfL * dt;
       // the speed feel: the drawn heel (the waves' roll on the physics' heel), its lee side, the speed's share of hull speed
       const heelD = (state.heel ?? 0) + (wave.roll ?? 0), lee = heelD < 0 ? -1 : 1, sk = speedK(state.sog ?? u);
-      const gR = S.gain.rail, gB = S.gain.bow, FS = FEEL_SPRAY;
+      const gR = S.gain.rail, gB = S.gain.bow, FS = FEEL_SPRAY, kdK = kdRoll(heelD);
       if (gR > 0) carryRail += FS.railRate * gR * railWet(heelD) * sk * dt; else carryRail = 0;
-      if (gB > 0) carryBow += FS.bowRate * gB * Math.min(1, Math.max(0, slam - FS.bowOn) / FS.bowSpan) * sk * leeK(heelD) * dt; else carryBow = 0;
+      if (gB > 0) {
+        const chop = Math.min(1, Math.max(0, slam - FS.bowOn) / FS.bowSpan);
+        // A gust can lift spray before a hard slam. The forward probes must
+        // actually meet rising water (relative height in m, closure in m/s).
+        // Use forward speed, not drift. Let the knockdown own its own burst.
+        const gust = S.gain.gust > 0 && kdK === 0
+          ? Math.min(1, S.gain.gust) * speedK(u) * smooth(0, 0.045, wave.bowRel ?? 0) * smooth(0.03, 0.32, wave.bowRelVel ?? 0)
+          : 0;
+        // One bounded windward sheet, even when a gust and a chop peak coincide.
+        carryBow += FS.bowRate * gB * Math.max(chop * sk, gust) * leeK(heelD) * dt;
+      } else carryBow = 0;
       // K2: the knockdown's burst along the lee rail and the rig's slap (the drawn heel; its rate: more while she goes over)
-      const kdK = kdRoll(heelD), gK = S.gain.kd, KS = KD_SPRAY, ah = Math.abs(heelD);
+      const gK = S.gain.kd, KS = KD_SPRAY, ah = Math.abs(heelD);
       const heelRate = lastHeel === null ? 0 : (ah - lastHeel) / Math.max(dt, 1e-4);
       lastHeel = ah;
       let slapK = 0;

@@ -1427,7 +1427,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (R) { hudStates.sonar = R.state('sonar'); hudStates.lure = R.state('lure'); hudStates.pounce = R.state('pounce'); hudStates.nimble = nimbleState; nimbleState.on = !!st.tight && nimbleRank > 0; }
     // the ping's rim (10 Hz: the dial's own rate): a tick at each marked boat's bearing
     if (ping && n0 && (rimT < 0 || clock - rimT >= 0.1)) { rimT = clock; rimMarks(n0, list, (id) => marks.has(id), rimOut); pingArg.rangeM = ping.rangeM; pingArg.at = ping.at; pingArg.until = ping.until; }
-    hud?.paint({ t: clock, states: hudStates, her: n0, boats: list, targetId: tg?.id ?? null, lockId: lastLock?.id ?? null, seen: (b, d) => !!th && b.kind !== 'kayak' && d <= th.seeM, hidden: st.hidden, ping: ping ? pingArg : null, curious: lureLooking });
+    hud?.paint({ t: clock, swapAge: W.entry === 'swap' ? clock - entryT : Infinity, states: hudStates, her: n0, boats: list, targetId: tg?.id ?? null, lockId: lastLock?.id ?? null, seen: (b, d) => !!th && b.kind !== 'kayak' && d <= th.seeM, hidden: st.hidden, ping: ping ? pingArg : null, curious: lureLooking });
     paintWorld(list);
     outT = tg && !tg.locked ? outT + dt : 0;
     if (outT > PLAYER.dashLineS && holdTip <= 0) tip('tip.tessie.dash', touch() ? PLAY_LINES.dashTouch : PLAY_LINES.dash);

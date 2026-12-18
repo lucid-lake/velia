@@ -19,6 +19,7 @@
 //   the bubbles  rising, wobbling, rimmed sprites with two highlights (Abyssal Garden's vsBub / fsBub, MIT), premultiplied: from
 //                Tessie when she runs, turns sharply, dives fast or breaches, and from the motoring boats' propellers near the eye. A
 //                pool of BUBBLES.max on the CPU (seeded, stepped on the sim's clock: deterministic), one storage buffer.
+import { createUnderWake } from '../sim/underWake.js';
 import { ATMO_WGSL, SKY_READ } from './sky.js';
 import { WATER_WGSL } from './terrain.js';
 import { UNDER_WGSL } from './underMedium.js';
@@ -175,7 +176,7 @@ ${frameStruct}
 ${MEDIUM}
 struct SpriteU { right: vec4f, up: vec4f, k: vec4f }   // right.xyz, the focal (px); up.xyz, 0; k: the specks' strength, then the specks' motion past the eye (xyz, m/s: minus the eye's)
 @group(2) @binding(0) var<uniform> SU: SpriteU;
-@group(2) @binding(1) var<storage, read> BUB: array<vec4f>;   // 2 a bubble: (x, y, z, radius), (seed, alpha, age, 0)
+@group(2) @binding(1) var<storage, read> BUB: array<vec4f>;   // 2 a bubble: (x, y, z, radius), (seed, alpha, age, foam)
 const SP_BOX = ${SPECK.boxM.toFixed(1)}; const SP_MINPX = ${SPECK.minPx.toFixed(2)}; const SP_S0 = ${SPECK.size[0].toFixed(4)}; const SP_S1 = ${SPECK.size[1].toFixed(4)};
 const BUB_MINPX = 1.5;
 const SP_STR0 = ${SPECK.stretch[0].toFixed(3)}; const SP_STR1 = ${SPECK.stretch[1].toFixed(3)};
@@ -220,7 +221,7 @@ fn hash1(n: u32) -> f32 { var x = n * 747796405u + 2891336453u; x = ((x >> ((x >
   var o: SO; let q = corner(vi); let t = F.cam.w;
   let a = BUB[ii * 2u]; let b = BUB[ii * 2u + 1u];
   var p = a.xyz;
-  let wob = 0.02 + a.w * 2.0;
+  let wob = 0.02 + select(a.w, 0.03, b.w > 0.5) * 2.0;
   p.x += sin(t * 7.0 + b.x * 50.0 + b.z * 3.0) * wob;
   p.z += cos(t * 6.1 + b.x * 33.0 + b.z * 2.6) * wob;
   let sz = a.w * smoothstep(0.0, 0.15, b.z);
@@ -228,8 +229,14 @@ fn hash1(n: u32) -> f32 { var x = n * 747796405u + 2891336453u; x = ((x >> ((x >
   let r = max(sz, BUB_MINPX * d / SU.right.w);        // never under BUB_MINPX: a smaller bubble's light spread over the disc (no sparkle)
   let wpos = p + (SU.right.xyz * q.x + SU.up.xyz * q.y) * r;
   o.pos = F.viewProj * vec4f(wpos, 1.0); o.uv = q; o.wp = p;
-  o.pr = vec4f(b.x, (sz / r) * (sz / r), b.y, 0.0);
+  o.pr = vec4f(b.x, (sz / r) * (sz / r), b.y, b.w);
   return o;
+}
+fn foamNoise(p: vec2f) -> f32 {
+  let i = vec2i(floor(p));
+  let f = smoothstep(vec2f(0.0), vec2f(1.0), fract(p));
+  let n = bitcast<u32>(i.x + 137 * i.y);
+  return mix(mix(hash1(n), hash1(n+1u), f.x), mix(hash1(n+137u), hash1(n+138u), f.x), f.y);
 }
 @fragment fn fsBub(v: SO) -> @location(0) vec4f {
   let r = length(v.uv);
@@ -243,6 +250,14 @@ fn hash1(n: u32) -> f32 { var x = n * 747796405u + 2891336453u; x = ((x >> ((x >
   let E = umEd(dp) / PI * umKeep();
   var c = mix(lo, hi, smoothstep(-0.5, 0.8, v.uv.y + rim * 0.4)) * (0.7 + 2.6 * rim) + E * hl * 2.0;   // a silver rim (the light of the window caught round it), two highlights
   var al = disc * clamp(0.12 + rim * rim * 0.95 + hl, 0.0, 1.0) * v.pr.z * sqrt(v.pr.y);   // a bubble smaller than the disc: fainter (its light spread)
+  // A patch of entrained air catches diffuse skylight across the whole
+  // patch. Keep the same water extinction and depth test as individual bubbles.
+  if (v.pr.w > 0.5) {
+    let p = v.uv * 3.5 + vec2f(v.pr.x * 91.0);
+    let grain = foamNoise(p) * 0.7 + foamNoise(p * 3.7) * 0.3;
+    c = hi + E * 0.75;
+    al = (1.0 - smoothstep(0.0, 1.0, r)) * smoothstep(0.31, 0.85, grain) * 0.38 * v.pr.z * v.pr.y;
+  }
   let vv = v.wp - F.cam.xyz; let d = max(length(vv), 1e-3);
   let T = exp(-umSigma(0.5 * (umEyeD() + dp)) * d) * smoothstep(0.25, 0.8, d);
   c = c * T + umLinf(vv / d, umEyeD()) * (1.0 - T);
@@ -375,7 +390,8 @@ export function createUnderLight({ device, reg, frameBGL, sky, frameStruct, hdrT
   if (prev != null) reg.group(prev);
 
   const uData = new Float32Array(8), spData = new Float32Array(12), bubData = new Float32Array(BUBBLES.max * 8);
-  const stats = { shafts: 0, specks: 0, bubbles: 0, strength: 0, steps: 0 };
+  const appendWake = createUnderWake();
+  const stats = { wakeBubbles: 0, shafts: 0, specks: 0, bubbles: 0, strength: 0, steps: 0 };
   let strength = 0, steps = SHAFT.steps[0], speckN = full ? SPECK.full : SPECK.lite, bubN = 0;
   function ensure(w, h) {
     const T = shaft.T, hw = Math.max(1, Math.ceil(w / 2)), hh = Math.max(1, Math.ceil(h / 2));
@@ -391,14 +407,17 @@ export function createUnderLight({ device, reg, frameBGL, sky, frameStruct, hdrT
     stats,
     get shafts() { return !!shaft; },
     // per frame (main.js fill), before the passes: the shafts' strength and steps, the sprites' camera and the bubbles
-    update({ on = false, strength: s = 0, level = 0, right, up, focalPx, bubbles = null, eyeVel = null } = {}) {   // eyeVel: the eye's velocity (m/s, world): the specks stream past it
+    update({ on = false, strength: s = 0, level = 0, right, up, focalPx, bubbles = null, eye = null, wakeTrack = null, eyeVel = null } = {}) {   // eyeVel: the eye's velocity (m/s, world): the specks stream past it
       strength = on && shaft ? s : 0; steps = SHAFT.steps[level <= 0 ? 0 : 1];
+      stats.wakeBubbles = 0;
       if (!on) { bubN = 0; return; }
       spData[0] = right[0]; spData[1] = right[1]; spData[2] = right[2]; spData[3] = focalPx;
       spData[4] = up[0]; spData[5] = up[1]; spData[6] = up[2]; spData[7] = 0;
       spData[8] = SPECK.gain; spData[9] = -(eyeVel?.[0] ?? 0); spData[10] = -(eyeVel?.[1] ?? 0); spData[11] = -(eyeVel?.[2] ?? 0);
       device.queue.writeBuffer(spriteU, 0, spData);
       bubN = bubbles ? bubbles.pack(bubData) : 0;
+      stats.wakeBubbles = appendWake(wakeTrack, eye, bubData, bubN);
+      bubN += stats.wakeBubbles;
       if (bubN) device.queue.writeBuffer(bubBuf, 0, bubData, 0, bubN * 8);
       if (strength > 0) {
         uData[0] = steps; uData[1] = SHAFT.maxM; uData[2] = strength; uData[3] = 0;
