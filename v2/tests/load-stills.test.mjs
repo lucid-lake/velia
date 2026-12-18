@@ -16,7 +16,7 @@ const ROWS = ALL_ROWS.filter((r) => r.load !== false);   // the loading turn's r
 const SHELL = readFileSync(resolve(ROOT, 'v2/index.html'), 'utf8');
 
 const SIGS = ['skirun', 'lakeside', 'zephyr', 'sandharbor', 'tahoecity'];   // the five starts' signatures, after the Emerald Bay six
-const GLIDE = ['glidecove', 'glidepilot', 'glidepara', 'glidecockpit'];   // the glider pictures: two over Zephyr Cove, the paraglider off Ski Run, the cockpit above Emerald Bay (desktop only, no start's signature)
+const GLIDE = ['glidecove', 'glidepara', 'glidecockpit'];   // the glider pictures: one over Zephyr Cove, the paraglider off Ski Run, the cockpit above Emerald Bay (desktop only, no start's signature)
 test('the turn: the stills at the bar, a signature for every start; a phone may show the glass boat and the day and dusk signatures', () => {
   const desk = stillsFor({ fireworks: true }), phone = stillsFor({ fireworks: false });
   assert.deepEqual(desk, ['glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...GLIDE]);

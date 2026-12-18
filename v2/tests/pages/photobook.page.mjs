@@ -62,13 +62,15 @@ try {
     await page.keyboard.press('ArrowDown'); await wait(250);
     s = await st(page);
     check(s.section === 'south' && s.mounts.join() === 'skirun,lakeside,glidepara', `desktop: ↓ walks to South Lake, Off Ski Run's signature first, the paraglider last (${s.section}; ${s.mounts})`);
-    await page.keyboard.press('ArrowDown'); await wait(400);
-    s = await st(page);
-    check(s.section === 'zephyr' && s.mounts.join() === 'zephyr,glidecove,glidepilot', `desktop: ↓ again walks to Zephyr Cove, its three pictures on one page (${s.section}; ${s.mounts})`);
     const [hero, pa, pb] = s.prints;
     check(s.prints.length === 3 && hero.w >= 420 && pa.w >= 250 && pb.w >= 250 && hero.w > pa.w && hero.y < pa.y - 150 && Math.abs(pa.y - pb.y) < 12 && pb.x - pa.x > 200 && s.prints.every((p) => Math.abs(p.rot) > 0.05 && Math.abs(p.rot) <= 1.5), `desktop: a large print on top, a pair beneath it, each tilted at most 1.5° (${JSON.stringify(s.prints.map((p) => [p.w, Math.round(p.x), Math.round(p.y), +p.rot.toFixed(2)]))})`);
     const fill = await page.evaluate(() => { const b = document.querySelector('.lk-photobook .lb-body').getBoundingClientRect(), last = [...document.querySelectorAll('.lk-photobook .pb-words')].reduce((m, w) => Math.max(m, w.getBoundingClientRect().bottom), 0), first = document.querySelector('.lk-photobook .pb-print').getBoundingClientRect().top; return { gap: Math.round(b.bottom - last + first - b.top), head: document.querySelectorAll('.lk-photobook .lb-ph').length, pager: document.querySelectorAll('.lk-photobook .lb-pg').length }; });
     check(fill.gap <= 60 && fill.head === 0 && fill.pager === 0, `desktop: the page is full, with no header and no pager on a one-page place (${JSON.stringify(fill)} px of bare paper above and below)`);
+    await page.keyboard.press('ArrowDown'); await wait(400);
+    s = await st(page);
+    check(s.section === 'zephyr' && s.mounts.join() === 'zephyr,glidecove' && s.prints.length === 2, `desktop: ↓ again walks to Zephyr Cove, its two pictures on one page (${s.section}; ${s.mounts})`);
+    const zf = await page.evaluate(() => ({ head: document.querySelectorAll('.lk-photobook .lb-ph').length, pager: document.querySelectorAll('.lk-photobook .lb-pg').length }));
+    check(zf.head === 0 && zf.pager === 0, `desktop: no header and no pager on Zephyr Cove's one page (${JSON.stringify(zf)})`);
     if (SHOT) await page.screenshot({ path: `${SHOT}/photobook-zephyr.png` });
     await page.keyboard.press('ArrowUp'); await wait(250); await page.keyboard.press('ArrowUp'); await wait(250);
     await page.focus('.lk-photobook [data-pic=emerald]'); await page.keyboard.press('Enter'); await wait(500);
