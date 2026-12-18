@@ -2,6 +2,8 @@
 // glider-shot.mjs), frame-stepped on the page's test clock and written as 1080p60.
 //   node tools/film/glider.mjs --shot tools/film/glider-shots/ramp-run.json --out <dir> [--base http://127.0.0.1:<port>]
 //        [--frames n] [--keep-frames] [--no-encode] [--stills 0.5,2,3.5] [--probe [s]] [--sheet 0.25]
+// --from s: stills at the take's own size (a print: "size": [3840, 2160], "page": [1920, 1080], "dpr": 2): the frames before s are flown
+// and not written, then n frames (--frames, 1 s by default) are, and --stills copies the ones named; no clip.
 // --probe: the framing check before a full render: the take's page drawn 720 px high, 1 s of it from s seconds in (0: frame 0;
 // the frames before are flown and not written; --frames n: n frames of it), one still from its middle (or --stills), no clip.
 // It opens the real page (never a capture page: the menu card, the Launch and the launch are the game's own), clicks the card's
@@ -33,12 +35,13 @@ import { courseOf } from '../../v2/sim/flightCourses.js';
 
 const argv = process.argv.slice(2), args = {};
 for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) { const k = argv[i].slice(2), v = argv[i + 1]; if (v === undefined || v.startsWith('--')) args[k] = true; else { args[k] = v; i++; } }
-if (!args.shot || !args.out) { console.log('node tools/film/glider.mjs --shot <file.json> --out <dir> [--base url] [--frames n] [--keep-frames] [--no-encode] [--stills t,t] [--probe [s]] [--sheet s]'); process.exit(2); }
+if (!args.shot || !args.out) { console.log('node tools/film/glider.mjs --shot <file.json> --out <dir> [--base url] [--frames n] [--keep-frames] [--no-encode] [--stills t,t] [--probe [s]] [--from s] [--sheet s]'); process.exit(2); }
 
 const shot = withCamera(JSON.parse(readFileSync(resolve(ROOT, args.shot), 'utf8')), args.camera);
 // fps: the frames stepped a second of flight (a slow-motion take steps more of them than its clip plays a second)
-const out = resolve(args.out), fps = takeRate(shot), dt = 1 / fps, probe = args.probe != null, from = probe && args.probe !== true ? Math.round(Number(args.probe) * fps) : 0;
-const total = Math.min(takeFrames(shot), probe ? from + Number(args.frames ?? fps) : Number(args.frames ?? Infinity));
+const out = resolve(args.out), fps = takeRate(shot), dt = 1 / fps, probe = args.probe != null, at = args.from != null && args.from !== true;
+const from = probe && args.probe !== true ? Math.round(Number(args.probe) * fps) : at ? Math.round(Number(args.from) * fps) : 0;
+const total = Math.min(takeFrames(shot), probe || at ? from + Number(args.frames ?? fps) : Number(args.frames ?? Infinity));
 const { size: [W, H], scale, page: [VW, VH] } = frameSize(shot, probe ? 720 : null), dir = resolve(out, `${shot.name}-frames`), DEG = Math.PI / 180, WARM_S = 0.25;
 const frame = (i) => resolve(dir, `f${String(i).padStart(5, '0')}.png`);
 mkdirSync(out, { recursive: true });
@@ -262,7 +265,7 @@ try {
   // ---- the stills, the clip, the cut log ----
   const stills = (typeof args.stills === 'string' ? args.stills.split(',').map(Number) : probe ? [+((from + total) / 2 * dt).toFixed(2)] : shot.stills ?? [0.25, 0.5, 0.75].map((k) => +(k * total * dt).toFixed(2)));
   rec.files = stills.map((s) => { const f = resolve(out, `${shot.name}-${s}s.png`); copyFileSync(frame(Math.min(total - 1, Math.max(from, Math.round(s * fps)))), f); return f; });
-  if (!args['no-encode'] && !probe) {
+  if (!args['no-encode'] && !probe && !at) {
     const ff = (a) => execFileSync('ffmpeg', ['-y', '-v', 'error', ...a], { stdio: 'inherit' });
     const mp4 = resolve(out, `${shot.name}.mp4`), sheet = resolve(out, `${shot.name}-sheet.jpg`), bt709 = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
     ff(['-framerate', String(rec.fps), '-i', resolve(dir, 'f%05d.png'), '-vf', `scale=${W}:${H}:flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv,format=yuv420p`,
@@ -275,7 +278,7 @@ try {
       rec.files.unshift(wide);
     }
   }
-  if (!args['keep-frames'] && (probe || !args['no-encode'])) rmSync(dir, { recursive: true });
+  if (!args['keep-frames'] && (probe || at || !args['no-encode'])) rmSync(dir, { recursive: true });
   writeFileSync(resolve(out, `${shot.name}.json`), JSON.stringify(rec, null, 1));
   appendFileSync(resolve(out, 'cut-log.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), shot: shot.name, file: basename(args.shot), url: rec.url, seed: rec.seed, frames: rec.frames, fps: rec.fps, speed: rec.speed, size: rec.size, pin: rec.pin ?? null, hashes: rec.hashes, clip: probe ? null : `${shot.name}.mp4` })}\n`);
   console.log(`${shot.name}: ${total - from} frames at ${W}×${H} in ${rec.renderS} s (${(rec.renderS / ((total - from) * dt)).toFixed(1)} s per s of footage)\n${rec.files.join('\n')}`);

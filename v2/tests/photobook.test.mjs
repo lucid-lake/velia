@@ -30,8 +30,8 @@ test('each tab shows its signature stills first; every still is in exactly one t
   for (const id of LOAD_STILLS) assert.ok(ROWS.some((r) => r.id === id), `${id}: every loading still is a print`);
   assert.equal(t.find((x) => x.id === 'dark').stills[0].id, 'fireworks');
   assert.equal(t.find((x) => x.id === 'emerald').stills[0].id, 'emerald');
-  assert.deepEqual(t.find((x) => x.id === 'emerald').stills.map((r) => r.id), ['emerald', 'tessie', 'rainbow', 'kayakers'], 'Emerald Bay: the slope, Tessie, the rainbow, then the kayakers off Fannette Island');
-  assert.deepEqual(t.find((x) => x.id === 'south').stills.map((r) => r.id), ['skirun', 'lakeside'], 'South Lake: Off Ski Run, then Lakeside Marina');
+  assert.deepEqual(t.find((x) => x.id === 'emerald').stills.map((r) => r.id), ['emerald', 'tessie', 'rainbow', 'glidecockpit', 'kayakers'], 'Emerald Bay: the slope, Tessie, the rainbow, the cockpit above the bay, then the kayakers off Fannette Island');
+  assert.deepEqual(t.find((x) => x.id === 'south').stills.map((r) => r.id), ['skirun', 'lakeside', 'glidepara'], 'South Lake: Off Ski Run, Lakeside Marina, then the paraglider over the sun');
   for (const [tab, id] of [['zephyr', 'zephyr'], ['sand', 'sandharbor'], ['tahoe', 'tahoecity']]) assert.equal(t.find((x) => x.id === tab).stills[0].id, id);
   assert.deepEqual(t.find((x) => x.id === 'zephyr').stills.map((r) => [r.id, r.photobook.title]), [['zephyr', 'The paddle-wheeler at Zephyr Cove\'s pier'], ['glidecove', 'Over Zephyr Cove'], ['glidepilot', 'On the bar, above the pines']], 'Zephyr Cove: the pier, then the two glider pictures');
 });

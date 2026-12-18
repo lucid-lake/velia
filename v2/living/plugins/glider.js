@@ -110,7 +110,7 @@ export const GLIDER = {
     attach: (g, c) => {
       if (!c.B || !c.activities?.maker) return;
       const sun = createSun(), towns = regionNamesOf(CURRENT_WATERS), sites = gliderSitesOf(CURRENT_WATERS);
-      if (!c.P.headless) { g.screen = createAirLoading({ host: () => c.sea?.hooks?.layer ?? null, phase: () => airPhase(g, c), courses: () => courseList(c) }); c.activities.covered('glider', () => g.screen.start()); }
+      if (!c.P.headless) { g.screen = createAirLoading({ host: () => c.sea?.hooks?.layer ?? null, phase: () => airPhase(g, c), courses: () => courseList(c), craft: () => pageSettings().get('glider') }); c.activities.covered('glider', () => g.screen.start()); }
       c.activities.maker('glider', (mod) => {
         g.mod ??= mod;
         c.towns?.loadLand();   // the air pack's land-use map (the towns' streets, paving and roofs; render/towns.js)

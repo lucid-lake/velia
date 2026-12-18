@@ -16,7 +16,7 @@ const ROWS = ALL_ROWS.filter((r) => r.load !== false);   // the loading turn's r
 const SHELL = readFileSync(resolve(ROOT, 'v2/index.html'), 'utf8');
 
 const SIGS = ['skirun', 'lakeside', 'zephyr', 'sandharbor', 'tahoecity'];   // the five starts' signatures, after the Emerald Bay six
-const GLIDE = ['glidecove', 'glidepilot'];   // the two glider pictures over Zephyr Cove (desktop only, no start's signature)
+const GLIDE = ['glidecove', 'glidepilot', 'glidepara', 'glidecockpit'];   // the glider pictures: two over Zephyr Cove, the paraglider off Ski Run, the cockpit above Emerald Bay (desktop only, no start's signature)
 test('the turn: the stills at the bar, a signature for every start; a phone may show the glass boat and the day and dusk signatures', () => {
   const desk = stillsFor({ fireworks: true }), phone = stillsFor({ fireworks: false });
   assert.deepEqual(desk, ['glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...GLIDE]);
@@ -46,7 +46,7 @@ test('pickStill: a start carried by the load shows its signature, with no sessio
 
 test('pickStill: the first load of a session is random over the device\'s set, a later one is the saved start\'s signature', () => {
   const seen = new Set();
-  for (let k = 0; k < 26; k++) seen.add(pickStill({ firstOfSession: true, rand: () => k / 26 }).id);
+  for (let k = 0; k < 30; k++) seen.add(pickStill({ firstOfSession: true, rand: () => k / 30 }).id);
   assert.deepEqual([...seen].sort(), [...LOAD_STILLS].sort(), 'every still comes up on some first load');
   assert.equal(pickStill({ firstOfSession: true, rand: () => 0.9999 }).why, 'first');
   const ph = new Set();

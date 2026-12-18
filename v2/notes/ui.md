@@ -694,7 +694,7 @@ without their chunks; `registry.js` builds each row as rows.js's row plus its `l
 boat models are its own packed files). `v2/tests/front-door.test.mjs` checks each seam against the old objects.
 
 **Assets:** the vite config serves and copies `brand/favicon.svg`, `brand/stills/load-<id>-*.webp` for the ids in `LOAD_STILLS` only (one per load: `v2/ui/loadStills.js`; the stills at the wallpaper bar: the Emerald Bay six and a signature for each other start; the other files stay in the repo, unserved and unbuilt),
-`brand/card/*.webp` and `brand/lucidlake/lucidlake-g1-*.webp`; no mp4. `dist-v2/` is 24 MB.
+`brand/card/*.webp` and `brand/lucidlake/lucidlake-g1-*.webp`; no mp4. The glider's air loading screen (`v2/ui/airLoading.js` AIR_STILLS) shows one glider print per craft behind its bar and courses: a 64 x 36 copy inlined in `v2/ui/airStillThumbs.js` (written by `node tools/stills/air_thumbs.mjs`) paints on the veil's first frame, the turn's own file fades in once decoded, and both go with the veil. `dist-v2/` is 24 MB.
 
 **Budgets (2026-11-13, M5 Pro, the same build before and after):** first-load JS (the entry chunk) 181.5 → 191.4 kB gzip
 (+9.9 kB: v1's loading.js, attractReel.js, attractStrip.js, deferLoad.js, frontPlan.js, firstVisit.js, the mode names);

@@ -55,13 +55,13 @@ try {
     const [bl, bt, br, bb] = s.book ?? [0, 0, 1280, 0];
     check(bl > 20 && bl < 90 && br <= 1280 * 0.58 && bt < 60 && bb > 690, `desktop: the book sits in Setup's place, left, the whole height, the right ${Math.round(100 - br / 12.8)} % of the screen left to the lake (${s.book?.map(Math.round)})`);
     const loaded = await page.evaluate(() => [...document.querySelectorAll('.lk-photobook .pb-print img')].map((i) => i.complete && i.naturalWidth > 0));
-    const others = thumbs.filter((f) => !/thumb-(emerald|tessie)\./.test(f));
+    const others = thumbs.filter((f) => !/thumb-(emerald|tessie|rainbow)\./.test(f));
     const pager = await page.evaluate(() => document.querySelectorAll('.lk-photobook .lb-pg').length);
-    check(s.mounts.join() === 'emerald,tessie' && loaded.length === 2 && loaded.every(Boolean) && others.length === 0 && pager > 0, `desktop: Emerald Bay's four pictures over two pages of two, the first page's two loaded with a pager, and no other picture's print requested (${s.mounts}; ${loaded}; ${others}; pager ${pager})`);
+    check(s.mounts.join() === 'emerald,tessie,rainbow' && loaded.length === 3 && loaded.every(Boolean) && others.length === 0 && pager > 0, `desktop: Emerald Bay's five pictures over two pages, the first page's three loaded with a pager, and no other picture's print requested (${s.mounts}; ${loaded}; ${others}; pager ${pager})`);
     if (SHOT) await page.screenshot({ path: `${SHOT}/photobook-open.png` });
     await page.keyboard.press('ArrowDown'); await wait(250);
     s = await st(page);
-    check(s.section === 'south' && s.mounts.join() === 'skirun,lakeside', `desktop: ↓ walks to South Lake, Off Ski Run's signature first (${s.section}; ${s.mounts})`);
+    check(s.section === 'south' && s.mounts.join() === 'skirun,lakeside,glidepara', `desktop: ↓ walks to South Lake, Off Ski Run's signature first, the paraglider last (${s.section}; ${s.mounts})`);
     await page.keyboard.press('ArrowDown'); await wait(400);
     s = await st(page);
     check(s.section === 'zephyr' && s.mounts.join() === 'zephyr,glidecove,glidepilot', `desktop: ↓ again walks to Zephyr Cove, its three pictures on one page (${s.section}; ${s.mounts})`);
