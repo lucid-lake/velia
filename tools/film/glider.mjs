@@ -26,7 +26,7 @@ import { mkdirSync, readFileSync, writeFileSync, appendFileSync, rmSync, copyFil
 import { resolve, basename } from 'node:path';
 import { ROOT, startVite, onSignals } from '../lib/serve.mjs';
 import { harness, SEEN } from '../../v2/tests/pages/lib/harness.mjs';
-import { GliderRig, fixedEye, ahead } from './gliderCam.mjs';
+import { GliderRig, HeadRig, fixedEye, ahead } from './gliderCam.mjs';
 import { takeQuery, takeFrames, takeRate, withCamera, flightRow, cleanCss, frameSize, prerollRuns, cardSteps } from './glider-shot.mjs';
 import { createPilot } from './pilot.mjs';
 import { ARCADE } from '../../v2/sim/glider/arcade.js';
@@ -37,6 +37,7 @@ for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) { const k = 
 if (!args.shot || !args.out) { console.log('node tools/film/glider.mjs --shot <file.json> --out <dir> [--base url] [--frames n] [--keep-frames] [--no-encode] [--stills t,t] [--probe [s]] [--sheet s]'); process.exit(2); }
 
 const shot = withCamera(JSON.parse(readFileSync(resolve(ROOT, args.shot), 'utf8')), args.camera);
+if (shot.head && shot.camera) { console.log('a shot\'s "head" rides the game\'s own eye: a shot with a "camera" has none'); process.exit(2); }
 // fps: the frames stepped a second of flight (a slow-motion take steps more of them than its clip plays a second)
 const out = resolve(args.out), fps = takeRate(shot), dt = 1 / fps, probe = args.probe != null, from = probe && args.probe !== true ? Math.round(Number(args.probe) * fps) : 0;
 const total = Math.min(takeFrames(shot), probe ? from + Number(args.frames ?? fps) : Number(args.frames ?? Infinity));
@@ -214,11 +215,12 @@ try {
     });
     if (pilot) await stepFrames(null, 0);   // the craft's state before the pilot's first frame
     // the preroll, flown and drawn but not captured; the camera stands for its last WARM_S, so the first frame's sky and water are this view's
-    const pre = Math.max(shot.preroll ?? 0, WARM_S), n = Math.round(pre * fps), warm = shot.camera ? Math.round(WARM_S * fps) : 0;
+    const pre = Math.max(shot.preroll ?? 0, WARM_S), n = Math.round(pre * fps), warm = shot.camera || shot.head ? Math.round(WARM_S * fps) : 0;
     let k = 0;
     for (const [count, single] of prerollRuns(n, fps, inputs.map((e) => e.t), pilot ? n : warm)) {
       for (let j = 0; j < (single ? count : 1); j++, k += single ? 1 : count) {
         await due(-(n - k) * dt);
+        if (shot.head && k === n - warm) { craft = await glider((g) => g.film(), null, 'the craft'); rig = new HeadRig(shot.head, -warm * dt); }
         if (shot.camera && k === n - warm) {
           craft = await glider((g) => g.film(), null, 'the craft');
           rig = new GliderRig(shot.camera, -warm * dt);
@@ -251,7 +253,7 @@ try {
     if (hashAt.has(i)) rec.hashes[i] = createHash('sha256').update(readFileSync(frame(i))).digest('hex').slice(0, 16);
     if (i % (fps / 2) === 0) {
       const s = shot.ui ? null : await stats(), r3 = (v) => v.map((x) => +x.toFixed(2));
-      rec.samples.push({ i, t: +(i * dt).toFixed(3), state: s?.state ?? 'card', ...(pilot ? { beat: lastBeat, keys: [...down] } : {}), craft: s?.craft ?? null, course: s?.course ? { state: s.course.state, next: s.course.next } : null, cam: pose ? { pos: r3(pose.pos), target: r3(pose.target), fov: pose.fov } : s?.view ?? null });
+      rec.samples.push({ i, t: +(i * dt).toFixed(3), state: s?.state ?? 'card', ...(pilot ? { beat: lastBeat, keys: [...down] } : {}), craft: s?.craft ?? null, course: s?.course ? { state: s.course.state, next: s.course.next } : null, cam: pose?.head ? { view: s?.view ?? null, head: pose.head } : pose ? { pos: r3(pose.pos), target: r3(pose.target), fov: pose.fov } : s?.view ?? null });
       console.log(`frame ${i}/${total}  ${s?.state ?? 'card'}${s?.craft ? `  (${s.craft.x}, ${s.craft.y}, ${s.craft.z}) ${s.craft.airspeed} m/s` : ''}  ${((Date.now() - tRender) / 1000).toFixed(0)} s`);
     }
   }
