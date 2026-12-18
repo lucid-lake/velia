@@ -1620,7 +1620,7 @@ struct MV { @builtin(position) pos: vec4f, @location(0) q: vec2f, @location(1) a
     o.pos = F.viewProj * vec4f(w, 1.0); o.a = alpha; o.world = w; return o;
   }
   let cp = F.viewProj * vec4f(m.xyz, 1.0);
-  let sizeM = array<f32, 6>(0.006, 0.05, 0.4, 0.04, 0.022, ${f(TWIG.len / 2)})[kind]; let rN = sizeM * 2.1445 / max(cp.w, 0.1);   // its radius on the screen (NDC, the 50° lens), at least 1.5 px
+  let sizeM = array<f32, 6>(0.006, 0.074, 0.55, 0.11, 0.022, ${f(TWIG.len / 2)})[kind]; let rN = sizeM * 2.1445 / max(cp.w, 0.1);   // its radius on the screen (NDC, the 50° lens), at least 1.5 px
   let rMin = 3.0 * F.res.w; let r = max(rN, rMin);
   // a twig or a clump of needles: a thin stick (TWIG; the needles' a stubbier sliver) turning in the screen's plane at its own rate
   var c = corner;
