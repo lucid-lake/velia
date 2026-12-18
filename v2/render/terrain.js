@@ -1067,7 +1067,10 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // surveyed albedo and use two world scales for jointed granite. Work
     // in 3D so the strata continue around steep faces. Fade before aliasing.
     if (F.skyNoon.y > 0.5 && dw > 0.0) {
-      let substrate = dw * max(rockFace * rockW, smoothstep(0.32, 0.68, steep) * smoothstep(375.0, 700.0, h)) * (1.0 - fshare) * smoothstep(180.0, 460.0, dist);
+      // Steep wooded slopes can have very little procedural tree cover.
+      // Keep rock normals off the dark crowns already present in the drape.
+      let exposed = smoothstep(0.035, 0.11, dot(A, vec3f(0.2126, 0.7152, 0.0722)));
+      let substrate = dw * exposed * max(rockFace * rockW, smoothstep(0.32, 0.68, steep) * smoothstep(375.0, 700.0, h)) * (1.0 - fshare) * smoothstep(180.0, 460.0, dist);
       if (substrate > 0.0 && fp < 20.0) {
         let slab = vec3f(p.x + p.z * 0.32, p.y - p.x * 0.17, p.z - p.x * 0.32);
         let joint = vnoise3(slab / vec3f(61.0, 21.0, 58.0));
