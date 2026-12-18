@@ -6,7 +6,7 @@
 //   Cruise   Menu · Full · Photo │ ⛵ Sail ▾ │ ◎ Cruise ▾ │ 📷 Auto ▾ │ Conditions   (Auto · Cinematic · Chase · Helm · Action; Photo: a clean frame, as Full
 //            an icon and its word; in Sail too; none on a phone: src/core/features.js 'photo')
 //   Glider   Menu · Full · Photo │ ✈ Glider ▾ │ ✈ Hang glider ▾ │ 📷 Chase ▾ │ Conditions   (the craft in the sub-mode's place: the craft flown; its menu
-//            the crafts, ui/crafts.js order, then the flights Arcade · Sim, the one picked lit)
+//            the crafts, ui/crafts.js order, the one flown lit, then the wingtip smoke)
 // The activity, the sub-mode, the craft and the camera are one kind of control (ui/barPick.js): a glyph, the current pick on a cream pill,
 // a ▾, in one bordered group; a press opens the bar's menu of the others under it.
 // The sub-mode switches in place (v2/ui/modeSwitch.js swap); in a race it is not shown.

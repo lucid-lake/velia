@@ -6,7 +6,7 @@
 //   the list   the menu card's course tiles with the Glider picked: the four courses, then Free flight (the last pick here), no medal
 //              yet; a tile's pick names the go button (Fly The Narrows), then Launch
 //   the card   the course's name, its time, the medal and the best, Retry (R) and Next; the best saved in the settings store and its
-//              medal and time on The Narrows' tile, with Arcade lit (the flight it was won in)
+//              medal and time on The Narrows' tile (one set of bests per course and craft)
 //   R          the course again from its start within 1 s of test time: the countdown, the clock at 0, the first gate next
 //   a crash    into the lake mid-run: the hit plays live (no replay, no word), then flying again at the last gate within 1.5 s; into the
 //              crowns at over 80 km/h: the wing drawn at its stop and on screen for the whole beat; low over them no flight tip shows
@@ -79,15 +79,11 @@ try {
   const box = await t.eval(() => { const r = document.getElementById('lk-end').getBoundingClientRect(); return { l: r.left / innerWidth, t: r.top / innerHeight, r: r.right / innerWidth, b: r.bottom / innerHeight }; }, null, 'the end card\'s box');
   check((box.l >= 0.75 || box.t >= 0.62) && box.r <= 1 && box.b <= 1, `the end card does not cover the craft (${JSON.stringify(box)})`);
   const saved = await t.eval(() => JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}').gliderBests ?? {}, null, 'the saved bests');
-  check(saved['narrows:hang:arcade'] === end.result, `the best saved: ${JSON.stringify(saved)}`);
-  // the menu card: The Narrows' tile shows the medal and the time, with Arcade lit (the flight it was won in); none under Sim
+  check(saved['narrows:hang'] === end.result, `the best saved: ${JSON.stringify(saved)}`);
+  // the menu card: The Narrows' tile shows the medal and the time
   await t.page.keyboard.press('Escape'); await t.pause(800);
   const won = (await tiles())?.find((r) => r[0] === 'narrows');
-  check(won?.[3] === end.medal && won?.[4] === clock, `The Narrows' tile shows its ${end.medal} medal and ${clock} with Arcade lit (${JSON.stringify(won)})`);
-  await t.page.click('#lk-load .lk-ledger .cl [data-fm=pro]'); await t.pause(300);
-  const sim = (await tiles())?.find((r) => r[0] === 'narrows');
-  check(sim?.[3] === '' && sim?.[4] === '', `with Sim lit: no medal, no time yet (${JSON.stringify(sim)})`);
-  await t.page.click('#lk-load .lk-ledger .cl [data-fm=arcade]'); await t.pause(300);
+  check(won?.[3] === end.medal && won?.[4] === clock, `The Narrows' tile shows its ${end.medal} medal and ${clock} (${JSON.stringify(won)})`);
   await t.page.keyboard.press('Escape'); await t.pause(800);
   // R: the course again within 1 s
   await t.page.keyboard.press('r');

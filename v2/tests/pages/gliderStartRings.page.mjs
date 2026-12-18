@@ -105,7 +105,7 @@ try {
   const e = await G(t);
   check(e.course.ended === 'finish' && Math.abs(e.course.result - par) <= 0.03 * par && e.course.medal === 'gold', `finished in ${e.course.result} s, the par ${par} s (within 3 %), ${e.course.medal}`);
   await t.until(() => document.getElementById('lk-end')?.dataset.on != null, null, { what: 'the end card', within: 3, step: 1 / 30, alsoWall: true });
-  const saved = await t.eval(() => { const s = JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}'); return { best: s.gliderBests?.['narrows:hang:arcade'], pick: s.gliderCourse ?? '' }; }, null, 'the settings');
+  const saved = await t.eval(() => { const s = JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}'); return { best: s.gliderBests?.['narrows:hang'], pick: s.gliderCourse ?? '' }; }, null, 'the settings');
   check(saved.best === e.course.result && saved.pick === '', `the best saved (${saved.best}), the card's pick still free flight ('${saved.pick}')`);
   // Next: free flight where the craft is
   const at = (await G(t)).craft;

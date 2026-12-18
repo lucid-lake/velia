@@ -59,7 +59,7 @@ try {
     check(seen.join() === 'tip,front,side,chase', `C walks the views and wraps (${seen.join()})`);
     await page.keyboard.press('c'); await page.waitForTimeout(700);   // the wingtip, kept into the next flight
     // down in the lake by the boat (touching within its 30 m: a calm end, never a crash): the end card offers the hang glider
-    // the arcade's brake lands it (the launch thermal's column lifts a wing left alone)
+    // its big ears (Space) bring it down, the ground guard lands it (the launch thermal's column lifts a wing left alone)
     await page.evaluate(() => { const b = window.__velia.boat.state, G = window.__velia.played.get('glider'); G.place({ x: b.x + 10, y: 6, z: b.z, heading: 0 }); G.hold(['Space']); });
     await page.waitForFunction(() => document.getElementById('lk-end')?.dataset.on != null, null, { timeout: 30000 });
     await page.waitForTimeout(800);

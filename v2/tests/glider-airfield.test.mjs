@@ -1,7 +1,7 @@
 // Lake Tahoe Airport as the sailplane's marina (v2/sim/glider/airfield.js, render/airfieldParts.js, render/launchSite.js's windsocks):
 // a launch always runs into the wind; the winch takes the sailplane to 400 m over the ground within 25 s of the cable going tight and
 // releases it flying; its windsocks stand by the thresholds and fly downwind; the club's sailplanes rest on the ground; the forest keeps
-// off the field; and in the arcade, from the south shore's start, the player lines up on the runway, launches and flies on its own.
+// off the field; and from the south shore's start, the player lines up on the runway, launches and flies on its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AIRFIELD, lineup, createWinch, winchFlight, onRunway, airfieldNear } from '../sim/glider/airfield.js';
@@ -94,7 +94,7 @@ test('the club: its sailplanes rest on the ground, each on its soft contact shad
   assert.ok(inClearing(...onRunway(AIRFIELD.hangar.along, AIRFIELD.hangar.across)) && !inClearing(...onRunway(1300, 400)), 'the club\'s yard clear; the woods 400 m off stand');
 });
 
-test('the arcade\'s sailplane from the south shore lines up on the runway, launches by winch, flies on; the next Launch lines up again', () => {
+test('the sailplane from the south shore lines up on the runway, launches by winch, flies on; the next Launch lines up again', () => {
   const sun = createSun(), seen = { v: false }, fields = [];
   const B = { state: { x: 11800, z: -875 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   assert.ok(airfieldNear(B.state.x, B.state.z) && !airfieldNear(210, 50), 'the south shore\'s start is near the airfield; Fannette is not');

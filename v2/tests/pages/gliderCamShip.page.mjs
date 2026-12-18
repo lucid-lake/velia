@@ -18,7 +18,6 @@ try {
     ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
   await t.pause(1200);
   await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
-  await t.page.click('#lk-load .lk-fm[data-fm=arcade]'); await t.pause(300);
   await t.page.click('#lk-load .lk-links .lk-go');
   await t.until(() => { const g = window.__velia.played.get?.('glider')?.stats?.(); return !!g?.active && ['stand', 'aloft'].includes(g.state) && !window.__velia.airLoading?.()?.shown; }, null,
     { what: 'launched (on the ramp or aloft), the loading screen gone', within: 120, timeout: 300000, step: 0.25, alsoWall: true });

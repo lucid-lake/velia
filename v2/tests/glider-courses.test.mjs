@@ -1,5 +1,5 @@
 // The glider's game (v2/sim/glider/game.js) on its courses (courses.js): every course finished by the scripted pilot in each course's own air
-// (coursePilot.js) in arcade with every craft it allows, over the real ground; the medal lines are that pilot's results
+// (coursePilot.js) in the one flight (glide.js) with every craft it allows, over the real ground; the medal lines are that pilot's results
 // (tools/v2-glider-course-pars.mjs); the state machine on recorded poses: the gates in order, a missed gate flagged and held, a retry
 // mid-run, a crash and the respawn at the last gate, the finish; each course flown on its own start's detail level; a proximity run's score, its chain and its banked crash; a landing's
 // score by the distance and the softness.

@@ -1,10 +1,10 @@
 // The top bar's craft control while you fly (v2/ui/topBar.js craft, v2/living/gliderPlayer.js switchCraft), on the real page:
 //   desktop   flying the hang glider: the control in the sub-mode's place (after the activity, before the camera ▾), the camera ▾'s kind
 //             (a grouped control: the craft's mark, its word on the cream pill, a ▾) with the camera's height, type, pill and border; the
-//             camera ▾ wears the camera icon, not the craft's mark; its menu lists the three crafts, the flown one lit, then the flights and the wingtip smoke; the Paraglider row
+//             camera ▾ wears the camera icon, not the craft's mark; its menu lists the three crafts, the flown one lit, then the wingtip smoke; the Paraglider row
 //             flies the paraglider from the same place (saved as the card's pick, the control repainted), the Sailplane row the sailplane
 //             (at its tow release at least; from its seat the pilot's own head not drawn, from the chase drawn), the keyboard (Enter, the
-//             arrows past the flights, Enter) the hang glider again; back on the boat the craft goes and the sub-mode (Just sail ▾) returns
+//             arrows past the smoke, Enter) the hang glider again; back on the boat the craft goes and the sub-mode (Just sail ▾) returns
 //   iPad      the activity menu lists what the iPad offers; a tap on a row flies that craft; the control as tall as the camera ▾
 // Run by `npm run test:pages:v2 -- gliderCraftBar` (LAKESHORE_BASE set), or node v2/tests/pages/gliderCraftBar.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
@@ -63,8 +63,8 @@ try {
     check(b.camIcon, 'the camera ▾ wears the camera icon, not the craft\'s mark');
     await tap('.lk-view:not(.off) .xt[data-x=craft]'); await page.waitForTimeout(300);
     const m0 = await menu(page, 'Craft');
-    check(m0?.rows.join() === 'hang,sailplane,para,arcade,pro,smoke' && m0.lit.join() === 'hang,arcade',
-      `its menu: the three crafts, the flights, the wingtip smoke; the hang glider and Arcade lit, the smoke off in free flight (${JSON.stringify(m0)})`);
+    check(m0?.rows.join() === 'hang,sailplane,para,smoke' && m0.lit.join() === 'hang',
+      `its menu: the three crafts, the wingtip smoke; the hang glider lit, the smoke off in free flight (${JSON.stringify(m0)})`);
     const before = await G(page);
     await tap('.lk-timepick[aria-label=Craft] button[data-id=para]'); await flying(page, 'para'); await page.waitForTimeout(700);
     const para = await G(page); b = await bar(page);
@@ -82,8 +82,8 @@ try {
     check(eyeHead.drawn && eyeHead.eyeInHead && chaseHead.drawn && !chaseHead.eyeInHead, `the pilot's view: the figure drawn without its head; the chase: with it (${JSON.stringify({ eyeHead, chaseHead })})`);
     // the keyboard: Enter on the control opens the menu on the lit row; the arrows move (round the ends); Enter flies that craft
     await page.focus('.lk-view:not(.off) .xt[data-x=craft]'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
-    const k0 = await menu(page, 'Craft'); for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown'); const k1 = await menu(page, 'Craft');
-    check(k0?.focus === 'sailplane' && k1?.focus === 'hang', `Enter opens it on the sailplane, ArrowDown past the paraglider, the flights and the smoke goes round to the hang glider (${k0?.focus} → ${k1?.focus})`);
+    const k0 = await menu(page, 'Craft'); for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown'); const k1 = await menu(page, 'Craft');
+    check(k0?.focus === 'sailplane' && k1?.focus === 'hang', `Enter opens it on the sailplane, ArrowDown past the paraglider and the smoke goes round to the hang glider (${k0?.focus} → ${k1?.focus})`);
     await page.keyboard.press('Enter'); await flying(page, 'hang'); await page.waitForTimeout(500);
     check((await bar(page)).word === 'Hang glider' && !(await menu(page, 'Craft')), 'Enter on its row: round to the hang glider');
     await page.keyboard.press('t'); await page.waitForFunction(() => window.__velia.played.as === 'boat', null, { timeout: 20000 }); await page.waitForTimeout(800);
