@@ -2272,5 +2272,5 @@ export function createGliderRender({ device, reg, frameBGL, frameStruct, sky, sh
     kinds = {}; ibuf = null; mbuf = null; shown = false; motes = 0; stats.bytes = 0;
     pilot.free();
   }
-  return { update, drawSolid, drawClear, free, stats, get live() { return !!ibuf; }, get mesh() { return K.mesh; } };
+  return { update, drawSolid, drawClear, free, stats, get live() { return !!ibuf; }, meshFor: id => kindOf(id).mesh, get mesh() { return K.mesh; } };
 }

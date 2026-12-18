@@ -1,3 +1,4 @@
+import { tenderOf } from './skyActivity.js';
 // The lake's moving boats as tracks for their wakes from above (render/farWake.js): every boat out on the lake (the busy lake's
 // sailboats, the glass boat, the paddle-wheeler, the power traffic, the player's own) recorded as a point every FAR_WAKE.stepM m or
 // stepS s, the newest FAR_WAKE.points kept (a boat that jumps more than two steps at once starts a new track). Recorded only while an eye is high (living/plugins/glider.js); a boat first seen under way
@@ -31,6 +32,8 @@ export function lakeVessels(plugins, out = [], own = null) {
   if (tour?.active) put(tour.boat, tour.boat.x, tour.boat.z, tour.boat.heading, tour.boat.v, TOUR.length / 2);
   const paddle = plugins.get('paddle')?.sim;
   if (paddle?.routed) put(paddle.boat, paddle.boat.x, paddle.boat.z, paddle.boat.heading, paddle.boat.v, -PADDLE.bowZ);
+  const sortie = tenderOf(plugins);
+  if (sortie?.on) { const b=sortie.boat; put(b,b.x,b.z,b.heading,b.v,6); }
   const power = plugins.get('power')?.sim;
   if (power) for (const b of power.live) put(b, b.x, b.z, b.heading, b.v, 0.42 * b.C.length);
   out.length = n;

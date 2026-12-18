@@ -41,8 +41,14 @@ export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, sha
     wakeEmitters(eye) {
       if (!T || !active || tier !== 'full') return null;
       let f = null, fd = Infinity; for (const b of T.live) { const d = Math.hypot(b.x - eye[0], b.z - eye[2]); if (d < fd) { fd = d; f = b; } }
+      const deck = self.tender?.();
+      if (deck?.on && deck.boat.v > .3) {
+        const b = deck.boat, d = Math.hypot(b.x-eye[0],b.z-eye[2]);
+        if (d < fd) { f=b; fd=d; }
+      }
       if (!f || fd > WAKE_M) return null;
       const box = VESSEL.extent + 40, em = T.emitters((b) => Math.abs(b.x - f.x) < box && Math.abs(b.z - f.z) < box);
+      if (deck?.on && deck.boat.v > .3 && Math.hypot(deck.boat.x-f.x,deck.boat.z-f.z)<box) em.push(deck.emitter);
       return { emitters: em, focus: { x: f.x, z: f.z, fx: Math.sin(f.heading), fz: -Math.cos(f.heading) }, d: fd };
     },
     // spectators: in a place race, the boats anchored outside its course (v2/regatta/spectators.js): drawn, never stepped

@@ -6,9 +6,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTracks, trackAt, createHelicopters, birthShift, sightings, inFrame, VIEW, flybyTrack, parseHeli, cycleOf, phaseState, regularOpen, sunsetSlot,
   ROUTES, FLEET, R44, MAP_BOX, DAY, TRACK_DT, SUNSET } from '../sim/helicopter.js';
-import { buildHeliMeshes, lodFor, SLOT, VF, HUB } from '../render/helicopterMesh.js';
+import { buildHeliMeshes, lodFor, SLOT, VF, HUB, HELI_FILE, PROFILE, PYLON } from '../render/helicopterMesh.js';
+import { readFileSync } from 'node:fs';
+import { parseGlb, sceneNodes } from '../engine/gltf.js';
 import { createHeliPlugin } from '../living/helicopters.js';
-import { heliGain, heliVoice, doppler, airCutoff, HELI_SOUND } from '../living/helicopter-sound.js';
+import { heliGain, heliVoice, heliPan, doppler, airCutoff, HELI_SOUND } from '../living/helicopter-sound.js';
 import { createPipelineRegistry } from '../engine/pipelines.js';
 import { createFeatures, POLICIES } from '../../src/core/features.js';
 import { profileOf, readFacts, forcedOf } from '../../src/core/profile.js';
@@ -17,6 +19,9 @@ import { parseV2Flags } from '../engine/flags.js';
 import { GLOW_FLOATS } from '../sim/night.js';
 
 const KN = 0.514444, DEG = Math.PI / 180;
+// the Blender model from disk (render/helicopterMesh.js HELI_FILE) and a fetch over it, so the render's own loader runs
+const GLB = (() => { const b = readFileSync(HELI_FILE); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); })();
+const fsFetch = async () => ({ ok: true, status: 200, arrayBuffer: async () => GLB });
 const T = buildTracks();   // flat ground: the lake's surface everywhere (the page passes the terrain)
 const STARTS = Object.freeze({
   fannette: { x: 210, z: 50, headingDeg: 300 },          // Off Fannette (the bay's start)
@@ -201,20 +206,33 @@ test('the flyby (?heli=near): one pass, closest about the asked distance abeam a
   assert.ok(Math.abs(((bear - 90 + 540) % 360) - 180) < 70, `seen ahead at first (bearing ${bear.toFixed(0)}°)`);
 });
 
-test('the model: an R44\'s size (11.66 m with the rotors, 3.28 m tall, 2.18 m on the skids), every LOD lighter than the last, finite, known slots; the LOD bands', () => {
-  const M = buildHeliMeshes(), known = new Set(Object.values(SLOT)), d = M.data;
+test('the model (Blender, tools/helicopter): an R44\'s size (11.66 m with the rotors, 3.28 m tall, 2.18 m on the skids), every LOD lighter than the last, finite, known slots; its named parts; the LOD bands', () => {
+  const M = buildHeliMeshes(GLB), known = new Set(Object.values(SLOT)), d = M.data;
   for (let i = 0; i < d.length; i++) assert.ok(Number.isFinite(d[i]));
   for (let i = 6; i < d.length; i += VF) assert.ok(known.has(d[i]), `slot ${d[i]}`);
   const box = (run) => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let v = run.first; v < run.first + run.count; v++) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], d[v * VF + k]); hi[k] = Math.max(hi[k], d[v * VF + k]); } return { lo, hi }; };
+  const slotsIn = (run) => { const s = new Set(); for (let v = run.first; v < run.first + run.count; v++) s.add(d[v * VF + 6]); return s; };
   const b = box(M.runs.near), r = box(M.discRuns.near);
   const L = Math.max(b.hi[2], r.hi[2]) - Math.min(b.lo[2], r.lo[2]);
   assert.ok(Math.abs(L - R44.length) < 0.1, `length ${L.toFixed(2)} m`);
   assert.ok(Math.abs(r.hi[0] - r.lo[0] - R44.rotorD) < 0.05, 'the main rotor 10.06 m');
   assert.ok(Math.abs(b.hi[1] - R44.height) < 0.05 && b.lo[1] < 0.01, `height ${b.hi[1].toFixed(2)} m`);
   assert.ok(Math.abs(b.hi[0] - b.lo[0] - R44.skidW) < 0.15, `skids ${(b.hi[0] - b.lo[0]).toFixed(2)} m`);
-  assert.ok(r.lo[1] >= HUB.y - 0.01 || r.lo[1] > 1.2, 'the disc at the hub');
-  assert.ok(M.triangles.near > 2.5 * M.triangles.mid && M.triangles.mid > 2 * M.triangles.far && M.triangles.near < 6000, JSON.stringify(M.triangles));
-  assert.ok(M.data.byteLength < 640 * 1024, `${M.data.byteLength} B`);
+  // the R44's tall bubble (taller than wide, 1.6 m or more) and its tall mast pylon (0.6 m or more over the roof)
+  const roof = Math.max(...PROFILE.map((q) => q[1])), belly = Math.min(...PROFILE.map((q) => q[2])), wide = 2 * Math.max(...PROFILE.map((q) => q[3]));
+  assert.ok(roof - belly > 1.6 && roof - belly > wide, `the bubble ${(roof - belly).toFixed(2)} m tall, ${wide.toFixed(2)} m wide`);
+  assert.ok(Math.max(...PYLON.map((q) => q[2])) - roof > 0.6, 'the pylon');
+  // near: the hull with its windows open, the glass blended, the cabin's inside and the two people; farther, the glass painted on
+  const near = slotsIn(M.runs.near), blend = slotsIn(M.discRuns.near);
+  for (const k of ['hull', 'seat', 'skin', 'shirt', 'jacket', 'headset', 'lamp', 'head']) assert.ok(near.has(SLOT[k]), `near ${k}`);
+  assert.ok(blend.has(SLOT.glass) && blend.has(SLOT.rotor) && blend.has(SLOT.tail) && !near.has(SLOT.glass), 'the glass and the discs blended');
+  assert.ok(slotsIn(M.runs.mid).has(SLOT.body) && !slotsIn(M.runs.mid).has(SLOT.hull) && !slotsIn(M.runs.mid).has(SLOT.skin), 'mid: the glass painted on');
+  assert.ok(M.triangles.near > 2.5 * M.triangles.mid && M.triangles.mid > 2 * M.triangles.far && M.triangles.near < 20000, JSON.stringify(M.triangles));
+  assert.ok(M.data.byteLength < 2.2 * 1024 * 1024, `${M.data.byteLength} B`);
+  // the named parts under each level's root
+  const names = sceneNodes(parseGlb(GLB)).map((n) => n.name);
+  for (const n of ['body.near', 'windows.near', 'main_rotor.near', 'tail_rotor.near', 'rotor_hub.near', 'skid_left.near', 'pilot_head.near', 'passenger_torso.near', 'fin_upper.mid', 'body.far'])
+    assert.ok(names.includes(n), n);
   assert.equal(lodFor(200), 'near'); assert.equal(lodFor(200, null, { lite: true }), 'mid'); assert.equal(lodFor(1000), 'mid'); assert.equal(lodFor(3000), 'far');
 });
 
@@ -226,6 +244,11 @@ test('the sound: 1/d with distance and silent past 3.5 km, duller far off, Doppl
   assert.ok(doppler({ x: 0, y: 150, z: 500 }, [0, 0, 56], eye) < 0.9, 'going away');
   assert.equal(heliVoice([{ pose: { on: true, x: 5000, y: 100, z: 0, heading: 0, v: 50 } }], eye), null);
   assert.ok(Math.abs(HELI_SOUND.slapHz - 13.6) < 0.01, 'two blades at 408 rpm');
+  // panned by where it is across the camera: to the right of a camera facing north (its right east) it is heard on the right
+  const right = [1, 0, 0];
+  assert.ok(heliPan({ x: 200, y: 2, z: -10 }, eye, right) > 0.7 && heliPan({ x: -200, y: 2, z: -10 }, eye, right) < -0.7, 'left and right');
+  assert.ok(Math.abs(heliPan({ x: 0, y: 2, z: -300 }, eye, right)) < 0.05 && heliPan({ x: 200, y: 2, z: 0 }, eye, null) === 0, 'ahead: the middle; no camera: the middle');
+  assert.ok(heliVoice([{ pose: { on: true, x: 100, y: 2, z: 0, heading: 0, v: 50 } }], eye, HELI_SOUND, right).pan > 0.7);
 });
 
 // ---- the policy, the plug-in and the race cut ----
@@ -257,8 +280,8 @@ function fakeGpu() {
 const passRec = () => { const draws = []; return { draws, setPipeline() {}, setBindGroup() {}, setVertexBuffer() {}, draw: (...a) => draws.push(a) }; };
 test('the plug-in: the flyby drawn near the boat (a body and a rotor draw, the near LOD), none in a race, lite never near', async () => {
   const G = fakeGpu();
-  const P = createHeliPlugin({ ...G.base, flags: { heli: 'near,150,58' } });
-  await G.reg.buildAll();
+  const P = createHeliPlugin({ ...G.base, flags: { heli: 'near,150,58' }, fetchFn: fsFetch });
+  await G.reg.buildAll(); await P.render.ready;
   P.attach({ hour: 15, seed: 1, boat: { x: 0, z: 0, headingDeg: 0 } });
   P.post(1 / 30, { hour: 15 });
   P.fill([0, 3, 0], 40);
@@ -266,7 +289,7 @@ test('the plug-in: the flyby drawn near the boat (a body and a rotor draw, the n
   assert.equal(p.draws.length, 2); assert.deepEqual(P.stats().render.lods, ['near']);
   P.fill([0, 3, 0], 40, { race: true }); const p2 = passRec(); P.draw(p2, c); P.drawRotors(p2, c);
   assert.equal(p2.draws.length, 0, 'a race: none');
-  const G2 = fakeGpu(), L = createHeliPlugin({ ...G2.base, flags: { heli: 'near' }, tier: 'lite' }); await G2.reg.buildAll();
+  const G2 = fakeGpu(), L = createHeliPlugin({ ...G2.base, flags: { heli: 'near' }, tier: 'lite', fetchFn: fsFetch }); await G2.reg.buildAll(); await L.render.ready;
   L.attach({ hour: 15, boat: { x: 0, z: 0, headingDeg: 0 } }); L.post(1 / 30, { hour: 15 }); L.fill([0, 3, 0], 40);
   for (let i = 0; i < 60 * 30; i++) { L.post(1 / 30, { hour: 15 }); L.fill([0, 3, 0], 40); assert.notEqual(L.stats().render.lods[0], 'near'); }
   assert.deepEqual(G.errors, []);

@@ -16,7 +16,7 @@ const ROWS = ALL_ROWS.filter((r) => r.load !== false);   // the loading turn's r
 const SHELL = readFileSync(resolve(ROOT, 'v2/index.html'), 'utf8');
 
 const SIGS = ['skirun', 'lakeside', 'zephyr', 'sandharbor', 'tahoecity'];   // the five starts' signatures, after the Emerald Bay six
-const GLIDE = ['glidecove', 'glidepara', 'glidecockpit'];   // the glider pictures: one over Zephyr Cove, the paraglider off Ski Run, the cockpit above Emerald Bay (desktop only, no start's signature)
+const GLIDE = ['glidecove', 'glidepara', 'glidecockpit', 'skyturn', 'skylift'];   // the glider pictures: one over Zephyr Cove, the paraglider off Ski Run, the cockpit above Emerald Bay (desktop only, no start's signature)
 test('the turn: the stills at the bar, a signature for every start; a phone may show the glass boat and the day and dusk signatures', () => {
   const desk = stillsFor({ fireworks: true }), phone = stillsFor({ fireworks: false });
   assert.deepEqual(desk, ['glassboat', 'emerald', 'fireworks', 'tessie', 'milkyway', 'rainbow', ...SIGS, ...GLIDE]);
@@ -240,7 +240,7 @@ test('the rows: a name, a camera lat/lon inside the lake, three webp files on di
   assert.deepEqual(ROWS.filter((r) => r.phone).map((r) => r.id), [...PHONE_STILLS]);
   const py = readFileSync(resolve(ROOT, 'tools/loading_shell.py'), 'utf8');
   assert.match(py, /STILL_IDS = tuple\(r\["id"\] for r in STILL_ROWS\)/, 'the shell\'s ids come from the rows');
-  assert.deepEqual(ALL_ROWS.filter((r) => r.load === false).map((r) => r.id), ['kayakers'], 'the kayakers are a Photobook print only, out of the turn');
+  assert.deepEqual(ALL_ROWS.filter((r) => r.load === false).map((r) => r.id), ['skycross', 'kayakers'], 'the R44 and kayakers are Photobook prints only');
 });
 
 test('the captions: every still has its own place over its own camera coordinates, whole minutes', () => {

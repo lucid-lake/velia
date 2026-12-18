@@ -1578,7 +1578,7 @@ async function boot() {
     underStops = want > underStops ? Math.min(want, underStops + r) : Math.max(want, underStops - 2 * r);   // eased both ways
     return underStops > 0 ? 2 ** underStops : 1;
   }
-  const F = { eye: null, focal: 0, race: false, dt: 0 };   // the plug-ins' fills: this frame's eye, focal length (px), race and frame time (s; living/lakePlugins.js: the boats' crossfades)
+  const F = { eye: null, focal: 0, race: false, dt: 0, view };   // the plug-ins' fills: this frame's eye, focal length (px), race, frame time (s; the boats' crossfades), view matrix
   function fill() {
     const w = canvas.width, h = canvas.height;
     if (B) B.follow.lead = isPortrait(w, h) ? FOLLOW.leadPortrait : m4.phoneCockpit() ? FOLLOW.leadPhoneCockpit : FOLLOW.lead;   // an upright phone: the boat higher, clear of the hands; M4: a phone sideways with the cockpit, above the coaming (deck.js)

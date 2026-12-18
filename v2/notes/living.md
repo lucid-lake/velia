@@ -309,19 +309,42 @@ once, nothing after it.
   along the path (a roll-in, `FLY.rollM`), the speed profile accel-limited (±1.2 m/s²) and capped by the bank (≤ 30°), the
   altitude terrain-following (≤ 5 m/s up, ≤ 4 m/s down), the bank coordinated (atan(v²κ/g)), nose down with speed, up in a flare;
   sampled every 0.5 s (`buildTracks`), flown on real seconds (the living clock).
-- **Look.** An R44 Raven II from its type-certificate figures and three-view: the teardrop cabin (a pointed, drooping nose, the
-  windscreen in two halves on a centre post, the chin windows, four doors with framed windows, seams and handles), the mast fairing,
-  the round tapering tail cone with rivet rows, aerofoil fins, the stabiliser and the tail rotor guard, the rotor head (swashplate,
-  pitch links, grips: turned with the blades), skids on arched cross tubes with the step and wear shoes. White under a clear coat
-  with a swept stripe (A deep red over navy; B the reverse), the engine bay's open underside, grime and exhaust soot. The glass a
-  real pane (Fresnel: sky above, lit ground below) over the cabin ray-cast behind it within 260 m (seats, console, a pilot and a
-  passenger, the far windows). Lamps on the model where the glow records sit. LODs: near within 250 m (5,018 triangles), mid to
-  1.6 km (1,000), far to 6 km (107); discs 600 / 140 / 32; vertex data 579 KB, built by code. The rotors are blended discs cut
-  into two black blades with light tip stripes and a short blur at 408 and 2,550 rpm, widened to a pixel so a far disc does not
-  flicker.
-- **Sound.** Synthesised: the 13.6 Hz blade slap, the tail rotor's 85 Hz buzz, the engine; 1/d, air absorption, Doppler.
-- **Flags.** `?heli=0|1|lite|near[,m[,s]]` (near: one flyby past the boat for captures), `?helit=s` (the fleet pre-rolled s
-  seconds for a capture of a natural pass). A capture or an automated browser has none unless `?heli=` is given.
+- **The encounter (sim/heliEncounter.js; `?heli=glider[,kind[,m[,s[,side[,ahead]]]]]` or the hook `HP.encounter(o)`).** One R44
+  flown at the glider on a chosen pass by her live pose, for a film take or a player who asks: `head` (from ≈ 1 km ahead, level
+  40 m over the pass then diving to it over its last 350 m, closest m beside her and a little below at s, then a climbing 30° break
+  away), `cross` (across her nose m ahead, its last 60° a 30° banked turn toward her: its rotor's top to her camera, then off
+  climbing) and `form` (in from behind, on station m out and `ahead` m ahead by s, held 10 s with a hand-flown bob, then a diving,
+  banked peel). The flag replaces her pass at Launch and starts from her first flown pose; the hook starts it at her next pose, at
+  any hour. It is a point mass flown at the pass's target (re-aimed at her predicted place: round her circle at her live turn rate)
+  by a damped tracker: 5.7 m/s² across at most (≈ 32°), 3 m/s² up or down, 125 kn, its bank the coordinated bank of its own lateral
+  acceleration (capped 35°), nose down with speed and forward acceleration; 30 m over the ground and 15 m over the lake (4 s
+  ahead). Never closer than 20 m. The formation holds in her live frame (straight or gentle turns); its join's long lead-in is in
+  the frame of her heading when it started. Without the flag the player's own pass is unchanged.
+- **Look.** A Robinson R44 Raven II modelled in headless Blender by script (`tools/helicopter/build.mjs`: `r44_spec.mjs` samples
+  the figures in `render/helicopterMesh.js` into ring cages, `build.py` lofts them, smooths the marked ones with Catmull-Clark and
+  exports `v2/assets/helicopter/r44.glb`, the same bytes each build): the tall round bubble (1.65 m over a 0.55 m belly, 1.29 m
+  wide) with the twin landing lights low in its nose, the narrow mast pylon rising 0.7 m over the roof to the swashplate and the
+  exposed mast, the cowl sloping back into the round tapering tail cone, the swept upper and lower fins, the stabiliser, the tail
+  rotor's guard, the rotor head (swashplate, pitch links, grips: turned with the blades), skids on cross tubes that run level under
+  the belly and bend down and out, antennas, the beacon. Named parts under the near, mid and far roots (`body`, `windows`,
+  `main_rotor`, `rotor_hub`, `tail_rotor`, `skid_left`, `pilot_head`, …). Our shaders stay: white under a clear coat with a swept
+  stripe (A deep red over navy; B the reverse), seams, handles, louvres, the engine bay's underside, grime and soot. Near (within
+  250 m) the paint is open at the windows and the cabin's inside is modelled: the seats in tan leather, the floor, the console and
+  panel, the pilot (navy shirt) and a passenger (red jacket) with heads, hair, headsets and microphones, arms and legs; the glass a
+  clear pane drawn with the rotors (the sky and the sun mirrored by Fresnel, a light tint); seen through the far window, the hull's
+  dark lining. Farther, the glass is painted on the skin over the cabin's average. LODs: near 14,658 triangles (+ 4,424 blended:
+  the glass and the discs), mid 1,700 (+ 176), far 365 (+ 32); vertex data 1.8 MB. The rotors as a 60 fps camera sees them
+  (1/60 s exposure): each blade sweeps a fan, its opacity the share of the exposure it covered (dense at the root's wide chord,
+  faint at the tip) over a faint disc, the fans stepping 41° a frame; the tail rotor (2.4 of its own half-turns an exposure) a
+  smooth disc with its blades' stripes as rings; edge on, the disc thickens (Beer's law) and mirrors the sky (Fresnel). Lamps: the
+  position lights at night, the red beacon flashing whenever it flies (by day at 0.6 of its night strength), the landing lights on
+  in flight.
+- **Sound.** Synthesised: the 13.6 Hz blade slap, the tail rotor's 85 Hz buzz, the engine; 1/d, air absorption, Doppler (from its
+  own velocity when it has one), and a stereo pan by its bearing across the camera (the view matrix's right), so a pass sweeps from
+  one ear to the other.
+- **Flags.** `?heli=0|1|lite|near[,m[,s]]|glider[,…]` (near: one flyby past the boat for captures; glider: the encounter),
+  `?helit=s` (the fleet pre-rolled s seconds for a capture of a natural pass). A capture or an automated browser has none unless
+  `?heli=` is given.
 
 ## South Lake's paddlers (the region rows' `kayaks` and `sups`; living/sup.js, sim/sup.js, sim/supPose.js, render/sup.js, render/supMesh.js)
 

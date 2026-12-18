@@ -22,6 +22,7 @@
 //   prime.glider    a capture with ?airscene=<id> (living/airScene.js): the glider entered and flying the scene's path before the first frame
 // The chunk is the air pack (living/airPack.js: its import retried on a dropped line); a glider pick shows the pack's loading screen
 // in the veil (ui/airLoading.js) until the glider flies, and air mode left gives the wing's GPU buffers back (render/glider.js free).
+import { skyOf } from '../skyActivity.js';
 import { createSun } from '../../sim/sun.js';
 import { reducedNow } from '../../sim/steadyCamera.js';
 import { regionNamesOf, gliderSitesOf } from '../../sim/regions.js';
@@ -120,7 +121,7 @@ export const GLIDER = {
         g.play = mod.createGliderPlayer({ B: c.B, storm: c.storm?.air, height: (x, z) => c.terrain.field.height(x, z), windField: c.windField, windT: () => c.B?.t ?? c.clock.t,
           aloft: () => c.weatherWind?.aloft ?? null, wave: () => c.weatherWind?.wave ?? 0, waveDay: () => !!c.weatherWind?.waveDay, hour: () => c.clock.hour, glideHour: (h, s) => c.clock.glide(h, s), sunAt: (h) => sun.sunAt(h), towns, sites, seed: c.P.seed,
           render: () => (g.ready ? g.render : null), veil: (op, s) => c.sea?.hooks?.veil?.(op, s), dark: () => !!c.sea?.hooks?.dark?.(), services: () => c.m4?.ui?.services ?? null, reduced: () => reducedNow(),
-          headless: !!c.P.headless, film: c.flags.filmcam === true, aspect: () => c.canvas.width / Math.max(1, c.canvas.height), screenH: () => c.canvas.height, birds: () => c.plugins.get('birds')?.sim ?? null, heli: () => c.plugins.get('heli') ?? null,
+          headless: !!c.P.headless, film: c.flags.filmcam === true, aspect: () => c.canvas.width / Math.max(1, c.canvas.height), screenH: () => c.canvas.height, birds: () => c.plugins.get('birds')?.sim ?? null, heli: () => c.plugins.get('heli') ?? null, skyActivity: () => skyOf(c.plugins),
           openMenu: () => c.m4?.front?.home?.open?.(), card: c.P.headless ? () => false : cardUp, wheelOpen: () => !!c.activities.open, played: () => c.player.as,
           touch: () => c.feature('gliderTouch').on, pad: firstPad, craft: () => pageSettings().get('glider'), setCraft: (id) => pageSettings().set('glider', id),
           // the course picked on the menu card ('' free flight; a fixed air scene flies its free air, whatever the last pick), the courses'

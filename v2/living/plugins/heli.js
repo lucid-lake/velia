@@ -35,13 +35,18 @@ export const HELI = {
     },
     'audio.late': (h, c, audio) => h.setAudio(audio),
     'camera.sail': (h, c, pose, dt, input) => h.look(dt, pose, input),   // the look up at a passing helicopter (Sail's follow camera)
-    'fill.boats': (h, c, f) => h.fill(f.eye, f.sun.elevDeg, { race: f.race }),
+    'fill.boats': (h, c, f) => h.fill(f.eye, f.sun.elevDeg, { race: f.race, view: f.view }),
     'night.lights': (h, c, n, out, o) => (o.on && !c.regatta?.on ? n + h.lights(out, n * 8, { sunElevDeg: o.sunElevDeg }) : n),
     'scene.solid2': (h, c, pass, cc, s) => { if (!s.race && !s.uw && c.PG.boatfx) h.draw(pass, cc); },
     'scene.clear': (h, c, pass, cc, s) => { if (!s.race && !s.uw && c.PG.boatfx) h.drawRotors(pass, cc); },
     // held while the menu card is up (the scene is behind the chart: the first pass counts from the player's first look), then
     // placed again for where and when the player sets out
-    'sim.living': (h, c, dt) => { if (!c.P.headless && heliCardUp()) { h.hold(); return; } const s = c.B?.state; h.post(dt, { hour: c.clock.hour, rate: (c.clock.rate ?? 0) * (c.P.speed ?? 1), player: s ? { x: s.x, z: s.z, heading: s.heading ?? 0 } : null }); },
+    'sim.living': (h, c, dt) => {
+      if (!c.P.headless && heliCardUp()) { h.hold(); return; }
+      const s = c.B?.state;
+      h.traffic?.step(c, dt);
+      h.post(dt, { hour: c.clock.hour, rate: (c.clock.rate ?? 0) * (c.P.speed ?? 1), player: s ? { x: s.x, z: s.z, heading: s.heading ?? 0 } : null });
+    },
   },
   stats: (h) => ({ heli: h?.stats() ?? null }),
   hook: (h) => ({ heli: h }),

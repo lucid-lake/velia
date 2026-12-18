@@ -38,7 +38,7 @@ export function captionOf(row, region = '') {
 export function wallpapersOf(row, { base = '' } = {}) {
   const slug = row.photobook.slug, title = row.photobook.title, root = String(base ?? '').replace(/\/+$/, '');
   const aria = (kind, w, h) => `Download ${title}, ${kind} wallpaper, ${w} by ${h}`;
-  const desktop = root
+  const desktop = root && !row.photobook.localOnly
     ? { kind: 'desktop', url: `${root}/velia-${slug}-${DESKTOP.w}x${DESKTOP.h}.jpg`, name: `velia-${slug}-${DESKTOP.w}x${DESKTOP.h}.jpg`, w: DESKTOP.w, h: DESKTOP.h, label: `Desktop ${DESKTOP.w} × ${DESKTOP.h}`, full: true }
     : { kind: 'desktop', url: `/brand/stills/load-${row.id}-${DESKTOP.fallbackW}.webp`, name: `velia-${slug}-${DESKTOP.fallbackW}x${DESKTOP.fallbackH}.webp`, w: DESKTOP.fallbackW, h: DESKTOP.fallbackH, label: `Desktop ${DESKTOP.fallbackW} × ${DESKTOP.fallbackH}`, full: false };
   desktop.aria = aria('desktop', desktop.w, desktop.h);
@@ -51,7 +51,7 @@ export function wallpapersOf(row, { base = '' } = {}) {
 export function waitingForUpload(rows) {
   const out = [];
   for (const r of rows ?? []) if (r?.photobook?.slug) {
-    const w = wallpapersOf(r, { base: '/w' });
+    const w = wallpapersOf({ ...r, photobook: { ...r.photobook, localOnly: false } }, { base: '/w' });
     out.push(w.desktop.name); if (w.phone) out.push(w.phone.name);
   }
   return out;

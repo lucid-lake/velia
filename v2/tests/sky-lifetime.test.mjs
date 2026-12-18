@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { setImmediate as flush } from 'node:timers/promises';
+import { createSkyActivity, tenderOf } from '../living/skyActivity.js';
+import { createTraffic, SKY_FLOATS, SKY_LAYOUT, SKY_START, STRIDE } from '../render/skyTraffic.js';
+
+const eye = [0, 0, 0];
+const pose = { x: 0, y: 10, z: -30, heading: 0 };
+const inst = () => new Float32Array(SKY_FLOATS);
+const bytes = readFileSync(new URL('../assets/sky/tender-far.glb', import.meta.url));
+const scene = () => ({ balloon: { on: true, boat: pose, basket: { ...pose, x: 8000 } } });
+const success = { ok: true, arrayBuffer: async () => bytes };
+
+function gpu(t) {
+  const saved = globalThis.GPUBufferUsage;
+  globalThis.GPUBufferUsage = { VERTEX: 1, COPY_DST: 2 };
+  t.after(() => {
+    if (saved) globalThis.GPUBufferUsage = saved;
+    else delete globalThis.GPUBufferUsage;
+  });
+  const live = new Set();
+  return {
+    live, queue: { writeBuffer() {} },
+    createBuffer() {
+      const buffer = { destroy() { assert.ok(live.delete(buffer), 'buffer released only once'); } };
+      live.add(buffer);
+      return buffer;
+    },
+  };
+}
+
+test('a dock waits for departure and a clock cut retires the boat for every consumer', () => {
+  const traffic = createSkyActivity(false);
+  const plugins = new Map([['heli', { traffic }]]);
+  const c = {
+    plugins, B: { state: { x: 12897, z: -553 }, t: 1 }, clock: { hour: 6.2 }, P: {},
+    terrain: { field: { height: () => -40 } }, water: { heightAt: () => 0 },
+    windField: { sample: () => ({ vx: 1, vz: 0 }) },
+  };
+  traffic.step(c, .1);
+  assert.equal(tenderOf(plugins), null);
+  c.B.state.z -= 60;
+  traffic.step(c, .1);
+  const first = tenderOf(plugins);
+  assert.equal(first.phase, 'inflate');
+  c.clock.hour = 21;
+  traffic.step(c, .1);
+  assert.equal(tenderOf(plugins), null);
+  c.clock.hour = 6.2;
+  traffic.step(c, .1);
+  assert.notEqual(tenderOf(plugins), first);
+  assert.equal(tenderOf(plugins).phase, 'inflate');
+  traffic.setEnabled(false);
+  traffic.step(c, .1);
+  assert.equal(tenderOf(plugins), null);
+});
+
+test('a late model from a retired scene cannot replace the new model or leak its buffer', async t => {
+  const device = gpu(t), pending = [];
+  const render = createTraffic(device, (url, { signal }) =>
+    new Promise(resolve => pending.push({ resolve, signal })), true);
+  const next = scene();
+  render.update(eye, inst(), scene());
+  render.update(eye, inst(), next);
+  assert.equal(pending.length, 2);
+  assert.ok(pending[0].signal.aborted);
+  pending[1].resolve(success);
+  pending[0].resolve(success);
+  await flush();
+  render.update(eye, inst(), next);
+  assert.equal(device.live.size, 1);
+  assert.equal(render.stats.calls, 1);
+  render.update(null, inst(), null);
+  assert.equal(device.live.size, 0);
+  assert.equal(render.stats.bytes, 0);
+  assert.deepEqual(render.stats.errors, []);
+});
+
+test('failed requests back off, recover and stop after three attempts', async t => {
+  let time = 0, calls = 0;
+  const device = gpu(t), s = scene();
+  const render = createTraffic(device, async () => ++calls === 2 ? success : { status: 503 }, true, () => time);
+  async function frame(at) {
+    time = at;
+    render.update(eye, inst(), s);
+    await flush();
+  }
+  await frame(0);
+  await frame(999);
+  assert.equal(calls, 1);
+  await frame(1000);
+  await frame(1001);
+  assert.equal(render.stats.calls, 1);
+  s.balloon = scene().balloon;
+  for (const at of [1100, 2100, 4100, 8100, 16000]) await frame(at);
+  assert.equal(calls, 5);
+  assert.equal(device.live.size, 0);
+  assert.equal(render.stats.errors.length, 4);
+});
+
+test('the maximum scene fits the shared buffer and never writes a tour record', async t => {
+  const device = gpu(t), s = scene(), data = inst();
+  s.balloon.basket = pose;
+  const peers = [0, 1, 2].map(index => ({ index, on: true, pose }));
+  s.flight = { id: 'hang', peers, mesh: { data: new Float32Array(30), runs: { mid: { first: 0, count: 3 } } } };
+  const render = createTraffic(device, async () => success, false);
+  data.fill(17, 0, SKY_START);
+  for (let i = 0; i < 3; i++) { render.update(eye, data, s); await flush(); }
+  assert.equal(render.stats.dropped, 1);
+  assert.equal(render.stats.calls, SKY_LAYOUT.wings + SKY_LAYOUT.sortie);
+  assert.equal(SKY_START + render.stats.calls * STRIDE, data.length);
+  assert.ok(data.subarray(0, SKY_START).every(x => x === 17));
+  const draws = [];
+  render.draw({ setVertexBuffer() {}, draw(n, k, first, id) { draws.push(id); } }, { calls: 0, triangles: 0 });
+  assert.deepEqual(draws, [4, 5, 6, 7, 8, 9]);
+  s.flight = null;
+  render.update(eye, data, s);
+  assert.equal(device.live.size, SKY_LAYOUT.sortie);
+  render.update(null, data, null);
+  assert.equal(device.live.size, 0);
+});

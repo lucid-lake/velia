@@ -1,3 +1,4 @@
+import { companions } from '../sim/glider/companions.js';
 // The glider as the played thing (the seam: engine/player.js), in its own chunk (living/gliderPlay.js). Launch puts you aloft
 // beside a working thermal near your start (the sailplane: at the tow's release over the lake, sim/glider/launch.js; near
 // Lake Tahoe Airport, lined up on its runway for the winch, sim/glider/airfield.js: R or Space, or a tap, from the second launch on
@@ -185,8 +186,27 @@ export function createGliderPlayer(ctx) {
   let tReal = 0;
   const waveW = () => ctx.wave?.() ?? 0;
   // the lake's air (sim/glider/lift.js LIFT); a course flies in its own (sim/glider/courseAir.js) and eases back into this one after it
-  const lakeAir = createAir({ storm: ctx.storm, windField: ctx.windField, windT: ctx.windT, aloft: ctx.aloft, height, thermals, sun: () => ctx.sunAt(ctx.hour()), hour: ctx.hour, tReal: () => tReal, seed: ctx.seed ?? 1, wave: waveW, L: LIFT });
-  let air = lakeAir;
+  const makeAir = windField => createAir({ storm: ctx.storm, windField, windT: ctx.windT, aloft: ctx.aloft, height, thermals, sun: () => ctx.sunAt(ctx.hour()), hour: ctx.hour, tReal: () => tReal, seed: ctx.seed ?? 1, wave: waveW, L: LIFT });
+  const lakeAir = makeAir(ctx.windField);
+  let air = lakeAir, club = null;
+  // Companions may cross cold wind tiles. Yield after one build and use
+  // the aloft wind for that sample, keeping the player's field responsive.
+  const yieldWind = () => true, calm = { vx: 0, vz: 0 };
+  const peerWind = {
+    sample(x, z, t) {
+      const field = ctx.windField;
+      if (!field.sampleWithin) return field.sample(x, z, t);
+      return field.sampleWithin(x, z, t, yieldWind) ?? ctx.aloft?.() ?? calm;
+    },
+  };
+  function endClub() {
+    if (club) ctx.skyActivity()?.clear();
+    club = null;
+  }
+  function fair(p) {
+    const hour = ctx.hour();
+    return hour >= 8 && hour < 19.5 && !(ctx.storm?.rainAt?.(p.x, p.z) > .08);
+  }
   const canopy = createCanopyTop({ height, cover }), trees = { v: null, busy: false };   // the crowns a wing meets (the forest's records, read back)
   const surface = (x, z) => canopy.at(x, z);   // the craft's surface under the feet: the crowns, the ground or the lake
   const land = createLanding({ height, kindAt, canopy, nearBoat: (x, z) => { const b = B.state; return !!b && Math.hypot(b.x - x, b.z - z) < polar.crash.boatM; } });
@@ -356,6 +376,7 @@ export function createGliderPlayer(ctx) {
 
   // ---- the flight ----
   function begin(L) {
+    endClub();
     const p = L.at.p;
     polar = L.polar;
     // the air: a course's own (L.airs, its fixed wind and hour), else the lake's
@@ -404,6 +425,19 @@ export function createGliderPlayer(ctx) {
     // the helicopter's pass, aimed now (under the veil) at her flight as predicted: on to the column, then circling it the eagle's way
     S.lastHeli = ctx.heli?.()?.gliderPass?.({ x: p.x, y: p.y, z: p.z, headingDeg: L.at.heading / DEG, facingDeg: L.site.facingDeg, speedMs: L.at.speedMs,
       column: { x: col.x, z: col.z }, side: PLAY.eagle.side }) ?? null;
+    if (!S.winch) startClub(col);
+  }
+  function startClub(cue) {
+    const traffic = ctx.skyActivity?.();
+    if (!traffic?.enabled || air !== lakeAir || S.game || S.winch || !fair(S.craft.p)) return;
+    const renderer = ctx.render?.();
+    if (!renderer?.meshFor) return;
+    club = companions({
+      player: S.craft, polar, cue, side: PLAY.eagle.side, seed: ctx.seed ?? 1,
+      hill: !!S.run, lite: traffic.lite, makeAir: () => makeAir(peerWind),
+      ground: groundY, surface, speed: y => trimMs(polar, y),
+    });
+    traffic.wings(polar.id, renderer.meshFor(polar.id), club.peers);
   }
   // the launch column's centre at height y (the motes' cue: its source, its drift and its lean), or null when it is not near
   function columnAt(y) {
@@ -688,7 +722,8 @@ export function createGliderPlayer(ctx) {
     const pilot = S.auto && !off ? (S.game ? S.pilot : S.toRing) : null;
     if (pilot) { pilot.control(c, S.game?.view ?? RING_VIEW, autoCtl); ctl.pitch = autoCtl.pitch; ctl.roll = autoCtl.roll; ctl.brake = autoCtl.brake; }
     if (S.ease && tReal >= S.ease.at) { air = S.ease.to; S.ease = null; }
-    if (S.run) { stepRun(dt); return; }
+    if (club && (!ctx.skyActivity()?.enabled || !fair(c.p) || S.game || land.state !== 'aloft' || club.player !== c)) endClub();
+    if (S.run) { club?.step(Math.min(dt, .05), ctx.heli().fleet); stepRun(dt); return; }
     if (S.winch) { stepWinch(dt); return; }
     const sHeld = ctl.pitch <= -0.5;
     air.frame(c.p, polar);
@@ -708,6 +743,7 @@ export function createGliderPlayer(ctx) {
       else if (land.state !== 'water' && land.state !== 'settle' && land.state !== 'ended') {
         const e0 = FM.energy(c); FM.stepFrame(c, tick, airRec, groundY, DT, surface); te = FM.teVario(e0, c, DT);
       }
+      club?.step(DT, ctx.heli().fleet);
       S.vario += (te - S.vario) * VARIO_K;
       const ev = land.step(c, DT, tReal, air.ridge);
       if (ev?.state === 'ground' && (ev.grade === 'clean' || ev.grade === 'runout')) goals.land(fieldAt(sites?.fields, c.p.x, c.p.z));
@@ -841,6 +877,7 @@ export function createGliderPlayer(ctx) {
   function endWinch() {
     S.winch = null; S.down = 0; ctx.setWinched?.(true);
     const c = S.craft;
+    startClub(columnAt(c.p.y) ?? S.launch.eagle);
     land.reset(); FM.poseOf(c, prev); FM.poseOf(c, cur); S.acc = 0; S.tFlight = 0; retries.clear(); retries.push(c, 0);
   }
   // the winch's cable from the hook to the drum, for the drawing (world points, 3 floats each), or null
@@ -1001,6 +1038,7 @@ export function createGliderPlayer(ctx) {
       if (!S.active) return false;
       if (S.loop) { if (B.drivenBy?.(S.loop.drive)) B.drive(null); S.loop = null; }
       ctx.birds?.()?.setAir?.(null); ctx.birds?.()?.ridgeBeat?.(null);
+      endClub();
       ctx.heli?.()?.glider?.(null);
       thermals.clearPins();
       endCard?.hide(); show.end(); sound.cut = 0; dropCourse(); hourHome(0);

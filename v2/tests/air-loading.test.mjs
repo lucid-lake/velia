@@ -13,8 +13,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const ROWS = JSON.parse(readFileSync(resolve(ROOT, 'src/waters/tahoe-emerald.json'), 'utf8')).stillRows;
 const CRAFTS = ['hang', 'para', 'sailplane'];
 
-test('a picture for each craft (the hang glider shares the paraglider\'s), each a glider print in the desktop loading turn with its three files', () => {
+test('a picture for each craft, each a glider print in the desktop loading turn with its three files', () => {
   assert.deepEqual(AIR_STILLS.map((a) => a.craft).sort(), CRAFTS);
+  assert.equal(new Set(AIR_STILLS.map(a => a.id)).size, 3);
   for (const a of AIR_STILLS) {
     const row = ROWS.find((r) => r.id === a.id);
     assert.ok(row && row.theme === 'glider' && row.load !== false, `${a.id}: a glider row in the turn`);

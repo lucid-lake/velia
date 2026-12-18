@@ -30,10 +30,10 @@ test('each tab shows its signature stills first; every still is in exactly one t
   for (const id of LOAD_STILLS) assert.ok(ROWS.some((r) => r.id === id), `${id}: every loading still is a print`);
   assert.equal(t.find((x) => x.id === 'dark').stills[0].id, 'fireworks');
   assert.equal(t.find((x) => x.id === 'emerald').stills[0].id, 'emerald');
-  assert.deepEqual(t.find((x) => x.id === 'emerald').stills.map((r) => r.id), ['emerald', 'tessie', 'rainbow', 'glidecockpit', 'kayakers'], 'Emerald Bay: the slope, Tessie, the rainbow, the cockpit above the bay, then the kayakers off Fannette Island');
-  assert.deepEqual(t.find((x) => x.id === 'south').stills.map((r) => r.id), ['skirun', 'lakeside', 'glidepara'], 'South Lake: Off Ski Run, Lakeside Marina, then the paraglider over the sun');
+  assert.deepEqual(t.find((x) => x.id === 'emerald').stills.map((r) => r.id), ['emerald', 'tessie', 'rainbow', 'glidecockpit', 'skyturn', 'kayakers'], 'Emerald Bay: the slope, Tessie, the rainbow, the cockpit above the bay, then the kayakers off Fannette Island');
+  assert.deepEqual(t.find((x) => x.id === 'south').stills.map((r) => r.id), ['skirun', 'lakeside', 'glidepara', 'skylift'], 'South Lake: Off Ski Run, Lakeside Marina, then the paraglider over the sun');
   for (const [tab, id] of [['zephyr', 'zephyr'], ['sand', 'sandharbor'], ['tahoe', 'tahoecity']]) assert.equal(t.find((x) => x.id === tab).stills[0].id, id);
-  assert.deepEqual(t.find((x) => x.id === 'zephyr').stills.map((r) => [r.id, r.photobook.title]), [['zephyr', 'The paddle-wheeler at Zephyr Cove\'s pier'], ['glidecove', 'Over Zephyr Cove']], 'Zephyr Cove: the pier, then the glider over the cove');
+  assert.deepEqual(t.find((x) => x.id === 'zephyr').stills.map((r) => [r.id, r.photobook.title]), [['zephyr', 'The paddle-wheeler at Zephyr Cove\'s pier'], ['glidecove', 'Over Zephyr Cove'], ['skycross', 'Across the ridge at Zephyr Cove']], 'Zephyr Cove: the pier, then the glider over the cove');
 });
 
 test('the five starts\' picked signatures: each start\'s still, its title and its download name (a new shot changes this row on purpose)', () => {
@@ -65,6 +65,7 @@ test('the download files: the shipped 1920 until a wallpaper host is set, then t
     assert.equal(d.name, `velia-${r.photobook.slug}-1920x1080.webp`); assert.ok(d.label.includes('1920') && d.aria.includes('1920 by 1080') && d.aria.startsWith('Download '));
     assert.ok(existsSync(resolve(ROOT, d.url.slice(1))));
     const w = wallpapersOf(r, { base: 'https://w.example/dl/' });
+    if (r.photobook.localOnly) { assert.deepEqual(w.desktop, d); continue; }
     assert.equal(w.desktop.url, `https://w.example/dl/velia-${r.photobook.slug}-3840x2160.jpg`);
     assert.match(w.desktop.aria, /desktop wallpaper, 3840 by 2160$/); assert.equal(w.phone, null, 'no portrait shot yet');
   }
