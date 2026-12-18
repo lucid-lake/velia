@@ -4,7 +4,7 @@
 //     real seconds are clock() (the look-ahead's own air: the flown air's state, its pins' drift, is never touched; its gusts are the
 //     ones a launch's fresh flown air meets, the craft feeling them as it will: lift.js feel); groundY(x, z)
 //     the ground or the lake (m above the lake); crownsAt(x, z) the crowns' top there (m above the lake; the ground where none)
-//   fly(polar, at, seconds, circling?) → [{ t, x, y, z, over, wood, dCore }] every RIDGE.everyS: the flight model (sim/glider/flight.js)
+//   fly(polar, at, seconds, circling?, precise?) → [{ t, x, y, z, over, wood, dCore }] every RIDGE.everyS: the flight model (sim/glider/flight.js)
 //     with nothing held (the edge roll still turns the wing), or circling: the scripted pilot (circleRoll) round the launch column;
 //     over: the feet over the surface (the canopy: canopyOf; the ground or the lake), wood: the canopy under the wing, dCore: m from the launch
 //     column at the wing's height (Infinity with no launch pin near)
@@ -54,20 +54,23 @@ export const climbOf = (path) => (path.length ? path[path.length - 1].y - path[0
 export function createHandsOff({ makeAir, groundY, crownsAt }) {
   const canopy = canopyOf(crownsAt);
   const rec = { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0, gw: 0, gx: 0, gz: 0 }, ctl = { pitch: 0, roll: 0, flare: 0 }, cues = [], col = { x: 0, z: 0, ok: false };
-  return function fly(polar, at, seconds, circling = false) {
-    let t = 0;
+  return function fly(polar, at, seconds, circling = false, precise = false) {
+    let t = 0, lowest = Infinity;
     const air = makeAir(() => t), st = { orbit: false };
     air.frame(at.p, polar); air.feel(at.p, at.heading, 0, polar, rec);
     const c = createCraft(polar, { ...at, w: { x: rec.wx, y: rec.wy, z: rec.wz }, gw: rec.gw });
     const out = [], every = Math.round(R.everyS / DT);
     col.ok = false; ctl.roll = 0;
     for (let i = 0; i <= seconds / DT; i++) {
+      if (precise || i % every === 0) air.frame(c.p, polar);
+      // For borderline routes keep the lowest clearance between records.
+      if (precise) lowest = Math.min(lowest, c.p.y - polar.footM - crownsAt(c.p.x, c.p.z));
       if (i % every === 0) {
-        air.frame(c.p, polar);
         const g = groundY(c.p.x, c.p.z), top = canopy(c.p.x, c.p.z), n = air.cues(c.p, cues, 6);
         let d = Infinity;
         for (let k = 0; k < n; k++) if (cues[k].launch) { const q = cues[k]; col.x = q.x + q.leanX * (c.p.y - q.y0); col.z = q.z + q.leanZ * (c.p.y - q.y0); col.ok = true; d = Math.hypot(col.x - c.p.x, col.z - c.p.z); }
-        out.push({ t, x: c.p.x, y: c.p.y, z: c.p.z, over: c.p.y - polar.footM - Math.max(g, top), wood: top > g, dCore: d });
+        out.push({ t, x: c.p.x, y: c.p.y, z: c.p.z, over: Math.min(lowest, c.p.y - polar.footM - Math.max(g, top)), wood: top > g, dCore: d });
+        lowest = Infinity;
         if (c.ground) break;
       }
       if (circling && col.ok) ctl.roll = circleRoll(c, col, st);
