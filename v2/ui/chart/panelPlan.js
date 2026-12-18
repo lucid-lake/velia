@@ -43,6 +43,7 @@ import { MARKS as ACT } from '../activityMarks.js';
 import { vignette, craftArt, CRAFT_ICONS, MODE_ICONS, optionIcon } from '../activityArt.js';
 import { activityRows, activityRow, homeActivity } from '../../engine/activities.js';
 import { PANEL_ON } from './panelCss.js';
+import { homeId, isRace, swapRow } from '../../engine/modes.js';
 import { pageSettings } from '../settingsStore.js';
 import { CRAFTS, flightOf } from '../crafts.js';
 import { COURSES, courseOf, medalOf } from '../../sim/flightCourses.js';
@@ -680,11 +681,12 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     const v = h ? `${Math.ceil(h + CAP_AIR)}px` : '';
     if (plan.style.getPropertyValue('--lk-cap-h') !== v) { if (v) plan.style.setProperty('--lk-cap-h', v); else plan.style.removeProperty('--lk-cap-h'); }
   }
-  // the starts on the card: only those the activity and its mode can use. Sail's Just sail every start; Cruise every start but a berth (the
-  // harbour's slip is Sail's: main.js cruiseBirth); Regatta none to pick (its race sets the start: one fixed line); Tessie the starts in
-  // DEEP_M of water or more; the glider's Free flight every start (its launch is that start's own), a course none (its tile is its place)
-  const sailMode = () => root.querySelector('.lk-pick[aria-checked=true]')?.dataset.mode ?? 'sail';
-  const REGATTA_START = Object.freeze({ name: 'The race\u2019s own start line', line: 'Set by the race you pick in Regatta' });
+  // the starts on the card: only those the activity and its mode can use (the mode table, engine/modes.js). Sail's home mode every start;
+  // its swap partner (Cruise) every start but a berth (the harbour's slip is Sail's: main.js cruiseBirth); a race none to pick (its race
+  // sets the start: one fixed line); Tessie the starts in DEEP_M of water or more; the glider's Free flight every start (its launch is that
+  // start's own), a course none (its tile is its place)
+  const sailMode = () => root.querySelector('.lk-pick[aria-checked=true]')?.dataset.mode ?? homeId();
+  const RACE_START = Object.freeze({ name: 'The race\u2019s own start line', line: 'Set by the race you pick in Regatta' });
   function startRows() {
     const all = (bp()?.list?.() ?? []).filter((r) => !r.locked)
       .map((r) => ({ id: r.id, name: r.name, region: r.region, harbour: !!r.berth, mark: r.mark ?? '', x: r.x, z: r.z }));
@@ -692,7 +694,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     if (boat === 'tessie') return { rows: all.filter(deepOk) };
     if (boat !== 'halcyon') return { rows: all };
     const m = sailMode();
-    return m === 'regatta' ? { fixed: REGATTA_START } : m === 'cruise' ? { rows: all.filter((r) => !r.harbour) } : { rows: all };
+    return isRace(m) ? { fixed: RACE_START } : m === swapRow()?.id ? { rows: all.filter((r) => !r.harbour) } : { rows: all };
   }
   let startsKey = '';
   function paintStarts() {

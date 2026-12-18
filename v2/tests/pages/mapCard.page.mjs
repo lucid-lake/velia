@@ -90,7 +90,7 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   check(s.insets.left === Math.round(panel.w) || Math.abs(s.insets.left - panel.w) < 2, `desk: the chart keeps the panel's width clear (inset ${s.insets.left})`);
   const parts = await page.evaluate(() => {
     const vis = (s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; };
-    return { word: vis('#lk-load .lk-word'), hero: vis('#lk-load .lk-hero'), free: !!document.querySelector('#lk-load .lk-free'), sum: vis('#lk-load .lk-ledger [data-lr=place]'), picks: vis('#lk-load .lk-picks') || vis('#lk-load .lk-row.plan'),
+    return { word: vis('#lk-load .lk-word'), hero: vis('#lk-load .lk-hero'), free: !!document.querySelector('#lk-load .lk-free'), sum: vis('#lk-load .lk-ledger [data-lr=place] [data-st]'), picks: vis('#lk-load .lk-picks') || vis('#lk-load .lk-row.plan'),
       links: [...document.querySelectorAll('#lk-load .lk-links > .lk-link:not(.lk-go)')].filter((b) => b.getClientRects().length).map((b) => [b.getBoundingClientRect(), b.innerText.trim()]).sort((p, q) => p[0].top - q[0].top || p[0].left - q[0].left).map((p) => p[1]),
       oneRow: (() => { const r = [...document.querySelectorAll('#lk-load .lk-links > .lk-link:not(.lk-go)')].filter((b) => b.getClientRects().length).map((b) => b.getBoundingClientRect()); return r.length > 0 && r.every((x) => Math.abs(x.top - r[0].top) < 2 && x.height <= 44); })(), go: document.querySelector('#lk-load .lk-go')?.getClientRects().length ? document.querySelector('#lk-load .lk-go').innerText.trim() : null, sup: vis('#lk-load .lk-sup'), gh: vis('#lk-load .lk-foot .lk-gh'), about: vis('#lk-load .lk-news'),
       ver: document.querySelector('#lk-load .lk-ver')?.dataset.short ?? null, mini: vis('#lk-load .lk-bp') };
@@ -274,17 +274,16 @@ const ledger = (page) => page.evaluate(() => [...document.querySelectorAll('#lk-
   await page.click('#lk-load .lk-ledger [data-lr=cond]'); await page.waitForTimeout(300);
   await page.mouse.click(900, 400); await page.waitForTimeout(250);
   check(!(await plate()).shown && await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'home'), 'plates: a click outside closes the plate');
-  // the start row: a pick selects its pin like a click (the entrance picks it); no start
-  await page.click('#lk-load .lk-ledger [data-lr=place]'); await page.waitForTimeout(300);
-  const ps = await plate();
-  check(ps.kind === 'start' && ps.cells.length === 7 && ps.cells.includes('Zephyr Cove') && ps.cells.includes('Off Ski Run') && ps.cells.includes('Lakeside Marina') && ps.cells.some((c) => /^Off Fannette\b.*\*$/.test(c) && /Tessie's water/.test(c)) && !ps.cells.includes('Surprise me'), `plates: the Start plate lists the birthplaces, no Surprise me (${ps.cells.join('|')})`);
-  await page.click('#lk-load .lk-cond [data-pc="start:fannette"]'); await page.waitForTimeout(900);
-  const afterPick = await page.evaluate(() => ({ sel: window.__velia.m4.ui.services.get('liveChart').state.selected, chosen: window.__velia.m4.ui.services.get('birthplace').chosen, st: document.getElementById('lk-load').dataset.state }));
-  check(afterPick.sel === 'bp-fannette' && afterPick.chosen === 'fannette' && afterPick.st === 'home' && !(await plate()).shown, `plates: a Start pick selects and lights its pin, closes the plate and does not start (${JSON.stringify(afterPick)})`);
+  // the starts on the card: a tile per start Just sail can use, Off Fannette with Tessie's mark; a pick selects its pin like a click (the
+  // entrance picks it); no start
+  const tiles = await page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-ledger [data-lr=place] [data-st]')].map((x) => `${x.querySelector('.nm b').textContent.trim()}${x.querySelector('.tg') ? '~' : ''}${x.getAttribute('aria-checked') === 'true' ? '*' : ''}`));
+  check(tiles.length === 7 && tiles.includes('Zephyr Cove') && tiles.includes('Off Ski Run') && tiles.includes('Lakeside Marina') && tiles.some((c) => /^Off Fannette ?~\*?$/.test(c)) && !tiles.includes('Surprise me'),
+    `starts: the card lists the birthplaces, no Surprise me (${tiles.join('|')})`);
+  await page.click('#lk-load .lk-ledger [data-st="fannette"]'); await page.waitForTimeout(900);
+  const afterPick = await page.evaluate(() => ({ sel: window.__velia.m4.ui.services.get('liveChart').state.selected, chosen: window.__velia.m4.ui.services.get('birthplace').chosen, st: document.getElementById('lk-load').dataset.state,
+    lit: document.querySelector('#lk-load .lk-ledger [data-st][aria-checked=true]')?.dataset.st }));
+  check(afterPick.sel === 'bp-fannette' && afterPick.chosen === 'fannette' && afterPick.st === 'home' && afterPick.lit === 'fannette', `starts: a tile's pick selects and lights its pin and its tile and does not start (${JSON.stringify(afterPick)})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await page.click('#lk-load .lk-ledger [data-lr=place]'); await page.waitForTimeout(300);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  check(!(await plate()).shown && await page.evaluate(() => document.getElementById('lk-load').dataset.state === 'home'), 'plates: Esc closes the Start plate first');
   // Set sail: the first visit's one press; the mode is remembered
   await page.click('#lk-load .lk-go');
   await page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 60000 });
