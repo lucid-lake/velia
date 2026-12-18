@@ -64,7 +64,8 @@ export const COURSES = freeze([
     air: { hour: 10.5, fromDeg: 90, ms: 3 },
     banners: [
       { at: [-1400, 100], halfM: 70, heading: 95 },
-      { at: [-620, 200], halfM: 90, heading: 95 },
+      // Leave room for the hands-off pullout after a full touch dive.
+      { at: [-620, 200], halfM: 135, heading: 95 },
     ],
   },
   {

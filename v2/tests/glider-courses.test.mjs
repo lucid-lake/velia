@@ -219,3 +219,15 @@ test('each course names the start whose detail level it flies over: the start ne
   }
   assert.equal(level(courseOf('runway-18').birth), 'south-lake');
 });
+
+test('Pine skim catches a tablet pullout after the first points, but still requires the finish banner', () => {
+  const run = (z) => {
+    const game = createGame(courseOf('pine-skim'), { craft: 'hang' }).start();
+    const pose = (x, z, y, near) => ({ x, y, z, near, hOver: near });
+    play(game, Array.from({ length: 14 }, () => pose(-1450, 130, 320, 50)));
+    play(game, [pose(-1395, 135, 300, 50), pose(-730, 188, 64, 12), pose(-632, 109, 79, 73), pose(-604, z, 76, 71)]);
+    return game.view;
+  };
+  assert.equal(run(76).ended, 'finish');
+  assert.equal(run(42).missed, 1);
+});
