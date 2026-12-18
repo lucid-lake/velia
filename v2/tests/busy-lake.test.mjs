@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { steadyWind, BoatPhysics } from '../../src/sim/boat.js';
 import { createBusyLake, spawnOf, activeRegions, regionsWithBirthplaces, evadeHeading, residentKayaks, birthLane, regionLoaded, REGIONS, BUSY, BUSY_TIERS, KAYAK_BIRTH, KAYAK_LIFE } from '../living/busyLake.js';
+import { POWER } from '../living/powerTraffic.js';
 import { birthPose } from '../sim/birthplace.js';
 import { dayWind } from '../../src/sim/wind.js';
 import { lakeTerrain } from '../sim/lake.js';
@@ -36,7 +37,7 @@ let chartC = null;
 const chart = () => (chartC ??= planChart(decodePlanGrid(new Uint8Array(gunzipSync(readFileSync(resolve(ROOT, 'v2/ui/planChart.bin'))))), chartInputs(JSON.parse(readFileSync(resolve(ROOT, 'v2/cruise/chartWorld.json'), 'utf8')))));
 const depthAt = (x, z) => chart().depthAt(x, z);
 const ANCH = ANCHORED_BOATS.filter((a) => a.at).map((a) => ({ x: a.at[0], z: a.at[1] }));
-const STARTS = [...BIRTHPLACES.map((b) => [b.x, b.z]), [WATERS.start.x, WATERS.start.z]];
+const STARTS = [...BIRTHPLACES.map((b) => [b.x, b.z, b.region]), [WATERS.start.x, WATERS.start.z]];
 const lake = (o = {}) => createBusyLake({ seed: 1, birthplaces: BIRTHPLACES, depthAt, windAt: steadyWind(5, 225), tier: 'full', starts: [[WATERS.start.x, WATERS.start.z]], anchored: ANCH, ...o });
 const still = (x, z) => ({ x, z, heading: 0, u: 0, v: 0, yawRate: 0 });
 const at = (bp) => ({ eye: [bp.x, 2, bp.z], hour: 13 });
@@ -245,8 +246,8 @@ test('every route on the chart: each leg in 4 m of water or more and 80 m off th
 });
 
 // the regions' power traffic (South Lake: the paddle-wheeler, the runabouts, the jet ski; v2/sim/regions.js trafficOf): the same rule,
-// the jet ski's S-curves included (its weave either side of the loop), every keep-out disc, and 250 m off every start
-test('every traffic route on the chart: each leg (the jet ski\'s weave both sides) in 4 m of water or more and 80 m off the shore, outside every keep-out disc and 250 m off every start (a paddle-wheeler 60 m)', () => {
+// the jet ski's S-curves included (its weave either side of the loop), every keep-out disc, and clear of every start
+test('every traffic route on the chart: each leg (the jet ski\'s weave both sides) in 4 m of water or more and 80 m off the shore, outside every keep-out disc and clear of every start (a paddle-wheeler 60 m)', () => {
   const C = chart(), rows = trafficOf(WATERS), discs = WATERS.regions.flatMap((r) => r.keepOut ?? []);
   assert.ok(rows.length >= 4 && ['paddle', 'power', 'jetski'].every((k) => rows.some((r) => r.kind === k)), rows.map((r) => r.id).join());
   for (const b of rows.filter((r) => !r.anchor)) {   // (a day boat's way in to her anchor: lake-life.test.mjs, in the no-wake water)
@@ -260,10 +261,13 @@ test('every traffic route on the chart: each leg (the jet ski\'s weave both side
         const alongside = b.kind === 'paddle' && Math.hypot(x - R[0][0], z - R[0][1]) < 90, approach = b.kind === 'paddle' && Math.hypot(x - R[0][0], z - R[0][1]) < 450;
         assert.ok((approach || C.depthAt(x, z) >= 4) && (alongside || C.shoreAt(x, z) >= 80), `${b.id} leg ${i}: (${x.toFixed(0)}, ${z.toFixed(0)}) ${C.depthAt(x, z).toFixed(1)} m deep, ${C.shoreAt(x, z).toFixed(0)} m off`);
         for (const [cx, cz, kr] of discs) assert.ok(Math.hypot(x - cx, z - cz) >= kr, `${b.id} leg ${i}: inside the keep-out at (${cx}, ${cz})`);
-        // a paddle-wheeler's run keeps 60 m off a start (she yields to the boat; Zephyr Cove's start is the postcard view of her at
-        // her own dock: the owner, 2026-12-03, rules that keep a birthplace from looking real are out of date); the rest 250 m
-        const keep = b.kind === 'paddle' ? 60 : 250;
-        for (const [sx, sz] of STARTS) assert.ok(Math.hypot(x - sx, z - sz) >= keep, `${b.id} leg ${i}: (${x.toFixed(0)}, ${z.toFixed(0)}) within ${keep} m of the start (${sx}, ${sz})`);
+        // An underway pass may cross the sailing reach after launch. The
+        // 250 m initial spacing is checked separately against live craft.
+        const pass = b.kind === 'jetski' || (b.kind === 'power' && b.kn?.[0] > POWER.power.slowKn);
+        for (const [sx, sz, region] of STARTS) {
+          const keep = b.kind === 'paddle' ? 60 : pass && region === b.region ? 100 : 250;
+          assert.ok(Math.hypot(x - sx, z - sz) >= keep, `${b.id} leg ${i}: (${x.toFixed(0)}, ${z.toFixed(0)}) within ${keep} m of the start (${sx}, ${sz})`);
+        }
       }
     }
   }

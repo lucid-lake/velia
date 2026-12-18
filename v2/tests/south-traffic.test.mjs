@@ -307,6 +307,52 @@ test('Tessie: a paddle-wheeler target is splashed, never knocked down', () => {
 const ROWS = trafficOf(WATERS).filter((r) => r.region === 'south-lake' && ['runabout-a', 'runabout-b', 'jetski'].includes(r.id));
 // at 13:00 all three are out (their cast rows' hours: v2/sim/lakeLife.js)
 const traffic = (o = {}) => createPowerTraffic({ rows: ROWS, seed: 1, hour: 13, depthAt, piers: PIERS, ...o });
+// Sail the initial reach for 90 seconds. A helm input at first sight
+// changes the player's track without moving a waypoint or a traffic boat.
+function sailPast(id, seed, u, turn = 0, hour = 13) {
+  const place = birthplaceRows(WATERS).find((b) => b.id === id);
+  const rows = trafficOf(WATERS).filter((r) => r.region === place.region);
+  const birth = birthPose(place, { windDeg: dayWind(hour, { seed }).dirDeg, depthAt });
+  const T = traffic({ rows, seed, birth, hour });
+  const rad = Math.PI / 180, P = { x: birth.x, z: birth.z, heading: birth.headingDeg * rad, u, v: 0, yawRate: 0 };
+  const distance = (b) => Math.hypot(b.x - P.x, b.z - P.z);
+  const fast = T.live.filter((b) => b.kind === 'jetski' || b.row.kn?.[0] > POWER.power.slowKn);
+  const closest = { jetski: Infinity, power: Infinity };
+  for (const b of fast) assert.ok(distance(b) >= 250, b.id + ' too close at launch');
+  let helm = null;
+  for (let i = 0; i < 900; i++) {
+    if (helm === null && fast.some((b) => distance(b) < 145)) helm = i;
+    P.yawRate = helm !== null && i - helm < 60 ? turn * 5 * rad : 0;
+    P.heading += P.yawRate * 0.1;
+    P.x += u * Math.sin(P.heading) * 0.1;
+    P.z -= u * Math.cos(P.heading) * 0.1;
+    T.post(P, 0.1, i * 0.1, { hour });
+    for (const b of fast) closest[b.kind] = Math.min(closest[b.kind], distance(b));
+  }
+  return closest;
+}
+
+test('both kinds of fast traffic pass near the first reach without crowding launch', () => {
+  for (const id of ['ski-run', 'zephyr-cove', 'tahoe-city']) {
+    for (const u of [2, 3.25, 4.5]) {
+      const pass = sailPast(id, 1, u);
+      for (const d of Object.values(pass)) assert.ok(d > 45 && d < 200, id + ' ' + JSON.stringify(pass));
+    }
+  }
+  assert.ok(sailPast('ski-run', 1, 3.25, 0, 18.75).jetski < 200);
+});
+
+test('a close crossing leaves room to steer away and a fast sloop can hold course without being blocked', () => {
+  const held = sailPast('ski-run', 7, 3.25);
+  assert.ok(held.jetski > 30 && held.jetski < 55);
+  assert.ok(sailPast('ski-run', 7, 3.25, -1).jetski > held.jetski + 10);
+  assert.ok(sailPast('ski-run', 9, 3.25).power < 55);
+  for (const seed of [7, 9, 29]) for (const turn of [-1, 0, 1]) {
+    const pass = sailPast('ski-run', seed, 4.5, turn);
+    assert.ok(Math.min(pass.jetski, pass.power) > 25, JSON.stringify({ seed, turn, pass }));
+  }
+});
+
 test('two runabouts out of the Keys and a jet ski: generic, by code; runabouts 15–23 kn, the jet ski cruising 12–18 kn with bursts to 25; the runabouts idle out of the no-wake water and plane up (bow up over the hump, then flatter); the jet ski weaves', () => {
   const T = traffic();
   assert.deepEqual(T.boats.map((b) => b.kind).sort(), ['jetski', 'power', 'power']);

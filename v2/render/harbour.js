@@ -58,7 +58,21 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
 @vertex fn vs(v: VI) -> VO {
   var w = v.p + HU.origin.xyz; var n = v.n.xyz;
   let part = u32(round(v.a.x * 255.0)); let code = u32(round(v.a.z * 255.0));
-  var o: VO; o.pos = F.viewProj * vec4f(w, 1.0); o.world = w; o.n = n; o.uv = v.uv; o.ao = v.a.y; o.part = part; o.code = code;
+  // The water pass transmits a straight view of the opaque scene. At a
+  // grazing angle that shows metres of pier legs through a distant hull.
+  // Project only submerged timber at its apparent depth. Snell's law gives
+  // tan(air)/tan(water) = NW * cos(water)/cos(air), angles from vertical.
+  // Use the direction to the waterline as the distant ray. Ease out at
+  // close range and as the camera enters the water. World space stays
+  // unchanged for absorption, lighting and wet grain.
+  var projected = w;
+  if (part == ${P.pile}u && w.y < 0.0 && F.cam.y > 0.0) {
+    let rangeM = distance(F.cam.xz, w.xz);
+    let apparent = F.cam.y / length(vec2f(NW * F.cam.y, sqrt(NW * NW - 1.0) * rangeM));
+    let blend = smoothstep(45.0, 125.0, rangeM) * smoothstep(0.0, 0.8, F.cam.y);
+    projected.y *= mix(1.0, apparent, blend);
+  }
+  var o: VO; o.pos = F.viewProj * vec4f(projected, 1.0); o.world = w; o.n = n; o.uv = v.uv; o.ao = v.a.y; o.part = part; o.code = code;
   o.tg = vec2f(round(v.a.w * 255.0) / ${TAG.groundK.toFixed(1)}, round(v.n.w * 127.0) / ${TAG.eaveK.toFixed(1)});   // a house's ground and eave (world m; eave 0: none)
   return o;
 }
