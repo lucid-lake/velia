@@ -13,8 +13,7 @@ import { startsFor, createRingWatch } from '../sim/glider/startRings.js';
 import { createGame, GAME } from '../sim/glider/game.js';
 import { flyCourse, stillWorld } from '../sim/glider/coursePilot.js';
 import { easedAir } from '../sim/glider/courseAir.js';
-import { arcadeSpeeds } from '../sim/glider/arcade.js';
-import { POLARS } from '../sim/glider/polars.js';
+import { POLARS, steadyGlide } from '../sim/glider/polars.js';
 import { startSegments, createGates, GATES, MAX_GATE_SEGMENTS } from '../render/gates.js';
 import { SEG_FLOATS, LINE_METRIC } from '../render/raceLines.js';
 import { nameAt, RING_NAMES } from '../ui/startRings.js';
@@ -50,7 +49,7 @@ test('the sailplane does not finish The Narrows (the pilot is still turning for 
 test('The Narrows\' and Tea time\'s rings are within a glide of the Emerald Bay hill launch, The Narrows\' in the launch\'s view', () => {
   const ramp = gliderSitesOf(CURRENT_WATERS).hills.find((h) => h.region === 'emerald-bay').ramps.find((r) => r.id === 'north'), lip = releaseOf(ramp, heightAt);
   for (const [id, craft] of [['narrows', 'hang'], ['narrows', 'para'], ['tea-time', 'hang'], ['tea-time', 'para']]) {
-    const g = startRingOf(courseOf(id)), d = Math.hypot(g.at[0] - lip.feet.x, g.at[2] - lip.feet.z), need = d / (lip.feet.y - (g.at[1] - g.r)), has = 1 / Math.tan(arcadeSpeeds(craft).glideRad);
+    const g = startRingOf(courseOf(id)), d = Math.hypot(g.at[0] - lip.feet.x, g.at[2] - lip.feet.z), need = d / (lip.feet.y - (g.at[1] - g.r)), has = steadyGlide(POLARS[craft], POLARS[craft].clTrim, 1.0).glide;   // the hands-off glide (at Tahoe's density)
     assert.ok(need > 0 && need < has, `${id} ${craft}: ${d.toFixed(0)} m off at ${need.toFixed(1)} : 1 to the ring's foot, the craft glides ${has.toFixed(1)} : 1`);
   }
   const g = startRingOf(courseOf('narrows')), off = Math.atan2(g.at[0] - lip.feet.x, -(g.at[2] - lip.feet.z)) / DEG - ramp.facingDeg;

@@ -6,7 +6,6 @@
   "size": [1920, 1080],
   "url": { "birth": "fannette", "hour": 20.05, "cloudcov": 0.3, "seed": 1 },
   "craft": "hang",
-  "flight": "arcade",
   "course": "narrows",
   "start": "course",
   "pin": 30,

@@ -1,12 +1,11 @@
 // The film cameras that fly (tools/film/gliderCam.mjs): the camera ship's keyed path, frames, roll and lag, the chase that rolls
 // and lags, the keyed lens and pan; a take's slow motion, its pick of one of a shot's cameras and the frame-match check of one
-// flight's takes (tools/film/glider-shot.mjs); the arcade guard's height over the lake for a film take's low pass.
+// flight's takes (tools/film/glider-shot.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GliderRig, keyed, rolledUp } from '../../tools/film/gliderCam.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { takeFrames, takeRate, takeQuery, withCamera, flightMatch, flightRow, MATCH } from '../../tools/film/glider-shot.mjs';
-import { ARC, createCraft, stepFrame } from '../sim/glider/arcade.js';
 
 const DT = 1 / 60, DEG = Math.PI / 180, V = 20;
 // a wing flying north at 20 m/s and 100 m; from 2 s it banks 50° right and turns east at 0.4 rad/s
@@ -178,19 +177,6 @@ test('one flight, many cameras: a shot taken from one of its cameras, and the fr
   assert.equal(flightMatch([rec('a'), { ...rec('b'), frames: [30, 99] }]).same, false);
 });
 
-test('a film take\'s low pass: hands off over the lake the guard holds the height asked; without it, the game\'s 12 m', () => {
-  const lake = () => 0;
-  const settle = (waterM) => {
-    const c = createCraft('hang', { p: { x: 0, y: 6, z: 0 }, heading: 0, speedMs: 20 });
-    let low = Infinity;
-    for (let i = 0; i < 20 * 60; i++) { stepFrame(c, { pitch: 0, roll: 0, brake: 0, waterM }, { near: c.p.y }, lake, DT); if (i > 15 * 60) low = Math.min(low, c.p.y); }
-    return { y: c.p.y, low, wet: c.contact.touched || c.ground };
-  };
-  const game = settle(undefined), film = settle(2);
-  assert.ok(Math.abs(game.y - ARC.guard.waterM) < 1.5, `the game's guard lifts a craft left at 6 m to its ${ARC.guard.waterM} m (${game.y.toFixed(2)} m)`);
-  assert.ok(film.low > 1.6 && film.y < 2.6 && !film.wet, `the film's holds 2 m, dry (${film.low.toFixed(2)} to ${film.y.toFixed(2)} m)`);
-});
-
 test('the camera reference takes (tools/film/cameras): each pins its page, its clocks and its place, and its cameras build', () => {
   const dir = new URL('../../tools/film/cameras/', import.meta.url), takes = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => [f, JSON.parse(readFileSync(new URL(f, dir), 'utf8'))]);
   const kinds = new Set(), opts = new Set();
@@ -206,8 +192,8 @@ test('the camera reference takes (tools/film/cameras): each pins its page, its c
       for (const k of ['lens', 'pan', 'lag', 'bank']) if (cam[k] != null) opts.add(k);
       if (cam.frame) opts.add(cam.frame);
     }
-    for (const k of ['speed', 'lowPass', 'cameras']) if (s[k] != null) opts.add(k);
+    for (const k of ['speed', 'cameras']) if (s[k] != null) opts.add(k);
   }
   for (const k of ['ship', 'chase']) assert.ok(kinds.has(k), `a take flies the ${k}`);
-  for (const k of ['craft', 'line', 'lens', 'pan', 'lag', 'bank', 'speed', 'lowPass', 'cameras']) assert.ok(opts.has(k), `a take shows "${k}"`);
+  for (const k of ['craft', 'line', 'lens', 'pan', 'lag', 'bank', 'speed', 'cameras']) assert.ok(opts.has(k), `a take shows "${k}"`);
 });

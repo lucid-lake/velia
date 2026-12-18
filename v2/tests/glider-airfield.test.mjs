@@ -99,7 +99,7 @@ test('the arcade\'s sailplane from the south shore lines up on the runway, launc
   const B = { state: { x: 11800, z: -875 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   assert.ok(airfieldNear(B.state.x, B.state.z) && !airfieldNear(210, 50), 'the south shore\'s start is near the airfield; Fannette is not');
   const w = wind(200);
-  const G = createGliderPlayer({ B, pro: () => false, height: heightAt, windField: { sample: () => ({ ...w, speed: 5 }) }, windT: () => 0, aloft: () => null,
+  const G = createGliderPlayer({ B, height: heightAt, windField: { sample: () => ({ ...w, speed: 5 }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour() {}, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render: () => ({ update() {} }), services: () => null, reduced: () => false,
     veil: null, headless: true, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat', craft: () => 'sailplane',
     winchedOnce: () => seen.v, setWinched: (v) => { seen.v = v; }, airfield: (l, winch) => fields.push(winch ? l.id : 'parked'), birds: () => null, heli: () => null });

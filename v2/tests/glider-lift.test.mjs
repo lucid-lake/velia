@@ -180,9 +180,10 @@ test('the gusts: a rotor only where the lee slope is steep enough to part the fl
 });
 
 // fly each craft hands off and straight at trim through one air (feel() every tick, the flight model's own step): its roll rate,
-// the bumps (its vertical acceleration, m/s²) and its pitch
+// the bumps (its vertical acceleration, m/s²) and its pitch; a rough day's gusts (twice the game's), so the airframes' answers part
+const ROUGH = Object.freeze({ ...LIFT, turb: Object.freeze({ ...LIFT.turb, mech: 2 * LIFT.turb.mech, conv: 2 * LIFT.turb.conv, maxW: 2 * LIFT.turb.maxW }) });
 function flyRun(id, { seed = 3, hour = 14 } = {}) {
-  const P = POLARS[id], m = make({ windField: wind(6, 0), height: () => 100, gusts: true, hour, seed }), rec = {}, ctl = { pitch: 0, roll: 0 };
+  const P = POLARS[id], m = make({ windField: wind(6, 0), height: () => 100, gusts: true, hour, seed, L: ROUGH }), rec = {}, ctl = { pitch: 0, roll: 0 };
   const c = createCraft(P, { p: { x: 0, y: 320, z: 0 }, heading: Math.PI / 2, speedMs: steadyGlide(P, P.clTrim, 1.1).speedMs, w: { x: 6, y: 0, z: 0 } });
   let roll = 0, bump = 0, pitch = 0, n = 0, vy0 = null, b0 = c.bank;
   for (let i = 0; i < 60 * 90; i++) {

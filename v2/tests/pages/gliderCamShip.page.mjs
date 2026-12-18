@@ -1,10 +1,8 @@
-// A film take's flying cameras and low pass on the real game (tools/film/gliderCam.mjs; ?filmcam=1), a hang glider placed over
+// A film take's flying cameras on the real game (tools/film/gliderCam.mjs; ?filmcam=1), a hang glider placed over
 // Emerald Bay off Fannette:
 //   roll      a rolling chase's pose carries its own up: the frame's eye takes it (the horizon tilts with the wing's bank), and
 //             the craft's bank comes back with its place for the next pose; a pose without an up is drawn level
-//   lowPass   G.lowPass(m): left alone, the craft holds its feet m over the lake; a null gives the game's guard back, which lifts it
-//   speed     G.place({ …, speed }): the craft starts at that airspeed, its flow and the air it had eased into dropped; without,
-//             its speed and flow are kept
+//   speed     G.place({ …, speed }): the craft starts at that airspeed, the air it had eased into dropped; without, its speed is kept
 // Run by `npm run test:pages:v2 -- gliderCamShip` (LAKESHORE_BASE set), or node v2/tests/pages/gliderCamShip.page.mjs --base http://127.0.0.1:<port>
 import { harness, SEEN } from './lib/harness.mjs';
 import { GliderRig, ahead } from '../../../tools/film/gliderCam.mjs';
@@ -49,19 +47,11 @@ try {
   check(s.eye.up[0] === 0 && s.eye.up[1] === 1 && s.eye.up[2] === 0, 'a pose with no up is drawn level');
   await film(null, []);
 
-  // ---- the low pass: hands off over the lake ----
-  const settle = async (m, y0, secs) => { await G((g, m) => g.lowPass(m), m); await place(y0); await t.sailFor(secs); const c = (await G((g) => g.stats())).craft; return c.y; };
-  const game = await settle(null, 6, 5), low = await settle(3, 6, 5);
-  check(game > 8, `the game's guard lifts a craft left alone at 6 m over the lake (${game} m after 5 s)`);
-  check(low - FOOT > 2.6 && low - FOOT < 3.6, `a film take's low pass holds the feet 3 m over the lake (${(low - FOOT).toFixed(1)} m after 5 s)`);
-  await G((g) => g.lowPass(null)); await t.sailFor(5);
-  const back = (await G((g) => g.stats())).craft.y;
-  check(back > low + 3, `a null gives the game's guard back: it climbs again (${back} m)`);
   // ---- a placed speed: nothing kept of the flight before ----
-  const speedAt = async (speed) => { await G((g, [v, D]) => g.place({ x: 10, z: 200, y: 60, heading: 85 * D, speed: v }), [speed, DEG]); return G((g) => ({ v: g.stats().craft.airspeed, flow: g.craft.flow, w: Math.hypot(g.craft.w.x, g.craft.w.y, g.craft.w.z) })); };
+  const speedAt = async (speed) => { await G((g, [v, D]) => g.place({ x: 10, z: 200, y: 60, heading: 85 * D, speed: v }), [speed, DEG]); return G((g) => ({ v: g.stats().craft.airspeed, w: Math.hypot(g.craft.w.x, g.craft.w.y, g.craft.w.z) })); };
   const before = (await G((g) => g.stats())).craft.airspeed, kept = await speedAt(null), set = await speedAt(31);
-  check(Math.abs(kept.v - before) < 0.01 && kept.flow > 0.5, `a place keeps the craft's speed and its flow from the low run (${kept.v} m/s, flow ${kept.flow.toFixed(2)})`);
-  check(Math.abs(set.v - 31) < 0.01 && set.flow === 0 && set.w === 0, `a place with a speed starts the flight afresh: ${set.v} m/s, no flow, still air to ease from`);
+  check(Math.abs(kept.v - before) < 0.01, `a place keeps the craft's speed (${kept.v} m/s)`);
+  check(Math.abs(set.v - 31) < 0.01 && set.w === 0, `a place with a speed starts the flight afresh: ${set.v} m/s, still air to ease from`);
   check(t.errors.length === 0, `no page errors (${t.errors.slice(0, 2).join(' | ')})`);
   await t.close();
 } catch (e) {

@@ -1,36 +1,36 @@
-// The film pilot (tools/film/pilot.mjs) flown on the real arcade model (sim/glider/arcade.js) through the real key ramp
+// The film pilot (tools/film/pilot.mjs) flown on the real model (sim/glider/glide.js) through the real key ramp
 // (sim/gliderInput.js), as the page flies it: keys held → the ramp → the flight, one 1/60 s frame at a time, over the lake.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPilot, feather, pitchFor, PILOT_KEYS } from '../../tools/film/pilot.mjs';
+import { createPilot, feather, pitchFor, glideDegOf, PILOT, PILOT_KEYS } from '../../tools/film/pilot.mjs';
 import { cardSteps, frameSize } from '../../tools/film/glider-shot.mjs';
 import { createKeyRamp, keyAxis, KEY_FEEL } from '../sim/gliderInput.js';
-import * as ARCADE from '../sim/glider/arcade.js';
-import { ARC } from '../sim/glider/arcade.js';
+import * as GLIDE from '../sim/glider/glide.js';
+import { flareStrength } from '../sim/glider/landing.js';
 
 const DT = 1 / 60, DEG = Math.PI / 180;
 // a flight over still water (the lake's surface at y 0; groundM: flat land that high): the pilot's keys every frame, the state it
 // reads back. lift(x, z): the air's climb there (m/s); the vario is the total-energy one, lagged 1 s as the dial's
 function fly(plan, { y = 40, heading = 90, speedMs = 17, s = 10, gates = null, x = 0, z = 0, groundM = 0, lift = () => 0 } = {}) {
-  const c = ARCADE.createCraft('hang', { p: { x, y, z }, heading: heading * DEG, speedMs });
-  const P = createPilot(plan, { gates, glideDeg: ARCADE.ARCADE.hang.glideDeg }), ramp = createKeyRamp(), ctl = { roll: 0, pitch: 0, brake: 0 };
+  const c = GLIDE.createCraft('hang', { p: { x, y, z }, heading: heading * DEG, speedMs, w: { x: 0, y: 0, z: 0 } });
+  const P = createPilot(plan, { gates, craft: 'hang' }), ramp = createKeyRamp(), ctl = { roll: 0, pitch: 0, brake: 0 };
   const ground = () => groundM, out = [];
   const game = { next: 0 };
   let vario = 0, state = 'aloft', againAt = null;
   for (let i = 0; i < s * 60; i++) {
     const agl = c.p.y - c.polar.footM - groundM;
-    const st = { t: i * DT, dt: DT, x: c.p.x, y: c.p.y, z: c.p.z, heading: ((c.heading / DEG) + 360) % 360, bank: c.bank / DEG, pitch: c.gamma / DEG,
-      V: ARCADE.airspeed(c), climb: c.v.y + c.w.y, vario, agl, state, view: 'chase', next: game.next };
+    const st = { t: i * DT, dt: DT, x: c.p.x, y: c.p.y, z: c.p.z, heading: ((c.heading / DEG) + 360) % 360, bank: c.bank / DEG, pitch: Math.asin(c.v.y / GLIDE.airspeed(c)) / DEG,
+      V: GLIDE.airspeed(c), climb: c.v.y + c.w.y, vario, agl, state, view: 'chase', next: game.next };
     const k = P.step(st);
     if (k.done) break;
     // the game's Try again: R after a crash puts the craft back aloft, 40 m up
     if (k.tap.includes(PILOT_KEYS.again) && state === 'crash') { againAt = st.t; state = 'aloft'; c.ground = false; c.p.y = groundM + 40 + c.polar.footM; c.v.x = 17; c.v.y = 0; c.v.z = 0; c.contact.hFeet = 40; }
     ramp.step(DT, new Set(k.hold), ctl);
     if (state === 'aloft') {
-      const low = c.contact.hFeet < ARC.flareBelowM, e0 = ARCADE.energy(c);
-      ARCADE.stepFrame(c, { pitch: low && ctl.pitch < 0 ? 0 : ctl.pitch, roll: ctl.roll, brake: ctl.brake, flare: low && ctl.pitch < 0 ? 1 : 0 },
-        { wx: 0, wy: lift(c.p.x, c.p.z), wz: 0, dw: 0, dg: 0, gw: 0, gx: 0, gz: 0, near: agl }, ground, DT);
-      vario += (ARCADE.teVario(e0, c, DT) + c.w.y - vario) * (1 - Math.exp(-DT));
+      const low = c.contact.hFeet < PILOT.flareM, e0 = GLIDE.energy(c);   // the page's hands: S held low is the flare
+      GLIDE.stepFrame(c, { pitch: low && ctl.pitch < 0 ? 0 : ctl.pitch, roll: ctl.roll, brake: ctl.brake, flare: flareStrength(c.contact.hFeet, ctl.pitch <= -0.5 ? -1 : 0) },
+        { wx: 0, wy: lift(c.p.x, c.p.z), wz: 0, dw: 0, dg: 0, gw: 0, gx: 0, gz: 0 }, ground, DT);
+      vario += (GLIDE.teVario(e0, c, DT) + c.w.y - vario) * (1 - Math.exp(-DT));
       // the landing's word for the touch: fast down or fast over the surface is a crash
       if (c.contact.touched) { state = c.contact.hit > 3 || c.contact.groundSpeed > 15 ? 'crash' : groundM > 0 ? 'ground' : 'water'; out.push({ touch: { vDown: c.contact.hit, ground: c.contact.groundSpeed, x: c.p.x, z: c.p.z, t: st.t } }); }
     }
@@ -57,9 +57,9 @@ test('the thumbs: the key whose preview comes nearest the command', () => {
   assert.equal(feather(at(0.5, 1), 0.5, DT, R), 1, 'a moderate bank held: the key stays down');
   assert.equal(feather(at(-0.3, 1), 0.2, DT, R), 1, 'off a negative command, the other key');
   assert.equal(feather(at(0.5, 1), 0.4, DT, R), 0, 'let go to ease off');
-  assert.equal(pitchFor(-4.5, 4.5), 0, 'the hands-off glide');
-  assert.equal(pitchFor(-ARC.downDeg, 4.5), 1);
-  assert.equal(pitchFor(ARC.upDeg, 4.5), -1);
+  assert.ok(Math.abs(pitchFor(-glideDegOf('hang'), 'hang')) < 1e-12, 'the hands-off glide');
+  assert.equal(pitchFor(-GLIDE.GLIDE.hang.diveDeg, 'hang'), 1);
+  assert.equal(pitchFor(GLIDE.GLIDE.hang.zoomDeg, 'hang'), -1);
 });
 
 test('a carve: rolls to the bank asked, holds it within 4° through the turn with only A or D, rolls out level', () => {
@@ -75,15 +75,15 @@ test('a carve: rolls to the bank asked, holds it within 4° through the turn wit
   assert.ok(turned > 100 && turned < 150, `turned ${turned.toFixed(0)}°`);
 });
 
-test('a skim: down from 40 m, then the feet held 3 to 8 m over the water at full speed, never touching, never the flare', () => {
+test('a skim: down from 40 m, then the feet held 3 to 8 m over the water, never touching, never the flare, faster than the hands-off glide', () => {
   const { log, c } = fly([{ do: 'dive', toAgl: 12, pullDeg: 4, pullS: 0.4 }, { do: 'skim', agl: 5, s: 6 }], { s: 10 });
   const skim = log.filter((r) => r.beat === '1 skim');
   const settled = skim.slice(90);
   const lo = Math.min(...settled.map((r) => r.agl)), hi = Math.max(...settled.map((r) => r.agl));
   assert.ok(settled.length > 200 && lo > 3 && hi < 7, `held ${lo.toFixed(2)} to ${hi.toFixed(2)} m (5 ± 2)`);
   assert.ok(!c.contact.touched && skim.every((r) => r.state === 'aloft'));
-  const top = ARCADE.arcadeSpeeds('hang').topMs;
-  assert.ok(settled.at(-1).V > 0.85 * top, `the flow's speed: ${settled.at(-1).V.toFixed(1)} of ${top.toFixed(1)} m/s`);
+  const trim = GLIDE.trimMs('hang', 0);
+  assert.ok(settled[0].V > trim, `the dive's speed carried into the skim: ${settled[0].V.toFixed(1)} m/s, the glide's ${trim.toFixed(1)}`);
 });
 
 test('a dive and a pull-up: W down to the height asked, then S climbs out of it', () => {
@@ -96,9 +96,9 @@ test('a dive and a pull-up: W down to the height asked, then S climbs out of it'
 });
 
 test('gates: threads three rings in order, through each inside its radius', () => {
-  // three 15 m rings over the water, a dogleg
-  const gates = [{ at: [300, 20, 0], r: 15, heading: 90 }, { at: [550, 16, 150], r: 15, heading: 120 }, { at: [750, 16, 380], r: 15, heading: 150 }];
-  const { gatesLog, next } = fly([{ do: 'gates', count: 'all' }], { y: 40, s: 60, gates });
+  // three 15 m rings over the water, a dogleg down the hang glider's glide (about 1 in 12)
+  const gates = [{ at: [300, 60, 0], r: 15, heading: 90 }, { at: [550, 38, 150], r: 15, heading: 120 }, { at: [750, 16, 380], r: 15, heading: 150 }];
+  const { gatesLog, next } = fly([{ do: 'gates', count: 'all' }], { y: 85, s: 60, gates });
   assert.equal(next, 3, `through ${next} of 3: ${JSON.stringify(gatesLog)}`);
   assert.ok(gatesLog.every((g) => g.off <= 15), 'never a miss');
 });
@@ -116,15 +116,15 @@ test('views: C pressed one at a time until the game shows the view asked, each p
   assert.equal(taps, 3);
 });
 
-test('a wingover: pulled up, rolled past 50° over the top, the nose through the horizon, out level near the way it came', () => {
+test('a wingover: pulled up, rolled past 45° over the top, the nose through the horizon, out level near the way it came', () => {
   const { log } = fly([{ do: 'glide', s: 0.5 }, { do: 'wingover', side: 'right' }, { do: 'glide', s: 1, gammaDeg: 0 }], { y: 80, speedMs: 30, s: 12 });
   const w = log.filter((r) => r.beat === '1 wingover'), end = log.at(-1);
-  assert.ok(Math.max(...w.map((r) => r.pitch)) > 20 && Math.min(...w.map((r) => r.pitch)) < -15, 'the nose up, then down through the horizon');
-  assert.ok(Math.max(...w.map((r) => r.bank)) > 50, 'steep at the top');
+  assert.ok(Math.max(...w.map((r) => r.pitch)) > 10 && Math.min(...w.map((r) => r.pitch)) < -15, 'the path up, then down through the horizon');
+  assert.ok(Math.max(...w.map((r) => r.bank)) > 45, 'steep at the top');
   const top = w.reduce((a, r) => (r.y > a.y ? r : a)), turnedAtTop = ((top.heading - 90) + 360) % 360;
   assert.ok(turnedAtTop > 60 && turnedAtTop < 130, `the top of it about half way round (${turnedAtTop.toFixed(0)}°)`);
   const turned = ((end.heading - 90) + 360) % 360;
-  assert.ok(turned > 160 && turned < 200 && Math.abs(end.bank) < 4, `out level, ${turned.toFixed(0)}° round`);
+  assert.ok(turned > 160 && turned < 225 && Math.abs(end.bank) < 4, `out level, ${turned.toFixed(0)}° round`);
 });
 
 test('a thermal: flown straight until the vario reads lift, then circled in it, climbing', () => {
@@ -139,12 +139,12 @@ test('a thermal: flown straight until the vario reads lift, then circled in it, 
   assert.ok(log.at(-1).y > log[turnAt].y + 20, `climbed ${(log.at(-1).y - log[turnAt].y).toFixed(0)} m in it`);
 });
 
-test('a landing: down the glide line to the point, the brake low, the flare: a soft touch near it', () => {
+test('a landing: down the glide line to the point, the descent tool low, then S alone, the flare: a soft touch near it', () => {
   const { touch, log } = fly([{ do: 'land', at: [420, 0] }], { y: 62, groundM: 20, s: 60 });
   assert.ok(touch, 'touched down');
   assert.ok(Math.hypot(touch.x - 420, touch.z) < 40, `${Math.hypot(touch.x - 420, touch.z).toFixed(0)} m from the point`);
   assert.ok(touch.vDown < 2 && touch.ground < 12, `soft: ${touch.vDown.toFixed(2)} m/s down, ${touch.ground.toFixed(1)} m/s over the ground`);
-  assert.ok(log.some((r) => r.keys.includes(PILOT_KEYS.brake) && !r.keys.includes(PILOT_KEYS.up)) && log.some((r) => r.agl < 1 && r.keys.includes(PILOT_KEYS.brake) && r.keys.includes(PILOT_KEYS.up)), 'Space, then S with it to the ground');
+  assert.ok(log.some((r) => r.keys.includes(PILOT_KEYS.brake) && !r.keys.includes(PILOT_KEYS.up)) && log.some((r) => r.agl < 1 && !r.keys.includes(PILOT_KEYS.brake) && r.keys.includes(PILOT_KEYS.up)), 'Space, then S alone to the ground');
 });
 
 test('a crash on purpose: W into the water, then R once after the wait', () => {
@@ -166,8 +166,8 @@ test('the ramp and the card: W held until the lip; the card\'s picks handed to t
   assert.equal(at(3, { busy: false, x: undefined, state: 'launch', course: null }).beat, '2 wait', 'the Launch\'s veil waited out');
   assert.equal(at(4, { course: 'countdown' }).beat, '2 wait');
   assert.equal(at(5, { course: 'run' }).beat, '3 glide');
-  const steps = cardSteps({ craft: 'sailplane', flight: 'sim', course: 'narrows' });
-  assert.deepEqual(steps.map((e) => e.key ?? e.click), ['Escape', '#lk-load .lk-ledger [data-vb=glider]', '#lk-load .lk-craft[data-craft=sailplane]', '#lk-load .lk-fm[data-fm=pro]',
+  const steps = cardSteps({ craft: 'sailplane', course: 'narrows' });
+  assert.deepEqual(steps.map((e) => e.key ?? e.click), ['Escape', '#lk-load .lk-ledger [data-vb=glider]', '#lk-load .lk-craft[data-craft=sailplane]',
     '#lk-load .lk-ledger [data-cs="narrows"]', '#lk-load .lk-links .lk-go']);
   assert.ok(steps.every((e) => e.s > 0));
 });

@@ -21,9 +21,7 @@
 //            run, a beach) a small engraved tick (f.ticks); the glider's air over it (sky(): ui/chart/flightLayer.js, the full chart's
 //            glider lens in small: its track, the lift, the fields and beaches, its launch, the glide's reach), the chart's sailor's marks
 //            and anchorages left out (drawMap's sea false)
-//     FLOW      the arcade's (row.flow): a thin amber arc just inside the speed arcs, from the scale's zero round as far as the flow is
-//               full (0..1: sim/glider/arcade.js, flying low over trees, rock or water); nothing while it is empty
-//   airReading(row, { iasMs, heightM, groundM, climbMs, bestM, wave, flow }, unit) → the instrument's reading (pure)
+//   airReading(row, { iasMs, heightM, groundM, climbMs, bestM, wave }, unit) → the instrument's reading (pure)
 //   aircraftSvg(row, unit) → the instrument's SVG; paintAircraft(el, R) writes a reading into it (only what changed)
 //   craftRow(craft, { stallMs, smoothMs, vneMs }) → the row airReading and aircraftSvg read (the face and the craft's indicated speeds)
 //   const D = mountFlightDials({ craft, speeds, unit, map, sky, doc })  D.show(on), D.paint({ x, z, heading, iasMs, heightM, groundM, climbMs, bestM, ticks, wave }, dt), D.el
@@ -41,17 +39,16 @@ export const SPEED_UNITS = Object.freeze({ kn: Object.freeze({ ms: KN, word: 'KN
 // variometer's end (m/s), the map's rim (m)
 export const AIRCRAFT = Object.freeze({
   hang: Object.freeze({ id: 'hang', mark: 'glider', scale: Object.freeze({ kn: Object.freeze({ max: 60, major: 10, minor: 2 }), kmh: Object.freeze({ max: 100, major: 20, minor: 5 }) }), varioMs: 5, mapM: 3000 }),
-  // the paraglider: 22 to 55 km/h fills the face (its trim near the top, the bar's end two thirds round); it stays low and local
-  para: Object.freeze({ id: 'para', mark: 'paraglider', scale: Object.freeze({ kn: Object.freeze({ max: 40, major: 10, minor: 2 }), kmh: Object.freeze({ max: 80, major: 20, minor: 5 }) }), varioMs: 5, mapM: 2000 }),
+  // the paraglider: 22 to 55 km/h over half the face (the bar's end past half), its spiral's 90 km/h near the top; it stays low and local
+  para: Object.freeze({ id: 'para', mark: 'paraglider', scale: Object.freeze({ kn: Object.freeze({ max: 50, major: 10, minor: 2 }), kmh: Object.freeze({ max: 100, major: 20, minor: 5 }) }), varioMs: 5, mapM: 2000 }),
   // the sailplane: 0 to 140 kn (260 km/h) holds its stall near 30 kn, its rough-air top near 80 and its Vne near 120; it goes far, so
   // the map reaches 8 km
   sailplane: Object.freeze({ id: 'sailplane', mark: 'sailplane', scale: Object.freeze({ kn: Object.freeze({ max: 140, major: 20, minor: 5 }), kmh: Object.freeze({ max: 260, major: 40, minor: 10 }) }), varioMs: 5, mapM: 8000 }),
 });
-// speeds: m/s indicated (stallMs: the lowest steady flight; smoothMs: the top of the normal range; vneMs: never exceed); scale: the face's
-// own scale (the arcade's, past the real wing's speeds), else the craft's; flow: the flow's thin arc on the face (the arcade's)
-export const craftRow = (craft, { stallMs, smoothMs, vneMs, scale = null, flow = false }) => Object.freeze({ ...AIRCRAFT[craft], ...(scale ? { scale } : {}), stallMs, smoothMs, vneMs, flow });
+// speeds: m/s indicated (stallMs: the lowest steady flight; smoothMs: the top of the normal range; vneMs: never exceed)
+export const craftRow = (craft, { stallMs, smoothMs, vneMs }) => Object.freeze({ ...AIRCRAFT[craft], stallMs, smoothMs, vneMs });
 // tail: the needle's tail (from the hub); climbY: the climb figures' baseline, their top clear of the tail at every angle
-export const DIAL = Object.freeze({ a0: -130, sweep: 260, arcR: 50.6, flowR: 47.6, tick0: 57.2, tickMin: 54, tickMaj: 52.2, labelR: 43.4, needleR: 52, tail: 6,
+export const DIAL = Object.freeze({ a0: -130, sweep: 260, arcR: 50.6, tick0: 57.2, tickMin: 54, tickMaj: 52.2, labelR: 43.4, needleR: 52, tail: 6,
   climbY: 82.6, vario: Object.freeze({ r: 27.5, half: 75 }), slowK: 1.07, liftMs: 0.2,   // slowK: the stall's lit margin (x the stall speed); liftMs: the climb that reads as lift
   // the height tape under the window, as wide as its inside: its y, the lake's x and the ceiling's; the best's tick from bestUp over it
   // to bestDown under it (4.3 units, 5.6 px on the 170 px dial, 2.6 thick: 3.4 px), between the window and the tape, so the height's
@@ -65,7 +62,7 @@ const arc = (a1, a2, r) => { const [x1, y1] = at(a1, r), [x2, y2] = at(a2, r); r
 const varioAng = (row, ms) => DIAL.vario.half * Math.max(-1, Math.min(1, ms / row.varioMs));
 
 const tapeX = (m, top) => +(DIAL.tape.x0 + (DIAL.tape.x1 - DIAL.tape.x0) * Math.min(1, Math.max(0, m / top))).toFixed(2);
-export function airReading(row, { iasMs = 0, heightM = 0, groundM = null, climbMs = 0, bestM = null, wave = false, flow = 0 } = {}, unit = 'kn') {
+export function airReading(row, { iasMs = 0, heightM = 0, groundM = null, climbMs = 0, bestM = null, wave = false } = {}, unit = 'kn') {
   const top = wave ? DIAL.tape.waveM : DIAL.tape.ceilM;
   const U = SPEED_UNITS[unit] ?? SPEED_UNITS.kn, s = row.scale[unit] ?? row.scale.kn, v = Math.max(0, iasMs) / U.ms;
   const band = iasMs > row.vneMs ? 'over' : iasMs > row.smoothMs ? 'caution' : iasMs > 0.5 && iasMs < row.stallMs * DIAL.slowK ? 'slow' : 'normal';
@@ -73,8 +70,7 @@ export function airReading(row, { iasMs = 0, heightM = 0, groundM = null, climbM
   const c1 = Math.round(c * 10) / 10;
   return { speed: Math.round(v), unit: U.word, angle: +angOf(s, v).toFixed(1), band,
     height: Math.round(h), agl: agl == null ? null : Math.round(agl), climb: c1, climbText: `${c1 > 0 ? '+' : c1 < 0 ? '−' : ''}${Math.abs(c1).toFixed(1)}`,
-    varioAngle: +varioAng(row, c).toFixed(1), lift: c >= DIAL.liftMs, tapeX: tapeX(h, top), bestX: Number.isFinite(bestM) ? tapeX(Math.max(h, bestM), top) : null,
-    flowAngle: row.flow ? +(DIAL.a0 + DIAL.sweep * Math.min(1, Math.max(0, Number.isFinite(flow) ? flow : 0))).toFixed(1) : null };
+    varioAngle: +varioAng(row, c).toFixed(1), lift: c >= DIAL.liftMs, tapeX: tapeX(h, top), bestX: Number.isFinite(bestM) ? tapeX(Math.max(h, bestM), top) : null };
 }
 
 export function aircraftSvg(row, unit = 'kn') {
@@ -91,7 +87,7 @@ export function aircraftSvg(row, unit = 'kn') {
 <circle class="face" cx="66" cy="66" r="60"/><circle class="ring" cx="66" cy="66" r="63.9"/>
 <path class="st1" d="${fine}"/><path class="st5" d="${heavy}"/>${nums}
 <path class="ab ok" d="${arc(A(row.stallMs), A(row.smoothMs), DIAL.arcR)}"/><path class="ab cau" d="${arc(A(row.smoothMs), A(row.vneMs), DIAL.arcR)}"/><path class="ab slow" d="${arc(A(row.stallMs), A(row.stallMs * DIAL.slowK), DIAL.arcR)}"/>
-<path class="vne" d="M${nx0} ${ny0}L${nx1} ${ny1}"/>${row.flow ? '<path class="fl" d=""/>' : ''}
+<path class="vne" d="M${nx0} ${ny0}L${nx1} ${ny1}"/>
 <path class="vk" d="${arc(-V.half, V.half, V.r)}"/><path class="vt" d="${vt}"/>${[[-1, '−'], [1, '+']].map(([k, w]) => { const [x, y] = at(k * (V.half + 9), V.r); return `<text class="vs" x="${x}" y="${(y + 3).toFixed(2)}">${w}</text>`; }).join('')}<path class="vb" d=""/><g class="vp" transform="rotate(0 66 66)"><path d="M66 ${66 - V.r + 0.8}l-4 -7.4h8Z"/></g>
 <text class="u" x="66" y="55.4">${U.word}</text>
 <text class="vr" x="66" y="${DIAL.climbY}"><tspan class="vv">0.0</tspan><tspan class="vu" dx="1.4">m/s</tspan></text>
@@ -108,7 +104,6 @@ export function paintAircraft(el, R) {
   set(q('.nd'), 'transform', `rotate(${R.angle} 66 66)`);
   set(q('.vp'), 'transform', `rotate(${R.varioAngle} 66 66)`);
   set(q('.vb'), 'd', R.varioAngle >= 0 ? arc(0, R.varioAngle, DIAL.vario.r) : arc(R.varioAngle, 0, DIAL.vario.r));
-  if (R.flowAngle != null) set(q('.fl'), 'd', arc(DIAL.a0, R.flowAngle, DIAL.flowR));
   txt(q('.vv'), R.climbText); txt(q('.hv'), String(R.height)); txt(q('.ag'), R.agl == null ? '' : `${R.agl} m AGL`);
   const Y = DIAL.tape.y;
   set(q('.tn'), 'd', `M${R.tapeX} ${Y + 0.9}l-1.5 2.4h3Z`);
@@ -137,7 +132,6 @@ const CSS = `${dialSpotCss({ scope: '#lk-fly', left: '.fd-map', right: '.fd-air'
 #lk-fly .fd-air .cau{stroke:rgb(var(--lk-cream) / .82);stroke-dasharray:2.2 1.6}
 #lk-fly .fd-air .slow{stroke:none}
 #lk-fly .fd-air .vne{fill:none;stroke:rgb(var(--lk-cream));stroke-width:3;stroke-linecap:butt}
-#lk-fly .fd-air .fl{fill:none;stroke:rgb(var(--lk-amber,240 172 64));stroke-width:1.3;stroke-linecap:round}
 #lk-fly .fd-air[data-band=caution] .cau,#lk-fly .fd-air[data-band=over] .cau{stroke:rgb(var(--lk-amber,240 172 64))}
 #lk-fly .fd-air[data-band=over] .vne{stroke:rgb(var(--lk-amber,240 172 64))}
 #lk-fly .fd-air[data-band=slow] .slow{stroke:rgb(var(--lk-amber,240 172 64))}

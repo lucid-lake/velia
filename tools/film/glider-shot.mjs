@@ -9,7 +9,7 @@
 //     "url": { "birth": "fannette", "hour": 6.5, "wind": 2, "seed": 1, … },   the page (a start by its birth; the hour is the take's light,
 //                                                a course's too: its wind and lift stay the course's own)
 //     "settings": { "launchRun": false },      settings seeded before the load, over a welcomed player's (the first run and winch play in full when unset)
-//     "craft": "hang" | "para" | "sailplane", "flight": "arcade" | "sim", "course": "narrows" | … | null,
+//     "craft": "hang" | "para" | "sailplane", "course": "narrows" | … | null,
 //                                               clicked on the menu card: a Launch reads the card, not the settings
 //     "start": "stand" | "aloft" | "winch" | "course" | "ready",   what the take waits for after the Launch (a course: its countdown;
 //                                               ready: standing, lined up or aloft, for a take that places its craft)
@@ -28,9 +28,6 @@
 //     "camera": { "kind": "tripod" | "flyby" | "track" | "orbit" | "chase" | "ship", … },   a film camera (gliderCam.mjs); none: the game's view
 //     "cameras": { "tail": { "kind": … }, "shore": { … } },   one flight, many cameras: the runner's --camera <name> shoots the take
 //                                               from that one (glider-cams.mjs: each in turn, the flights checked to be one)
-//     "lowPass": 2,                             an arcade craft left alone holds its feet (a sailplane: its wheel) that many m over
-//                                               the lake, at its top speed (the game's guard lifts it to 12 m, and a held W only
-//                                               dives; under about 1 m the feet drag and slow it)
 //     "clean": true | false | { "keep": ["hud", "card", "word"] },   the clean frame: no top bar, dials, banners or tips
 //     "marks": false,                           a course flown without its world marks (the gates, the banners, the target's rings)
 //     "inputs": [ { "t": 0.4, "run": true }, { "t": 1, "hold": ["KeyW"] }, { "t": 2, "auto": true }, { "t": 3, "key": "r" },
@@ -70,12 +67,11 @@ export function frameSize(shot, height = null) {
 }
 
 // A "card" manoeuvre's hands (pilot.mjs), as a player's: Esc opens the menu card over the flight, then the mouse goes to the Glider
-// page, the craft, Arcade or Sim, the course's tile and Launch, one click at a time. → [{ key } | { click: <css selector> }], each
+// page, the craft, the course's tile and Launch, one click at a time. → [{ key } | { click: <css selector> }], each
 // with s: the seconds it is given before the next (the card's own motion)
 export function cardSteps(m) {
   const steps = [{ key: 'Escape', s: 1.2 }, { click: '#lk-load .lk-ledger [data-vb=glider]', s: 0.7 }];
   if (m.craft) steps.push({ click: `#lk-load .lk-craft[data-craft=${m.craft}]`, s: 0.6 });
-  if (m.flight) steps.push({ click: `#lk-load .lk-fm[data-fm=${m.flight === 'sim' ? 'pro' : 'arcade'}]`, s: 0.6 });
   if (m.course) steps.push({ click: `#lk-load .lk-ledger [data-cs="${m.course}"]`, s: 0.7 });
   if (m.launch !== false) steps.push({ click: '#lk-load .lk-links .lk-go', s: 0.4 });
   return steps;

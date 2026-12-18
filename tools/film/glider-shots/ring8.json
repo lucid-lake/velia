@@ -12,7 +12,6 @@
     "seed": 1
   },
   "craft": "hang",
-  "flight": "arcade",
   "course": "narrows",
   "start": "course",
   "clean": {

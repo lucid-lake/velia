@@ -134,7 +134,6 @@ export const GLIDER = {
           winchedOnce: () => pageSettings().get('launchWinch'), setWinched: (v) => pageSettings().set('launchWinch', !!v),   // the winch launch seen once
           // the airfield's gliding club, its winch truck at the runway's far end for a winch launch (render/airfieldParts.js), drawn with the landmarks
           airfield: (line, winch) => airfieldOn(g, c, line, winch),
-          pro: () => c.feature('pro').on && proWanted(c.flags, pageSettings()),   // PRO (?pro, else Setup's proMode; no phone has it): the real polar, else the arcade
           farCourse: (k) => !!c.farMove?.(k.birth),
           // a course flown on the level loaded has its start ring in free flight (none in a fixed air scene's view)
           courseHere: (k) => !c.flags.airscene && levelKeyOfBirth(CURRENT_WATERS, k.birth) === c.levelKey,

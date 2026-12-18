@@ -3,10 +3,13 @@
 // a dive gains speed until its drag balances it, a pull spends it, a turn costs height.
 // Pure (no DOM, no clock, no randomness): numbers in, numbers out; tick() and stepFrame() allocate nothing.
 //   const c = createCraft(polarOrId, { p, heading, speedMs, w, gw? })   flight.js's craft on this module's derived row (GLIDE[id])
-//   stepFrame(c, ctl, air, groundY, 1 / 60)      one 1/60 s tick through flight.js stepFrame
-//   poseOf(c, out), lerpPose(a, b, alpha, out)   flight.js's pose plus brake (0..1) and flow (always 0)
+//   stepFrame(c, ctl, air, groundY, 1 / 60, surfaceY?)   one 1/60 s tick through flight.js stepFrame (surfaceY(x, z): the crowns, the
+//                                               ground or the lake, the ground guard's reading; groundY without)
+//   trimMs(polar, y)                            the craft's hands-off speed at height y (m/s true): every launch, respawn and retry flies off at it
+//   poseOf(c, out), lerpPose(a, b, alpha, out)   flight.js's pose plus brake (0..1: the descent tool out)
 //   airspeed, indicated, energy, teVario         flight.js's
 //   GLIDE[id]                                   the assists' row per craft (degrees, s, the brake's added drag coefficient)
+//   DESCENT[id]                                 the word for the craft's descent tool on Space (airbrakes, a drogue, big ears)
 // ctl: { pitch −1..1 (+1 the dive's path angle, −1 a zoom's, 0 the hands-off glide that holds the craft's trim speed), roll −1..1 (a
 // bank angle up to bankDeg; let go and the wing levels), brake 0..1 (the craft's descent tool: added drag dCd), flare 0..1 or a boolean,
 // dragCd 0..1 (the skim's spray) }; non-finite reads as 0.
@@ -18,26 +21,30 @@
 //   to spiralPathDeg;
 // - under slowK × the stall speed the commanded climb fades out, so a held pull ends in a nose-down mush;
 // - the bank: the stick's share of bankDeg at rollDegS; full roll and full nose down held spiralS open it to spiralDeg (the spiral dive);
-// - near the ground, hands off (under guardS seconds of the sink to the ground or guardM over it): the wing levels and the path eases to
-//   a gentle sink, then flight.js's flare holds it off: a hands-off wing lands instead of flying in. It spends the craft's own speed.
+// - near the ground, hands off or a flare asked (under guardS seconds of the sink to the ground or guardM over it): the wing levels and
+//   the path eases to a gentle sink, then flight.js's flare from 0.9 m holds it off: a hands-off wing lands instead of flying in, and a
+//   flare asked early never balloons and drops. It spends the craft's own speed.
 import * as F from './flight.js';
 import { POLARS, G, steadyGlide, RHO0 } from './polars.js';
 import { clamp, clamp01 } from '../../../src/sim/core/math.js';
 
-const DEG = Math.PI / 180;
+const DEG = Math.PI / 180, BANK_S = 0.25;   // the bank follows its command with this time constant, up to the craft's roll rate
 const row = (o) => Object.freeze({ zoomDeg: 15, clCap: 0.9, slowK: 1.15, pathS: 0.6, holdK: 0.6, spiralS: 1.5, guardS: 2.5, guardM: 6, sinkMs: 1, ...o });
 export const GLIDE = Object.freeze({
-  para: row({ diveDeg: 30, spiralPathDeg: 50, topK: Infinity, bankDeg: 45, spiralDeg: 70, rollDegS: 45, dCd: 0.12, clMin: 0.372, nMax: 4 }),
+  para: row({ diveDeg: 30, spiralPathDeg: 50, topK: Infinity, bankDeg: 45, spiralDeg: 70, rollDegS: 40, dCd: 0.22, clMin: 0.372, nMax: 4 }),
   hang: row({ diveDeg: 40, spiralPathDeg: 45, topK: 1.25, bankDeg: 50, spiralDeg: 65, rollDegS: 45, dCd: 0.18, clMin: 0.10, nMax: 3 }),
   sailplane: row({ diveDeg: 45, spiralPathDeg: 45, topK: 0.95, bankDeg: 60, spiralDeg: 60, rollDegS: 35, dCd: 0.13, clMin: 0.08, nMax: 4.5 }),
 });
+
+export const DESCENT = Object.freeze({ para: 'big ears', hang: 'drogue', sailplane: 'airbrakes' });
+export const trimMs = (polar, y) => { const P = POLARS[polar.id ?? polar]; return steadyGlide(P, P.clTrim, F.rho(y)).speedMs; };
 
 const fin = (v) => (Number.isFinite(v) ? v : 0);
 // flight.js's row for the assists: the CL range opened to clMin, no CL damper (the path assist damps), quick roll to the spiral's cap
 function derive(P, A) {
   return Object.freeze({
     ...P, clFast: Math.min(P.clFast, A.clMin), kV: 0, tauCl: 0.25, nMax: A.nMax, bankMaxRad: A.spiralDeg * DEG,
-    roll: Object.freeze({ ...P.roll, rateMax: A.rollDegS * DEG, tau: 0.25, k: 2 }),
+    roll: Object.freeze({ ...P.roll, rateMax: A.rollDegS * DEG, tau: 0.05, k: 6 }),
   });
 }
 
@@ -47,7 +54,7 @@ export function createCraft(polarOrId, at) {
   if (!A) throw new Error(`no glide craft ${base?.id ?? polarOrId}`);
   const P = derive(base, A), c = F.createCraft(P, at);
   const trim = steadyGlide(base, base.clTrim, RHO0);
-  c.base = base; c.assist = A; c.brake = 0; c.flow = 0; c.spiralT = 0;
+  c.base = base; c.assist = A; c.brake = 0; c.spiralT = 0;
   c.trimMs = trim.speedMs; c.trimGamma = -Math.atan(1 / trim.glide);
   c.topMs = (base.vneIasMs ?? base.vneMs) * A.topK;
   c.stallMs = Math.sqrt((2 * base.massKg * G) / (RHO0 * base.areaM2 * base.clMax));
@@ -61,22 +68,23 @@ function pitchFor(P, cl) {
   return -clamp((cl - P.clTrim) / (P.clSlow - P.clTrim), 0, 1);
 }
 
-function assist(c, ctl, groundY, dt) {
+function assist(c, ctl, surfaceY, dt) {
   const A = c.assist, P = c.polar, out = c.ctl;
   const pitch = clamp(fin(ctl?.pitch), -1, 1), roll = clamp(fin(ctl?.roll), -1, 1), brk = clamp01(fin(ctl?.brake));
   c.brake += (brk - c.brake) * Math.min(1, dt / 0.2);
   const V = F.airspeed(c), vi = F.indicated(c), gamma = Math.asin(clamp(c.v.y / Math.max(V, 1e-6), -1, 1));
-  const gY = groundY(c.p.x, c.p.z), hAgl = c.p.y - P.footM - (Number.isFinite(gY) ? gY : -Infinity);
-  const handsOff = pitch === 0 && roll === 0 && brk === 0;
+  const gY = surfaceY(c.p.x, c.p.z), hAgl = c.p.y - P.footM - (Number.isFinite(gY) ? gY : -Infinity);
+  const flareAsk = ctl?.flare === true ? 1 : clamp01(fin(ctl?.flare));
+  const handsOff = pitch === 0 && Math.abs(roll) < 0.05;   // the descent tool may stay out: the guard lands it too
   const sink = Math.max(0.5, -(c.v.y + c.w.y));
-  const near = handsOff && !c.ground && (hAgl < A.guardM || hAgl / sink < A.guardS);
+  const near = (handsOff || flareAsk > 0) && !c.ground && (hAgl < A.guardM || hAgl / sink < A.guardS);
   // the spiral: full roll and full nose down held spiralS
   c.spiralT = pitch > 0.8 && Math.abs(roll) > 0.8 ? c.spiralT + dt : 0;
   const spiral = clamp01((c.spiralT - A.spiralS) / 1.5);
   // the path asked for
   let gCmd;
   if (near) gCmd = -Math.asin(Math.min(1, A.sinkMs / Math.max(V, 1)));
-  else if (pitch === 0) gCmd = c.trimGamma + A.holdK * (vi - c.trimMs) / c.trimMs;
+  else if (pitch === 0) gCmd = c.trimGamma + A.holdK * (1 + 8 * c.brake) * (vi - c.trimMs) / c.trimMs;   // the tool out: the speed held firmer, the path steeper
   else {
     const dive = -(A.diveDeg + (A.spiralPathDeg - A.diveDeg) * spiral) * DEG;
     gCmd = pitch > 0 ? c.trimGamma + pitch * (dive - c.trimGamma) : c.trimGamma - pitch * (A.zoomDeg * DEG - c.trimGamma);
@@ -85,11 +93,11 @@ function assist(c, ctl, groundY, dt) {
   const over = (vi - 0.9 * c.topMs) / (0.1 * c.topMs);
   if (over > 0) gCmd = Math.max(gCmd, gCmd + (c.trimGamma - gCmd) * Math.min(3, 2 * over));
   const slow = clamp01((A.slowK * c.stallMs - vi) / (0.15 * c.stallMs));
-  if (slow > 0) gCmd = Math.min(gCmd, gCmd + (c.trimGamma - 3 * DEG - gCmd) * slow);
+  if (slow > 0 && !near) gCmd = Math.min(gCmd, gCmd + (c.trimGamma - 3 * DEG - gCmd) * slow);   // near the ground the flare owns the slow end
   // the bank asked for: the stick's share, the spiral's, or level
   const want = near ? 0 : roll * (A.bankDeg + (A.spiralDeg - A.bankDeg) * spiral) * DEG;
   const rate = A.rollDegS * DEG;
-  let r = (want - c.bank) / (0.3 * rate);
+  let r = (want - c.bank) / (BANK_S * rate);
   r = clamp(r, -1, 1);
   if (r === 0) r = c.bank > 0 ? -1e-6 : 1e-6;
   out.roll = r;
@@ -98,14 +106,13 @@ function assist(c, ctl, groundY, dt) {
   const L = (P.massKg * (G * Math.cos(gamma) + (V * (gCmd - gamma)) / A.pathS)) / cb;
   const cl = clamp(L / Math.max(q * P.areaM2, 1e-6), Math.min(A.clMin, P.clFast), A.clCap * P.clMax);
   out.pitch = pitchFor(P, cl);
-  out.flare = ctl?.flare === true ? 1 : clamp01(fin(ctl?.flare));
-  if (near && hAgl < 2) out.flare = 1;
+  out.flare = near ? 1 - clamp01((hAgl - 0.2) / 0.7) : flareAsk;   // near the ground the flare from 0.9 m, full at 0.2 m
   out.dragCd = clamp(c.brake * A.dCd + fin(ctl?.dragCd), 0, 1);
   return out;
 }
 
-export function stepFrame(c, ctl, air, groundY, dt) {
-  const k = assist(c, ctl, groundY, dt);
+export function stepFrame(c, ctl, air, groundY, dt, surfaceY = groundY) {
+  const k = assist(c, ctl, surfaceY, dt);
   F.stepFrame(c, k, air, groundY, dt);
   return c;
 }
@@ -114,13 +121,13 @@ export const airspeed = F.airspeed, indicated = F.indicated, energy = F.energy, 
 
 export function poseOf(c, out) {
   F.poseOf(c, out);
-  out.brake = c.brake; out.flow = 0;
+  out.brake = c.brake;
   return out;
 }
 
 export function lerpPose(a, b, alpha, out) {
   F.lerpPose(a, b, alpha, out);
   const t = clamp01(alpha);
-  out.brake = (a.brake ?? 0) + ((b.brake ?? 0) - (a.brake ?? 0)) * t; out.flow = 0;
+  out.brake = (a.brake ?? 0) + ((b.brake ?? 0) - (a.brake ?? 0)) * t;
   return out;
 }

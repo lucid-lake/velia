@@ -10,11 +10,12 @@ import { WindField } from '../../src/sim/wind.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
 import { gliderSitesOf } from '../sim/regions.js';
 import { HILL, hillNear, rampFor, runAt, releaseOf, clearingOf } from '../sim/hillLaunch.js';
-import * as ARCADE from '../sim/glider/arcade.js';
+import * as GLIDE from '../sim/glider/glide.js';
+import { POLARS } from '../sim/glider/polars.js';
 
 const SITES = gliderSitesOf(CURRENT_WATERS), DEG = Math.PI / 180, TREE_M = 35, CLEAR_M = 15;
 const hill = SITES.hills.find((h) => h.id === 'emerald-launch');
-const STILL = Object.freeze({ wx: 0, wy: 0, wz: 0, dw: 0, dg: 0, gw: 0, gx: 0, gz: 0, near: Infinity });
+const STILL = Object.freeze({ wx: 0, wy: 0, wz: 0, dw: 0, dg: 0, gw: 0, gx: 0, gz: 0 });
 const ground = (x, z) => Math.max(0, heightAt(x, z));
 const segDist = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], u = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(p[0] - a[0] - dx * u, p[1] - a[1] - dz * u); };
 
@@ -57,11 +58,11 @@ test('the run: three seconds down the deck from a stand, faster all the way, to 
 
 test('from each ramp\'s lip each craft flies away hands off, never touching, and clears the trees by 15 m past the cleared slot', () => {
   for (const r of hill.ramps) for (const id of ['hang', 'para']) {
-    const lip = releaseOf(r, heightAt), c = ARCADE.createCraft(id, { p: { ...lip.feet, y: lip.feet.y + ARCADE.createCraft(id, { p: { x: 0, y: 0, z: 0 }, heading: 0, speedMs: 10 }).polar.footM }, heading: lip.heading, speedMs: ARCADE.arcadeSpeeds(id).cruiseMs, w: { x: 0, y: 0, z: 0 } });
+    const lip = releaseOf(r, heightAt), c = GLIDE.createCraft(id, { p: { ...lip.feet, y: lip.feet.y + POLARS[id].footM }, heading: lip.heading, speedMs: GLIDE.trimMs(id, lip.feet.y), w: { x: 0, y: 0, z: 0 } });
     const slot = clearingOf(r);
     let worst = Infinity;
     for (let i = 0; i < 60 * 30 && heightAt(c.p.x, c.p.z) >= 0; i++) {
-      ARCADE.stepFrame(c, { pitch: 0, roll: 0 }, STILL, ground, 1 / 60);
+      GLIDE.stepFrame(c, { pitch: 0, roll: 0 }, STILL, ground, 1 / 60);
       assert.ok(!c.contact.touched && !c.ground, `${r.id} ${id}: touched at ${i / 60} s`);
       const feet = c.p.y - c.polar.footM;
       if (segDist([c.p.x, c.p.z], slot.a, slot.b) > slot.r) worst = Math.min(worst, feet - (ground(c.p.x, c.p.z) + TREE_M));

@@ -7,7 +7,6 @@
   "size": [1920, 1080],
   "url": { "birth": "ski-run", "hour": 20.58, "cloudcov": 0.3, "seed": 1 },
   "craft": "sailplane",
-  "flight": "arcade",
   "start": "ready",
   "pin": 30,
   "place": { "x": 8000, "z": -1500, "agl": 13, "headingDeg": 300 },

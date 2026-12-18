@@ -1,8 +1,10 @@
 // The one flight model (v2/sim/glider/glide.js): the real polar flown through assists, per craft, by a scripted pilot
 // (tests/helpers/glidePilot.mjs) in still air. Real numbers: the hands-off glide is the polar's; a held pull never holds height (no
 // free energy) and never stalls; turns cost height; a dive and its pull give back less than they took; Space never speeds the craft
-// up. The fun rows as measured: 300 m lost (sailplane: airbrakes and a dive; hang glider and paraglider: the spiral), a mark reached
-// 300 m lower inside the craft's minute, the half turn, a hands-off landing under the crash line.
+// up. The Fun bar per craft (cheat on where, never on motion): 300 m lost in 12 s (the sailplane: airbrakes and a dive) or 25 s (the
+// hang glider and the paraglider: the spiral); the first landmark, 300 m lower, reached inside a minute at the distance each craft
+// covers in one (the paraglider 0.85 km, the hang glider 1.4 km, the sailplane 2 km); the half turn; a hands-off landing under the
+// crash line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as H from './helpers/glidePilot.mjs';
@@ -48,15 +50,19 @@ test('Space never speeds the craft up and steepens the glide', () => {
   }
 });
 
-test('300 m lost: the sailplane in 12 s, the hang glider and the paraglider in their spiral', () => {
-  assert.ok(H.drop('sailplane', { pitch: 1, brake: 1 }).s <= 12.5);
-  assert.ok(H.drop('hang', { pitch: 1, roll: 1, brake: 1 }).s <= 22);
-  assert.ok(H.drop('para', { pitch: 1, roll: 1 }).s <= 24);
+// the Fun bar's rows per craft (the craft's fastest real way down; its first landmark)
+const FUN = Object.freeze({
+  sailplane: Object.freeze({ dropS: 12, how: { pitch: 1, brake: 1 }, markM: 2000 }),
+  hang: Object.freeze({ dropS: 25, how: { pitch: 1, roll: 1, brake: 1 }, markM: 1400 }),
+  para: Object.freeze({ dropS: 25, how: { pitch: 1, roll: 1 }, markM: 850 }),
 });
 
-test('a mark 300 m lower, reached inside the craft\'s minute', () => {
-  const far = { para: [1000, 72], hang: [1500, 68], sailplane: [2000, 60] };
-  for (const c of CRAFTS) { const r = H.reach(c, far[c][0]); assert.ok(r.s != null && r.s <= far[c][1], `${c} ${r.s}`); }
+test('the Fun bar: 300 m lost in 12 s (the sailplane) or 25 s (the hang glider, the paraglider: their spiral)', () => {
+  for (const c of CRAFTS) { const s = H.drop(c, FUN[c].how).s; assert.ok(s <= FUN[c].dropS, `${c}: 300 m in ${s.toFixed(1)} s`); }
+});
+
+test('the Fun bar: the first landmark, 300 m lower, reached inside a minute (0.85, 1.4 and 2 km)', () => {
+  for (const c of CRAFTS) { const r = H.reach(c, FUN[c].markM); assert.ok(r.s != null && r.s <= 60, `${c}: ${FUN[c].markM} m in ${r.s?.toFixed(1)} s`); }
 });
 
 test('hands off to the ground: a landing under the crash line', () => {

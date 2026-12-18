@@ -27,9 +27,9 @@
 // with the ground's far view behind, not on the ground, and a pass low over the pines or the water rides close behind the wing; its
 // line of sight to the wing and its own clearance read the crowns too. The low pass's lens: under 60 m over the surface (full under
 // 30 m) the chase's lens widens by lowFov (50° to 56°) as the airspeed runs from 1.25 to 1.75 of the craft's trim speed (the hang
-// glider's 15 to 21 m/s), eased with τ 0.8 s; under Reduce Motion it stays at its own. The arcade's speed lens (pose.vTop: its top
-// speed, over vTrim its cruise): the rig's own lens at cruise, widened by speedFov at the top, at any height, eased the same (the
-// cruise's frame and its cost are PRO's); under Reduce Motion it holds the rig's own.
+// glider's 15 to 21 m/s), eased with τ 0.8 s; under Reduce Motion it stays at its own. The dive's speed lens (pose.vTop: the
+// craft's top speed, over vTrim its trim): the rig's own lens at trim, widened by speedFov at the top, at any height, eased the same;
+// under Reduce Motion it holds the rig's own.
 // placeCamera runs before the player's step, so the pose is last frame's: it is carried forward by this frame's dt (v · dt and the
 // turn's rate), which keeps a 30 fps screen free of judder and every frame rate on one path.
 import { createLowPass } from './ease.js';

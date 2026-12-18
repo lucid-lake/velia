@@ -1,9 +1,9 @@
-// The film pilot: flies a glider take with the player's own keys (A/D bank, W/S dive and climb, Space the Arcade's brake, C the next
+// The film pilot: flies a glider take with the player's own keys (A/D bank, W/S dive and climb, Space the descent tool, C the next
 // view, R try again: v2/ui/keyMap.js KEY_GLIDER), closed loop on the craft's state each frame, so the game flies from key presses
 // exactly as a person's hands would fly it. Pure (no browser, no clock, no randomness): the runner (glider.mjs, a shot's "pilot")
 // reads the state, asks step() which keys are down and presses or lets go of the real keys with Playwright before the frame is
-// stepped; v2/tests/film-pilot.test.mjs flies it on the real arcade model.
-//   const P = createPilot(plan, { flight: 'arcade' | 'pro', gates })   plan: [ manoeuvre, … ] flown in order (below); gates: a ring
+// stepped; v2/tests/film-pilot.test.mjs flies it on the real model (v2/sim/glider/glide.js).
+//   const P = createPilot(plan, { craft, gates })   plan: [ manoeuvre, … ] flown in order (below); gates: a ring
 //     course's gates ([{ at: [x, y, z], r, heading }], sim/flightCourses.js), for "gates"
 //   P.step(s) → { hold: [codes], tap: [codes], card, beat, done }   once a frame, before it is stepped; s the state read after the last one:
 //     { t (s), dt (s), x, y, z (m, y over the lake), heading, bank, pitch (deg; heading 0 north, clockwise; bank + right), V (airspeed m/s),
@@ -18,27 +18,27 @@
 //   sturns   { bankDeg: 40, turnDeg: 70, count: 4, first: "left", agl? }           carves one way then the other
 //   wingover { side, bankDeg: 58, turnDeg: 180 }                              pulled up, rolled steep at the top, the nose falling through the turn, out level the other way
 //   dive     { toAgl: 15, pullDeg: 20, pullS: 1.5 }                          W down to the height (leading the pull by the sink), then pulled up
-//   skim     { agl: 5, s: 4, headingDeg? }                                    the height held over the water or the crowns (3 to 8 m), flow at full speed
+//   skim     { agl: 5, s: 4, headingDeg? }                                    the height held over the water or the crowns (3 to 8 m)
 //   climb    { gammaDeg: 15, s: 1.5 }                                         a pull-up held
 //   glide    { s: 2, bankDeg: 0, agl? }                                       hands steady (a bank held, or a height)
 //   turnTo   { headingDeg, bankDeg: 40 }                                      a coordinated turn onto a heading
 //   thermal  { s: 20, bankDeg: 35, maxDeg: 50, findS: 20, liftMs: 0.5 }       flown straight until the vario reads lift and on to its best, then circled, tighter as it weakens
 //   gates    { count: n | all, low: 0.45, leadS: 4 }                          the course's gates in order: aimed at a point on each one's axis leadS s
 //                                                                             of flight ahead of the craft's place along it (0: straight at the gate), then through
-//   land     { at: [x, z], brakeM: 8, flareM: 2.5 }                           down a glide line to the point, the brake under brakeM, S to flare
+//   land     { at: [x, z], brakeM: 8, flareM: 2.5 }                           down a glide line to the point, the descent tool under brakeM, then S alone to flare
 //   crash    { agl: 0, afterS: 1.2 }                                          a steep dive into the surface on purpose, then R after afterS
 //   run      {}                                                               W held on the ramp until the pilot flies off its lip
 //   wait     { s, until: "aloft" | "countdown" | "run" }                      hands off (the game's own hands-off glide): s seconds, or until the flight
 //                                                                             (a Launch's veil gone) or the course says so (s then the longest wait)
-//   card     { craft, flight, course, launch: true }                          the menu card opened (Esc) and clicked through by the runner's mouse: the
-//                                                                             Glider page, the craft, Arcade or Sim, the course's row, Launch
-// Arcade (flight 'arcade'): A/D command the bank (60° full), W/S the path (35° down, 25° up), hands off the glide; the keys ease
-// (v2/sim/gliderInput.js: a held key leans its axis toward a target that grows with the hold, through a spring), so the pilot keeps
-// its own copy of the keys' state and holds each frame the key whose preview over the next lookS seconds comes nearest the command
-// it wants (a thumb feathering a key). Sim (flight 'pro'): A/D the roll rate (the bank held by feedback), W/S the speed; heights are
-// flown through the bank and the speed only.
+//   card     { craft, course, launch: true }                                  the menu card opened (Esc) and clicked through by the runner's mouse: the
+//                                                                             Glider page, the craft, the course's row, Launch
+// A/D command the bank (the craft's bankDeg full: glide.js GLIDE), W/S the path (its diveDeg down, its zoomDeg up), hands off the
+// glide; the keys ease (v2/sim/gliderInput.js: a held key leans its axis toward a target that grows with the hold, through a spring),
+// so the pilot keeps its own copy of the keys' state and holds each frame the key whose preview over the next lookS seconds comes
+// nearest the command it wants (a thumb feathering a key).
 import { keyAxis, stepKeyAxis, KEY_FEEL } from '../../v2/sim/gliderInput.js';
-import { ARC } from '../../v2/sim/glider/arcade.js';
+import { GLIDE } from '../../v2/sim/glider/glide.js';
+import { POLARS, steadyGlide } from '../../v2/sim/glider/polars.js';
 
 const DEG = Math.PI / 180;
 export const PILOT_KEYS = Object.freeze({ left: 'KeyA', right: 'KeyD', down: 'KeyW', up: 'KeyS', brake: 'Space', view: 'KeyC', again: 'KeyR' });
@@ -47,9 +47,10 @@ export const PILOT = Object.freeze({
   hTauS: 0.75,          // a height held: the climb asked is the height's error over this
   climbK: 0.35,         // and the climb's own error damps it (s)
   bankTol: 3,           // ° a bank counts as reached
-  skimMin: 3.2, skimMax: 8,  // a skim's height bounds (the arcade flares S under ARC.flareBelowM)
+  skimMin: 3.2, skimMax: 8,  // a skim's height bounds (S under flareM is the flare)
+  flareM: 3,            // the game's: a held S under this over the surface is the flare (v2/living/gliderPlayer.js PLAY.flareBelowM)
   landShortK: 4.5,      // a landing's brake comes on this many times its height short of the point
-  diveLead: 0.25,       // s of the sink a dive's pull-up is led by (the keys' ramp and the path's lag)
+  diveLead: 0.6,        // s of the sink a dive's pull-up is led by (the keys' ramp and the path's lag)
   gateLeadS: 4, gateLastM: 45,   // a gate's aim: a point on its axis this many s of flight ahead of the craft's own place along it, never past the gate
   headK: 1.6,           // bank (°) per ° of heading error, toward a point
   lookS: 0.2,           // s a key's hold is previewed before it is chosen
@@ -59,8 +60,8 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const bearing = (x, z, tx, tz) => Math.atan2(tx - x, -(tz - z)) / DEG;   // heading 0 north (−z), clockwise
 
 // the key (+1, 0, −1) whose hold over the next PILOT.lookS seconds brings the axis a (v2/sim/gliderInput.js keyAxis, feel row f)
-// nearest u; ties to the gentler (0). live: the command never rests on 0 (hands off, the game's guard takes the path: 12 m over
-// water): 0 is not chosen once its preview has settled there, unless u lies past LIVE_CROSS on the other side
+// nearest u; ties to the gentler (0). live: the command never rests on 0 (hands off, the game's own glide and its ground guard take
+// the path): 0 is not chosen once its preview has settled there, unless u lies past LIVE_CROSS on the other side
 const LIVE_CROSS = 0.06, probe = keyAxis();
 export function feather(a, u, dt, f, live = false) {
   let best = null, bd = Infinity;
@@ -73,17 +74,19 @@ export function feather(a, u, dt, f, live = false) {
   }
   return best ?? (u < 0 ? -1 : 1);
 }
-// the Arcade's path command for a path angle (deg): the inverse of v2/sim/glider/arcade.js's stick → path (0: the hands-off glide)
-export function pitchFor(gammaDeg, glideDeg) {
-  const gl = -glideDeg;
-  return gammaDeg <= gl ? clamp((gl - gammaDeg) / (ARC.downDeg + gl), 0, 1) : -clamp((gammaDeg - gl) / (ARC.upDeg - gl), 0, 1);
+// the craft's hands-off glide angle (deg, down positive) at Tahoe's density
+export const glideDegOf = (craft) => { const P = POLARS[craft] ?? POLARS.hang; return Math.atan(1 / steadyGlide(P, P.clTrim, 1.0).glide) / DEG; };
+// the path command for a path angle (deg): the inverse of glide.js's stick → path (0: the hands-off glide)
+export function pitchFor(gammaDeg, craft) {
+  const A = GLIDE[craft] ?? GLIDE.hang, gl = -glideDegOf(craft);
+  return gammaDeg <= gl ? clamp((gl - gammaDeg) / (A.diveDeg + gl), 0, 1) : -clamp((gammaDeg - gl) / (A.zoomDeg - gl), 0, 1);
 }
 // the climb (m/s) that brings agl to want, damped by the climb flown
 const climbFor = (s, want) => (want - s.agl) / PILOT.hTauS - PILOT.climbK * (s.climb - (want - s.agl) / PILOT.hTauS);
 
-export function createPilot(plan, { flight = 'arcade', glideDeg = 4.5, gates = null, craft = 'hang' } = {}) {
+export function createPilot(plan, { gates = null, craft = 'hang' } = {}) {
   const P = { i: -1, m: null, t0: 0, phase: 0, ph0: 0, mem: {}, roll: keyAxis(), pitch: keyAxis(), viewAt: -Infinity, view: null, lastView: null };
-  const pro = flight === 'pro', F = KEY_FEEL[craft] ?? KEY_FEEL.hang, fRoll = pro ? F.rate : F.roll;
+  const F = KEY_FEEL[craft] ?? KEY_FEEL.hang, fRoll = F.roll, A = GLIDE[craft] ?? GLIDE.hang;
   const begin = (s) => {
     P.i++; P.m = plan[P.i] ?? null; P.t0 = s.t; P.phase = 0; P.ph0 = s.t; P.mem = { h0: s.heading, turned: 0, lastH: s.heading };
     if (P.m?.view) P.view = P.m.view;
@@ -169,15 +172,16 @@ export function createPilot(plan, { flight = 'arcade', glideDeg = 4.5, gates = n
         const ax = g.at[0] - ux * back, az = g.at[2] - uz * back, y = g.at[1] - g.r * (m.low ?? 0.45);
         const e = wrapDeg(bearing(s.x, s.z, ax, az) - s.heading);
         const dist = Math.max(10, Math.hypot(ax - s.x, az - s.z) + back);
-        return { bank: clamp(e * PILOT.headK, -55, 55), gamma: clamp(Math.atan2(y - s.y, dist) / DEG, -ARC.downDeg, ARC.upDeg) };
+        return { bank: clamp(e * PILOT.headK, -55, 55), gamma: clamp(Math.atan2(y - s.y, dist) / DEG, -A.diveDeg, A.zoomDeg) };
       }
       case 'land': {
         const [tx, tz] = m.at, d = Math.hypot(tx - s.x, tz - s.z), e = wrapDeg(bearing(s.x, s.z, tx, tz) - s.heading);
         if (s.state === 'ground' || s.state === 'stand' || s.state === 'settle' || s.state === 'ended') return el > (m.restS ?? 2) + (M.down ??= el) ? null : { bank: 0, free: true };
         // the glide line ends at the brake's height, short of the point by the ground the braked craft still covers from there
         const bM = m.brakeM ?? 8, short = m.shortM ?? bM * PILOT.landShortK, brake = s.agl < bM || d < short, flare = s.agl < (m.flareM ?? 2.5);
-        if (flare) return { bank: 0, pitch: -1, brake: true };
-        const g = clamp(Math.atan2(-(brake ? s.agl : s.agl - bM), Math.max(5, brake ? d : d - short)) / DEG, -ARC.downDeg, 0);
+        if (flare) return { bank: 0, pitch: -1 };   // the descent tool in for the flare: the game's own flare holds the wing off
+        // under brakeM the line is never steeper than twice the hands-off glide: the round-out, so the flare has a sink it can hold off
+        const g = clamp(Math.atan2(-(brake ? s.agl : s.agl - bM), Math.max(5, brake ? d : d - short)) / DEG, s.agl < bM ? -2 * glideDegOf(craft) : -A.diveDeg, 0);
         return { bank: d > 25 ? clamp(e * PILOT.headK, -40, 40) : 0, gamma: g, brake };
       }
       case 'crash': {
@@ -205,14 +209,14 @@ export function createPilot(plan, { flight = 'arcade', glideDeg = 4.5, gates = n
       w ??= { bank: null, free: true };
       // the hands' commands, analog: what a smooth stick would hold
       let ur = 0, up = 0;
-      if (w.bank != null) ur = pro ? clamp((w.bank - s.bank) / 20, -1, 1) : clamp(w.bank / ARC.bankDeg + (w.bank - s.bank) / 120, -1, 1);
+      if (w.bank != null) ur = clamp(w.bank / A.bankDeg + (w.bank - s.bank) / 40, -1, 1);
       if (w.pitch != null) up = w.pitch;
       else if (w.gamma != null || w.climb != null) {
         const V = Math.max(1, s.V ?? 10);
         const gamma = w.gamma ?? Math.asin(clamp(w.climb / V, -0.95, 0.95)) / DEG;
-        up = pro ? clamp(-(gamma - (s.pitch ?? 0)) / 15, -1, 1) : pitchFor(clamp(gamma, -ARC.downDeg, ARC.upDeg), glideDeg);
+        up = pitchFor(clamp(gamma, -A.diveDeg, A.zoomDeg), craft);
         // a skim never flares: under the flare's height S would land it, so the nose is let down a touch
-        if (w.skim && s.agl < ARC.flareBelowM + 0.3 && up < 0) up = 0.02;
+        if (w.skim && s.agl < PILOT.flareM + 0.3 && up < 0) up = 0.02;
       }
       // the thumbs: the ramp as it stands (the page's, when it says), the key that brings it nearest the command
       // a path flown by the pilot never passes through hands off (the game's guard would take it)
@@ -221,7 +225,7 @@ export function createPilot(plan, { flight = 'arcade', glideDeg = 4.5, gates = n
       const hold = [];
       if (kr > 0) hold.push(PILOT_KEYS.right); if (kr < 0) hold.push(PILOT_KEYS.left);
       if (kp > 0) hold.push(PILOT_KEYS.down); if (kp < 0) hold.push(PILOT_KEYS.up);
-      if (w.brake && !pro) hold.push(PILOT_KEYS.brake);
+      if (w.brake) hold.push(PILOT_KEYS.brake);
       const tap = w.tap ? [w.tap] : [];
       // the view: one C at a time, each waited out, until the game's view is the one asked
       if (P.view && s.view && s.view !== P.view && s.t - P.viewAt >= PILOT.viewWaitS && s.state !== 'crash') { tap.push(PILOT_KEYS.view); P.viewAt = s.t; }

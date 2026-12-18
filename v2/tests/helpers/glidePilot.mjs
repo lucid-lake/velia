@@ -6,7 +6,8 @@
 //   dip(craft) → { back, topKmh }           6 s of full dive, then a full pull until the speed is back: the height won back over the
 //                                           height lost
 //   reach(craft, distM) → { s, landed }     from 300 m over the water to a mark distM away at the surface: the path pointed at it, the
-//                                           brake where it is steeper than the dive (s null: not within 50 m in 300 s)
+//                                           descent tool where the line is steeper than the path flown and the wing is already at its
+//                                           steepest (a full dive, or the paraglider on its bar) (s null: not within 50 m in 300 s)
 //   handsOffLand(craft) → { s, vDownMs, kmh }   from 60 m, hands off, until the touchdown
 import * as M from '../../sim/glider/glide.js';
 import { POLARS } from '../../sim/glider/polars.js';
@@ -64,7 +65,7 @@ export function reach(craft, distM) {
     if (Math.hypot(d, e) <= 50) return { s: t, landed: false };
     const g = -Math.atan2(e, Math.max(d, 1)), err = wrap(Math.atan2(dx, -dz) - c.heading);
     const pitch = g < mid ? Math.min(1, (g - mid) / (-A.diveDeg * DEG - mid)) : 0;
-    M.stepFrame(c, { pitch, roll: Math.max(-1, Math.min(1, err * 2.5)), brake: g < -0.8 * A.diveDeg * DEG ? 1 : 0 }, STILL, () => 0, DT);
+    M.stepFrame(c, { pitch, roll: Math.max(-1, Math.min(1, err * 2.5)), brake: g < Math.asin(c.v.y / M.airspeed(c)) - 2 * DEG && (pitch >= 1 || c.cl <= A.clMin * 1.05) ? 1 : 0 }, STILL, () => 0, DT);
     t += DT;
     if (c.contact.touched) return { s: null, landed: true };
   }

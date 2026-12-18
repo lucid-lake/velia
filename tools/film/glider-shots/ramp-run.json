@@ -4,7 +4,7 @@
   "duration": 5.5, "fps": 60, "size": [1920, 1080],
   "url": { "birth": "fannette", "hour": 19.75, "wind": 2, "cloudcov": 0.3, "seed": 1 },
   "settings": { "launchRun": false },
-  "craft": "hang", "flight": "arcade", "start": "stand", "pin": 30,
+  "craft": "hang", "start": "stand", "pin": 30,
   "camera": { "kind": "tripod", "off": [6, -2.4, 16], "fov": 34, "tau": 0.5, "aim": [0, -0.4, 0] },
   "clean": true,
   "preroll": 1,

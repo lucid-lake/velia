@@ -1,9 +1,9 @@
 // The glider as the played thing (the seam: engine/player.js), in its own chunk (living/gliderPlay.js). Launch puts you aloft
-// beside a working thermal near your start (the sailplane: at the tow's release over the lake, sim/glider/launch.js; in the arcade near
+// beside a working thermal near your start (the sailplane: at the tow's release over the lake, sim/glider/launch.js; near
 // Lake Tahoe Airport, lined up on its runway for the winch, sim/glider/airfield.js: R or Space, or a tap, from the second launch on
 // starts already flying at the release); you fly the craft
-// picked on the menu card (a hang glider, a paraglider or a sailplane: one flight model, sim/glider/flight.js, a row of
-// sim/glider/polars.js each; the paraglider's pilot swings under its canopy, sim/glider/swing.js; the sailplane comes to rest on a
+// picked on the menu card (a hang glider, a paraglider or a sailplane: one flight model, sim/glider/glide.js: the real polar of
+// sim/glider/polars.js flown through sim/glider/flight.js, the stick pointing the path through its assists; the paraglider's pilot swings under its canopy, sim/glider/swing.js; the sailplane comes to rest on a
 // wingtip) through the air
 // (sim/glider/lift.js, sim/thermals.js); the camera is one of the craft's views, cycled by C (sim/gliderCam.js); a landing ends
 // calmly with the end card ("Landed", Launch one press away); a crash (the crowns, the ground too fast, fast water, a low stall:
@@ -14,10 +14,8 @@
 //   const G = createGliderPlayer(ctx)   ctx (from living/plugins/glider.js): { B, height(x, z), windField, windT(), aloft(), wave(), waveDay(), hour(),
 //     glideHour(h, s), sunAt(h), towns, sites (regions.js gliderSitesOf: the authored launches and landing fields), seed, render,
 //     veil(op, s), dark() (the veil is down), services(), reduced(), headless, aspect(), screenH(), birds(), heli(), openMenu(), card(), wheelOpen(), played(), touch(),
-//     pad(), craft(), setCraft(id), pro(), forest(), roofAt(x, z), audio(), gusts(), startCarried(), smoke(), smokePick(), setSmoke(on), film }
-//     film: a film take's page (?filmcam=1): G.film(pose), G.marks(on) and G.lowPass(m) are honoured.   pro: the Sim flight is picked (the real polar,
-//     flight.js; the menu card's and the craft menu's Arcade · Sim, Setup's proMode), read at each Launch and each Try again: a pick in flight is
-//     said once on the skipper's line and flown from the next; off (or absent), the arcade (sim/glider/arcade.js)   wave: the wave day's weight 0..1 (sim/weatherWind.js: the lee waves
+//     pad(), craft(), setCraft(id), forest(), roofAt(x, z), audio(), gusts(), startCarried(), smoke(), smokePick(), setSmoke(on), film }
+//     film: a film take's page (?filmcam=1): G.film(pose) and G.marks(on) are honoured.   wave: the wave day's weight 0..1 (sim/weatherWind.js: the lee waves
 //     the air reads, eased in); waveDay: Wave is the weather (the sailplane's tow into the wave, the height tape's top); gusts: the drawn gusts'
 //     uniform (render/gustDraw.js) or null; touch: the flying finger is on (feature gliderTouch); pad: the first standard-mapping gamepad or null; craft: the
 //     picked craft's id (a POLARS row; else the hang glider), read at each Launch, and a change picked on the menu card relaunches when it closes; setCraft
@@ -35,9 +33,7 @@
 //                    it, the glider carried: main.js reloadForPick) and a fresh Launch from that start's own launch in the craft picked
 //                    (sim/glider/launch.js others: never a neighbouring start's slope); each Launch after it flies from there until T,
 //                    which goes back to the boat at that start
-//   G.retry()        Try again: back aloft on the line, 5 s before the end (sim/glider/retry.js), under a quick veil; in the flight picked
-//                    now (Arcade or Sim), from the same point
-//   G.flight         the flight flown: 'pro' (Sim) or 'arcade' (the keys panel's rows), null on the ground
+//   G.retry()        Try again: back aloft on the line, 5 s before the end (sim/glider/retry.js), under a quick veil
 //   G.surface(x, z)  the crowns, the ground or the lake there (m above the lake: the surface a wing meets)
 //   G.sky()          the cumulus over the strong thermals round the craft while it flies (sim/thermalClouds.js; render/clouds.js air), or null
 //   G.stats()   the flight, the air, the camera (the page hook, the tests, the captures; shown: where the wing was last drawn, or null;
@@ -50,20 +46,20 @@
 // The flight steps in fixed 1/60 s ticks on real seconds, interpolated for the camera and the draw; the camera reads the pose of
 // the last frame carried forward (placeCamera runs before the step). Every cut of the view (the entry, the exit, a relaunch, a change
 // of view) happens under the veil: the keys are yours at once, the camera holds where it was until the screen is dark, and the veil lifts
-// on the step after the cut, so the first frame it shows is the new view's (an entry the switch has already veiled cuts at once). Keys: A/D or ←/→ bank (a roll-rate command: let go above 10°
-// and the turn holds), W/S or ↑/↓ faster and slower, C the next view, G the wingtip smoke on or off; near the ground a held S flares. A gamepad: the left stick flies,
+// on the step after the cut, so the first frame it shows is the new view's (an entry the switch has already veiled cuts at once). Keys: A/D or ←/→ bank (let go and the wing levels), W/S or ↑/↓
+// point the nose down and up, Space the craft's descent tool (glide.js DESCENT), C the next view, G the wingtip smoke on or off; near the
+// ground a held S flares. A gamepad: the left stick flies,
 // the right stick looks, Y the next view, Menu the menu card, d-pad up is T. A tablet (feature gliderTouch): a finger on the canvas's
 // right half flies the bar (sideways banks, up is faster, down near the ground flares), a ring under it while it is down; the left half
 // looks as ever. Keys, pad and finger add up (sim/gliderInput.js). While the menu card is up or the wheel is open the wing flies hands
 // off. Lift shows as the circling eagle and rising motes, and on the flight dials (ui/aircraftDial.js: the moving map top-left, the
 // airspeed, climb and height top-right), shown only while you fly.
-import * as PRO_FLIGHT from '../sim/glider/flight.js';
-import * as ARCADE_FLIGHT from '../sim/glider/arcade.js';
+import * as FM from '../sim/glider/glide.js';
 import { rho } from '../sim/glider/flight.js';
-import { arcadeSpeeds, ARC } from '../sim/glider/arcade.js';
+import { DESCENT, trimMs } from '../sim/glider/glide.js';
 import { POLARS, steadyGlide, speedsOf, cdOf, G as GRAV } from '../sim/glider/polars.js';
 import { createSwing } from '../sim/glider/swing.js';
-import { createAir, LIFT, ARCADE_LIFT } from '../sim/glider/lift.js';
+import { createAir, LIFT } from '../sim/glider/lift.js';
 import { bestGlide, reachRing, ridgeInto, beachCells, RIDGE_WORKS_MS } from '../sim/glider/chartAir.js';
 import { createTrail } from '../sim/trail.js';
 import { createThermals } from '../sim/thermals.js';
@@ -92,11 +88,11 @@ import { gliderWind, createCrownSwish } from '../audio/gliderMix.js';
 import { endCardModel, createEndCard } from '../ui/endCard.js';
 import { mountFlightDials } from '../ui/aircraftDial.js';
 import { MOTES_MAX } from '../render/glider.js';
-import { CRAFTS, CRAFT_MARKS, flightOf, flightWord } from '../ui/crafts.js';
+import { CRAFTS, CRAFT_MARKS } from '../ui/crafts.js';
 import { courseOf, nextCourse, goalOf, medalOf } from '../sim/flightCourses.js';
 import { startsFor, createRingWatch } from '../sim/glider/startRings.js';
 import { createRingNames } from '../ui/startRings.js';
-import { createGame, newBest } from '../sim/glider/game.js';
+import { createGame, newBest, GAME } from '../sim/glider/game.js';
 import { createCoursePilot } from '../sim/glider/coursePilot.js';
 import { createCourseAir, courseWind, easedAir } from '../sim/glider/courseAir.js';
 import { createCourseHud, courseEndModel, bestKey } from '../ui/gliderGame.js';
@@ -106,13 +102,14 @@ import { THERMAL_CLOUDS, pickClouds } from '../sim/thermalClouds.js';
 import coverTable from '../sim/glider/cover.json' with { type: 'json' };
 
 const DT = 1 / 60, DEG = Math.PI / 180, SMOKE_WIND_S = 8;   // the wind's mean the smoke drifts with: low-passed over 8 s
-export const GLIDER_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC', 'KeyR', 'KeyG', 'Space']);   // R: try again (crashKey); G: the wingtip smoke; Space: the arcade's brake
+export const GLIDER_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC', 'KeyR', 'KeyG', 'Space']);   // R: try again (crashKey); G: the wingtip smoke; Space: the craft's descent tool
 // every other key Sail binds: taken and dropped while you fly (the boat never hears them); T, Esc and H pass to their owners
 export const GLIDER_INERT = new Set(['KeyN', 'KeyF', 'KeyY', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'KeyI', 'KeyJ', 'KeyM', 'KeyB', 'KeyP', 'KeyK', 'KeyU',
   'Backquote', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'ShiftLeft', 'ShiftRight']);
 export const PLAY = Object.freeze({ downS: 2.0, downDeg: 100,   // the paraglider down: its canopy surges on and drops to the ground ahead of the standing pilot over 2 s
   restDeg: 8,   // the sailplane at rest: it leans over the same 2 s onto its right wingtip (the main wheel and a tip on the ground)
   gearBelowM: 15, gearAboveM: 30, gearS: 1.5,   // the sailplane's wheels: down on the ground and for a landing under 15 m over land, up again over 30 m and over water, in 1.5 s
+  flareBelowM: 3,   // a held S under this over the surface is the flare, not pitch (the page's hands and the course pilot's)
   veilOut: 0.22, veilIn: 0.4, dipOut: 0.15, dipIn: 0.25, uprightBelowM: 40, uprightAboveM: 60, uprightS: 2.5, brakeUprightS: 0.6,
   retryOut: 0.2, retryIn: 0.25, retryFromS: 0.4,   // Try again: dark in 0.2 s, aloft, the veil off in 0.25 s; R from 0.4 s after a crash
   // a course (sim/glider/game.js): a ring run's crash holds on the hit beatS, then the respawn at the last gate under the retry's quick
@@ -122,11 +119,7 @@ export const PLAY = Object.freeze({ downS: 2.0, downDeg: 100,   // the paraglide
   course: Object.freeze({ beatS: 0.8, endS: 1.2, easeS: 2.5, flyOnS: 8 }),
   boatFarM: 2000, settleVeilS: 0.8, eagleOverM: 8, pendingS: 8, treesWaitS: 1.5, runOutMs2: 3,
   eagle: Object.freeze({ side: 1, bankDeg: 30, orbitM: 30, leadDeg: 30 }),   // the eagle's circle: clockwise; her 30° circle's time; 30° ahead of her (in her chase view, about 40 m from its camera: the birds' floor)
-  motes: Object.freeze({ perThermal: 40, nearM: 450, upM: 40, rise: 0.9, rM: Object.freeze([8, 30]) }),
-  // the arcade's lift columns drawn: the motes through 240 m of the column round the eye, out to 60 m from its core, rising at its lift,
-  // seen only from in or beside the column: a mote k of its strength within fadeM[0] m of the eye, fading to none at fadeM[1] (a far
-  // column's motes would be pale specks on the open sky)
-  columns: Object.freeze({ perThermal: 40, upM: 240, rise: 4, rM: Object.freeze([6, 60]), fadeM: Object.freeze([50, 150]), k: 0.6 }) });
+  motes: Object.freeze({ perThermal: 40, nearM: 450, upM: 40, rise: 0.9, rM: Object.freeze([8, 30]) }) });
 // the first flight's lines on the skipper's line (once ever each, ui/leanSkipper.js): how to bank 0.8 s after the launch, how to flare the
 // first time below 40 m over land; a finger's words where the flying finger is on
 export const TIPS = Object.freeze({
@@ -140,11 +133,11 @@ export const TIPS = Object.freeze({
   winch: Object.freeze({ kind: 'tip.glider.winch', keys: 'R or Space: already flying.', touch: 'Tap: already flying.', afterS: 0.8 }),
   // a course's start ring within reach in free flight, once the bank's line has had its time
   ring: Object.freeze({ kind: 'tip.glider.ring', keys: 'Fly through a ring to start its course.', touch: 'Fly through a ring to start its course.', afterS: 5, withinM: 600 }),
-  // the arcade's brake, once the bank's line has had its time (none in Sim: the real wing has no brake)
-  brake: Object.freeze({ kind: 'tip.glider.brake', keys: 'Arcade: hold Space to drop.', touch: 'Arcade: hold a second finger down to drop.', afterS: 9 }),
+  // the craft's descent tool (glide.js DESCENT: its word stands for {tool}), once the bank's line has had its time
+  brake: Object.freeze({ kind: 'tip.glider.brake', keys: 'Hold Space for the {tool}, to come down.', touch: 'Hold a second finger down for the {tool}, to come down.', afterS: 9 }),
 });
-// the flight picked in the air (Arcade or Sim): said once a pick, on the skipper's line, as it flies from the next launch or retry
-export const modeLine = (id) => `${flightWord(id)} from the next launch or retry.`;
+// the descent tip in the craft's own word
+export const brakeTip = (craft) => { const w = DESCENT[craft] ?? DESCENT.hang; return { ...TIPS.brake, keys: TIPS.brake.keys.replace('{tool}', w), touch: TIPS.brake.touch.replace('{tool}', w) }; };
 // the views' words and the bar's icons (ui/sail.js: a camera's id, an activity's mark, or the icon's own 24 px paths): the chase shows
 // the craft's mark (ui/crafts.js CRAFT_MARKS), the pilot's eye the helm's eye; the top bar's camera ▾ lists the flown craft's rig in its order (viewsOf)
 export const VIEW_ROWS = Object.freeze({
@@ -157,14 +150,6 @@ export const VIEW_ROWS = Object.freeze({
 export const viewsOf = (craft) => (RIGS[craft] ?? RIGS.hang).views.map((id) => Object.freeze([id, VIEW_ROWS[id][0], VIEW_ROWS[id][1] ?? CRAFT_MARKS[craft] ?? CRAFT_MARKS.hang]));
 // the ring under the flying finger: Tessie's tablet stick's look (living/tessiePlayer.js .tp-stick), shown only while the finger is down
 const RING = Object.freeze({ r: 60, knob: 28, travel: 46 });
-// the arcade's dial (ui/aircraftDial.js craftRow): its floor at the slow end, its top the end of the solid arc and the heavy line (no
-// caution band: the top is a cap, not a danger), the face scaled to the top, the flow's thin arc
-const arcadeDial = (id) => { const A = arcadeSpeeds(id); return { stallMs: A.floorMs, smoothMs: A.topMs, vneMs: A.topMs, scale: ARCADE_SCALE[id] ?? ARCADE_SCALE.hang, flow: true }; };
-const ARCADE_SCALE = Object.freeze({
-  para: Object.freeze({ kn: Object.freeze({ max: 80, major: 20, minor: 5 }), kmh: Object.freeze({ max: 160, major: 40, minor: 10 }) }),
-  hang: Object.freeze({ kn: Object.freeze({ max: 80, major: 20, minor: 5 }), kmh: Object.freeze({ max: 160, major: 40, minor: 10 }) }),
-  sailplane: Object.freeze({ kn: Object.freeze({ max: 140, major: 20, minor: 5 }), kmh: Object.freeze({ max: 260, major: 40, minor: 10 }) }),
-});
 const RING_CSS = `#lk-gfly{position:fixed;z-index:3;left:0;top:0;width:${2 * RING.r}px;height:${2 * RING.r}px;margin:-${RING.r}px 0 0 -${RING.r}px;border-radius:50%;box-sizing:border-box;
   border:1.5px solid rgb(var(--lk-cream) / .55);background:rgb(var(--lk-brand-navy) / .25);pointer-events:none;opacity:0;transition:opacity 120ms linear}
 #lk-gfly[data-on]{opacity:1}
@@ -182,11 +167,9 @@ export function createGliderPlayer(ctx) {
   const thermals = createThermals({ seed: ctx.seed ?? 1, height, anchors: bayPlaces({ heightAt: height }, ctx.seed ?? 1).thermals });
   let tReal = 0;
   const waveW = () => ctx.wave?.() ?? 0;
-  // the two flights behind one seam: PRO's real polar in its real air, else the arcade's (sim/glider/arcade.js) in the arcade's air
-  // (lift columns, a stronger ridge, a third of the gusts: lift.js ARCADE_LIFT); ctx.pro() is read at each Launch and flown on from there
-  const airOf = (L) => createAir({ windField: ctx.windField, windT: ctx.windT, aloft: ctx.aloft, height, thermals, sun: () => ctx.sunAt(ctx.hour()), hour: ctx.hour, tReal: () => tReal, seed: ctx.seed ?? 1, wave: waveW, L });
-  const airs = { pro: airOf(LIFT), arcade: airOf(ARCADE_LIFT) }, proOn = () => !!ctx.pro?.();
-  let air = airs.arcade, FM = ARCADE_FLIGHT;
+  // the lake's air (sim/glider/lift.js LIFT); a course flies in its own (sim/glider/courseAir.js) and eases back into this one after it
+  const lakeAir = createAir({ windField: ctx.windField, windT: ctx.windT, aloft: ctx.aloft, height, thermals, sun: () => ctx.sunAt(ctx.hour()), hour: ctx.hour, tReal: () => tReal, seed: ctx.seed ?? 1, wave: waveW, L: LIFT });
+  let air = lakeAir;
   const canopy = createCanopyTop({ height, cover }), trees = { v: null, busy: false };   // the crowns a wing meets (the forest's records, read back)
   const surface = (x, z) => canopy.at(x, z);   // the craft's surface under the feet: the crowns, the ground or the lake
   const land = createLanding({ height, kindAt, canopy, nearBoat: (x, z) => { const b = B.state; return !!b && Math.hypot(b.x - x, b.z - z) < polar.crash.boatM; } });
@@ -206,12 +189,12 @@ export function createGliderPlayer(ctx) {
   const held = new Set();
   const keyCtl = { roll: 0, pitch: 0, brake: 0 }, padIn = { roll: 0, pitch: 0, brake: 0, look: null }, padPrev = [], fingerCtl = { roll: 0, pitch: 0, brake: 0 };
   let finger = null, ring = null, padLook = null;   // the flying finger { id, x0, y0, x, y, brake, brakeId (a second finger down: the brake) }; its ring; the pad's look since the last camera frame
-  const S = { winch: null, active: false, pro: false, down: 0, gear: 1, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, diveTip: true, veilT: null, lift: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null, startTo: null, start: null, carried: true,
+  const S = { winch: null, active: false, down: 0, gear: 1, craft: null, launch: null, loop: null, acc: 0, viewEdge: false, upright: 0, endShown: false, tip: 0, flareTip: false, diveTip: true, veilT: null, lift: null, holdUntil: -1, held: null, lastHeli: null, climb: 0, vario: 0, pending: null, startTo: null, start: null, carried: true,
     tFlight: 0, retryT: -Infinity, retries: 0, showing: false,
-    said: null, game: null, tones: [], course: null, picked: '', beat: null, landed: null, endAt: null, auto: false, pilot: null, run: null, shown: null,
+    game: null, tones: [], course: null, picked: '', beat: null, landed: null, endAt: null, auto: false, pilot: null, run: null, shown: null,
     starts: [], marks: true, ease: null, toRing: null, ringTip: false, hourBack: null };
-  const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0, gw: 0, near: Infinity }, ctl = { pitch: 0, roll: 0, flare: 0, brake: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0, pitch: 0, airspeed: 0, vTrim: 12, vTop: 0 };
-  const sound = { airspeed: 0, vTrim: 12, vTop: 0, flow: 0, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false, craft: 'hang', brake: 0, hOver: Infinity, shots: [], hiss: 0, cut: 0 };
+  const prev = {}, cur = {}, drawn = {}, airRec = { wx: 0, wy: 0, wz: 0, dw: 0, dq: 0, gw: 0 }, ctl = { pitch: 0, roll: 0, flare: 0, brake: 0 }, camPose = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, heading: 0, turn: 0, bank: 0, gamma: 0, pitch: 0, airspeed: 0, vTrim: 12, vTop: 0 };
+  const sound = { airspeed: 0, vTrim: 12, vTop: 0, vs: 10, edge: 0, core: 0, hAgl: 0, overWater: false, craft: 'hang', brake: 0, hOver: Infinity, shots: [], hiss: 0, cut: 0 };
   // the trees' top under a point (NaN where none stand), the crown swishes it gives a low pass, the feet's place for them
   const treeTop = (x, z) => { const c = canopy.at(x, z); return c > Math.max(0, height(x, z)) ? c : NaN; };
   const swish = createCrownSwish(), feet = { x: 0, y: 0, z: 0, vx: 0, vz: 0 };
@@ -230,7 +213,7 @@ export function createGliderPlayer(ctx) {
   const smokeOn = () => !!ctx.smokePick?.();
   const toggleSmoke = () => ctx.setSmoke?.(!smokeOn());   // G and the craft menu's Wingtip smoke row: the other way, kept
   const smokeTips = new Float64Array(6), smokeAir = { s: 0, wx: null, wz: 0 };
-  let moteN = 0, endCard = null, dials = null, filmCam = null, filmWaterM;
+  let moteN = 0, endCard = null, dials = null, filmCam = null;
   // the variometer: total energy (the change of height plus V²/2g, flight.js teVario), so a zoom on a pull trades speed for height
   // without reading as lift and the needle shows the air; lagged 1 s, a real vario's time constant, so a gust's jolt does not read as lift
   const VARIO_S = 1, VARIO_K = 1 - Math.exp(-DT / VARIO_S);
@@ -363,16 +346,15 @@ export function createGliderPlayer(ctx) {
     const p = L.at.p;
     polar = L.polar;
     // the air: a course's own (L.airs, its fixed wind and hour), else the lake's
-    S.pro = !!L.pro; S.said = flightOf(S.pro); FM = S.pro ? PRO_FLIGHT : ARCADE_FLIGHT; air = S.pro ? (L.airs ?? airs).pro : (L.airs ?? airs).arcade; S.ease = null;
+    air = L.airs?.air ?? lakeAir; S.ease = null;
     S.starts = startsFor(polar.id, (k) => ctx.courseHere?.(k) ?? true); watch.reset();
     // the view kept across the crafts: the same view, else the one in its place in the other craft's order
     const next = camOf(polar.id);
     if (next !== cam) { next.view(next.views.includes(cam.mode) ? cam.mode : next.views[cam.views.indexOf(cam.mode)] ?? next.views[0]); cam = next; }
-    const dialKey = `${polar.id}${S.pro ? ' pro' : ''}`;
-    if (doc && dialsFor !== dialKey) {
+    if (doc && dialsFor !== polar.id) {
       dials?.el?.remove();
-      dials = mountFlightDials({ craft: polar.id, speeds: S.pro ? speedsOf(polar) : arcadeDial(polar.id), doc, map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, { ...view, sea: false }) ?? null, sky: () => self.chart() });
-      dialsFor = dialKey;
+      dials = mountFlightDials({ craft: polar.id, speeds: speedsOf(polar), doc, map: (cv, view) => svc()?.get?.('chart')?.chart?.drawMap?.(cv, { ...view, sea: false }) ?? null, sky: () => self.chart() });
+      dialsFor = polar.id;
     }
     dials?.show(S.active);
     swing.reset(); brake[0] = 0; brake[1] = 0; S.down = 0;
@@ -385,7 +367,7 @@ export function createGliderPlayer(ctx) {
     // a winch launch: lined up on the runway until the cable is taken up; the craft waits at the release (sim/glider/airfield.js)
     S.winch = L.winch ? { W: createWinch(L.winch, height), cable: [], tipIn: TIPS.winch.afterS } : null;
     ctx.airfield?.(L.winch ?? fieldLine(), !!L.winch);   // the club's props; the truck at the far end of the runway for a winch launch, else parked (render/airfieldParts.js)
-    S.launch = L; S.acc = 0; S.upright = 0; S.gear = 1; S.endShown = false; S.tip = TIPS.bank.afterS; S.brakeTip = S.pro ? -1 : TIPS.brake.afterS;
+    S.launch = L; S.acc = 0; S.upright = 0; S.gear = 1; S.endShown = false; S.tip = TIPS.bank.afterS; S.brakeTip = TIPS.brake.afterS;
     S.flareTip = false; S.diveTip = !L.ridge && !L.ramp && !L.winch; S.climb = 0; S.vario = 0; S.viewEdge = false;
     S.tFlight = 0; S.retryT = -Infinity; sound.cut = 0; show.end(); retries.clear(); poses.clear(); retries.push(S.craft, 0);
     if (!L.keepTrail) trail.clear();   // a new flight's track (a craft switched aloft flies on along the same one)
@@ -451,13 +433,13 @@ export function createGliderPlayer(ctx) {
   function launch() {
     const s = B.state, hour = ctx.hour();
     const next = POLARS[pick()], st = startOf(S.start), from0 = st?.from ?? { x: s.x, z: s.z };
-    // the arcade's sailplane near the airfield: lined up on its runway for the winch
-    const field = next.id === 'sailplane' && !proOn() ? airfieldNear(from0.x, from0.z) : null;
+    // the sailplane near the airfield: lined up on its runway for the winch
+    const field = next.id === 'sailplane' ? airfieldNear(from0.x, from0.z) : null;
     if (field) return winchLaunch(field, next, hour);
     const L = findLaunch({ from: st?.from ?? { x: s.x, z: s.z }, others: st?.others ?? null, hour, tReal, height, sunAt: (h) => ({ ...ctx.sunAt(h) }), cover, towns: ctx.towns ?? [], sites, thermals,
       windAt: (x, z) => ctx.windField.sample(x, z, ctx.windT()), side: PLAY.eagle.side, polar: next, ridge: { fly: handsOff, crownsAt: surface }, wave: !!ctx.waveDay?.() });
     if (L.hourTo != null) ctx.glideHour?.(L.hourTo, 2);
-    L.polar = next; L.pro = proOn();
+    L.polar = next;
     // the hang glider and the paraglider from a hill launch within reach: standing at the top of the ramp the wind blows up, the craft
     // waiting at its lip (the site's air, column and eagle kept; the ridge line's pose is not flown)
     // (a start's own launch: never a ramp nearer another start than this one, as launch.js keeps every start's launch its own)
@@ -467,7 +449,7 @@ export function createGliderPlayer(ctx) {
     if (ramp && (st?.others ?? []).every((o) => d(o) > d(from))) {
       const lip = releaseOf(ramp, height);
       L.ramp = ramp; L.ridge = false;
-      L.at = { p: { x: lip.feet.x, y: lip.feet.y + next.footM, z: lip.feet.z }, heading: lip.heading, speedMs: L.pro ? steadyGlide(next, next.clTrim, rho(lip.feet.y)).speedMs : arcadeSpeeds(next.id).cruiseMs };
+      L.at = { p: { x: lip.feet.x, y: lip.feet.y + next.footM, z: lip.feet.z }, heading: lip.heading, speedMs: trimMs(next, lip.feet.y) };
     }
     return L;
   }
@@ -479,9 +461,9 @@ export function createGliderPlayer(ctx) {
     if (hourTo != null) ctx.glideHour?.(hourTo, 2);
     const mid = AIRFIELD.lengthM / 2, line = fieldLine(), end = winchFlight(line, height).end, fx = Math.sin(line.heading), fz = -Math.cos(line.heading);
     const tx = end.x + fx * mid / 4, tz = end.z + fz * mid / 4, thermalId = thermals.pin({ x: tx, z: tz, tReal });
-    return { ok: true, polar: next, pro: false, hourTo, ridge: false, ramp: null, winch: line, thermalId,
+    return { ok: true, polar: next, hourTo, ridge: false, ramp: null, winch: line, thermalId,
       site: { id: field.id, name: field.name, slope: { x: line.at[0], z: line.at[1] }, facingDeg: line.heading / DEG, source: 'airfield' },
-      at: { p: { x: end.x, y: end.y, z: end.z }, heading: line.heading, speedMs: arcadeSpeeds(next.id).cruiseMs },
+      at: { p: { x: end.x, y: end.y, z: end.z }, heading: line.heading, speedMs: trimMs(next, end.y) },
       eagle: { x: tx, y: end.y + LAUNCH.eagleUpM, z: tz } };
   }
 
@@ -502,23 +484,19 @@ export function createGliderPlayer(ctx) {
   // a course from its start: the craft it allows (the one picked, else its first, saved as the pick), placed aloft at its cruise on the
   // course's start in the course's own air (sim/glider/courseAir.js: its steady wind, the page's clock turned to its hour, so the
   // pilot's medals hold); the flight's site, column and eagle kept (base: the launch of this entry, searched once), the game counting down
-  const courseAirs = new Map();   // per course: its air for each flight model, made once
+  const courseAirs = new Map();   // per course: its wind and its air, made once
   const airsOf = (course) => {
-    if (!courseAirs.has(course.id)) {
-      const of = (L) => createCourseAir(course, { height, L, tReal: () => tReal });
-      courseAirs.set(course.id, { wind: courseWind(course), pro: of(LIFT), arcade: of(ARCADE_LIFT) });
-    }
+    if (!courseAirs.has(course.id)) courseAirs.set(course.id, { wind: courseWind(course), air: createCourseAir(course, { height, tReal: () => tReal }) });
     return courseAirs.get(course.id);
   };
   function beginCourse(course, base = S.launch ?? launch()) {
     if (ctx.farCourse?.(course)) return;   // over another start's detail level: the page reloads into it and flies the course there
     const id = course.crafts.includes(pick()) ? pick() : course.crafts[0];
     if (id !== pick()) ctx.setCraft?.(id);
-    const next = POLARS[id], [x, y, z] = course.start.p, pro = proOn();
-    const speedMs = pro ? steadyGlide(next, next.clTrim, rho(y)).speedMs : arcadeSpeeds(id).cruiseMs;
+    const next = POLARS[id], [x, y, z] = course.start.p, speedMs = trimMs(next, y);
     endCard?.hide();
     ctx.glideHour?.(course.air.hour, 0);
-    begin({ ...base, airs: airsOf(course), polar: next, pro, hourTo: null, keepTrail: false, ramp: null, winch: null, at: { p: { x, y, z }, heading: course.start.heading * DEG, speedMs } });
+    begin({ ...base, airs: airsOf(course), polar: next, hourTo: null, keepTrail: false, ramp: null, winch: null, at: { p: { x, y, z }, heading: course.start.heading * DEG, speedMs } });
     startGame(course);
   }
   // the game's countdown in the craft flown (from: a start ring's join, sim/glider/game.js start), its HUD and its world cues
@@ -541,7 +519,7 @@ export function createGliderPlayer(ctx) {
     endCard?.hide(); S.endShown = false;
     for (const t of Object.values(TIPS)) svc()?.get?.('hint')?.drop?.(t.kind);   // a flight tip up or waiting goes: the HUD has the top centre
     S.hourBack = ctx.hour(); ctx.glideHour?.(course.air.hour, PLAY.course.easeS);
-    easeTo(S.pro ? A.pro : A.arcade); S.launch = { ...S.launch, airs: A };
+    easeTo(A.air); S.launch = { ...S.launch, airs: A };
     startGame(course, { next: ring.join, clock: course.joins[polar.id] ?? 0, from: ring });
   }
   // that course over (its card's Next, or the craft flown on past it): free flight again where the craft is, the lake's air and the
@@ -552,7 +530,7 @@ export function createGliderPlayer(ctx) {
     if (land.state !== 'aloft' && land.state !== 'flare') { self.again(); return; }
     hourHome(PLAY.course.easeS);
     dropCourse(); S.endShown = false;
-    easeTo(S.pro ? airs.pro : airs.arcade); S.launch = { ...S.launch, airs: null };
+    easeTo(lakeAir); S.launch = { ...S.launch, airs: null };
   }
   // the clock back to the hour a start ring's course was joined at, over s seconds (0: at once, for a cut under the veil), once: every
   // way out of that course (its card's Next, a fresh launch, another craft from the ground, the boat) leaves the day where it was
@@ -582,7 +560,7 @@ export function createGliderPlayer(ctx) {
     if (G.view.state === 'end' && S.endAt == null) S.endAt = tReal + (land.state === 'crash' ? PLAY.course.endS : 0);
     if (S.endAt != null && tReal >= S.endAt && !S.endShown) courseCard();
     if (G.view.state === 'end' && S.picked === '' && land.state === 'aloft' && tReal >= S.endAt + PLAY.course.flyOnS) { flyOn(); return; }
-    const v = G.view, best = (ctx.bests?.() ?? {})[bestKey(S.course.id, G.craft, flightOf(S.pro))];
+    const v = G.view, best = (ctx.bests?.() ?? {})[bestKey(S.course.id, G.craft)];
     hud?.paint(v, goalOf(S.course, G.craft, best ?? null));
     ctx.gates?.()?.setNext(v.state === 'end' ? -1 : v.next, dt);   // the next gate; a passed one fades on the step
   }
@@ -593,7 +571,7 @@ export function createGliderPlayer(ctx) {
     if (r) S.beat = { t: tReal + PLAY.course.beatS, r };
   }
   function respawn(r) {
-    const speedMs = S.pro ? steadyGlide(polar, polar.clTrim, rho(r.p.y)).speedMs : arcadeSpeeds(polar.id).cruiseMs;
+    const speedMs = trimMs(polar, r.p.y);
     air.feel(r.p, r.heading, 0, polar, airRec);
     S.craft = FM.createCraft(polar, { p: { ...r.p }, heading: r.heading, speedMs, w: { x: airRec.wx, y: airRec.wy, z: airRec.wz }, gw: airRec.gw });
     S.upright = 0; S.beat = null;
@@ -611,10 +589,10 @@ export function createGliderPlayer(ctx) {
   function courseCard() {
     if (!doc || S.endShown) return;
     S.endShown = true;
-    const G = S.game, v = G.view, key = bestKey(S.course.id, G.craft, flightOf(S.pro)), old = (ctx.bests?.() ?? {})[key] ?? null;
+    const G = S.game, v = G.view, key = bestKey(S.course.id, G.craft), old = (ctx.bests?.() ?? {})[key] ?? null;
     const fresh = newBest(S.course, v, old);
     if (fresh) ctx.saveBest?.(key, v.result);
-    cardOf().show(courseEndModel({ course: S.course, view: v, best: fresh ? v.result : old, fresh, mode: flightOf(S.pro), free: S.picked === '' }));
+    cardOf().show(courseEndModel({ course: S.course, view: v, best: fresh ? v.result : old, fresh, free: S.picked === '' }));
   }
   const cardOf = () => (endCard ??= createEndCard({ onAgain: (m, other) => {
     endCard.hide();
@@ -630,17 +608,9 @@ export function createGliderPlayer(ctx) {
   function inPlace(next) {
     const c = S.craft, p = c.p, low = p.y - polar.footM - surface(p.x, p.z) < RIDGE.minM;
     const floor = Math.max(low ? groundY(p.x, p.z) + LAUNCH.clearM : -Infinity, next.id === 'sailplane' ? LAUNCH.tow.upM : 0), y = Math.max(p.y, floor);
-    const pro = proOn(), speedMs = pro ? steadyGlide(next, next.clTrim, rho(y)).speedMs : arcadeSpeeds(next.id).cruiseMs;
-    return { ...S.launch, polar: next, pro, hourTo: null, keepTrail: true, ramp: null, at: { p: { x: p.x, y, z: p.z }, heading: c.heading, speedMs } };
+    return { ...S.launch, polar: next, hourTo: null, keepTrail: true, ramp: null, at: { p: { x: p.x, y, z: p.z }, heading: c.heading, speedMs: trimMs(next, y) } };
   }
 
-  // the flight picked differs from the one flown: the skipper's line says, once a pick, that it flies from the next launch or retry
-  function sayMode() {
-    const want = flightOf(proOn());
-    if (want === S.said) return;
-    S.said = want;
-    if (want !== flightOf(S.pro)) svc()?.get?.('hint')?.note?.(modeLine(want), '', null, { kind: 'glider.flight' });
-  }
   // a crash's show or an end card on screen: the page's keys panel steps aside (ui/sail.js reads data-glider-show), clear of the word
   // and of the card, which stands where the panel hangs
   function markShow() {
@@ -672,15 +642,15 @@ export function createGliderPlayer(ctx) {
     // a crash's card: Try again (the line again), its Launch a fresh launch; a calm card's: Launch, or another craft
     cardOf().show(model);
   }
-  // the flow's input (sim/glider/arcade.js air.near): the feet's distance to the nearest trees, rock or water, read under the wing and
-  // NEAR_M to each side of it (a cliff or a stand of pines abeam counts as one below), Infinity when none is within reach
+  // a proximity run's nearness (sim/glider/game.js s.near): the feet's distance to the nearest trees, rock or water, read under the wing
+  // and NEAR_M to each side of it (a cliff or a stand of pines abeam counts as one below), Infinity when none is within GAME.nearM
   const FLOWS = new Set(['trees', 'rock', 'water']), NEAR_M = [0, -12, 12];
   function nearOf(c) {
     const fy = c.p.y - polar.footM, rx = Math.cos(c.heading), rz = Math.sin(c.heading);
     let best = Infinity;
     for (const o of NEAR_M) {
       const x = c.p.x + rx * o, z = c.p.z + rz * o, top = surface(x, z);
-      if (fy - top > ARC.flowM) continue;
+      if (fy - top > GAME.nearM) continue;
       if (!(top > Math.max(0, height(x, z)) + 1) && !FLOWS.has(kindAt(x, z))) continue;   // a crown stands there, or the ground is rock or water
       best = Math.min(best, Math.hypot(o, Math.max(0, fy - top)));
     }
@@ -698,30 +668,27 @@ export function createGliderPlayer(ctx) {
     // the hands: keys ramped, the pad and the finger added; hands off under the menu card or the wheel
     const off = !!ctx.card?.() || !!ctx.wheelOpen?.();
     if (off) { held.clear(); dropFinger(); }
-    ramp.step(dt, held, keyCtl, polar.id, S.pro);
+    ramp.step(dt, held, keyCtl, polar.id);
     touchFly(finger, globalThis.innerWidth ?? 1280, globalThis.innerHeight ?? 720, fingerCtl);
     mergeHands(ctl, keyCtl, padIn, fingerCtl);
-    // the scripted pilot's hands in a course, or to a start ring in free flight (the arcade's only): the page test's and the captures'
-    const pilot = S.auto && !S.pro && !off ? (S.game ? S.pilot : S.toRing) : null;
+    // the scripted pilot's hands in a course, or to a start ring in free flight: the page test's and the captures'
+    const pilot = S.auto && !off ? (S.game ? S.pilot : S.toRing) : null;
     if (pilot) { pilot.control(c, S.game?.view ?? RING_VIEW, autoCtl); ctl.pitch = autoCtl.pitch; ctl.roll = autoCtl.roll; ctl.brake = autoCtl.brake; }
     if (S.ease && tReal >= S.ease.at) { air = S.ease.to; S.ease = null; }
     if (S.run) { stepRun(dt); return; }
     if (S.winch) { stepWinch(dt); return; }
     const sHeld = ctl.pitch <= -0.5;
     air.frame(c.p, polar);
-    const near = S.pro ? Infinity : nearOf(c);   // the flow's input, once a frame
     S.acc = Math.min(S.acc + dt, 0.1);
     while (S.acc >= DT) {
       S.acc -= DT;
       Object.assign(prev, cur);
       air.feel(c.p, c.heading, c.bank, polar, airRec);
-      airRec.near = S.pro ? Infinity : near;
-      // near the ground a held S is the flare, not pitch (PRO: the assist ramps in from 1.5 m to full at 0.3 m; the arcade: full
-      // under ARC.flareBelowM from the first touch of S, and its landing settles the craft)
-      const hFeet = c.contact.hFeet, low = hFeet < ARC.flareBelowM;
+      // near the ground a held S is the flare, not pitch: under PLAY.flareBelowM the nose is let go, and the flare ramps in from 1.5 m
+      // to full at 0.3 m (sim/glider/landing.js flareStrength)
+      const hFeet = c.contact.hFeet, low = hFeet < PLAY.flareBelowM;
       const pitch = low && ctl.pitch < 0 ? 0 : ctl.pitch;
-      const flare = S.pro ? flareStrength(hFeet, sHeld ? -1 : 0) : low && ctl.pitch < 0 ? 1 : 0;
-      const tick = { pitch, roll: ctl.roll, flare, dragCd: skim.drag, brake: ctl.brake, waterM: filmWaterM };
+      const tick = { pitch, roll: ctl.roll, flare: flareStrength(hFeet, sHeld ? -1 : 0), dragCd: skim.drag, brake: ctl.brake };
       if (land.state === 'crash') break;   // the crash show has the wing now
       let te = 0;   // nothing climbs on the ground or in the water
       if (land.state === 'ground' || land.state === 'stand') runOut(c);
@@ -741,8 +708,8 @@ export function createGliderPlayer(ctx) {
       FM.poseOf(c, cur);
       if (polar.id === 'para') swing.step(DT, (cur.bank - prev.bank) / DT, (cur.airspeed - prev.airspeed) / DT);
     }
-    // the brakes as drawn: a bank pulls its side, slower (S) pulls both, a flare both all the way, the arcade's brake both deep
-    const both = Math.max(0, -ctl.pitch) + c.flare + (c.brake ?? 0);
+    // the brakes as drawn: a bank pulls its side, the nose up (S) pulls both, a flare both all the way
+    const both = Math.max(0, -ctl.pitch) + c.flare;
     brake[0] = Math.min(1, Math.max(0, -ctl.roll) + both); brake[1] = Math.min(1, Math.max(0, ctl.roll) + both);
     // down on the ground the pilot pulls both brakes; the canopy, no longer carrying them, surges on over their head and drops ahead
     const grounded = land.state === 'ground' || land.state === 'stand' || land.state === 'ended';
@@ -754,8 +721,8 @@ export function createGliderPlayer(ctx) {
     // the pilot: upright for the landing below 40 m over land, prone again over 60 m
     const hAgl = c.p.y - polar.footM - groundY(c.p.x, c.p.z), overWater = height(c.p.x, c.p.z) < 0;
     const want = !overWater && hAgl < PLAY.uprightBelowM ? 1 : hAgl > PLAY.uprightAboveM ? 0 : S.upright > 0.5 ? 1 : 0;
-    // the arcade's brake stands the hang glider's pilot up into the wind (sat up, the body is the brake), quicker than a landing's turn
-    const braking = polar.id === 'hang' && (c.brake ?? 0) > 0.5, upS = braking ? PLAY.brakeUprightS : PLAY.uprightS;
+    // the hang glider's drogue out stands its pilot up into the wind (sat up, the body is a brake too), quicker than a landing's turn
+    const braking = polar.id === 'hang' && c.brake > 0.5, upS = braking ? PLAY.brakeUprightS : PLAY.uprightS;
     S.upright += Math.max(-dt / upS, Math.min(dt / upS, (land.state === 'aloft' || land.state === 'flare' ? (braking ? 1 : want) : 1) - S.upright));
     // the sailplane's wheels: retracted in flight, lowered for the landing's last metres over land, so down on the ground there; up
     // over water at any height, a ditching included (the same hold between the two heights as the pilot's upright turn)
@@ -763,11 +730,9 @@ export function createGliderPlayer(ctx) {
     S.gear += Math.max(-dt / PLAY.gearS, Math.min(dt / PLAY.gearS, gearWant - S.gear));
     // the sound's inputs
     const V = FM.airspeed(c), r = rho(c.p.y);
-    sound.airspeed = V;
-    if (S.pro) {
-      sound.vTrim = steadyGlide(polar, polar.clTrim, r).speedMs; sound.vTop = 0; sound.flow = 0;
-      sound.vs = Math.sqrt((2 * polar.massKg * GRAV) / (r * polar.areaM2 * polar.clMax * Math.max(0.3, Math.cos(c.bank))));
-    } else { const A = c.speeds; sound.vTrim = A.cruiseMs; sound.vTop = A.topMs; sound.vs = A.floorMs * 0.8; sound.flow = c.flow; }   // no stall in arcade: the floor's thin rush never plays
+    // the rush brightens from trim toward the craft's top (glide.js: its Vne share; the paraglider's, its Vne), so a dive is heard
+    sound.airspeed = V; sound.vTrim = steadyGlide(polar, polar.clTrim, r).speedMs; sound.vTop = Number.isFinite(c.topMs) ? c.topMs : speedsOf(polar).vneMs;
+    sound.vs = Math.sqrt((2 * polar.massKg * GRAV) / (r * polar.areaM2 * polar.clMax * Math.max(0.3, Math.cos(c.bank))));
     sound.hAgl = hAgl; sound.overWater = overWater; sound.craft = polar.id; sound.brake = polar.id === 'para' ? (brake[0] + brake[1]) / 2 : 0;
     sound.hOver = c.p.y - polar.footM - surface(c.p.x, c.p.z);
     feet.x = c.p.x; feet.y = c.p.y - polar.footM; feet.z = c.p.z; feet.vx = c.v.x + c.w.x; feet.vz = c.v.z + c.w.z;
@@ -838,7 +803,7 @@ export function createGliderPlayer(ctx) {
     if (W.state === 'wait' && ctl.pitch > RUN.goPitch) W.go();
     if (ctx.winchedOnce?.() && Wn.tipIn > 0 && (Wn.tipIn -= dt) <= 0) tip(TIPS.winch);
     const q = W.state === 'wait' && ctx.dark?.() ? W.pose : W.step(dt), trim = polar.clTrim / polar.liftSlope;   // the wait counts once the veil is up
-    c.p.x = q.x; c.p.y = q.y; c.p.z = q.z; c.v.x = q.vx; c.v.y = q.vy; c.v.z = q.vz; c.heading = q.heading; c.bank = 0; if (!S.pro) c.gamma = q.gamma;
+    c.p.x = q.x; c.p.y = q.y; c.p.z = q.z; c.v.x = q.vx; c.v.y = q.vy; c.v.z = q.vz; c.heading = q.heading; c.bank = 0;
     drawn.x = q.x; drawn.y = q.y; drawn.z = q.z; drawn.heading = q.heading; drawn.bank = 0; drawn.airspeed = Math.max(q.V, 0.5); drawn.cl = polar.clTrim; drawn.climb = q.vy;
     drawn.pitch = q.gamma + trim + (W.state === 'climb' ? WINCH_ALPHA * smooth(0, 4, q.aglM) : 0);
     S.down = 1 - q.level; S.gear = q.gear; S.upright = 1; S.vario += (q.vy - S.vario) * (1 - Math.exp(-dt / VARIO_S));   // the climb on the dial
@@ -886,7 +851,7 @@ export function createGliderPlayer(ctx) {
     const rest = polar.id === 'sailplane' ? S.down * S.down * (3 - 2 * S.down) * PLAY.restDeg * DEG : 0;
     Object.assign(drawPose, { craft: polar.id, x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, pitch, bank: drawn.bank + rest,
       n, shift: ctl.roll, V, vario: S.vario, t: tReal, flutter: smooth(14, 22, V), upright: S.upright, swing: drawnSwing, brake, wave: 0, wash: skim.wash, gear: S.gear,
-      spoiler: polar.id === 'sailplane' && !S.pro ? drawn.brake : 0,   // the sailplane's airbrakes out on the arcade's brake
+      spoiler: polar.id === 'sailplane' ? drawn.brake : 0,   // the sailplane's airbrakes out on Space
       run: S.run?.going ? 1 : 0, runPhase: S.run?.phase ?? 0, cable: cableNow() });   // the pilot's stride down a launch ramp (render/gliderPilot.js runTargets)
   }
   // the wingtip smoke laid while she flies (not on a launch's ramp, a crash or the ground): each point drifts with the wind's slow mean
@@ -938,24 +903,20 @@ export function createGliderPlayer(ctx) {
     c.p.x += c.v.x * DT; c.p.z += c.v.z * DT; c.p.y = groundY(c.p.x, c.p.z) + polar.footM;
     c.contact.groundSpeed = gs * k; c.contact.hFeet = 0; c.ground = true;
   }
-  // the motes: pollen and dust lifting in a slow spiral at the working thermals' bases within 450 m of the eye; in the arcade the
-  // lift columns: the same motes spread through the column round the eye's height (PLAY.columns), rising fast, so the column shows
-  // round a craft that is in it or beside it
+  // the motes: pollen and dust lifting in a slow spiral at the working thermals' bases within 450 m of the eye
   function stepMotes(eye) {
     moteN = 0;
     if (!S.craft || !eye) return;
-    const M = S.pro ? PLAY.motes : PLAY.columns, n = air.cues({ x: eye[0], z: eye[2] }, cues, 4);
+    const M = PLAY.motes, n = air.cues({ x: eye[0], z: eye[2] }, cues, 4);
     for (let i = 0; i < n && moteN < 160; i++) {
-      const q = cues[i], y0 = S.pro ? q.y0 : Math.max(q.y0, eye[1] - M.upM / 2);
-      if (S.pro ? Math.hypot(q.x - eye[0], q.y0 - eye[1], q.z - eye[2]) > M.nearM + M.upM : Math.hypot(q.x + q.leanX * (eye[1] - q.y0) - eye[0], q.z + q.leanZ * (eye[1] - q.y0) - eye[2]) > M.fadeM[1] + M.rM[1]) continue;
+      const q = cues[i], y0 = q.y0;
+      if (Math.hypot(q.x - eye[0], q.y0 - eye[1], q.z - eye[2]) > M.nearM + M.upM) continue;
       const rise = M.rise * 0.6 * q.strength * 3.0;
       for (let k = 0; k < M.perThermal && moteN < 160; k++) {
         const h = ((tReal * rise + k * 13.7 + q.phase * 40) % M.upM + M.upM) % M.upM, ang = k * 2.39996 + tReal * 0.25 * (1 + (k % 3) * 0.2), rr = M.rM[0] + (M.rM[1] - M.rM[0]) * ((k * 0.618034) % 1);
         const o = moteN * 4, lean = y0 - q.y0 + h, x = q.x + Math.cos(ang) * rr + q.leanX * lean, y = y0 + 1 + h, z = q.z + Math.sin(ang) * rr + q.leanZ * lean;
-        const near = S.pro ? 1 : M.k * smooth(M.fadeM[1], M.fadeM[0], Math.hypot(x - eye[0], y - eye[1], z - eye[2]));
-        if (near <= 0) continue;
         motes[o] = x; motes[o + 1] = y; motes[o + 2] = z;
-        motes[o + 3] = Math.sin(Math.PI * h / M.upM) * Math.min(1, q.strength) * near;
+        motes[o + 3] = Math.sin(Math.PI * h / M.upM) * Math.min(1, q.strength);
         moteN++;
       }
     }
@@ -968,7 +929,6 @@ export function createGliderPlayer(ctx) {
     // the top bar's craft button while you fly: [[id, word, mark]] in the card's order, the craft flown, and a switch to another
     get crafts() { return CRAFTS.filter(([id]) => POLARS[id]).map(([id, word]) => [id, word, CRAFT_MARKS[id]]); },
     get craftId() { return S.active ? polar.id : null; },
-    get flight() { return S.active && S.craft ? flightOf(S.pro) : null; },
     // the craft menu's Wingtip smoke row while you fly: lit while it smokes (null on the boat), a press turns it the other way (as G)
     get smoking() { return S.active ? smokeOn() : null; },
     toggleSmoke() { if (S.active) toggleSmoke(); },
@@ -1028,7 +988,6 @@ export function createGliderPlayer(ctx) {
     // veil; a flight with nothing kept launches afresh
     retry() {
       if (!S.active || !S.craft || S.veilT) return false;
-      const other = proOn() !== S.pro;   // another flight picked since this one began: the retry flies it from the same point
       if (S.game) { const course = S.course; endCard?.hide(); veiled(() => beginCourse(course), PLAY.retryOut, PLAY.retryIn); return true; }   // a course: from its start
       const snap = retries.pick(S.tFlight, { sinceRetryS: (land.endT ?? tReal) - S.retryT });   // to the crash, not to this press (the replay and the card take seconds)
       if (!snap) return self.again();
@@ -1036,7 +995,6 @@ export function createGliderPlayer(ctx) {
       veiled(() => {
         const c = S.craft;
         restore(c, snap, surface);
-        if (other) { begin(inPlace(polar)); S.retries++; return; }
         retries.cut(snap); S.tFlight = snap.tFlight; S.retryT = tReal; S.retries++;
         S.upright = c.p.y - polar.footM - groundY(c.p.x, c.p.z) < PLAY.uprightBelowM && height(c.p.x, c.p.z) >= 0 ? 1 : 0;   // the pilot as the line had them, not as the crash left them
         afterCut(c);
@@ -1087,14 +1045,12 @@ export function createGliderPlayer(ctx) {
       if ((ctx.course?.() ?? '') !== S.picked && !ctx.card?.() && !S.veilT) { const c = courseOf(ctx.course?.() ?? ''); if (c) self.startCourse(c.id); else { S.picked = ''; self.again(); } return; }
       // another craft picked on the menu card: launched when it closes (a course it flies starts again in it; one it does not: a free flight)
       if (pick() !== polar.id && !ctx.card?.() && !S.veilT) { if (S.course?.crafts.includes(pick())) self.retry(); else self.again(); return; }
-      // another flight picked (Arcade or Sim): flown from the next launch or retry, said once a pick once the card is gone
-      if (!ctx.card?.() && !S.veilT) sayMode();
       if (!ctx.headless) stepPad(dt);
       if (S.viewEdge) { S.viewEdge = false; const v = cam.views; self.setView(v[(v.indexOf(cam.mode) + 1) % v.length]); }
       stepFlight(dt);
       markShow();
       if (S.tip > 0 && !S.run && !S.winch) { S.tip -= dt; if (S.tip <= 0) tip(TIPS.bank); }   // the first flight's lines once flying
-      if (S.brakeTip > 0 && !S.run && !S.winch) { S.brakeTip -= dt; if (S.brakeTip <= 0) tip(TIPS.brake); }
+      if (S.brakeTip > 0 && !S.run && !S.winch) { S.brakeTip -= dt; if (S.brakeTip <= 0) tip(brakeTip(polar.id)); }
       const c = S.craft, V = FM.airspeed(c);
       if (!S.ringTip && S.tFlight >= TIPS.ring.afterS && rings().some((g) => Math.hypot(g.at[0] - c.p.x, g.at[1] - c.p.y, g.at[2] - c.p.z) < TIPS.ring.withinM)) { S.ringTip = true; tip(TIPS.ring); }
       if (!S.flareTip && !S.winch && land.state === 'aloft' && sound.hAgl < TIPS.flare.belowM && !sound.overWater) { S.flareTip = true; tip(TIPS.flare); }
@@ -1102,9 +1058,9 @@ export function createGliderPlayer(ctx) {
       S.climb += (c.v.y + c.w.y - S.climb) * (1 - Math.exp(-dt / 10));   // her climb over the last 10 s (the helicopter's aim)
       const hLake = c.p.y - polar.footM;
       if (land.state === 'aloft' && !S.run && !S.winch) stepGoals(dt, c, hLake);
-      dials?.paint({ x: c.p.x, z: c.p.z, heading: c.heading, iasMs: FM.indicated(c), heightM: hLake, groundM: groundY(c.p.x, c.p.z), climbMs: S.vario, bestM: goals.best, ticks: goals.reached, wave: !!ctx.waveDay?.(), flow: c.flow ?? 0 }, dt);
+      dials?.paint({ x: c.p.x, z: c.p.z, heading: c.heading, iasMs: FM.indicated(c), heightM: hLake, groundM: groundY(c.p.x, c.p.z), climbMs: S.vario, bestM: goals.best, ticks: goals.reached, wave: !!ctx.waveDay?.() }, dt);
       ctx.heli?.()?.glider?.({ x: c.p.x, y: c.p.y, z: c.p.z, vx: c.v.x + c.w.x, vy: c.v.y + c.w.y, vz: c.v.z + c.w.z, wx: c.w.x, wz: c.w.z, climb: S.climb,
-        headingDeg: c.heading / DEG, turnDegS: (c.kTurn ?? 1) * Math.tan(c.bank) * GRAV / Math.max(V, 1) / DEG });
+        headingDeg: c.heading / DEG, turnDegS: Math.tan(c.bank) * GRAV / Math.max(V, 1) / DEG });
       fillDrawPose();
       let pose = drawPose, nFx = moteN + sprayN;
       if (land.state === 'aloft' || land.state === 'flare') poses.push(tReal, drawPose);
@@ -1118,7 +1074,7 @@ export function createGliderPlayer(ctx) {
       const starts = rings();
       ctx.gates?.()?.setStarts(starts);
       names?.paint(named(starts), lastCam, ctx.aspect?.() ?? 16 / 9, globalThis.innerWidth ?? 1280, globalThis.innerHeight ?? 720,
-        (id) => medalOf(courseOf(id), polar.id, (ctx.bests?.() ?? {})[bestKey(id, polar.id, flightOf(S.pro))] ?? null));
+        (id) => medalOf(courseOf(id), polar.id, (ctx.bests?.() ?? {})[bestKey(id, polar.id)] ?? null));
       // the gusts the wing feels, drawn on the lake and the meadows from this frame's eye (render/gustDraw.js)
       const gd = ctx.gusts?.();
       if (gd) {
@@ -1141,7 +1097,7 @@ export function createGliderPlayer(ctx) {
       const k = S.craft, wn = S.winch ? 0 : 1, Vg = Math.hypot(k.v.x + k.w.x * wn, k.v.y + k.w.y * wn, k.v.z + k.w.z * wn) || 1;   // under the winch: the launch's own velocity
       camPose.x = drawn.x; camPose.y = drawn.y; camPose.z = drawn.z;
       camPose.vx = k.v.x + k.w.x * wn; camPose.vy = k.v.y + k.w.y * wn; camPose.vz = k.v.z + k.w.z * wn;
-      camPose.heading = drawn.heading; camPose.turn = (k.kTurn ?? 1) * Math.tan(drawn.bank) * GRAV / Math.max(drawn.airspeed, 1); camPose.bank = drawn.bank; camPose.gamma = Math.asin(Math.max(-1, Math.min(1, camPose.vy / Vg)));
+      camPose.heading = drawn.heading; camPose.turn = Math.tan(drawn.bank) * GRAV / Math.max(drawn.airspeed, 1); camPose.bank = drawn.bank; camPose.gamma = Math.asin(Math.max(-1, Math.min(1, camPose.vy / Vg)));
       camPose.pitch = drawnPitch(); camPose.airspeed = drawn.airspeed; camPose.vTrim = sound.vTrim; camPose.vTop = sound.vTop;
       const out = cam.step(dt, camPose, orbit, { groundAt: height, crownsAt: surface, aspect: ctx.aspect?.() ?? 16 / 9, reduced: !!ctx.reduced?.() });
       stepMotes(out.pos);
@@ -1198,12 +1154,12 @@ export function createGliderPlayer(ctx) {
     beds() { return S.active ? { earWind: sound.airspeed, camDistMin: PLAY.boatFarM, windAdjust: (o) => gliderWind(o, sound) } : null; },
     // a fixed pose for captures and tests: the craft at (x, y, z) heading h (rad), bank b (rad), climbing at climb m/s (its speed kept),
     // stepping on from there; a cut: the flight's kept seconds start again here. With speed (m/s) nothing of the flight before is
-    // kept: that airspeed, still air to ease from, no flow, a whole tick to the next frame (a film take flown the same every run)
+    // kept: that airspeed, still air to ease from, a whole tick to the next frame (a film take flown the same every run)
     place({ x, y, z, heading = 0, bank = 0, climb = 0, speed = null } = {}) {
       if (!S.craft) return false;
       S.run = null; S.winch = null;   // flying from the pose: off any ramp or runway
-      if (speed != null) { const k = S.craft; k.w.x = 0; k.w.y = 0; k.w.z = 0; if (!S.pro) k.flow = 0; S.acc = 0; }
-      const c = S.craft, V = speed ?? FM.airspeed(c), h = Math.sqrt(Math.max(0, V * V - climb * climb)); c.p.x = x; c.p.y = y; c.p.z = z; c.heading = heading; c.bank = bank; c.held = null; if (!S.pro) c.drop = 0;
+      if (speed != null) { const k = S.craft; k.w.x = 0; k.w.y = 0; k.w.z = 0; S.acc = 0; }
+      const c = S.craft, V = speed ?? FM.airspeed(c), h = Math.sqrt(Math.max(0, V * V - climb * climb)); c.p.x = x; c.p.y = y; c.p.z = z; c.heading = heading; c.bank = bank; c.held = null;
       c.v.x = Math.sin(heading) * h; c.v.y = climb; c.v.z = -Math.cos(heading) * h;
       FM.poseOf(c, prev); FM.poseOf(c, cur); Object.assign(drawn, cur); fillDrawPose(); cam.reset(); land.reset(); S.endShown = false; watch.reset();
       show.end(); endCard?.hide(); sound.cut = 0; dials?.show(S.active); poses.clear(); retries.clear(); S.tFlight = 0; retries.push(c, 0);
@@ -1221,9 +1177,6 @@ export function createGliderPlayer(ctx) {
       const v = run >= 0 ? [Math.sin(drawn.heading) * run, 0, -Math.cos(drawn.heading) * run] : [k.v.x + k.w.x * wn, k.v.y + k.w.y * wn, k.v.z + k.w.z * wn];
       return { x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, bank: drawn.bank, vx: v[0], vy: v[1], vz: v[2] };
     },
-    // a film take's low pass: hands off, the arcade's guard keeps the craft's feet m over the lake in place of its own
-    // ARC.guard.waterM (null: the game's height again)
-    lowPass(m) { if (ctx.film) filmWaterM = m == null ? undefined : m + polar.footM; },
     // a film take without the courses' world marks (a course's gates, banners and target rings: render/gates.js; free flight's start
     // rings and their names, which then begin no course), or with them again; a course flies and scores on
     marks(on) { if (!ctx.film) return; S.marks = !!on; if (S.course) ctx.gates?.()?.setCourse(on ? S.course : null, Math.max(0, S.game.view.next)); },
@@ -1234,9 +1187,9 @@ export function createGliderPlayer(ctx) {
     get craft() { return S.craft; },
     stats() {
       const c = S.craft;
-      return { active: S.active, craftId: polar.id, mode: flightOf(S.pro), arcade: S.pro || !c ? null : { brake: +c.brake.toFixed(2), flow: +c.flow.toFixed(2) }, swing: { roll: +(drawnSwing.roll / DEG).toFixed(2), pitch: +(drawnSwing.pitch / DEG).toFixed(2) }, brake: brake.map((b) => +b.toFixed(2)), state: S.pending || (S.active && !c) ? 'launch' : S.run ? (S.run.going ? 'run' : 'stand') : S.winch ? 'winch' : land.state,
+      return { active: S.active, craftId: polar.id, descent: c ? +c.brake.toFixed(2) : null, swing: { roll: +(drawnSwing.roll / DEG).toFixed(2), pitch: +(drawnSwing.pitch / DEG).toFixed(2) }, brake: brake.map((b) => +b.toFixed(2)), state: S.pending || (S.active && !c) ? 'launch' : S.run ? (S.run.going ? 'run' : 'stand') : S.winch ? 'winch' : land.state,
         winch: S.winch ? { state: S.winch.W.state, aglM: +S.winch.W.pose.aglM.toFixed(1), runway: S.launch?.winch?.id ?? null, held: S.winch.W.state === 'wait' && !!ctx.dark?.() } : null, end: land.end, view: cam.mode, upright: +S.upright.toFixed(2), gear: +S.gear.toFixed(2), launch: S.launch ? { site: S.launch.site.source, id: S.launch.site.id, at: S.launch.at.p, heading: +S.launch.at.heading.toFixed(3), ridge: !!S.launch.ridge, ramp: S.launch.ramp?.id ?? null, runway: S.launch.winch?.id ?? null } : null,
-        craft: c ? { x: +c.p.x.toFixed(1), y: +c.p.y.toFixed(1), z: +c.p.z.toFixed(1), heading: +(c.heading / DEG).toFixed(1), bank: +(c.bank / DEG).toFixed(1), airspeed: +FM.airspeed(c).toFixed(2), climb: +(c.v.y + c.w.y).toFixed(2), path: +(Math.atan2(c.v.y - (c.drop ?? 0), Math.hypot(c.v.x, c.v.z)) / DEG).toFixed(2), agl: +(c.p.y - polar.footM - surface(c.p.x, c.p.z)).toFixed(2), vario: +S.vario.toFixed(2) } : null,
+        craft: c ? { x: +c.p.x.toFixed(1), y: +c.p.y.toFixed(1), z: +c.p.z.toFixed(1), heading: +(c.heading / DEG).toFixed(1), bank: +(c.bank / DEG).toFixed(1), airspeed: +FM.airspeed(c).toFixed(2), climb: +(c.v.y + c.w.y).toFixed(2), path: +(Math.atan2(c.v.y, Math.hypot(c.v.x, c.v.z)) / DEG).toFixed(2), agl: +(c.p.y - polar.footM - surface(c.p.x, c.p.z)).toFixed(2), vario: +S.vario.toFixed(2) } : null,
         air: air.view(), wind: [+airRec.wx.toFixed(2), +airRec.wz.toFixed(2)], hour: +ctx.hour().toFixed(2),
         motes: moteN, tReal: +tReal.toFixed(2), loop: S.loop?.state ?? null, pass: S.lastHeli ? { ...S.lastHeli } : null, sound: { ...sound },
         crash: show.stats(), tFlight: +S.tFlight.toFixed(2), retries: S.retries, kept: retries.count, trees: canopy.trees,
