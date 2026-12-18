@@ -103,3 +103,26 @@ test('a crown spills across its cell\'s edge: the point beside it in the next ce
     for (const d of [C + 1, C + 4]) near(axis ? top.at(0, d) : top.at(d, 0), crownAt(0, 30, 6, d - (C - 0.5)), 1e-3, `axis ${axis}: ${(d - C).toFixed(0)} m into the next cell`);
   }
 });
+
+test('indexed crown bounds preserve the exact rim across cells, including minimum and capped radii', () => {
+  const top = createCanopyTop({ height: () => 0, cover: flatCover() });
+  for (const r of [0.1, 3, 14]) {
+    const u = new Uint32Array(4);
+    u[3] = packBits(20, r, 0, false);
+    top.setTrees(u);
+    const R = Math.min(CANOPY_TOP.rMax, Math.max(0.5, CANOPY_TOP.crownK * r));
+    for (const d of [R - 1e-8, R, R + 1e-8]) {
+      for (const [x, z] of [[-d, 0], [0, d], [0.6 * d, -0.8 * d], [d, d]]) {
+        assert.equal(top.crown(x, z), crownAt(0, 20, r, Math.hypot(x, z)));
+      }
+    }
+  }
+});
+
+test('fallback samples the terrain once, retaining the land and water distinction at lake level', () => {
+  let reads = 0;
+  const top = createCanopyTop({ height: (x) => { reads++; return x; }, cover: flatCover(1) });
+  assert.equal(top.at(-1, 0), 0);
+  assert.equal(top.at(0, 0), CANOPY_TOP.fallbackM);
+  assert.equal(reads, 2);
+});

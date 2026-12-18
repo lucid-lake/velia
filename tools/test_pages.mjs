@@ -13,6 +13,7 @@
 // It starts its own Vite on a free port with its own fresh cache per run (renders/.vite-pages-run-<pid>/, never the shared node_modules/.vite),
 // runs each page file with LAKESHORE_BASE=<that server> and generous timeouts, and stops the server, pass or fail.
 // Never touches the shared dev server on :5173. Logs the machine load (os.loadavg) at the start and for each file run.
+import { pageHistory } from './lib/pageHistory.mjs';
 import { pagePlan, runQueue } from './lib/pageQueue.mjs';
 import { createInterface } from 'node:readline';
 import { spawn } from 'node:child_process';
@@ -87,6 +88,7 @@ const runFile = (f) => new Promise((ok) => {
 });
 try {
   let done = 0;
+  const times = V2 && jobs > 1 ? await pageHistory(resolve(ROOT, 'renders')) : undefined;
   results = await runQueue(files, jobs, async (f) => {
     const t0 = Date.now(), l0 = load();
     console.log(`pages: starting ${f}`);
@@ -94,7 +96,7 @@ try {
     const status = code ? 'FAIL' : 'pass', s = (Date.now() - t0) / 1000;
     console.log(`pages: ${++done}/${files.length} ${status} ${f} ${s.toFixed(1)}s (elapsed ${Math.round((Date.now() - started) / 1000)}s)`);
     return { f, code, status, s, load: l0 };
-  });
+  }, times);
   // --rerun-failed: each failed file once more, alone, after the rest; a pass on the re-run makes it FLAKY
   for (const r of RERUN ? results.filter((x) => x.code) : []) {
     const t0 = Date.now(), l0 = load();
