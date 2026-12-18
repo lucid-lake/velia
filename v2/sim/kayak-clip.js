@@ -60,7 +60,9 @@ export function createClips(asset) {
     const f = json.figures?.[sex]; if (!f) continue;
     const kids = (root) => { const out = []; const walk = (b) => { out.push(b); f.parents.forEach((p, i) => { if (p === b) walk(i); }); }; walk(root); return Int32Array.from(out); };
     const bi = (n) => json.bones.indexOf(n);
-    const arm = (s) => ({ up: bi(`upperarm_${s}`), low: bi(`lowerarm_${s}`), hand: kids(bi(`hand_${s}`)), chain: kids(bi(`upperarm_${s}`)), fore: kids(bi(`lowerarm_${s}`)) });
+    const arm = (s) => ({
+      side: s === 'l' ? -1 : 1, up: bi(`upperarm_${s}`), low: bi(`lowerarm_${s}`), hand: kids(bi(`hand_${s}`)), chain: kids(bi(`upperarm_${s}`)), fore: kids(bi(`lowerarm_${s}`)),
+    });
     fig[sex] = { joints: f.joints, upper: Int32Array.from([...kids(bi('spine_02')), json.paddleSlot]), neck: kids(bi('neck_01')), head: kids(bi('Head')), iSpine: bi('spine_02'), iNeck: bi('neck_01'), iHead: bi('Head'), iPelvis: bi('pelvis'), arms: [arm('l'), arm('r')] };
   }
 
@@ -198,12 +200,12 @@ export function createClips(asset) {
     o[0] = x + 2 * (w * cx + uy * cz - uz * cy); o[1] = y + 2 * (w * cy + uz * cx - ux * cz); o[2] = z + 2 * (w * cz + ux * cy - uy * cx);
   };
   const qi = new Float64Array(4), rq = new Float64Array(4);
+  const PS = json.paddleSlot, P = acc.subarray(PS * 8, PS * 8 + 8);
   function keepGrips(sex, out) {
     const f = fig[sex]; if (!f) return;
-    const PS = json.paddleSlot, P = acc.subarray(PS * 8, PS * 8 + 8);
     for (const arm of f.arms) {
       // the hand and its fingers relative to each gait's paddle, blended (sign-aligned turns), on the blended paddle
-      for (const s of arm.hand) {
+      if (gn > 1) for (const s of arm.hand) {
         const jj = f.joints[s];
         let rad = 0, q0 = 0, q1 = 0, q2 = 0, q3 = 0, t0 = 0, t1 = 0, t2 = 0, sc = 0;
         for (let k = 0; k < gn; k++) {
@@ -228,31 +230,58 @@ export function createClips(asset) {
         rotV(acc[a], acc[a + 1], acc[a + 2], acc[a + 3], jj[0], jj[1], jj[2]);
         acc[a + 4] = px - acc[a + 7] * V3[0]; acc[a + 5] = py - acc[a + 7] * V3[1]; acc[a + 6] = pz - acc[a + 7] * V3[2];
       }
-      // the arm to the hand: shoulder S, elbow E, wrist W (blended) → W' (the hand put on the paddle)
-      const J0 = f.joints, ju = J0[arm.up], jl = J0[arm.low], jh = J0[arm.hand[0]];
-      const pt = (rowsOut, s, j, o3) => { const b = s * 12; for (let r = 0; r < 3; r++) o3[r] = rowsOut[b + r * 4] * j[0] + rowsOut[b + r * 4 + 1] * j[1] + rowsOut[b + r * 4 + 2] * j[2] + rowsOut[b + r * 4 + 3]; };
-      pt(out, arm.up, ju, Sv); pt(out, arm.low, jl, Ev); pt(out, arm.hand[0], jh, Wv);
-      toRows(arm.hand[0], HR, 0); pt(HR, 0, jh, Wt);
-      const l1 = Math.hypot(Ev[0] - Sv[0], Ev[1] - Sv[1], Ev[2] - Sv[2]), l2 = Math.hypot(Wv[0] - Ev[0], Wv[1] - Ev[1], Wv[2] - Ev[2]);
-      const dx = Wt[0] - Sv[0], dy = Wt[1] - Sv[1], dz = Wt[2] - Sv[2], d0 = Math.hypot(dx, dy, dz) || 1e-6;
-      const d = Math.min(l1 + l2 - 1e-4, Math.max(Math.abs(l1 - l2) + 1e-4, d0)), ux = dx / d0, uy = dy / d0, uz = dz / d0;
-      // the elbow's side: the blended elbow's offset across the shoulder–wrist line
-      let nx = Ev[0] - Sv[0], ny = Ev[1] - Sv[1], nz = Ev[2] - Sv[2]; const pr = nx * ux + ny * uy + nz * uz; nx -= pr * ux; ny -= pr * uy; nz -= pr * uz;
-      const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
-      const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, l1 * l1 - along * along));
-      E2[0] = Sv[0] + ux * along + nx * hh; E2[1] = Sv[1] + uy * along + ny * hh; E2[2] = Sv[2] + uz * along + nz * hh;
-      // the upper arm: the shortest turn from SE to SE' about S; the forearm: that turn, then EW (turned) to E'W' about E'
-      arc(Ev[0] - Sv[0], Ev[1] - Sv[1], Ev[2] - Sv[2], E2[0] - Sv[0], E2[1] - Sv[1], E2[2] - Sv[2], Sv);
-      lmul(Lm, out, arm.up * 12); lmul(Lm, out, arm.low * 12);
-      pt(out, arm.low, jl, Ev); pt(out, arm.hand[0], jh, Wv);   // (the hand's blended rows are stale; its wrist through the forearm:)
-      const fb = arm.low * 12, cj = J0[arm.hand[0]];
-      for (let r = 0; r < 3; r++) Wv[r] = out[fb + r * 4] * cj[0] + out[fb + r * 4 + 1] * cj[1] + out[fb + r * 4 + 2] * cj[2] + out[fb + r * 4 + 3];
-      arc(Wv[0] - Ev[0], Wv[1] - Ev[1], Wv[2] - Ev[2], Wt[0] - E2[0], Wt[1] - E2[1], Wt[2] - E2[2], E2);
-      lmul(Lm, out, fb);
-      for (const s of arm.hand) toRows(s, out, s * 12);
+      if (gn > 1) for (const s of arm.hand) toRows(s, out, s * 12);
+      solveArm(f.joints, arm, out);
     }
   }
-  const Sv = new Float64Array(3), Ev = new Float64Array(3), Wv = new Float64Array(3), Wt = new Float64Array(3), E2 = new Float64Array(3), HR = new Float64Array(12);
+  function solveArm(J, arm, out) {
+    // Use the blended elbow as a pole, never to measure limb lengths. The
+    // independently blended joints move inside the arc of the turning bones.
+    const shoulder = J[arm.up], elbow = J[arm.low], wrist = J[arm.hand[0]];
+    bonePoint(out, arm.up, shoulder, Sv);
+    bonePoint(out, arm.up, elbow, upperEnd);
+    bonePoint(out, arm.low, elbow, Ev);
+    bonePoint(out, arm.low, wrist, Wv);
+    bonePoint(out, arm.hand[0], wrist, Wt);
+    const l1 = span(upperEnd, Sv), l2 = span(Wv, Ev);
+    const dx = Wt[0] - Sv[0], dy = Wt[1] - Sv[1], dz = Wt[2] - Sv[2], d0 = Math.hypot(dx, dy, dz) || 1e-6;
+    const d = Math.min(l1 + l2 - 1e-4, Math.max(Math.abs(l1 - l2) + 1e-4, d0));
+    const ux = dx / d0, uy = dy / d0, uz = dz / d0;
+    // the elbow's side: the blended elbow's offset across the shoulder–wrist line
+    let nx = Ev[0] - Sv[0], ny = Ev[1] - Sv[1], nz = Ev[2] - Sv[2];
+    const pr = nx * ux + ny * uy + nz * uz;
+    nx -= pr * ux; ny -= pr * uy; nz -= pr * uz;
+    // Near extension the pole can cross the wrist line in one sample.
+    // Transport an out-and-down pole from forward (-Z) to the reach
+    // direction. A projected world axis flips when the wrist passes it.
+    const ax = arm.side * 0.8, ay = -0.6;
+    const dot = ux * ax + uy * ay;
+    const k = dot / Math.max(1 - uz, 1e-5);
+    const px = ax - ux * k, py = ay - uy * k, pz = dot;
+    // Keep at least a palm width of pole leverage. This sets direction
+    // only. The law of cosines below determines the actual elbow bend.
+    const outer = Math.max(0, 0.065 - (nx * px + ny * py + nz * pz));
+    nx += px * outer; ny += py * outer; nz += pz * outer;
+    const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+    const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+    E2[0] = Sv[0] + ux * along + nx * hh; E2[1] = Sv[1] + uy * along + ny * hh; E2[2] = Sv[2] + uz * along + nz * hh;
+    // Reattach each bone at its solved root before turning its own axis.
+    // Rotating both around the shoulder also rotated the gap between them.
+    aimBone(out, arm.up, Sv, upperEnd, Sv, E2);
+    aimBone(out, arm.low, Ev, Wv, E2, Wt);
+  }
+  const Sv = new Float64Array(3), Ev = new Float64Array(3), Wv = new Float64Array(3), Wt = new Float64Array(3);
+  const E2 = new Float64Array(3), upperEnd = new Float64Array(3);
+  function span(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+  function bonePoint(rows, slot, p, out) {
+    for (let r = 0, i = slot * 12; r < 3; r++, i += 4)
+      out[r] = rows[i] * p[0] + rows[i + 1] * p[1] + rows[i + 2] * p[2] + rows[i + 3];
+  }
+  function aimBone(rows, slot, root, tip, from, to) {
+    arc(tip[0] - root[0], tip[1] - root[1], tip[2] - root[2], to[0] - from[0], to[1] - from[1], to[2] - from[2], root);
+    for (let i = 0; i < 3; i++) Lm[i * 4 + 3] += from[i] - root[i];
+    lmul(Lm, rows, slot * 12);
+  }
   // Lm = the shortest turn taking direction a to direction b, about the point c
   function arc(ax, ay, az, bx, by, bz, c) {
     const la = Math.hypot(ax, ay, az) || 1, lb = Math.hypot(bx, by, bz) || 1; ax /= la; ay /= la; az /= la; bx /= lb; by /= lb; bz /= lb;
@@ -271,7 +300,7 @@ export function createClips(asset) {
     pose(sex, w, phase, out = new Float32Array(NB * 12), look = null) {
       rows(w); at(phase);
       for (let s = 0; s < NB; s++) { slot(sex, s); toRows(s, out, s * 12); }
-      if (gn > 1) keepGrips(sex, out);
+      keepGrips(sex, out);
       applyLook(sex, look, out, 0);
       return out;
     },

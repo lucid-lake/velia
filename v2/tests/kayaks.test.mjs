@@ -345,3 +345,25 @@ test('the splash: a burst at each catch at the blade\'s own point, drips off the
   let alive = 0; for (let i = 0; i < 60; i++) { tip = [0, 0.5 + i * 0.01, 0]; S2.update(1 / 60, () => tip); if (S2.drips) alive = (i + 1) / 60; }
   assert.ok(alive > 0.6 && alive < 0.75, `drips for ${alive.toFixed(2)} s`);
 });
+
+test('the forearm meets both the elbow and the held wrist through gait changes on both rigs', async () => {
+  const A = await asset(), C = createClips(A), J = A.json;
+  const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (const sex of J.sexes) {
+    const { joints, parents } = J.figures[sex];
+    const slots = ['lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r'].map(name => J.bones.indexOf(name));
+    for (const [i, a] of J.gaits.entries()) for (const b of J.gaits.slice(i + 1)) {
+      for (const mix of [0, 0.1, 0.5, 0.9, 1]) {
+        const w = { [a]: mix, [b]: 1 - mix };
+        for (let frame = 0; frame < J.frames; frame++) {
+          const M = C.pose(sex, w, frame / J.frames);
+          for (const s of slots) {
+            const error = gap(at3(M, parents[s], joints[s]), at3(M, s, joints[s]));
+            const tolerance = J.bones[s].startsWith('hand') ? 0.005 : 0.00001;
+            if (!(error < tolerance)) assert.fail(`${sex} ${a}/${b} ${mix} phase ${frame} ${J.bones[s]} gap ${error} m`);
+          }
+        }
+      }
+    }
+  }
+});

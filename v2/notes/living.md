@@ -48,7 +48,10 @@ never on motion). Every decision is v1's own pure code; only the drawing is v2's
   frame's origin), and in a blend each hand and its fingers are blended in the paddle's frame and put on the blended
   paddle, the arm reaching the hand by a two-bone turn (v1 solves the arms onto its blended paddle; blending the bones on
   their own let the hands leave the shaft by up to 49 cm in a cruise with a sweep). `createClips` solves the splines once
-  (16 ms on the Mac).
+  (16 ms on the Mac). The reach solve runs in single gaits too so entering a blend cannot snap an elbow.
+  Measure each limb on its own rigid transform. The blended elbow sets bend direction only, with an outward and
+  downward bias when the pole approaches the wrist line. The solved forearm starts at the upper arm’s endpoint.
+  Test both sides of each joint, since a hand can hold the paddle while the wrist separates from the forearm.
 - **The blade held** (`sim/kayak-stroke.js`): a full kayak's stroke runs at its real speed. In the
   air the phase runs at v1's pace (the clip's rate); in the water at the pace that carries the clip's blade aft through
   the kayak frame, on the stroke's mean, at the kayak's speed plus 10 % slip (dz/dt = v · 1.1: the blade stays put in the
