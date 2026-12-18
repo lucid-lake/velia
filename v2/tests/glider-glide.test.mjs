@@ -7,8 +7,28 @@
 // crash line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createCraft, stepFrame } from '../sim/glider/glide.js';
 import * as H from './helpers/glidePilot.mjs';
 import { POLARS } from '../sim/glider/polars.js';
+
+test('a break in the trees preserves the turn, a clear path or pilot input ends it', () => {
+  const c = createCraft('hang', { p: { x: 0, y: 30, z: 0 }, heading: 0, speedMs: 12, w: { x: 0, y: 0, z: 0 } });
+  const flat = () => 0;
+  const tick = (surface, roll = 0) => stepFrame(c, { roll }, { wx: 0, wy: 0, wz: 0 }, flat, 1 / 60, surface);
+  const stand = (x, z) => z < -15 && x > -20 ? 20 : 0;
+  tick(stand);
+  assert.equal(c.awaySide, -1);
+  for (let i = 0; i < 15; i++) tick(flat);
+  assert.equal(c.awaySide, -1);
+  tick((x, z) => z < -15 && x < 20 ? 20 : 0);
+  assert.equal(c.awaySide, -1, 'a new tree on the other side must not flip the bank');
+  for (let i = 0; i < 26; i++) tick(flat);
+  assert.equal(c.awaySide, 0);
+  tick(stand);
+  assert.ok(c.awaySide);
+  tick(stand, 1);
+  assert.equal(c.awaySide, 0);
+});
 
 const CRAFTS = ['para', 'hang', 'sailplane'];
 

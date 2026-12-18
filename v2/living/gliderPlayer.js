@@ -81,7 +81,8 @@ import { createGliderChainSound } from '../audio/gliderChainSound.js';
 import { createCover, createKindAt, fieldAt, beachAt } from '../sim/glider/cover.js';
 import { createSkipperLoop } from '../sim/glider/skipperLoop.js';
 import { createGliderCam, RIGS } from '../sim/gliderCam.js';
-import { wingTips, SMOKE, vaporTarget } from '../render/wingSmoke.js';
+import { createVapor } from '../sim/glider/vapor.js';
+import { wingTips } from '../render/wingSmoke.js';
 import { createKeyRamp, readGliderPad, touchFly, inFlyZone, mergeHands } from '../sim/gliderInput.js';
 import { bayPlaces } from '../sim/birds.js';
 import { gliderWind, createCrownSwish } from '../audio/gliderMix.js';
@@ -101,7 +102,7 @@ import { smooth } from '../../src/sim/core/math.js';
 import { THERMAL_CLOUDS, pickClouds } from '../sim/thermalClouds.js';
 import coverTable from '../sim/glider/cover.json' with { type: 'json' };
 
-const DT = 1 / 60, DEG = Math.PI / 180, SMOKE_WIND_S = 8;   // the wind's mean the smoke drifts with: low-passed over 8 s
+const DT = 1 / 60, DEG = Math.PI / 180;
 export const GLIDER_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC', 'KeyR', 'Space']); // R: try again (crashKey); Space: the craft's descent tool
 // every other key Sail binds: taken and dropped while you fly (the boat never hears them); T, Esc and H pass to their owners
 export const GLIDER_INERT = new Set(['KeyN', 'KeyF', 'KeyY', 'KeyQ', 'KeyE', 'KeyZ', 'KeyX', 'KeyI', 'KeyJ', 'KeyM', 'KeyB', 'KeyP', 'KeyK', 'KeyU',
@@ -246,7 +247,7 @@ export function createGliderPlayer(ctx) {
   const skyLives = [], skyRec = { clouds: [], n: 0, version: 0, x: 0, z: 0, ceilM: thermals.T.ceilM, t: -Infinity, hour: NaN, air: null };   // self.sky
   let sprayN = 0;
   const lastCam = { pos: null }, gustEye = { x: 0, y: 0, z: 0 };   // the glider's last view, held over the exit's cut; the drawn gusts' eye
-  const smokeTips = new Float64Array(6), smokeAir = { strength: 0, s: 0, wx: null, wz: 0 };
+  const vapor = createVapor();
   let moteN = 0, endCard = null, dials = null, filmCam = null;
   // the variometer: total energy (the change of height plus V²/2g, flight.js teVario), so a zoom on a pull trades speed for height
   // without reading as lift and the needle shows the air; lagged 1 s, a real vario's time constant, so a gust's jolt does not read as lift
@@ -376,6 +377,7 @@ export function createGliderPlayer(ctx) {
 
   // ---- the flight ----
   function begin(L) {
+    resetVapor();
     endClub();
     const p = L.at.p;
     polar = L.polar;
@@ -626,6 +628,7 @@ export function createGliderPlayer(ctx) {
   }
   // the flight picked up again after a cut (Try again, a respawn): the show, the landing and the hands cleared, the drawn pose the craft's
   function afterCut(c) {
+    resetVapor();
     show.end(); sound.cut = 0; dials?.show(true);
     land.reset(); ramp.reset(); held.clear(); poses.clear(); swing.reset(); cam.reset(); watch.reset();
     S.down = 0; S.endShown = false; S.acc = 0;
@@ -914,26 +917,17 @@ export function createGliderPlayer(ctx) {
       spoiler: polar.id === 'sailplane' ? drawn.brake : 0,   // the sailplane's airbrakes out on Space
       run: S.run?.going ? 1 : 0, runPhase: S.run?.phase ?? 0, cable: cableNow() });   // the pilot's stride down a launch ramp (render/gliderPilot.js runTargets)
   }
-  // the wingtip smoke laid while she flies (not on a launch's ramp, a crash or the ground): each point drifts with the wind's slow mean
-  // where it is laid and SMOKE.gust of the gust over it (render/wingSmoke.js)
-  function stepSmoke(dt, c) {
-    const sm = ctx.smoke?.();
-    if (!sm) return;
-    const k = 1 - Math.exp(-dt / SMOKE_WIND_S);
-    if (smokeAir.wx == null) { smokeAir.wx = airRec.wx; smokeAir.wz = airRec.wz; } else { smokeAir.wx += (airRec.wx - smokeAir.wx) * k; smokeAir.wz += (airRec.wz - smokeAir.wz) * k; }
-    if (S.run || S.winch || land.state !== 'aloft' || ctx.reduced?.()) {
-      smokeAir.strength = 0;
-      sm.update(tReal, null);
-      return;
-    }
-    const target = vaporTarget(c.bank, sound.load, ctx.weather?.());
-    const tau = target > smokeAir.strength ? 0.24 : 0.38;
-    smokeAir.strength += (target - smokeAir.strength) * (1 - Math.exp(-dt / tau));
-    if (smokeAir.strength < 0.035) { sm.update(tReal, null); return; }
-    const vh = Math.hypot(c.v.x, c.v.z) || 1;
-    smokeAir.s += FM.airspeed(c) * dt;
-    sm.update(tReal, { strength: smokeAir.strength, tips: wingTips(drawPose, smokeTips), s: smokeAir.s, dir: [c.v.x / vh, c.v.z / vh],
-      drift: [smokeAir.wx + SMOKE.gust * (airRec.wx - smokeAir.wx), smokeAir.wz + SMOKE.gust * (airRec.wz - smokeAir.wz)] });
+  function resetVapor() {
+    vapor.reset();
+    ctx.smoke?.()?.reset?.();
+  }
+  function stepVapor(dt, c, speed) {
+    const trail = ctx.smoke?.();
+    if (!trail) return;
+    const enabled = !S.run && !S.winch && land.state === 'aloft' && !ctx.reduced?.();
+    const sample = vapor.step(dt, c, speed, airRec, sound.load, ctx.weather?.(), enabled);
+    if (sample) wingTips(drawPose, sample.tips);
+    trail.update(tReal, sample);
   }
   // the crash: the wind cuts, the show takes the wing and the camera (living/gliderCrash.js)
   function beginCrash() {
@@ -1135,7 +1129,7 @@ export function createGliderPlayer(ctx) {
       else if (land.state === 'ended' && (land.end?.grade === 'settle' || land.end?.grade === 'water')) pose = null;
       S.shown = pose;
       ctx.render?.()?.update(pose, motes, nFx, lastCam.pos ?? undefined, (ctx.screenH?.() ?? 720) / 2 / Math.tan(((lastCam.fov ?? 50) * DEG) / 2));
-      stepSmoke(dt, c);
+      stepVapor(dt, c, V);
       // free flight's start rings and their names, from this frame's eye
       const starts = rings();
       ctx.gates?.()?.setStarts(starts);
@@ -1231,6 +1225,7 @@ export function createGliderPlayer(ctx) {
     // kept: that airspeed, still air to ease from, a whole tick to the next frame (a film take flown the same every run)
     place({ x, y, z, heading = 0, bank = 0, climb = 0, speed = null } = {}) {
       if (!S.craft) return false;
+      resetVapor();
       S.run = null; S.winch = null;   // flying from the pose: off any ramp or runway
       if (speed != null) { const k = S.craft; k.w.x = 0; k.w.y = 0; k.w.z = 0; S.acc = 0; }
       const c = S.craft, V = speed ?? FM.airspeed(c), h = Math.sqrt(Math.max(0, V * V - climb * climb)); c.p.x = x; c.p.y = y; c.p.z = z; c.heading = heading; c.bank = bank;
@@ -1271,7 +1266,7 @@ export function createGliderPlayer(ctx) {
         eye: lastCam.pos ? { pos: [...lastCam.pos], target: [...lastCam.target], up: [...lastCam.up], fov: lastCam.fov } : null,
         course: S.game ? { id: S.course.id, craft: S.game.craft, beat: !!S.beat, tones: [...S.tones], joined: S.picked === '', ...S.game.view } : null, gates: ctx.gates?.()?.stats ?? null,
         starts: rings().map((g) => g.id), names: names?.stats() ?? null,
-        smoke: { on: false, strength: smokeAir.strength, ...(ctx.smoke?.()?.stats ?? {}) } };
+        smoke: { on: false, strength: vapor.strength, ...(ctx.smoke?.()?.stats ?? {}) } };
     },
   };
   // the frame's eye taken from a camera over the view (a film take's, an air scene's: living/airScene.js): the motes placed and faded

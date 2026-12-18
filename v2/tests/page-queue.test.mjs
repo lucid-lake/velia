@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { pagePlan, runQueue } from '../../tools/lib/pageQueue.mjs';
+
+test('every page has exactly one shard, independent of directory order', () => {
+  const names = Array.from({ length: 178 }, (_, i) => 'view-' + i);
+  const slices = Array.from({ length: 4 }, (_, i) => pagePlan(names.reverse(), ['--shard=' + (i + 1) + '/4']).files);
+  assert.deepEqual(slices.flat().sort(), [...names].sort());
+  assert.deepEqual(slices.map(s => s.length), [45, 45, 44, 44]);
+  assert.equal(pagePlan(names, []).jobs, 1);
+  assert.equal(pagePlan(names, [], false, '2').jobs, 2);
+  assert.equal(pagePlan(names, [], true, '2').jobs, 1);
+  assert.equal(pagePlan(names, ['--jobs=1'], false, '2').jobs, 1);
+});
+
+test('bad filters, shard indexes and timing contention fail before browser launch', () => {
+  assert.throws(() => pagePlan([], []));
+  for (const arg of ['--jobs', '--jobs=0', '--jobs=3', '--shard=1', '--shard=0/2', '--shard=3/2', '--shard=1/4']) {
+    assert.throws(() => pagePlan(['a', 'b'], [arg]));
+  }
+  assert.throws(() => pagePlan(['a'], ['--jobs=2'], true));
+});
+
+test('two workers drain the queue, preserve order and carry failures through', async () => {
+  let live = 0, peak = 0;
+  const seen = [];
+  const results = await runQueue(['a', 'b', 'c', 'd'], 2, async f => {
+    peak = Math.max(peak, ++live);
+    seen.push(f);
+    if (f === 'a') await new Promise(ok => setImmediate(ok));
+    live--;
+    return f === 'b' ? 'FAIL' : f;
+  });
+  assert.equal(peak, 2);
+  assert.deepEqual(seen, ['a', 'b', 'c', 'd']);
+  assert.deepEqual(results, ['a', 'FAIL', 'c', 'd']);
+});

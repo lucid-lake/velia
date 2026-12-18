@@ -56,7 +56,7 @@ export function createCraft(polarOrId, at) {
   if (!A) throw new Error(`no glide craft ${base?.id ?? polarOrId}`);
   const P = derive(base, A), c = F.createCraft(P, at);
   const trim = steadyGlide(base, base.clTrim, RHO0);
-  c.base = base; c.assist = A; c.brake = 0; c.spiralT = 0; c.awaySide = 0;
+  c.base = base; c.assist = A; c.brake = 0; c.spiralT = 0; c.awaySide = 0; c.awayClearS = 0;
   c.trimMs = trim.speedMs; c.trimGamma = -Math.atan(1 / trim.glide);
   c.topMs = (base.vneIasMs ?? base.vneMs) * A.topK;
   c.stallMs = Math.sqrt((2 * base.massKg * G) / (RHO0 * base.areaM2 * base.clMax));
@@ -104,7 +104,14 @@ function assist(c, ctl, surfaceY, groundY, dt) {
         const l = surfaceY(c.p.x + Math.sin(h - 0.785) * d, c.p.z - Math.cos(h - 0.785) * d), rr = surfaceY(c.p.x + Math.sin(h + 0.785) * d, c.p.z - Math.cos(h + 0.785) * d);
         c.awaySide = l < rr ? -1 : 1;
       }
+      c.awayClearS = 0;
       away = c.awaySide;
+    } else if (c.awaySide) {
+      // Gaps between individual crowns briefly clear the probes. Keep the
+      // chosen turn until the path stays clear for about a wing half-span
+      // at hang-glider trim. Stick input still cancels the assist this tick.
+      c.awayClearS += dt;
+      if (c.awayClearS < 0.4) away = c.awaySide;
     }
   }
   if (!away) c.awaySide = 0;

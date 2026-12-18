@@ -10,15 +10,6 @@ import { wingAt } from './sailplaneMesh.js';
 
 const BUF = globalThis.GPUBufferUsage ?? { COPY_DST: 8, UNIFORM: 64, STORAGE: 128 };
 const STAGE = globalThis.GPUShaderStage ?? { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
-// A visual proxy for low pressure over a loaded wing. Rain lowers the
-// threshold. A gust or shallow course correction alone should leave no trace.
-export function vaporTarget(bank, load = 1, weather) {
-  const wet = weather?.on > 0.5 ? Math.min(1, Math.max(0, weather.rain ?? 0)) : 0;
-  const turn = smooth(28 - 9 * wet, 41 - 6 * wet, Math.abs(bank) * 180 / Math.PI);
-  const pull = smooth(1.38 - 0.15 * wet, 1.85 - 0.2 * wet, load);
-  return Math.max(turn * smooth(0.65, 1.05, load), pull) * (0.72 + 0.28 * wet);
-}
-
 export const SMOKE = Object.freeze({ slots: 512, spacingM: 0.5, perFrame: 64, sub: 2, breakM: 30, lifeS: Object.freeze([1.8, 3.6]), lifeM: 7,
   w: Object.freeze([0.085, 0.46]), wS: 1.15, spread: 0.46, alpha: 0.28, tail: 0.2,
   curl: Object.freeze({ lambda: Object.freeze([0.85, 1.8, 4.5]), m: Object.freeze([0.07, 0.15, 0.2]),
@@ -26,7 +17,7 @@ export const SMOKE = Object.freeze({ slots: 512, spacingM: 0.5, perFrame: 64, su
   rag: Object.freeze({ px: 3, edge: 0.3, a: 0.15 }),
   grain: Object.freeze({ lambda: Object.freeze([0.13, 1.1]), k: Object.freeze([0.6, 0.4]), a: Object.freeze([0.8, 1]), edge: Object.freeze([0.75, 1]) }),
   puff: Object.freeze({ lambda: Object.freeze([0.6, 1.6, 3.7]), k: Object.freeze([0.35, 0.4, 0.25]), w: Object.freeze([0.66, 1.5]), a: Object.freeze([0.38, 1]) }),
-  sink: Object.freeze({ ms: 0.45, tauS: 9 }), gust: 0.3,
+  sink: Object.freeze({ ms: 0.45, tauS: 9 }),
   albedo: Object.freeze([0.78, 0.87, 0.98]), g: 0.35, hgMax: 0.1, sun0: 0.15, sunK: 1.4, nearM: Object.freeze([3, 10]), nearMin: 0.04,
   minPx: 0.65, maxPx: 3.5, thinPow: 0.85, inkMin: 0.6, featherPx: 1.4, flat: 0, finepx: Object.freeze([0.8, 2.5]), air: LAND_LOOK.hazeK });
 const REC = 5;   // vec4s a slot: (left point, t0), (left drift x z, s, dir angle + break), the same for the right, shared strength
@@ -136,7 +127,7 @@ ${ATMO_WGSL}
 ${SKY_READ}
 ${AP_READ}
 @group(2) @binding(0) var<storage, read> P: array<vec4f>;
-// now, the newest slot, the slots a tip, 1 while it smokes; the two tips now (xyz)
+// now = time, head, ring capacity, emission. tipL.w holds the live count per tip.
 struct SmokeU { now: vec4f, tipL: vec4f, tipR: vec4f }
 @group(2) @binding(1) var<uniform> U: SmokeU;
 struct SV { @builtin(position) pos: vec4f, @location(0) across: f32, @location(1) alpha: f32, @location(2) world: vec3f, @location(3) core: f32, @location(4) sk: vec2f }
@@ -217,7 +208,9 @@ fn placed(a: Pt, b: Pt, f: f32, k: u32) -> vec3f {
 }
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> SV {
   var o: SV;
-  let n = u32(U.now.z); let k = ii / n; let j = ii % n; let head = u32(U.now.y);
+  let n = u32(U.now.z); let head = u32(U.now.y);
+  let count = u32(U.tipL.w); let k = ii / count;
+  let j = (head + n + 1u - count + ii % count) % n;
   let a = pointAt(k, j);
   var b: Pt;
   if (j == head) {   // the newest point joins the tip itself while it smokes
@@ -282,6 +275,7 @@ fn placed(a: Pt, b: Pt, f: f32, k: u32) -> vec3f {
 }`;
 
 export function createWingSmoke({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', slots = SMOKE.slots }) {
+  if (!Number.isInteger(slots) || slots < 2) throw new RangeError('a vapor ribbon needs at least two slots');
   const bytes = slots * REC * 16;
   const m = reg.shader('glider-smoke', SMOKE_WGSL(frameStruct));
   const bgl = device.createBindGroupLayout({ label: 'glider-smoke', entries: [{ binding: 0, visibility: STAGE.VERTEX, buffer: { type: 'read-only-storage' } },
@@ -292,8 +286,16 @@ export function createWingSmoke({ device, reg, frameBGL, frameStruct, sky, hdrTa
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
   const stage = new Float32Array(SMOKE.perFrame * REC * 4), u = new Float32Array(12);
   const stats = { on: false, points: 0, head: -1, alive: false, draws: 0, writes: 0, bytes: 0 };
-  // prev: the last frame that smoked { t, s, tips }; lastT: when the newest point was laid; nextS: where along the air the next is laid
-  let sbuf = null, ubuf = null, bg = null, head = -1, prev = null, lastT = null, nextS = 0;
+  // Keep age metadata on the CPU so we skip unwritten and expired slots.
+  // No readback. Each point enters and leaves the queue at most once.
+  const times = new Float64Array(slots);
+  const history = { t: 0, s: 0, strength: 0, tips: new Float64Array(6) };
+  // prev tracks the last emitting frame. nextS marks the next sample distance.
+  let sbuf = null, ubuf = null, bg = null, head = -1, prev = null, nextS = 0;
+  function reset() {
+    head = -1; prev = null; nextS = 0;
+    stats.head = -1; stats.alive = stats.on = false; stats.points = 0;
+  }
   const bufs = () => {
     if (sbuf) return;
     sbuf = device.createBuffer({ label: 'glider-smoke', size: bytes, usage: BUF.STORAGE | BUF.COPY_DST });
@@ -315,44 +317,57 @@ export function createWingSmoke({ device, reg, frameBGL, frameStruct, sky, hdrTa
     if (cut) nextS = L.s;
     const from = (head + 1) % slots, ang = Math.atan2(L.dir[1], L.dir[0]);
     let n = 0;
-    for (; nextS <= L.s && n < SMOKE.perFrame; nextS += SMOKE.spacingM, n++) {
+    for (; nextS <= L.s && n < SMOKE.perFrame && n < slots; nextS += SMOKE.spacingM, n++) {
       const k = cut || L.s <= prev.s ? 1 : (nextS - prev.s) / (L.s - prev.s), o = n * REC * 4;
+      times[(from + n) % slots] = cut ? t : prev.t + (t - prev.t) * k;
       const strength = L.strength ?? 1;
       stage[o + 16] = cut ? strength : prev.strength + (strength - prev.strength) * k;
       for (let side = 0; side < 2; side++) {
         const q = o + side * 8;
         for (let r = 0; r < 3; r++) stage[q + r] = cut ? L.tips[side * 3 + r] : prev.tips[side * 3 + r] + (L.tips[side * 3 + r] - prev.tips[side * 3 + r]) * k;
-        stage[q + 3] = cut ? t : prev.t + (t - prev.t) * k;
+        stage[q + 3] = times[(from + n) % slots];
         stage[q + 4] = L.drift[0]; stage[q + 5] = L.drift[1]; stage[q + 6] = nextS; stage[q + 7] = ang + (cut && n === 0 ? 10 : 0);
       }
     }
-    if (n) { flush(from, n); head = (from + n - 1) % slots; lastT = t; stats.points = Math.min(slots, stats.points + n); }
+    if (n) {
+      flush(from, n);
+      head = (from + n - 1) % slots;
+      stats.points = Math.min(slots, stats.points + n);
+    }
     if (nextS <= L.s) nextS = L.s + SMOKE.spacingM;   // more than a frame's points: the rest of the step skipped
-    prev = { t, strength: L.strength ?? 1, s: L.s, tips: Array.from(L.tips) };
+    history.t = t; history.s = L.s; history.strength = L.strength ?? 1;
+    history.tips.set(L.tips);
+    prev = history;
   }
   return {
-    stats,
+    stats, reset,
     update(now, L) {
       // the clock starts at 1 s, so a slot never written (t0 0) reads as empty
       const t = now + 1;
       stats.on = !!L;
       if (L) { bufs(); lay(t, L); } else prev = null;
-      stats.alive = lastT != null && t < lastT + SMOKE.lifeS[1];
+      // Keep the predecessor of the oldest live point for its fading segment.
+      while (stats.points > 1 && t >= times[(head + slots + 2 - stats.points) % slots] + SMOKE.lifeS[1]) stats.points--;
+      if (head >= 0 && t >= times[head] + SMOKE.lifeS[1]) stats.points = 0;
+      stats.alive = stats.points > 0;
       stats.head = head;
       if (!stats.alive) return;
       u[0] = t; u[1] = head; u[2] = slots; u[3] = L ? (L.strength ?? 1) : 0;
-      if (L) { u.set(L.tips.slice(0, 3), 4); u.set(L.tips.slice(3, 6), 8); }
+      u[7] = stats.points;
+      if (L) for (let i = 0; i < 3; i++) { u[4 + i] = L.tips[i]; u[8 + i] = L.tips[3 + i]; }
       device.queue.writeBuffer(ubuf, 0, u);
     },
     draw(pass, c) {
       if (!stats.alive) return;   // no trail left: nothing recorded
       pass.setPipeline(reg.get('glider-smoke')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
-      pass.draw(6 * SMOKE.sub, 2 * slots); c.calls++; c.triangles += 4 * SMOKE.sub * slots; stats.draws++;
+      pass.draw(6 * SMOKE.sub, 2 * stats.points);
+      c.calls++;
+      c.triangles += 4 * SMOKE.sub * stats.points;
+      stats.draws++;
     },
     free() {
       sbuf?.destroy(); ubuf?.destroy();
-      sbuf = null; ubuf = null; bg = null; head = -1; prev = null; lastT = null;
-      Object.assign(stats, { on: false, points: 0, head: -1, alive: false, bytes: 0 });
+      sbuf = null; ubuf = null; bg = null; reset(); stats.bytes = 0;
     },
   };
 }

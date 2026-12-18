@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wingTips, createWingSmoke, SMOKE, smokeWidth, smokePuff, smokeLit, smokeKink, vaporTarget, smokeRag, smokeInk, smokePx, smokeNear, smokeSeen, smokeGrain, smokeFine } from '../render/wingSmoke.js';
+import { wingTips, createWingSmoke, SMOKE, smokeWidth, smokePuff, smokeLit, smokeKink, smokeRag, smokeInk, smokePx, smokeNear, smokeSeen, smokeGrain, smokeFine } from '../render/wingSmoke.js';
+import { createVapor, vaporTarget } from '../sim/glider/vapor.js';
 import { ATMO, SUN, LAND_LOOK } from '../render/sky.js';
 import { SMOKE_WGSL } from '../render/wingSmoke.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
@@ -221,10 +222,42 @@ test('a point each spacingM flown through the air, placed and timed between the 
   S.update(1.1, null); S.update(1.2, null);
   assert.equal(points(g.writes).length, n, 'off: nothing more laid'); assert.equal(S.stats.alive, true, 'the trail still hangs');
   S.draw({ setPipeline() {}, setBindGroup() {}, draw: (v, k) => { c.v = v; c.k = k; } }, c);
-  assert.deepEqual([c.v, c.k, c.calls], [6 * SMOKE.sub, 2 * SMOKE.slots, 1], 'both tips\' ribbons in one instanced draw, each segment in SMOKE.sub pieces');
+  assert.deepEqual([c.v, c.k, c.calls], [6 * SMOKE.sub, 2 * n, 1], 'both tips\' ribbons in one instanced draw, each segment in SMOKE.sub pieces');
   S.update(1 + SMOKE.lifeS[1], null);
   assert.equal(S.stats.alive, false, 'gone once the last point has lived its longest');
   S.draw({ setPipeline() { throw new Error('recorded'); } }, c);
+});
+
+test('bounded vapor work after wrap, decay and relaunch', () => {
+  const g = fakeGpu(), trail = make(g, 4);
+  for (let i = 0; i < 7; i++) trail.update(i, lay(i, i / 2));
+  assert.equal(trail.stats.points, 4);
+  assert.equal(trail.stats.head, 2);
+  trail.update(9, null);
+  assert.equal(trail.stats.points, 2, 'last point and its predecessor');
+  assert.equal(g.writes.at(-1)[2][7], 2, 'shader indexes both tips over the live span');
+  const bytes = trail.stats.bytes;
+  trail.reset();
+  assert.equal(trail.stats.alive, false);
+  assert.equal(trail.stats.bytes, bytes, 'cuts reuse storage');
+  trail.update(10, lay(0, 0));
+  assert.equal(trail.stats.points, 1);
+  assert.equal(points(g.writes).at(-1).cut, true);
+  trail.free();
+  assert.equal(trail.stats.bytes, 0);
+});
+
+test('an emitter belongs to one flight and forgets its wind on a cut', () => {
+  const a = createVapor(), b = createVapor();
+  const sample = wx => a.step(0.5, { bank: 1, v: { x: 1, z: 0 } }, 10, { wx, wz: 0 }, 1.2, null, true);
+  const first = sample(10);
+  assert.equal(first.s, 5);
+  assert.equal(sample(9), first, 'no new record on every step');
+  assert.equal(b.strength, 0);
+  a.reset();
+  assert.equal(a.strength, 0);
+  assert.equal(sample(-3).drift[0], -3);
+  assert.equal(first.s, 5, 'new distance origin');
 });
 
 test('a jump starts a new trail; a fast frame lays its points in one write, two where the ring wraps; free gives the buffers back', () => {

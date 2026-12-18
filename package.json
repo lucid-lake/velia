@@ -20,6 +20,8 @@
     "test:slow": "node --test \"tests/slow/*.slow.mjs\"",
     "test:classic": "node --test \"classic/tests/**/*.test.mjs\"",
     "test:pages": "node tools/test_pages.mjs",
+    "test:flight:unit": "node --test v2/tests/glider-glide.test.mjs v2/tests/wing-smoke.test.mjs v2/tests/thermal-clouds.test.mjs v2/tests/sky-lifetime.test.mjs",
+    "test:flight": "npm run -s test:flight:unit && node tools/test_pages.mjs --app v2 gliderFilm.page gliderHands.page gliderSmoke.page",
     "test:pages:v2": "node tools/test_pages.mjs --app v2",
     "goldens": "node tools/goldens.mjs",
     "scrub:dist": "bash tools/scrub_dist.sh dist",

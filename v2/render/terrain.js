@@ -1034,7 +1034,10 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     let rockFace = max(smoothstep(${ROCK_LIFT_FACE[0].toFixed(2)}, ${ROCK_LIFT_FACE[1].toFixed(2)}, steep),
       smoothstep(${ROCK_LIFT_HIGH.slope[0].toFixed(2)}, ${ROCK_LIFT_HIGH.slope[1].toFixed(2)}, steep) * smoothstep(${ROCK_LIFT_HIGH.h[0].toFixed(1)}, ${ROCK_LIFT_HIGH.h[1].toFixed(1)}, h));
     let rockLift = rockW * rockFace;
-    A *= mix(vec3f(1.0), ROCK_LOOK, rockLift * top * (1.0 - openW)${ground ? ' * gCut' : ''});
+    // Once individual slabs fall below a pixel, retain the diffuse value
+    // of distant granite without restoring grazing-angle specular spikes.
+    let stone = ROCK_LOOK * mix(vec3f(1.0), vec3f(1.14, 1.08, 1.07), smoothstep(500.0, 1800.0, dist));
+    A *= mix(vec3f(1.0), stone, rockLift * top * (1.0 - openW)${ground ? ' * gCut' : ''});
     // Sand Harbor's ground (its level's box only): decomposed granite between the Jeffrey pines, a warm tan-grey under the photo's
     // light and dark, never the cool lichen lift above (on its open slopes, read 200 m to 2 km off, that lift read as snow)
     let shBox = step(${SH_BOX.x0.toFixed(1)}, p.x) * step(p.x, ${SH_BOX.x1.toFixed(1)}) * step(${SH_BOX.z0.toFixed(1)}, p.z) * step(p.z, ${SH_BOX.z1.toFixed(1)});
