@@ -70,7 +70,7 @@ export const COURSES = freeze([
     birth: 'fannette', crafts: ['hang', 'para'],
     start: { p: [-200, 420, -620], heading: 160 },
     air: { hour: 9, fromDeg: 0, ms: 0 },
-    ring: { at: [-487, 97, -170], heading: 164 },   // the hill launch's hero ring: ahead of its ramp in its view, a glide from its lip
+    ring: { at: [-485, 102, -225], heading: 164 },   // the hill launch's hero ring: ahead of its ramp in its view, a glide from its lip
     target: { at: [-42, 18], rings: [3, 7, 12], approach: 180 },
   },
   {
