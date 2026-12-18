@@ -70,7 +70,7 @@ function pitchFor(P, cl) {
   return -clamp((cl - P.clTrim) / (P.clSlow - P.clTrim), 0, 1);
 }
 
-function assist(c, ctl, surfaceY, dt) {
+function assist(c, ctl, surfaceY, groundY, dt) {
   const A = c.assist, P = c.polar, out = c.ctl;
   const pitch = clamp(fin(ctl?.pitch), -1, 1), roll = clamp(fin(ctl?.roll), -1, 1), brk = clamp01(fin(ctl?.brake));
   c.brake += (brk - c.brake) * Math.min(1, dt / 0.2);
@@ -111,9 +111,9 @@ function assist(c, ctl, surfaceY, dt) {
   // the bank asked for: the stick's share, the spiral's, or level
   // low (the landing's guard), the turn away no steeper than keeps the low tip a metre clear
   const tipCap = Math.asin(clamp01((hAgl - 1) / (P.spanM / 2)));
-  // low, in a wind over windMs, the guard turns into it before the flare (over 2 m, within the tip's room): a landing into the wind is
-  // the slowest over the ground, as a pilot lands
-  const wMs = Math.hypot(c.w.x, c.w.z), into = near && !away && wMs > A.windMs && hAgl > 2
+  // low over open ground or the lake (no crowns under it), in a wind over windMs, the guard turns into it before the flare (over 2 m,
+  // within the tip's room): a landing into the wind is the slowest over the ground, as a pilot lands
+  const open = Math.abs(gY - groundY(c.p.x, c.p.z)) < 1, wMs = Math.hypot(c.w.x, c.w.z), into = near && open && !away && wMs > A.windMs && hAgl > 2
     ? clamp(Math.atan2(Math.sin(Math.atan2(-c.w.x, c.w.z) - c.heading), Math.cos(Math.atan2(-c.w.x, c.w.z) - c.heading)), -1, 1) : 0;
   const want = away ? away * Math.min(A.awayK * A.bankDeg * DEG, near ? tipCap : Infinity)
     : into ? Math.sign(into) * Math.min(Math.abs(into) * A.awayK * A.bankDeg * DEG, tipCap) : near ? 0 : roll * (A.bankDeg + (A.spiralDeg - A.bankDeg) * spiral) * DEG;
@@ -133,7 +133,7 @@ function assist(c, ctl, surfaceY, dt) {
 }
 
 export function stepFrame(c, ctl, air, groundY, dt, surfaceY = groundY) {
-  const k = assist(c, ctl, surfaceY, dt);
+  const k = assist(c, ctl, surfaceY, groundY, dt);
   F.stepFrame(c, k, air, groundY, dt);
   return c;
 }
