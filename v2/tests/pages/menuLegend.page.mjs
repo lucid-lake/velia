@@ -2,8 +2,8 @@
 //   desktop   Sail, Tessie, Glider in one row of three equal columns (cartouche over name, 44 px or more), no name cut; the chosen
 //             one's strip under the whole row: Sail's sub-modes, Tessie's caption (quieter ink, clear of the next rule), the glider's
 //             crafts (Hang glider, Sailplane, Paraglider) with its course list under them and above the start; a pick lights one
-//             column and reads its go word (Set sail, Dive in, Fly The Narrows: a first visit's course), and Sail and Tessie leave the go
-//             button where it is; the arrows, Home and End walk the columns and Enter or Space picks; the paint loop keeps aria-checked
+//             column and reads its go word (Set sail, Dive in, Fly The Narrows: a first visit's course); the options read as the chosen
+//             activity's (one segmented row, a caret under its column) and the starts are those the activity and mode can use; the arrows, Home and End walk the columns and Enter or Space picks; the paint loop keeps aria-checked
 //             true to the pick; nothing on the card sits above its title with any column picked
 //   6 rows    three rows appended to the activity table (page.route on engine/activities.js: no card code): the legend folds into two
 //             columns, the chosen one's line in the caption under it, a new row's go word, and the go button stays high on a 1280 x 720 card
@@ -77,6 +77,21 @@ try {
     check(!!L.picks && L.strip.y >= legendB && near(L.strip.x, L.rows[0].x) && L.go.word === 'Set sail',
       `Sail chosen: its sub-modes under the row of columns (strip ${JSON.stringify(L.strip)}, legend ends ${legendB}), Set sail`);
     const go0 = L.go.y, strip0 = L.strip.h;
+    // the second level reads as Sail's options, not more activities: one segmented row (three cells, each a small icon, no cartouche),
+    // a caret on its top edge under Sail's column; the starts under it are those the mode can use (Cruise: no berth; Regatta: one fixed line)
+    const opts = () => page.evaluate(() => { const plan = document.querySelector('#lk-load .lk-plan'), row = document.querySelector('#lk-load .lk-row.plan');
+      return { on: plan.hasAttribute('data-opts'), caret: getComputedStyle(row, '::after').content !== 'none' && plan.hasAttribute('data-opts'), notch: plan.style.getPropertyValue('--lk-notch'),
+        icons: document.querySelectorAll('#lk-load .lk-row.plan .lk-pick svg.op').length, carts: document.querySelectorAll('#lk-load .lk-row.plan .vg .cart').length,
+        sts: [...document.querySelectorAll('#lk-load .sl [data-st]')].filter((b) => b.getClientRects().length).map((b) => b.dataset.st).join(), fixed: document.querySelector('#lk-load .sl .sfx')?.textContent ?? '' }; });
+    let O = await opts();
+    check(O.on && O.caret && O.notch === '16.67%' && O.icons === 3 && !O.carts && O.sts.split(',').length === 7,
+      `Sail: its modes one segmented row of icons (no cartouche), the caret under Sail, every start (${JSON.stringify(O)})`);
+    await page.click('#lk-load .lk-pick[data-mode=cruise]'); await page.waitForTimeout(400); O = await opts();
+    check(O.sts && !O.sts.split(',').includes('harbour') && O.sts.split(',').length === 6, `Cruise: every start but the harbour's slip (${O.sts})`);
+    await page.click('#lk-load .lk-pick[data-mode=regatta]'); await page.waitForTimeout(400); O = await opts();
+    check(!O.sts && /race/i.test(O.fixed), `Regatta: no start to pick, one fixed line (${O.fixed})`);
+    await page.click('#lk-load .lk-pick[data-mode=sail]'); await page.waitForTimeout(400);
+    L = await read(page);
     check(!L.above.length, `Sail: nothing above the title (${L.above.join(', ')})`);
     for (const [id, word, said, quiet] of [['tessie', 'Dive in', /^Swims in water 10\sm deep or more\.$/, true], ['glider', 'Fly The Narrows', /^Hang glider\s*Sailplane\s*Paraglider$/, false]]) {
       await page.click(`#lk-load .lk-ledger [data-vb=${id}]`); await page.waitForTimeout(400);
@@ -88,12 +103,15 @@ try {
       check(L.cap.b + 6 <= below || !quiet, `${id}: the caption's last line clears the next rule by 6 px or more (caption ends ${L.cap.b}, next at ${below})`);
       if (quiet) check(L.cap.ink <= 0.75, `${id}: the caption in a quieter ink than the column's name (${L.cap.ink})`);
       check(!L.above.length, `${id}: nothing above the title (${L.above.join(', ')})`);
+      const O2 = await opts();
+      if (id === 'tessie') check(!O2.on && O2.sts && !O2.sts.split(',').includes('harbour') && !O2.sts.split(',').includes('tahoe-city'), `tessie: no option row, only her deep starts (${O2.sts})`);
+      else check(O2.on && O2.notch === '83.33%', `glider: its crafts' row, the caret under Glider (${O2.notch})`);
       if (id === 'glider') {
         const C = await courses(page);
         check(!!L.course && L.course.y >= L.cap.b - 1 && L.course.b <= L.go.y && L.place.h === 0 && C?.ids.join() === 'narrows,pine-skim,tea-time,runway-18,free' && !C.cut.length,
           `glider: its course list under the crafts, the start row gone (a course is its place), Free flight last, no word cut (course ${JSON.stringify(L.course)}, ${JSON.stringify(C)})`);
       } else check(!L.course && L.strip.h === strip0, `${id}: no course list; its strip as tall as Sail's (${L.strip.h}, ${strip0})`);
-      check(L.go.word.toLowerCase() === word.toLowerCase() && (id === 'glider' ? L.go.y > L.course.b : L.go.y === go0), `${id}: the go button reads ${word} (${L.go.word}, y ${L.go.y}; Sail's ${go0})`);
+      check(L.go.word.toLowerCase() === word.toLowerCase() && (id === 'glider' ? L.go.y > L.course.b : L.go.b <= 720), `${id}: the go button reads ${word}, on screen (${L.go.word}, y ${L.go.y}; Sail's ${go0})`);
     }
     await page.click('#lk-load .lk-ledger [data-vb=halcyon]'); await page.waitForTimeout(300);
     await page.focus('#lk-load .lk-ledger [data-vb=halcyon]');
@@ -117,7 +135,7 @@ try {
     check(L.legend === '2' && ids === 'halcyon,tessie,glider,kayak,helicopter,ski', `six rows: two columns, appended in order (${L.legend}: ${ids})`);
     check(/^Sail, a 28 ft sloop$/.test(L.lgcap ?? '') && !!L.picks, `Sail's line in the caption, its sub-modes under the legend (${L.lgcap})`);
     check(L.rows.every((r) => !r.cut.length && r.h >= 42), `every name whole, rows of 42 px or more (${JSON.stringify(L.rows.flatMap((r) => r.cut))})`);
-    check(L.go.y < 480, `the go button stays high (y ${L.go.y})`);
+    check(L.go.b + 60 <= 720, `the go button and the page links under it on screen (the button ends at ${L.go.b})`);
     await page.click('#lk-load .lk-ledger [data-vb=ski]'); await page.waitForTimeout(400); L = await read(page);
     check(L.go.word === 'Drop in' && /^Ski, the slopes above the lake$/.test(L.lgcap ?? '') && /Ski starts/.test(L.cap?.text ?? ''), `a new row's own go word, line and caption (${L.go.word}; ${L.lgcap}; ${L.cap?.text})`);
     check(!errors.length, `no page errors (${errors.slice(0, 2).join(' | ')})`);

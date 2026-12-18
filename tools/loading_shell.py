@@ -398,13 +398,11 @@ V2_STORAGE_JS = """      // site data blocked (a browser set to block cookies an
 
 # v2's first paint is the sand panel card itself (the card the page's modules leave on screen), so a page whose modules are late,
 # blocked or broken never shows an older card. The panel's rules and the ledger's rows come from their modules (one source each):
-# v2/ui/chart/panelCss.js (PANEL_CSS, BOX_CSS), v2/ui/chart/panelPlan.js (PLAN_CSS, ledgerHtml), v2/ui/chart/panelPlates.js (PLATES_CSS);
-# the start's name from the birthplace table (v2/sim/birthplace.js BIRTH.first). The modules skip their own <style> when the page has it.
+# v2/ui/chart/panelCss.js (PANEL_CSS, BOX_CSS), v2/ui/chart/panelPlan.js (PLAN_CSS, ledgerHtml), v2/ui/chart/panelPlates.js (PLATES_CSS)
+# (the starts' tiles are drawn once the page knows them). The modules skip their own <style> when the page has it.
 V2_CARD_JS = """
-const [cs, pp, pl, { BIRTH }, { birthplaceRows }, { CURRENT_WATERS }] = await Promise.all(['./v2/ui/chart/panelCss.js', './v2/ui/chart/panelPlan.js',
-  './v2/ui/chart/panelPlates.js', './v2/sim/birthplace.js', './v2/sim/regions.js', './src/sim/waters/current.js'].map((f) => import(f)));
-const place = birthplaceRows(CURRENT_WATERS).find((r) => r.id === BIRTH.first)?.name ?? '';
-process.stdout.write(JSON.stringify({ map: cs.PANEL_CSS + '\\n' + cs.BOX_CSS, plan: pp.PLAN_CSS + '\\n' + pl.PLATES_CSS, ledger: pp.ledgerHtml({ place, cond: V2_COND }), go: 'Set sail' }));
+const [cs, pp, pl] = await Promise.all(['./v2/ui/chart/panelCss.js', './v2/ui/chart/panelPlan.js', './v2/ui/chart/panelPlates.js'].map((f) => import(f)));
+process.stdout.write(JSON.stringify({ map: cs.PANEL_CSS + '\\n' + cs.BOX_CSS, plan: pp.PLAN_CSS + '\\n' + pl.PLATES_CSS, ledger: pp.ledgerHtml({ cond: V2_COND }), go: 'Set sail' }));
 """
 V2_COND = "Time · weather · wind"   # the conditions row's words until the page reads the hour, the sky and the wind (panelPlan.js paint)
 

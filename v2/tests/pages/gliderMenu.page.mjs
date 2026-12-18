@@ -24,7 +24,7 @@ const read = (t) => t.eval(() => {
   return { crafts: all('.lk-craft').filter((b) => b.getClientRects().length).map((b) => `${b.dataset.craft}:${b.getAttribute('aria-checked')}`),
     craftBoxes: all('.lk-craft').filter((b) => b.getClientRects().length).map((b) => ({ box: box(b), icon: b.querySelector('svg.vg') ? box(b.querySelector('svg.vg')) : null,
       name: box(b.querySelector('span')), cut: b.querySelector('span').scrollWidth > b.querySelector('span').clientWidth + 1,
-      lit: b.querySelector('.vg .cart') ? getComputedStyle(b.querySelector('.vg .cart')).fill : '' })),
+      lit: getComputedStyle(b).backgroundColor })),
     flight: all('.cl .lk-fm[aria-checked=true]').map((b) => b.dataset.fm).join(),
     tiles: all('.cl [data-cs]').filter((b) => b.getClientRects().length).map((b) => [b.dataset.cs, b.getAttribute('aria-checked') === 'true', b.querySelector('.nm i').textContent, b.hasAttribute('data-off')]),
     place: place && !place.hidden && place.getClientRects().length ? { sub: place.hasAttribute('data-sub'), text: place.textContent.trim() } : null,
@@ -46,7 +46,7 @@ try {
   const C = G.craftBoxes, amber = (f) => /^rgb\(24[0-9], 1[89][0-9], 9[0-9]\)$/.test(f);
   check(C.length === 3 && C.every((c) => c.icon && c.icon[1] + c.icon[3] <= c.name[1] + 1 && c.box[3] >= 44 && !c.cut) && C.every((c) => Math.abs(c.box[2] - C[0].box[2]) <= 1 && c.box[1] === C[0].box[1]),
     `the crafts: three equal columns, each its icon over its name, 44 px or more, no name cut (${JSON.stringify(C.map((c) => [c.box, c.icon]))})`);
-  check(amber(C[0].lit) && !amber(C[1].lit) && !amber(C[2].lit), `the chosen craft's cartouche amber, the others paper (${C.map((c) => c.lit).join(' | ')})`);
+  check(amber(C[0].lit) && !amber(C[1].lit) && !amber(C[2].lit), `the chosen craft's cell amber, the others clear (${C.map((c) => c.lit).join(' | ')})`);
   check(G.tiles.map((r) => r[0]).join() === 'narrows,pine-skim,tea-time,runway-18,free' && lit(G) === 'narrows', `the courses up front, Free flight last, The Narrows lit (${JSON.stringify(G.tiles)})`);
   check(G.tiles[0][2] === 'Ring run · Emerald Bay' && G.tiles[3][2] === 'Spot landing · South Lake' && G.tiles[4][2] === 'Fly anywhere', `each tile its kind and shore (${G.tiles.map((r) => r[2]).join(' | ')})`);
   check(!G.place && /^Fly The Narrows$/i.test(G.go), `no Start row for a course; the go button reads ${G.go}`);
@@ -59,6 +59,13 @@ try {
   check(lit(G) === 'narrows' && G.birth === 'fannette', `The Narrows again: Off Fannette (${G.birth})`);
   await t.page.click('#lk-load .lk-ledger [data-cs=free]'); await t.pause(400); G = await read(t);
   check(lit(G) === 'free' && G.place?.sub && /Off Fannette/.test(G.place.text) && /^Launch$/i.test(G.go), `Free flight: the Start row under it (${JSON.stringify(G.place)}), the go button ${G.go}`);
+  // the whole card on screen at 1280 x 720 with Free flight's seven starts: the lists scroll inside their own areas, the go button, the
+  // page links and the foot (Support Velia, GitHub, the version) stay inside the window
+  const fit = await t.eval(() => { const q = (s) => document.querySelector(`#lk-load ${s}`)?.getBoundingClientRect(), sts = document.querySelector('#lk-load .sl .sts');
+    const links = [...document.querySelectorAll('#lk-load .lk-links > .lk-link:not(.lk-go)')].filter((x) => x.getClientRects().length).pop()?.getBoundingClientRect();
+    return { h: innerHeight, go: Math.round(q('.lk-links .lk-go').bottom), links: Math.round(links?.bottom ?? 1e9), foot: Math.round(q('.lk-foot').bottom), starts: [sts.clientHeight, sts.scrollHeight] }; }, null, 'the card\'s fit');
+  check(fit.go <= fit.h && fit.links <= fit.h && fit.foot <= fit.h && fit.starts[1] > fit.starts[0],
+    `Free flight at 1280 x 720: the go button, the links and the foot on screen (${fit.go}, ${fit.links}, ${fit.foot} of ${fit.h}), the starts scroll in their area (${fit.starts.join(' of ')} px)`);
   // the keys: the arrows pick the next tile
   await t.page.click('#lk-load .lk-ledger [data-cs=narrows]'); await t.pause(300);
   await t.page.focus('#lk-load .lk-ledger [data-cs=narrows]'); await t.page.keyboard.press('ArrowDown'); await t.pause(300); G = await read(t);

@@ -336,6 +336,17 @@ and the prone pilot, the sailplane from above with its long wing and T-tail, the
 `sailplane`, the hang glider on a first visit); the next Launch flies it, T and the wheel fly the last picked, the end card's Launch
 re-flies it and its other buttons fly each other craft (saved: "Launch · Sailplane · Paraglider · Menu"), and a change made on the card
 in flight relaunches when the card closes (`living/gliderPlayer.js`).
+**The option row and the starts on the card.** An activity's options sit under the legend as one segmented control, so they read as
+choices of that activity and not as more activities: a rounded box on a navy hairline, three equal cells parted by hairlines, each a small
+borderless icon over its word (`ui/activityArt.js` `optionIcon`; Sail's `MODE_ICONS`: a sloop under sail for Just sail, a compass with a
+course across it for Cruise, a race mark on its start line for Regatta; the glider's `CRAFT_ICONS`), the chosen cell amber, and a caret on
+its top edge under the chosen activity's column (`--lk-notch`, `data-opts`; Tessie has no options and keeps her caption). The starts are
+listed on the card as tiles (`ui/chart/panelPlates.js` `startsHtml`: the start's pin, its name over its shore, the chosen one on an amber
+wash with its pin's head amber; a pick selects its pin on the map), only those the activity and mode can use (`panelPlan.js` `startRows`,
+the mode table's rows): Sail's home mode every start; Cruise every start but the harbour's slip; a race one fixed line (its race sets the
+start); Tessie the starts in 10 m of water or more; the glider's Free flight every start, indented under its tile; a course none. Past the
+card's room the start tiles scroll inside their own area (`fitLists`, down to one tile), then the course tiles (down to two), so the go
+button, the page links and the foot stay on the card at 1280 x 720 in every activity and mode; never the page. The Start plate is gone.
 **The courses on the card** (an event list, as racing and flight games show their events: a tile each with its type, place, medal and
 best, the difficulty a switch beside it; `ui/chart/panelPlates.js` `coursesHtml`, mounted by `panelPlan.js`): under the crafts, a head
 (COURSES, and the flight switch ARCADE | SIM: two cells on a navy hairline, the lit one amber, saved as `proMode`), then a tile per course

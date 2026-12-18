@@ -119,6 +119,19 @@ test('the veil lifts on the step after the cut, so the first frame it shows is t
   G.back({ cut: true }); assert.equal(G.entering, false, 'dropped by a back');
 });
 
+test('the menu\'s entry waits for the pipelines however long they take (a cold first visit); a T swap gives up after PLAY.pendingS', () => {
+  for (const [entry, waits] of [['menu', true], ['swap', false]]) {
+    let built = false;
+    const { G } = make({ render: () => (built ? { update() {} } : null) });
+    assert.equal(G.swap(entry).why, 'loading');
+    for (let i = 0; i < Math.round(12 / DT); i++) G.step(DT);   // 12 s of pipelines still building (8 s is PLAY.pendingS)
+    assert.equal(G.entering, waits, `${entry}: ${waits ? 'still waiting' : 'dropped'} after 12 s`);
+    built = true;
+    for (let i = 0; i < 30; i++) frame(G, {});
+    assert.equal(G.active, waits, `${entry}: ${waits ? 'flies once the pipelines are in (not the boat)' : 'the boat kept'}`);
+  }
+});
+
 test('a landing runs out on the pilot\'s feet in a tailwind: down, a stand within a few seconds, then the end', () => {
   const { G } = make({ vx: 0, vz: 3 });   // 3 m/s from the north, behind a wing heading south
   G.swap();
