@@ -6,6 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AIR_WATER, AIR_WATER_WGSL, airEyeK, airField, airRough, airSheen, airTint, airBedTint, airColumn, airToneOf, airGustSoft } from '../render/waterAir.js';
 import { gustWeight, gustAirWeight } from '../render/windWater.js';
+import { WATER_DRAW_WGSL } from '../render/water.js';
+import { wgslStruct } from '../engine/uniforms.js';
 import { lintWgsl } from '../engine/wgsl-lint.js';
 
 const DEG = Math.PI / 180;
@@ -122,6 +124,15 @@ test('the mirror over a lane leans to the sky\'s mean, over a slick away from it
     assert.ok(slick[i] < sky[i] && slick[i] >= 0.5 * sky[i], `a slick away from it, never under half (${i})`);
   }
   assert.deepEqual(airSheen(sky, eSky, airRough(1), 0), sky, 'nothing at a boat\'s eye');
+});
+
+test('aerial absorption over dry land cannot overflow before the shoreline fade', () => {
+  // Sunset over Ski Run, 68 m up. A negative column under the far ridge
+  // produced black horizontal streaks even though its opacity was zero.
+  for (const detail of [false, true]) {
+    const shader = WATER_DRAW_WGSL(wgslStruct(), null, false, null, detail);
+    assert.match(shader, /exp\(-WK \* max\(depth, 0\.0\) \* awPath\(V\.y, s\.y\)\)/);
+  }
 });
 
 test('the WGSL lints', () => {
