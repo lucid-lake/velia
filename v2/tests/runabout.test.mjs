@@ -171,3 +171,20 @@ test('the Catalina\'s furled genoa: a slim roll round the forestay, thickest ove
   assert.ok(foot < 0.09 && foot > 0.04, `the foot's roll ${foot.toFixed(3)} m`);
   assert.ok(head < 0.03 && head < foot / 2, `the head ${head.toFixed(3)} m, tapering`);
 });
+
+test('Tahoe classic retains its helm and closes the bow over a sterndrive hull', () => {
+  const row = trafficOf(CURRENT_WATERS, 'power').find(r => r.id === 'runabout-b');
+  assert.equal(kitOf(row), 'classic');
+  assert.equal(kitOf({ ...row, kit: 'wake' }), 'wake');
+  for (const [lod, budget] of RUNABOUT_LOD.budget.base.entries()) {
+    const mesh = buildRunabout('classic', { lod, use: 'run' });
+    assert.ok(tris(mesh) <= budget && mesh.every(Number.isFinite));
+    const points = verts(mesh);
+    assert.ok(!points.some(([, , , slot]) => slot === SLOT.cowl));
+    if (lod < 2) {
+      assert.ok(points.some(([, , , slot]) => slot === SLOT.prop));
+      assert.ok(points.some(([x, , z, slot]) => slot === SLOT.deck && Math.abs(x) < 0.01 && z < -2));
+      assert.ok(!points.some(([, , z, slot]) => slot === SLOT.seat && z < -1.5));
+    }
+  }
+});

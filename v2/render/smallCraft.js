@@ -66,6 +66,20 @@ fn shadeC(world: vec3f, n: vec3f, alb: vec3f, rough: f32, metal: f32, spK: f32) 
   let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
   return diff + (skyMirror(R) * fres * (1.0 - 0.8 * rough) + ggxSpec(n, V, s, rough, f0) * eSun) * spK;
 }
+// Varnished mahogany. Long fibres follow the plank, while individual
+// planks vary across it. Filter caulking and grain separately at distance.
+fn launchWood(across: f32, along: f32, deck: bool) -> vec3f {
+  let board = across / select(0.125, 0.092, deck);
+  let fw = max(fwidth(board), 0.001);
+  let visible = 1.0 - smoothstep(0.25, 0.95, fw);
+  let shade = blH3(vec3f(floor(board), 7.0, 1.0)) - 0.5;
+  let fibre = blN3(vec3f(board * 8.0, along * 1.8, 0.7)) - 0.5;
+  let grain = fibre * (1.0 - smoothstep(0.04, 0.16, fw));
+  let seam = (1.0 - smoothstep(0.008, 0.023 + fw * 0.19, abs(fract(board) - 0.5))) * visible;
+  let wood = select(vec3f(0.245, 0.049, 0.017), vec3f(0.285, 0.078, 0.022), deck);
+  return mix(wood * (1.0 + 0.36 * shade * visible + 0.44 * grain),
+    select(vec3f(0.043, 0.009, 0.004), vec3f(0.60, 0.41, 0.20), deck), seam);
+}
 fn litC(v: CV) -> vec3f {
   let p0 = CI[v.ii * ${REC}u + 3u]; let p1 = CI[v.ii * ${REC}u + 4u]; let p6 = CI[v.ii * ${REC}u + 6u];
   let lp = v.lp; let aaY = max(fwidth(lp.y), 1e-4); let wear = p6.x; let own = p6.y;
@@ -73,7 +87,7 @@ fn litC(v: CV) -> vec3f {
   let V = normalize(F.cam.xyz - v.world);
   var n = normalize(v.n); if (dot(n, V) < 0.0) { n = -n; }
   var alb = vec3f(0.78); var rough = 0.4; var metal = 0.0; var spK = 1.0;
-  let jet = p1.w > 0.5;
+  let jet = p1.w > 0.5; let classic = p6.z > 0.5;
   switch (v.slot) {
     case ${SLOT.hull}u, ${SLOT.stripe}u: {   // gelcoat in the row's colour, one stripe along the topsides, a dark boot line at the water; the jet ski two-tone:
       // the second colour below her sponson ledge (its line follows the hull's sheer), a thin pale pinstripe on the ledge
@@ -91,10 +105,17 @@ fn litC(v: CV) -> vec3f {
         let pl = (1.0 - smoothstep(0.006 - aaY, 0.006 + aaY, abs(dl + 0.036))) * smoothstep(0.03, 0.1, u) * (1.0 - smoothstep(0.62, 0.78, u));
         alb = mix(mix(alb, p1.rgb, st), vec3f(0.9), pl * 0.85);
       } else { alb = mix(p0.rgb, p1.rgb, band); }
+      if (classic) {
+        let rise = 0.2 * pow(max(0.0, 1.0 - (lp.z + 3.3) / 4.092), 2.0);
+        let wood = launchWood(lp.y - rise, lp.z + lp.x * 0.22, false);
+        let paint = smoothstep(0.046 - aaY, 0.055 + aaY, lp.y);
+        alb = mix(vec3f(0.024, 0.038, 0.051), mix(wood, vec3f(0.83, 0.71, 0.49), band), paint);
+      }
       // the lake's gelcoat by her wear (render/boatLook.js): the same terms as her moored sisters', the waterline and the peel
       var g = blGelcoat(alb * (0.95 + 0.07 * blN3(lp * 1.7 + vec3f(own * 9.0))), wear, own, lp, band, select(${f(RB_HULLS.bowrider.sheer)}, 0.42, jet));
       g = blWaterline(g, lp, wear, own, aaY); alb = g.alb; rough = g.rough; spK = g.spK;
       let pe = blPeel(n, v.world, lp, own, rough); n = pe.xyz; rough = pe.w;
+      if (classic) { rough = 0.21 + 0.09 * wear; spK = 1.18; }
     }
     case ${SLOT.tube}u: { let t = blTube(lp, wear, own, aaY); alb = t.alb; rough = t.rough; metal = t.metal; spK = t.spK; }   // a pontoon's tubes
     case ${SLOT.bimini}u: { let c = blCanvas(blCanvasOf(own), wear, own, lp, normalize(v.n), false, true); alb = c.alb; rough = c.rough; spK = c.spK; }   // a pontoon's bimini, up
@@ -103,6 +124,7 @@ fn litC(v: CV) -> vec3f {
       let dia = (1.0 - smoothstep(0.0, 0.08 + fw, min(g.x, g.y))) * (1.0 - smoothstep(0.3, 0.6, fw));
       alb = select(vec3f(0.7, 0.69, 0.66), vec3f(0.42, 0.43, 0.44), jet) * (1.0 - 0.1 * dia); rough = 0.78; spK = 0.45;
       alb = mix(alb, vec3f(0.5, 0.45, 0.35), wear * (0.3 + 0.35 * smoothstep(0.4, 0.75, blN3(lp * vec3f(2.2, 1.0, 1.4) + vec3f(own * 13.0)))));   // trodden darker where feet land
+      if (classic) { alb = launchWood(lp.x, lp.z, true); rough = 0.26; spK = 1.05; }
     }
     case ${SLOT.liner}u: {   // the cockpit's moulded liner and sole: an off-white gelcoat, a little dulled, darker down in the well
       let well = smoothstep(0.0, 0.5, ${f(RB_HULLS.bowrider.sheer)} - lp.y);
@@ -116,7 +138,14 @@ fn litC(v: CV) -> vec3f {
     case ${SLOT.glass}u: { alb = vec3f(0.07, 0.08, 0.085); rough = 0.05; spK = 1.2; }   // smoked acrylic
     case ${SLOT.seat}u: {   // cream marine vinyl, yellowed and greyed by its summers, each cushion its own run
       alb = vec3f(0.8, 0.76, 0.67) * (0.94 + 0.08 * blH3(floor(lp * vec3f(1.2, 3.0, 1.6)) + vec3f(own * 7.0)));
-      alb = mix(alb, mix(vec3f(0.52, 0.47, 0.37), vec3f(0.4, 0.38, 0.33), step(0.6, own)), min(1.0, wear * 0.9)) * (0.9 + 0.12 * blN3(lp * 5.0)); rough = 0.55; spK = 0.5; }
+      alb = mix(alb, mix(vec3f(0.52, 0.47, 0.37), vec3f(0.4, 0.38, 0.33), step(0.6, own)), min(1.0, wear * 0.9)) * (0.9 + 0.12 * blN3(lp * 5.0)); rough = 0.55; spK = 0.5;
+      // Wrapped bolster inserts with a narrow welt in the boat's trim.
+      let width = max(fwidth(lp.y), 0.001);
+      let dy = abs(lp.y - 0.96);
+      let insert = 1.0 - smoothstep(0.055, 0.064 + width, dy);
+      let welt = 1.0 - smoothstep(0.002, 0.006 + width, abs(dy - 0.072));
+      alb = mix(alb, p1.rgb, (1.0 - smoothstep(1.55, 2.1, lp.z)) * (insert * 0.82 + welt * 0.8) * (1.0 - smoothstep(0.03, 0.1, width)));
+    }
     case ${SLOT.seatDark}u: { alb = vec3f(0.03, 0.03, 0.035); rough = 0.5; spK = 0.6; }
     case ${SLOT.dark}u: { alb = vec3f(0.035, 0.036, 0.04); rough = 0.35; spK = 0.9; }
     case ${SLOT.metal}u: { let m = blStainless(lp, wear, own); alb = m.alb; rough = m.rough; metal = m.metal; spK = m.spK; }
@@ -221,7 +250,7 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
         inst[o + 20] = b.kind === 'jetski' ? (b.lean ?? 0) : 0; inst[o + 21] = b.kind === 'jetski' ? JET.seatTop : 1; inst[o + 22] = JET.seatZ; inst[o + 23] = 0;
         // her wear and her own number, from her row (render/boatLook.js: a hire craft hard-used)
         let w = wears.get(b.id); if (!w) wears.set(b.id, w = [wearOfRow(b.row ?? { id: b.id }, { rental: b.kind === 'jetski' || kit === 'pontoon' }), (String(b.id).split('').reduce((a, ch) => (a * 131 + ch.charCodeAt(0)) >>> 0, 3) % 997) / 997]);
-        inst[o + 24] = w[0]; inst[o + 25] = w[1]; inst[o + 26] = 0; inst[o + 27] = 0;
+        inst[o + 24] = w[0]; inst[o + 25] = w[1]; inst[o + 26] = kit === 'classic' ? 1 : 0; inst[o + 27] = 0;
         // near and big enough: the kayakers' figure at her helm (hers folds away in the shader)
         const px = H.L * focal / Math.max(1, Math.hypot(b.x - eye[0], b.z - eye[2]));
         if (figOk && near && nFig < FMAX && px >= CRAFT_FIG.px && !b.docked && (b.kind === 'jetski' || HELM[kit])) {

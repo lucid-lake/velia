@@ -21,7 +21,12 @@ export const KINDS = Object.freeze(['power', 'jetski']);
 // and the pontoon (the rentals and day boats: the tri-toon under way, render/boatShapes.js, at its four levels)
 export const CRAFT_KITS = Object.freeze([...RUN_KITS, 'cruiser', 'pontoon']);
 // a craft's kit (a power row may name its own: `kit`; the bowrider by default)
-export const kitOf = (row) => (CRAFT_KITS.includes(row?.kit) ? row.kit : 'bowrider');
+// The Tahoe launch uses the same footprint and turning envelope as the
+// bowrider. Preserve explicit kits in every region and the shared v1 data.
+export function kitOf(row) {
+  if (CRAFT_KITS.includes(row?.kit)) return row.kit;
+  return row?.id === 'runabout-b' ? 'classic' : 'bowrider';
+}
 // a kit's length and beam (m)
 export const KIT_DIMS = Object.freeze(Object.fromEntries(CRAFT_KITS.map((k) => [k, Object.freeze(k === 'pontoon' ? { L: TRITOON.L, B: TRITOON.B } : { L: RB_DIMS[k].L, B: RB_DIMS[k].B })])));
 

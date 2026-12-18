@@ -16,7 +16,7 @@ import { BOAT_SLOT as SLOT, hullAt, hull, zAt, uAt, pillow, sring, linerInset } 
 
 export { VF, SLOT };
 export const KITS = Object.freeze(['bowrider', 'covered', 'wake', 'cruiser']);
-export const RUN_KITS = Object.freeze(['bowrider', 'wake']);   // the kits that go out under way (the cover is a mooring's)
+export const RUN_KITS = Object.freeze(['bowrider', 'wake', 'classic']);   // the kits that go out under way (the cover is a mooring's)
 const DEG = Math.PI / 180;
 
 // the hulls (render/loft.js hullAt's shape); cove: the stripe 0.17 m under the sheer, 0.10 m wide (the cruiser's 0.16 m)
@@ -28,14 +28,14 @@ export const HULLS = Object.freeze({
 // the cruiser's radar arch: its station (a share of her length), its place along her (m, z aft), its crossbar's centre height (m over her
 // waterline) and the crossbar's half length; Regatta's committee boat steps her signal mast on it (render/raceProps.js)
 export const CRUISER_ARCH = Object.freeze({ u: 0.64, z: zAt(HULLS.cruiser, 0.64), y: hullAt(HULLS.cruiser, 0.64).ys + 1.38, half: hullAt(HULLS.cruiser, 0.64).hb - 0.46 });
-export const HULL_OF = Object.freeze({ bowrider: 'bowrider', covered: 'bowrider', wake: 'wake', cruiser: 'cruiser' });
+export const HULL_OF = Object.freeze({ classic: 'bowrider', bowrider: 'bowrider', covered: 'bowrider', wake: 'wake', cruiser: 'cruiser' });
 const WELLS = {
   bowrider: [{ u0: 0.08, u1: 0.27, depth: 0.48, cap: 0.12 }, { u0: 0.335, u1: 0.87, depth: 0.58, cap: 0.13 }],
   wake: [{ u0: 0.08, u1: 0.28, depth: 0.52, cap: 0.13 }, { u0: 0.335, u1: 0.84, depth: 0.64, cap: 0.14 }],
   cruiser: [{ u0: 0.47, u1: 0.9, depth: 0.55, cap: 0.16 }],
 };
 // each kit's length and beam (m, the mesh's) and its shader band (the cruiser's boot stripe over the water; none on the others)
-export const DIMS = Object.freeze(Object.fromEntries(KITS.map((k) => { const H = HULLS[HULL_OF[k]]; return [k, Object.freeze({ L: H.L, B: H.B, band: k === 'cruiser' ? Object.freeze([0.04, 0.1]) : Object.freeze([-1, -1]) })]; })));
+export const DIMS = Object.freeze(Object.fromEntries([...KITS, 'classic'].map((k) => { const H = HULLS[HULL_OF[k]]; return [k, Object.freeze({ L: H.L, B: H.B, band: k === 'cruiser' ? Object.freeze([0.04, 0.1]) : Object.freeze([-1, -1]) })]; })));
 
 // the levels: their outer edges (m; the binoculars divide the distance by their power), the L0 cap (the nearest few only), the
 // hysteresis, and each level's triangle budget (the base kits; the cruiser's)
@@ -320,7 +320,31 @@ function cockpit(B, kit, H, lod) {
   bucket(B, 0.6, zAt(H, us), sole(us), lod); bucket(B, -0.6, zAt(H, us), sole(us), lod);
   if (wake) { lounges(B, H, Wm, 0.6, 0.76, lod); bench(B, H, Wm, 0.8, lod, { back: false }); }
   else bench(B, H, Wm, 0.8, lod);
-  bowSeats(B, H, Wb, lod);
+  if (kit !== 'classic') bowSeats(B, H, Wb, lod);
+  else {
+    // Closed foredeck, raised centre king plank and a low aft sun pad.
+    // Keep the seat and controls on the same datum as the driver rig.
+    const spine = [];
+    for (let i = 0; i <= 8; i++) {
+      const u = 0.035 + 0.26 * i / 8;
+      const q = hullAt(H, u);
+      spine.push([0, q.ys + H.crown * q.hb / (H.B / 2) + 0.006, zAt(H, u)]);
+    }
+    B.tube(spine, 0.016, 4, SLOT.metal);
+    pillow(B, [0, H.sheer + 0.145, zAt(H, 0.935)], [0.94, 0.075, 0.35], SLOT.seat,
+      { n: lod ? 8 : 18, m: lod ? 2 : 5, pipe: lod ? null : SLOT.seatDark });
+  }
+  if (kit === 'bowrider' && lod === 0) {
+    // Padded side bolsters and stainless grab handles follow the cockpit.
+    for (const side of [-1, 1]) {
+      const x = side * (hullAt(H, 0.62).hb - Wm.cap - 0.066);
+      pillow(B, [x, sole(0.62) + 0.46, zAt(H, 0.62)], [0.069, 0.116, 0.77], SLOT.seat, { n: 10, m: 4 });
+      const y = hullAt(H, 0.66).ys, z = zAt(H, 0.66);
+      const rail = side * (hullAt(H, 0.66).hb - 0.075);
+      B.tube([[rail, y, z - 0.19], [rail, y + 0.065, z - 0.14],
+        [rail, y + 0.065, z + 0.14], [rail, y, z + 0.19]], 0.015, 6, SLOT.metal);
+    }
+  }
   const zs = zAt(H, us);
   return { seat: [0.6, sole(us) + 0.42, zs], sole: sole(us), wheel: wc, tilt: 0.55, rim: 0.17 };
 }
@@ -432,7 +456,8 @@ function blockCockpit(B, H, kit, lod) {
 export function buildRunabout(kit, { lod = 0, use = 'moored' } = {}) {
   const B = builder(), H = HULLS[HULL_OF[kit]], moored = use === 'moored', open = kit !== 'covered';
   const nRows = [28, 12, 5, 2][lod], detail = lod === 0 ? 2 : lod === 1 ? 1 : 0;
-  const wells = open && lod < 2 ? WELLS[HULL_OF[kit]] : kit === 'cruiser' && lod < 2 ? WELLS.cruiser : [];
+  const classic = kit === 'classic';
+  const wells = open && lod < 2 ? WELLS[HULL_OF[kit]].slice(classic ? 1 : 0) : [];
   hull(B, H, { n: nRows, detail, wells, deck: !(kit === 'covered' && lod === 3) });
   let helm = null, ckit = null, tower = null;
   if (kit === 'cruiser') ckit = cruiserKit(B, H, lod);
@@ -440,12 +465,24 @@ export function buildRunabout(kit, { lod = 0, use = 'moored' } = {}) {
   else if (lod < 2) helm = cockpit(B, kit, H, lod);
   else blockCockpit(B, H, kit, lod);
   if (kit === 'wake') tower = wakeGear(B, H, lod);
-  if (kit === 'cruiser') sterndrive(B, H, lod);
+  if (kit === 'cruiser' || classic) sterndrive(B, H, lod);
   else if (kit !== 'wake') outboard(B, H, lod);
-  if (lod < 2) hardware(B, H, lod, { rails: open && kit !== 'cruiser', ladderX: kit === 'wake' || kit === 'cruiser' ? -0.75 : -0.72, ladderY: kit === 'wake' ? 0.25 : kit === 'cruiser' ? 0.27 : 0.24, poleU: kit === 'cruiser' ? 0.9 : 0.95 });
-  if (lod < 2 && kit !== 'wake' && kit !== 'cruiser') for (const sx of [-1, 1]) {   // the outboard boat's stern steps either side of the motor
+  if (lod < 2) hardware(B, H, lod, { rails: open && !classic && kit !== 'cruiser', ladderX: kit === 'wake' || kit === 'cruiser' ? -0.75 : -0.72, ladderY: kit === 'wake' ? 0.25 : kit === 'cruiser' ? 0.27 : 0.24, poleU: kit === 'cruiser' ? 0.9 : 0.95 });
+  if (lod < 2 && !classic && kit !== 'wake' && kit !== 'cruiser') for (const sx of [-1, 1]) {   // the outboard boat's stern steps either side of the motor
     const x0 = sx * 0.42, x1 = sx * 1.0, z0 = H.L / 2 - 0.02, z1 = H.L / 2 + 0.36, y0 = 0.1, y1 = 0.24, lo = Math.min(x0, x1), hi = Math.max(x0, x1);
     B.box(lo, y0, z0, hi, y1, z1, SLOT.hull, { top: false }); B.quad([lo, y1, z0], [lo, y1, z1], [hi, y1, z1], [hi, y1, z0], SLOT.deck);
+  }
+  if (classic && lod < 2) {
+    const z = H.L / 2;
+    // Slatted swim step over the drive, tied back under both ladder rails.
+    for (let j = 0; j < 4; j++) {
+      const a = z + j * 0.106;
+      B.box(-1.02, 0.21, a, 1.02, 0.24, a + 0.098, SLOT.deck);
+    }
+    for (const x of [-0.86, -0.58, 0.58, 0.86]) {
+      B.cyl([x, 0.055, z], [x, 0.22, z + 0.39], 0.021, 4, SLOT.metal);
+      if (x < 0 && !lod) B.cyl([x, 0.23, z + 0.055], [x, 0.275, z + 0.055], 0.021, 5, SLOT.metal);
+    }
   }
   if (moored && lod < 3) {
     if (open) {   // the bimini up, and folded in its boot (one of them, or neither, per instance)

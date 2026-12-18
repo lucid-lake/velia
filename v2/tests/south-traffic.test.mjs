@@ -454,8 +454,8 @@ test('the models: the runabout (render/runaboutMesh.js) under way at its four le
   assert.ok(at((x, y, z, s) => s === SLOT.glass && Math.abs(x) > 0.3 && y > 0.6), 'a mirror pair');
   assert.ok(at((x, y, z, s) => s === SLOT.glove && y > JET.barY - 0.1 && Math.abs(z - JET.barZ) < 0.1), 'hands on the bars');
   assert.ok(at((x, y, z, s) => s === SLOT.helmet && y > 1.2), 'a helmet');
-  // the kits that go out: the bowrider, the wake boat, the charter's cruiser and the pontoon (the moored fleet's own), four levels each
-  assert.deepEqual(Object.keys(buildCraftMeshes().runs), ['bowrider', 'wake', 'cruiser', 'pontoon'].flatMap((k) => [0, 1, 2, 3].map((l) => `power:${k}-L${l}`)).concat(['jetski-near', 'jetski-far']));
+  // the kits that go out: the bowrider, the wake boat, the classic launch, the charter's cruiser and the pontoon (the moored fleet's own), four levels each
+  assert.deepEqual(Object.keys(buildCraftMeshes().runs), ['bowrider', 'wake', 'classic', 'cruiser', 'pontoon'].flatMap((k) => [0, 1, 2, 3].map((l) => `power:${k}-L${l}`)).concat(['jetski-near', 'jetski-far']));
   assert.equal(lodFor('power', 40), 0); assert.equal(lodFor('power', 100), 1); assert.equal(lodFor('power', 310, 1), 1); assert.equal(lodFor('power', 310), 2); assert.equal(lodFor('power', 40, null, { noL0: true }), 1);
   assert.equal(lodFor('jetski', 100), 'near'); assert.equal(lodFor('jetski', 210, 'near'), 'near'); assert.equal(lodFor('jetski', 210), 'far');
   assert.ok(DRAW_M.lite.power < DRAW_M.full.power);
