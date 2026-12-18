@@ -22,6 +22,8 @@
     {"id": "tahoecity", "name": "Off Tahoe City", "lat": 39.1703, "lon": -120.1284, "start": "tahoe-city", "signature": true, "phone": true, "theme": "evening", "photobook": {"tab": "tahoe", "slug": "off-tahoe-city-evening", "title": "Evening sun off Tahoe City"}},
     {"id": "glidecove", "name": "Above Zephyr Cove", "lat": 39.0162, "lon": -119.9351, "signature": false, "phone": false, "theme": "glider", "photobook": {"tab": "zephyr", "slug": "glider-over-zephyr-cove", "title": "Over Zephyr Cove"}},
     {"id": "glidepilot", "name": "Above Zephyr Cove", "lat": 39.0162, "lon": -119.9351, "signature": false, "phone": false, "theme": "glider", "photobook": {"tab": "zephyr", "slug": "glider-pilot-on-the-bar", "title": "On the bar, above the pines"}},
+    {"id": "glidepara", "name": "Off Ski Run", "lat": 38.9667, "lon": -120.0, "signature": false, "phone": false, "theme": "glider", "photobook": {"tab": "south", "slug": "paraglider-over-the-sun", "title": "A paraglider over the setting sun"}},
+    {"id": "glidecockpit", "name": "Above Emerald Bay", "lat": 38.9667, "lon": -120.0667, "signature": false, "phone": false, "theme": "glider", "photobook": {"tab": "emerald", "slug": "sailplane-above-emerald-bay", "title": "From the cockpit above Emerald Bay"}},
     {"id": "kayakers", "name": "Off Fannette Island", "lat": 38.9545, "lon": -120.0989, "signature": false, "phone": false, "load": false, "theme": "kayak", "photobook": {"tab": "emerald", "slug": "kayakers-fannette-morning", "title": "A calm morning paddle"}}
   ],
   "stills": {

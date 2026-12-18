@@ -89,6 +89,14 @@ try {
     await t.eval(() => window.__velia.advance(1 / 30), null, 'a frame');
     const sail0 = await t.eval(() => window.__gpuBytes() - window.__gpuBytes('towns-mask'), null, 'the boat\'s GPU bytes');
     await pickOnCard(t);
+    // the picture from the veil's first frame: the craft's print (its inlined copy at once), never a bare navy screen
+    await t.until(() => !!window.__velia.airLoading()?.still, null, { what: 'the still up', within: 0.5, step: 1 / 60, alsoWall: true });
+    const pic0 = await t.eval(() => new Promise((ok) => requestAnimationFrame(() => {
+      const el = document.querySelector('body > div[data-veil="page"] .lk-air'), p = el?.querySelector('.lk-air-pic');
+      ok({ L: window.__velia.airLoading(), op: el ? +getComputedStyle(el).opacity : 0, bg: p ? getComputedStyle(p).backgroundImage.slice(0, 30) : '', place: el?.querySelector('.lk-air-place b')?.textContent ?? '' });
+    })), null, 'the screen at the pick');
+    check(/^glide/.test(pic0.L?.still ?? '') && ['inline', 'full'].includes(pic0.L?.pic) && pic0.op === 1 && /data:image\/webp/.test(pic0.bg) && pic0.place.length > 0,
+      `the glider's still on the veil within 0.5 s of the pick, its inlined copy painted (${JSON.stringify(pic0)})`);
     const seen = { shown: false, retry: false, line: null, moved: null };
     for (let i = 0; i < 400; i++) {
       await t.pause(50);
@@ -96,6 +104,7 @@ try {
         const V = window.__velia;
         return { L: V.airLoading(), ready: V.played.as === 'glider' && ['stand', 'aloft'].includes(V.played.get('glider')?.stats?.().state) };
       }, null, `loading ${i}`);
+      if (s.L?.pic === 'full') seen.full = true;
       if (s.L?.shown) { seen.shown = true; seen.line ??= s.L.line; seen.courses ??= s.L.courses; if (/Trying again/.test(s.L.line)) seen.retry = true; }
       if (s.L?.shown && seen.moved == null) {
         const at = () => t.eval(() => { const m = getComputedStyle(document.querySelector('.lk-air .lk-sailed')).transform; return m === 'none' ? 0 : +m.slice(7).split(',')[0]; }, null, 'the bar');
@@ -110,6 +119,7 @@ try {
     }, null, 'the screen');
     check(seen.shown && shot?.line, `the loading screen showed the voyage line in the veil (first line "${seen.line}")`);
     check(JSON.stringify(seen.courses) === '[["The Narrows","gold"],["Pine skim",null],["Tea time",null],["Runway 18",null]]', `the screen lists the courses with their medals while it loads: ${JSON.stringify(seen.courses)}`);
+    check(seen.full, 'the full still came in over its inlined copy while the pack loaded');
     check(seen.retry && tries >= 2, `the dropped line: the caption said so and the chunk was asked for again (${tries} requests)`);
     check(seen.moved && seen.moved[1] > seen.moved[0], `the bar moved on by itself (${seen.moved?.map((v) => v.toFixed(3)).join(' to ')})`);
     await t.until(ready, null, { what: 'the glider ready', within: 30, timeout: 120000, alsoWall: true });
@@ -118,6 +128,8 @@ try {
     await t.pause(500);
     const after = await t.eval(() => window.__velia.airLoading(), null, 'the screen after');
     check(after && !after.shown, `the screen gone with the veil (${JSON.stringify(after)})`);
+    const imgs = await t.eval(() => document.querySelectorAll('.lk-air-pic img').length, null, 'the picture after');
+    check(after && after.still === null && imgs === 0, `the still dropped with the veil, no image left to draw in flight (${imgs})`);
     check(inPack(fetched).length > 0, `the pick fetched the pack (${inPack(fetched).length} of its ${PACK.length} files)`);
     await t.sailFor(3);
     const air = await t.eval(() => ({ glider: window.__gpuBytes('glider'), all: window.__gpuBytes() - window.__gpuBytes('towns-mask'), drape: window.__gpuBytes('ground-photo-drape'), dstats: window.__velia.ground.stats.drape }), null, 'the GPU bytes in the glider');
