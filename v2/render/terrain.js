@@ -746,8 +746,8 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     // the bed through the water column (render/bed.js): v1's clarity bed, its caustics, the refraction wobble and the
     // shelf's look; the sun's share takes the terrain's shadow (the island's lee on the shelf; one tap: the water blurs it)
     let V = normalize(F.cam.xyz - p);
-    let E = 0.98 * (LIGHT.sun.rgb * shadowAt1(p) + eSky) * mix(1.0, ${NIGHT.bedLight.toFixed(2)}, min(F.night.x, 1.0));   // look/v2-night-look: the night lift once (it had nightLand() × 3.5 more), and the column dims it by night   // M5e: the night light reaches the bed through the column (v1's near water reads a lit blue by night)
-    col = bedRadiance(p, A, n, E, s, V, fp, F.cam.w);
+    let transmission = 0.98 * mix(1.0, ${NIGHT.bedLight.toFixed(2)}, min(F.night.x, 1.0));   // look/v2-night-look: the night lift once (it had nightLand() × 3.5 more), and the column dims it by night   // M5e: the night light reaches the bed through the column (v1's near water reads a lit blue by night)
+    col = bedRadiance(p, A, n, LIGHT.sun.rgb * transmission, eSky * transmission, s, V, fp, F.cam.w);
   } else {
     // M5c: the photo above the water's edge (its colour; the class steers the detail), then the detail's grain and normal
     var ph = photoAt(p.xz, fp);
@@ -1327,8 +1327,9 @@ fn bedUnder(p: vec3f, A0: vec3f, nBed: vec3f, s: vec3f, fp: f32) -> vec3f {
   // the caustics (render/caustics.js: the waves' own focus), at the point's depth
   var caust = 1.0;
   let ck = causticStrength(dep, s.y) * M.bed2.w;
-  if (ck > 0.0) { caust = mix(1.0, waveCaustic(pd, dep, sunU, log2(max(blur, 1e-3))), ck); }
-  let eSun = 0.98 * LIGHT.sun.rgb * shadowAt1(p) * exp(-WK * dep / sunDownY);
+  let entry = solarEntry(pd, dep, sunU);
+  if (ck > 0.0) { caust = mix(1.0, waveCaustic(entry, dep, blur), ck); }
+  let eSun = 0.98 * LIGHT.sun.rgb * shadowAt1(mix(p, entry, wDet)) * exp(-WK * dep / sunDownY);
   let eSky = 0.98 * umSkyE() * exp(-WK * dep * 1.2);
   return albedo / PI * (eSky * amb + eSun * dirF * caust) * umKeep();
 }

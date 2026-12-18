@@ -6,6 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAUSTICS, CAUSTIC_LOOK, causticStrength, fineWeight, sliceWeights, discLod, landing, spanOf, CAUSTIC_WGSL, SPLAT_WGSL, CMIP_WGSL } from '../render/caustics.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 import { lintWgsl } from '../engine/wgsl-lint.js';
 
 const sunAt = (elevDeg, azDeg = 200) => { const e = elevDeg * Math.PI / 180, a = azDeg * Math.PI / 180; return [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)]; };
@@ -83,4 +84,24 @@ test('the WGSL: no Safari-unsafe smoothstep, the bed\'s lookup and the splat\'s 
   for (const [name, code] of [['CAUSTIC_WGSL', CAUSTIC_WGSL], ['SPLAT_WGSL', SPLAT_WGSL], ['CMIP_WGSL', CMIP_WGSL]]) assert.deepEqual(lintWgsl(code, name), [], name);
   assert.ok(/fn waveCaustic\(/.test(CAUSTIC_WGSL) && /fn causticStrength\(/.test(CAUSTIC_WGSL));
   assert.ok(/@vertex fn vs/.test(SPLAT_WGSL) && /@fragment fn fs/.test(SPLAT_WGSL));
+});
+
+test('a shelf pixel and the sun disc set a single linear blur before the tile-specific mip', () => {
+  const mip = (footprintM, dep, tileM) => {
+    const { blur } = wgslScope(CAUSTIC_WGSL, 'fn waveCaustic(').lets(['blur'], { footprintM, dep });
+    return wgslScope(CAUSTIC_WGSL, 'fn causticMip(').expr('return ', { blurM: blur, tileM, res: CAUSTICS.res, log2: Math.log2 });
+  };
+  for (const { tile } of CAUSTICS.layers) {
+    for (const depth of [0, 1, 5, 20]) assert.equal(mip(0, depth, tile), discLod(depth, tile));
+    const texel = tile / CAUSTICS.res;
+    for (const n of [1, 2, 4, 8, 16]) assert.equal(mip(n * texel, 0, tile), Math.log2(n));
+    assert.ok(mip(0.2, 1, tile) > mip(0.1, 1, tile));
+  }
+});
+
+test('solar entry moves up the refracted ray and stays at the receiver at the waterline', () => {
+  const entry = (dep, xz) => wgslScope(CAUSTIC_WGSL, 'fn solarEntry(').lets(['xz'], { p: 3, dep, sunU: { xz, y: 0.8 } }).xz;
+  assert.equal(entry(0, 0.6), 3);
+  assert.equal(entry(4, 0), 3);
+  assert.ok(Math.abs(entry(4, -0.6)) < 1e-12);
 });

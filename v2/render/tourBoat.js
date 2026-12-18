@@ -353,7 +353,7 @@ fn wellUp(I: u32, p: vec3f, T: vec3f, up: vec3f, night: f32, spread: f32) -> vec
 fn causticAt(pw: vec3f, dz: f32, blur: f32, fade: f32) -> f32 {
   let ck = causticStrength(dz, normalize(F.sun.xyz).y) * M.bed2.w * fade;
   if (ck <= 0.0) { return 1.0; }
-  return mix(1.0, waveCaustic(pw.xz, dz, umSunU(), blur), ck);
+  return mix(1.0, waveCaustic(solarEntry(pw.xz, dz, umSunU()), dz, blur), ck);
 }
 // the sun's share at a point under the water (p: her frame, pw: the world): none in her deck's shade (deckSun, its edge softer deeper
 // down), the lake's caustic light elsewhere

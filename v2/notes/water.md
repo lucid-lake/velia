@@ -149,6 +149,11 @@ image's own scatter (IMAGE_SCATTER), and it applies to the plain column's sun sh
 the same wNear, so no contour marks where the detail ends. Rocks take them as the sand does (the Worley nets were halved
 on rocks and on a rough surface; the splat already knows the roughness).
 
+The terrain and 3D stones pass the blur in metres. Only `causticMip` converts it to a mip level for each tile.
+Passing a logarithm here used to drop the pixel footprint for every sub-metre sample. The shelf shadow tap follows
+the refracted ray to `solarEntry` and returns to the original receiver as detail fades. `bedLightAt` limits the
+focused part to the visible direct light. A fully shaded patch retains diffuse sky alone. No extra shadow taps.
+
 **Which look:** v1's caustics are the same Worley nets v2 drew (src/waters/clarity.js, cell 1.3 m, gain 0.3: a polygon
 net, even, like a pool's); Ultra's are physical, thin filaments. On our bed the physical ones read better and more real:
 they gather into bright lines and dark cells that move with the waves, broken by the 12 m bands, where v1's net is one

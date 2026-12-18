@@ -103,16 +103,23 @@ fn sliceMix(c: vec3f, dep: f32, d: vec3f) -> f32 {
 // the splatted light (mean 1) where the sun's ray through the flat surface reaches bed point p: the entry point is p moved
 // back up the refracted sun, the cascades' warp as the surface reads it (render/water.js); each layer at the pixel's blur
 // or the sun disc's at that depth, whichever is wider
-fn waveCaustic(p: vec2f, dep: f32, sunU: vec3f, fp: f32) -> f32 {
-  let entry = p + sunU.xz / max(sunU.y, 0.1) * dep;
-  let q = entry + warpOf(entry.x, entry.y);
+fn solarEntry(p: vec2f, dep: f32, sunU: vec3f) -> vec3f {
+  let xz = p + sunU.xz / max(sunU.y, 0.1) * dep;
+  return vec3f(xz.x, 0.0, xz.y);
+}
+// All receivers pass linear metres. Only the sampler knows the tile's texel density.
+fn causticMip(blurM: f32, res: f32, tileM: f32) -> f32 {
+  return log2(max(1.0, blurM * res / tileM));
+}
+fn waveCaustic(entry: vec3f, dep: f32, footprintM: f32) -> f32 {
+  let q = entry.xz + warpOf(entry.x, entry.z);
   let res = f32(textureDimensions(tCaustic).x);
-  let blur = max(fp, dep * CT_DISC);
-  let c0 = textureSampleLevel(tCaustic, sSlope, q / CT_L0, 0, max(log2(blur * res / CT_L0), 0.0)).rgb;
+  let blur = max(footprintM, dep * CT_DISC);
+  let c0 = textureSampleLevel(tCaustic, sSlope, q / CT_L0, 0, causticMip(blur, res, CT_L0)).rgb;
   var v = sliceMix(c0, dep, CT_A);
   let wf = (1.0 - smoothstep(CT_FINE0, CT_FINE1, dep)) * step(0.5, M.bed2.x);   // the phone path (bed2.x 0: L2, L3) reads layer 0 alone (its ripples' layer is flat)
   if (wf > 0.0) {
-    let c1 = textureSampleLevel(tCaustic, sSlope, q / CT_L1, 1, max(log2(blur * res / CT_L1), 0.0)).rgb;
+    let c1 = textureSampleLevel(tCaustic, sSlope, q / CT_L1, 1, causticMip(blur, res, CT_L1)).rgb;
     v *= mix(1.0, sliceMix(c1, dep, CT_B), wf);
   }
   return v;

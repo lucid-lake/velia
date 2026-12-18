@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BED, CAUSTIC_LINE, IMAGE_SCATTER, DIRECT_SHARE, N_WATER, WOBBLE, NEAR_BLUR, WATER_LOOK, TINT_SHELF, SILT, plainAlbedo, BED_WGSL, bedWgsl, bedMean, ROCK_MEAN, BIG, WARP_WGSL, bodyTint, nearWeight, boulderFits, causticMean } from '../render/bed.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 import * as V1 from '../../src/waters/clarity-optics.js';
 
 test('the numbers are v1\'s: BED, the caustic line fit, the image scatter, the direct share, the water\'s index', () => {
@@ -73,4 +74,22 @@ test(': the photos\' look: a greener shelf held to 9 m, granite boulders, their 
   // each big layer's largest stone stays inside its cell (one cell a read), and the big bed is compiled only where asked
   for (const L of BIG.layers) assert.ok(boulderFits(L), `big layer ${L.cell} m fits`);
   assert.ok(bedWgsl({ big: true }).includes('const BED_BIG = true;') && bedWgsl({ big: false }).includes('const BED_BIG = false;'));
+});
+
+test('the shelf and its rocks focus only visible sunlight, with diffuse sky preserved in shade', () => {
+  const light = (sun, sky, visibility, sunY = 1) =>
+    wgslScope(BED_WGSL, 'fn bedLightAt(').lets(['share', 'total', 'direct'], { sun, sky, visibility, sunY });
+  assert.equal(light(9, 1, 1).direct, 10 * DIRECT_SHARE);
+  assert.equal(light(9, 1, 1, -0.1).direct, 0);
+  for (const sun of [0, 0.05, 1, 8]) for (const sky of [0, 0.2, 3]) {
+    const shade = light(sun, sky, 0);
+    assert.equal(shade.total, sky);
+    assert.equal(shade.direct, 0);
+    for (const visibility of [0.1, 0.5, 1]) {
+      const { total, direct } = light(sun, sky, visibility);
+      assert.ok(direct >= 0 && direct <= sun * visibility);
+      assert.ok(total - direct >= sky - 1e-12);
+      assert.equal(total, sky + visibility * sun);
+    }
+  }
 });

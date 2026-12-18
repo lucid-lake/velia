@@ -14,7 +14,7 @@ import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY, LAND_LOOK } from './sky.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { ROCKS, ROCKS_WGSL, SLOT_COUNT, COLS, rocksFor, inlandFlatWgsl } from '../terrain/rocks-rules.js';   // rocksFor: the box follows the start's level (South Lake)
 import { frustumPlanes } from '../terrain/quadtree.js';
-import { ROCK_MEAN, GRANITE_WGSL, BED, BED_HASH_WGSL, BED_CELL_WGSL, BED_MORAINE_WGSL, BIG, PHOTO_LOOK, TINT_SHELF, WATER_LOOK, WARP_WGSL, IMAGE_SCATTER, DIRECT_SHARE } from './bed.js';
+import { ROCK_MEAN, GRANITE_WGSL, BED, BED_HASH_WGSL, BED_CELL_WGSL, BED_MORAINE_WGSL, BIG, PHOTO_LOOK, TINT_SHELF, WATER_LOOK, WARP_WGSL, IMAGE_SCATTER, DIRECT_SHARE, BED_LIGHT_WGSL } from './bed.js';
 import { CAUSTIC_WGSL } from './caustics.js';
 import { UNDERWATER_WGSL } from './underwater.js';
 import { UNDER_WGSL } from './underMedium.js';   // play as Tessie, phase 2a
@@ -565,6 +565,7 @@ ${SHADOW_READ('tShadowR', 'sShadowR')}
 ${UNDERWATER_WGSL}
 ${WARP_WGSL}
 ${CAUSTIC_WGSL}
+${BED_LIGHT_WGSL}
 fn hash12(p: vec2f) -> f32 { var p3 = fract(vec3f(p.x, p.y, p.x) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 fn vnoise(p: vec2f) -> f32 { let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); return mix(mix(hash12(i), hash12(i + vec2f(1.0, 0.0)), u.x), mix(hash12(i + vec2f(0.0, 1.0)), hash12(i + vec2f(1.0, 1.0)), u.x), u.y); }
 ${AIR_GRANITE_WGSL}
@@ -638,26 +639,27 @@ fn blockFace(v: BV) -> vec3f {
     n = normalize(mix(face, n, ${AIR_GRANITE.soft} * F.skyNoon.y * step(0.0, p.y)));
   }
   let nl = max(dot(n, s), 0.0);
-  let shadow = shadowAt(p, nl);
   var col: vec3f;
   if (p.y < 0.0) {
     let d = -p.y; let dBed = v.k.x;
     let V = normalize(F.cam.xyz - p);
     let sinT = sqrt(max(1.0 - V.y * V.y, 0.0)) / NW; let tDown = sqrt(max(1.0 - sinT * sinT, 0.0025));
     let sunDownY = uwSunDownY(); let sunU = vec3f(s.x / NW, sunDownY, s.z / NW);
-    let E = 0.98 * (LIGHT.sun.rgb * shadow + LIGHT.sky.rgb + nightLand()) * mix(1.0, ${NIGHT.bedLight.toFixed(2)}, min(F.night.x, 1.0));
-    let fD = smoothstep(0.0, 0.35, s.y) * DSHARE;
+    let entry = solarEntry(p.xz, d, sunU);
+    let transmission = 0.98 * mix(1.0, ${NIGHT.bedLight.toFixed(2)}, min(F.night.x, 1.0));
+    let irradiance = bedLightAt(LIGHT.sun.rgb * transmission, (LIGHT.sky.rgb + nightLand()) * transmission, s.y, shadowAt(entry, nl));
+    let E = irradiance.total; let Esun = irradiance.direct;
     let fade = exp(-d * ISCAT / tDown); let fadeBig = sqrt(fade);
     var lambert = max(dot(n, sunU), 0.0) / sunDownY;
     if (block) { lambert = lambert * 0.55 + 0.45; }   // the water's scattered light wraps a block's sides (dim sides all round a lit top read as an outline)
     let fp = max(length(dpdx(p)), length(dpdy(p)));
     var caust = 1.0;
     let ck = causticStrength(d, s.y) * M.bed2.w;
-    if (ck > 0.0) { caust = mix(1.0, waveCaustic(p.xz, d, sunU, log2(max(fp, 1e-3))), ck * fade); }
+    if (ck > 0.0) { caust = mix(1.0, waveCaustic(entry, d, fp), ck * fade); }
     let albedo = mix(select(mix(BMEAN, ROCK_MEAN_B, 0.5), A * 0.9, block), A, fadeBig);   // a block keeps its own tone through the scatter (washed to the bed's mean, only its dim sides were left: an outline)
     let dirF = mix(1.0, lambert, fadeBig); let amb = mix(1.0, select(n.y * 0.65 + 0.35, n.y * 0.2 + 0.8, block), fadeBig);   // a block's sides keep more of the water's scattered light (dim sides all round read as an outline)
     let TE = exp(-WK * (d / tDown + d / max(sunDownY, 0.1)));
-    let up = WUP / PI * ((E * (1.0 - fD) * amb + E * fD * dirF * caust) * albedo * TE + E * RINF * (1.0 - TE));
+    let up = WUP / PI * (((E - Esun) * amb + Esun * dirF * caust) * albedo * TE + E * RINF * (1.0 - TE));
     col = up * mix(mix(TINT_SHELF, vec3f(1.0), clamp(F.night.x, 0.0, 1.0)), vec3f(select(1.0, F.look.x, F.look.x > 0.0)), smoothstep(TINT_M0, TINT_M1, dBed));
   } else {
     // above the surface (the photos' emergent stones): dry pale granite with dark lichen specks and a weathered mottle, the wet
@@ -672,7 +674,7 @@ fn blockFace(v: BV) -> vec3f {
     A = mix(A, PL_MOSSD * 0.45, (1.0 - smoothstep(0.0, 0.2, p.y)) * 0.75);
     if (block) { A = shelfRock(p, face, v.lp, u32(v.blk.y), tone, shelfNear(p, v.blk.z)); }
     A = airGranite(A, p, F.skyNoon.y);
-    var E = sunLand(p, s) * nl * shadow + landSky(n, ${LAND_SKY.terrain.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)});
+    var E = sunLand(p, s) * nl * shadowAt(p, nl) + landSky(n, ${LAND_SKY.terrain.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)});
     if (block) { E += sunLand(p, s) * (0.1 * (1.0 - 0.6 * n.y) * smoothstep(0.0, 0.3, s.y)); }   // the light the water and the pale rock round it throw back into a block's shaded faces
     col = depthTint(A, p, vec3f(${LAND_LOOK.slate.join(", ")})) * E / PI;
   }
@@ -737,10 +739,11 @@ ${UNDER_WGSL}
   var A = graniteAlbedo(tone, n.y, vnoise(p.xz * 0.9 + tone * 7.0)) * (vnoise(p.xz * 1.7 + p.y * 1.3) * 0.3 + 0.85);
   if (v.blk.x > 0.5) { n = blockFace(v); A = shelfRock(p, n, v.lp, u32(v.blk.y), tone, shelfNear(p, v.blk.z)); }
   let d = -p.y;
-  let shadow = shadowAt(p, max(dot(n, s), 0.0));
+  let entry = solarEntry(p.xz, d, umSunU());
+  let shadow = shadowAt(entry, max(dot(n, s), 0.0));
   var caust = 1.0;
   let ck = causticStrength(d, s.y) * M.bed2.w;
-  if (ck > 0.0) { let fp = max(length(dpdx(p)), length(dpdy(p))); caust = mix(1.0, waveCaustic(p.xz, d, umSunU(), log2(max(fp, 1e-3))), ck * smoothstep(0.1, 0.6, n.y)); }
+  if (ck > 0.0) { let fp = max(length(dpdx(p)), length(dpdy(p))); caust = mix(1.0, waveCaustic(entry, d, fp), ck * smoothstep(0.1, 0.6, n.y)); }
   return vec4f(umFog(umLit(A, n, d, shadow * caust), p), 1.0);
 }`;
 

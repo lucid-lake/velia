@@ -161,6 +161,16 @@ fn bedMoraine(p: vec2f) -> f32 {
 ${BIG.moraine.zones.map(([x, z, r]) => `  m = max(m, 1.0 - smoothstep(${(r * (1 - BIG.moraine.edge)).toFixed(1)}, ${r.toFixed(1)}, distance(p, vec2f(${x.toFixed(1)}, ${z.toFixed(1)}))));`).join('\n')}
   return m;
 }`;
+// The bed and its 3D stones share one light budget. Keep the calibrated sunlit share,
+// capped by actual sunlight. An occluded ray leaves only diffuse sky, even at noon.
+export const BED_LIGHT_WGSL = `
+struct BedLight { total: vec3f, direct: vec3f }
+fn bedLightAt(sun: vec3f, sky: vec3f, sunY: f32, visibility: f32) -> BedLight {
+  let share = smoothstep(0.0, 0.35, sunY) * DSHARE;
+  let total = sky + sun * visibility;
+  let direct = min(sun, (sun + sky) * share) * visibility;
+  return BedLight(total, direct);
+}`;
 export const bedWgsl = ({ big = true } = {}) => `
 const BED_BIG = ${big ? 'true' : 'false'};
 const BG_CELL1 = ${BIG.layers[0].cell}; const BG_R01 = ${BIG.layers[0].rMin}; const BG_R11 = ${BIG.layers[0].rMax}; const BG_FLAT1 = ${BIG.layers[0].flat}; const BG_DENS1 = ${BIG.layers[0].density}; const BG_SALT1 = ${BIG.layers[0].salt};
@@ -184,6 +194,7 @@ const TINT_SHELF = ${v3(TINT_SHELF)}; const TINT_M0 = ${PHOTO_LOOK.shelfM}.0; co
 const RP_D0 = ${BED.ripples.depthFull}.0; const RP_D1 = ${BED.ripples.depthNone}.0; const RP_TILT = ${BED.ripples.tilt}; const RP_ALB = ${BED.ripples.albedo};
 ${WARP_WGSL}
 ${CAUSTIC_WGSL}
+${BED_LIGHT_WGSL}
 ${BED_HASH_WGSL}
 ${BED_MORAINE_WGSL}
 ${BED_CELL_WGSL}
@@ -265,10 +276,10 @@ fn surfaceSlope(sp: vec2f, lod: f32) -> vec3f {
   let vr = max(sl2 - sl * sl, vec2f(0.0));
   return vec3f(sl, 0.5 * (vr.x + vr.y) + 0.0005);
 }
-// the bed's upwelling radiance (before the air) at bed point p (y < 0): A0 the baked bed albedo, E the light entering
+// the bed's upwelling radiance (before the air) at bed point p (y < 0): A0 the baked bed albedo, light entering
 // the water (sun + sky irradiance on the surface), s the sun, V toward the eye, fp the pixel's footprint on the bed (m),
 // tScene the sim time; the result is v1's bedLight × albedo × T + E × R∞ × (1 − T), the shelf's look on top
-fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, fpHit: f32, tScene: f32) -> vec3f {
+fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, incomingSun: vec3f, incomingSky: vec3f, s: vec3f, V: vec3f, fpHit: f32, tScene: f32) -> vec3f {
   // the surface point the eye ray crosses
   let above = F.cam.y > 0.05;
   let t = F.cam.y / max(F.cam.y - p.y, 1e-3);
@@ -323,8 +334,6 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
   // the detail the pixel can resolve: its footprint, widened by the blur a rough surface gives a bed dep m down
   let blur = fp + dep * sqrt(sigma2) * 0.15;
   let wNear = (1.0 - smoothstep(NEAR_BLUR * 0.3, NEAR_BLUR, blur)) * (1.0 - smoothstep(18.0, 24.0, dep)) * M.bed.w;
-  let fD = smoothstep(0.0, 0.35, s.y) * DSHARE;
-  let Esun = E * fD; let Esky = E * (1.0 - fD);
   // the bed's albedo under the column is v1's sand everywhere (src/water.js L1: BED.mean; M2's silt below 4–25 m made the
   // mid-depth bed dark, which is what cut the luminous band over the drop-off); the bake's own noise shade stays
   // (2026-12-02: held to ±BED_SHADE; at ±30 % the bake's classes under the water (a harbour's urban and wet cells, its broad noise) drew
@@ -451,9 +460,13 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
   // depth, blurred to the pixel's footprint and the sun disc's spread; none with the sun down, soft at a low sun, eased in
   // over the first 1.5 m and out past 10 m, its contrast fading as the bed's image does (the path up to the eye)
   let ck = causticStrength(dEff, s.y) * M.bed2.w;
+  // One shadow tap. Resolve at the same surface crossing as the focused ray on
+  // the shelf, retaining the deep-water receiver as the bed detail fades.
+  let entry = solarEntry(mix(pb, pd, wDet), dEff, sunU);
+  let irradiance = bedLightAt(incomingSun, incomingSky, s.y, shadowAt1(mix(p, entry, wDet)));
+  let E = irradiance.total; let Esun = irradiance.direct; let Esky = E - Esun;
   if (ck > 0.0) {
-    let pc = mix(pb, pd, wDet);
-    caust = mix(1.0, waveCaustic(pc, dEff, sunU, log2(max(blur, 1e-3))), ck * exp(-dEff * ISCAT / tDown));
+    caust = mix(1.0, waveCaustic(entry, dEff, blur), ck * exp(-dEff * ISCAT / tDown));
   }
   let pathP = depOpt / max(tDown, 0.05) + depOpt / max(sunDownY, 0.1);
   let TP = exp(-WK * pathP);
@@ -461,7 +474,7 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, E: vec3f, s: vec3f, V: vec3f, f
   // navy as at 35b4b692; round 2's constant sand lifted a 20–40 m bed's transmitted light into a blue that read "not
   // real"); the ease starts inside the shelf tint's end so no step sits between the two
   let aPlain = mix(aMean, BSILT, smoothstep(SILT_M0, SILT_M1, depOpt));
-  let plain = WUP / PI * (E * aPlain * shade * TP * mix(1.0, caust, fD) + E * RINF * (1.0 - TP));
+  let plain = WUP / PI * ((Esky + Esun * caust) * aPlain * shade * TP + E * RINF * (1.0 - TP));
   let pathE = dEff / max(tDown, 0.05) + dEff / max(sunDownY, 0.1);
   let TE = exp(-WK * pathE);
   let bedLight = Esky * amb + Esun * dirF * caust;
