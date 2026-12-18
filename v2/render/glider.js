@@ -792,6 +792,25 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       let pocketK = select(0.0, ${f(PANELS.pocket)}, top) * batten;   // the batten pockets a faint line on top, never a rib
       alb *= (1.0 - 0.15 * seam) * (1.0 - pocketK);
       alb = mix(alb, ${v3(PANELS.dye.pipe)}, select(0.0, 0.85, top) * seam);   // the navy piping on the panels' seams
+      // A shaped load panel behind the leading edge. Its narrow piping
+      // and translucent backing travel with the sewn seam during flex.
+      if (top) {
+        let sweep = (c - le) * ch;
+        let depthM = 0.035 + 0.39 * au * au;
+        let taper = smoothstep(0.03, 0.28, au) * (1.0 - tipP);
+        let cutPx = max(fwidth(sweep), 0.0001);
+        let panel = taper * gband(sweep - depthM * 0.5, depthM * 0.5, cutPx);
+        let piping = taper * gline(sweep - depthM - 0.041, 0.022, cutPx);
+        let dye = clamp(panel + piping, 0.0, 1.0);
+        alb = mix(alb, ${v3(DYE.chart)} * (1.0 + crinkle), dye);
+        back = mix(back, ${v3(throughTint(DYE.chart))}, dye);
+        tr = mix(tr, 0.19, dye);
+        // Fan-shaped doubler and a tension tab at each batten end.
+        let aft = (1.0 - c) * ch;
+        let tab = gband(bd, 0.011 + 0.27 * max(aft, 0.0), aa) * (1.0 - smoothstep(0.04, 0.105, aft));
+        alb *= 1.0 - 0.35 * tab;
+        tr *= 1.0 - 0.65 * tab;
+      }
       // the batten itself (a tube about 2 cm across in its pocket) a dark line in the light through the sheet; thin, so far off it greys
       if (!low) { back *= (1.0 - ${f(SAIL_THROUGH.batten)} * gline(bd, ${f(SAIL_THROUGH.battenM)}, aa) * smoothstep(0.02, 0.08, c)) * (1.0 - 0.6 * seam); }
       // the frame inside the sail, soft shadows in the light through it (they ride a few centimetres under the cloth): the keel along
@@ -917,6 +936,12 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       var alb = mix(${v3(POD_SIDE.side)}, ${v3(POD_SIDE.belly)}, belly) * (0.92 + 0.16 * gn(vec2f(lp.z * 3.0, ang * 2.0)));
       alb = mix(alb, ${v3(POD_SIDE.pipe)}, gline(ru - ${f(POD_SIDE.bellyU)}, 0.008, nu) * along * 0.85);   // the belly panel's piped seam
       alb = mix(alb, ${v3(LOOK.podBack)}, backW);
+      // Two bias-cut side gussets and reflective piping, under the webbing.
+      let bias = ru - 0.205 - 0.115 * smoothstep(0.1, 0.94, lp.z);
+      let gusset = gband(bias, 0.086, nu) * along;
+      let edgeTape = gline(bias + 0.088, 0.011, nu) * along;
+      alb = mix(alb, ${v3(DYE.chart)}, 0.65 * gusset);
+      alb = mix(alb, ${v3(DYE.cream)}, 0.68 * edgeTape);
       // the back's centre panel sewn in along the body (POD_CLOTH: its seams' place across, each a darker welt with its stitching), and
       // the nylon's weave up close: cloth, never a moulded float
       let cseam = gline(abs(lp.x) - ${f(POD_CLOTH.seamX)}, 0.004, aa) * backW;
@@ -1032,6 +1057,19 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
       // each cell's panel a dye lot apart (the cloth cut from different rolls) and its tension across the cell shading it unevenly
       alb *= (1.0 + crinkle) * (1.0 + ${f(CANOPY.lot)} * (ch1 - 0.5)) * (1.0 - 0.06 * rs) * (1.0 - 0.12 * rib) * (1.0 - 0.18 * seam);
       if (!top) { alb *= ${f(CANOPY.under)}; }
+      // A swept inset pieced one cell at a time. Keep the seam continuous
+      // across ribs, with a little scallop where the pressurised skin swells.
+      let arc = (c - 0.11 - 0.52 * au * au) * ch - 0.016 * sin(3.14159 * fc);
+      let arcPx = max(fwidth(arc), 0.0001);
+      let widthM = 0.035 + 0.15 * au;
+      let inset = gband(arc, widthM, arcPx) * smoothstep(0.06, 0.25, au);
+      let piping = gline(arc - widthM - 0.048, 0.017, arcPx);
+      let tint = select(${v3(DYE.navy)}, ${v3(DYE.cream)}, au > ${f(CANOPY.tipS)});
+      alb = mix(alb, ${v3(DYE.chart)} * (0.9 + 0.16 * ch1), inset);
+      alb = mix(alb, tint, piping) * (1.0 - 0.14 * rib);
+      // Short internal ribs hold the trailing seam between suspension ribs.
+      let mini = smoothstep(0.72, 0.94, c) * gline((fc - 0.5) * cw, 0.012, aa);
+      alb *= 1.0 - 0.22 * mini;
       // the lower skin sags up into each cell between its ribs (CANOPY.sagM), so from under the wing each cell catches the light on one
       // side and falls off on the other, never one flat sheet
       // the line tabs (CANOPY.tabC): a doubled patch over each load-bearing rib on each row, the cloth gathered toward it in a few short creases
@@ -1119,7 +1157,39 @@ ${FACE_AO.blobs.map((b) => `  ao *= 1.0 - ${f(b.d)} * exp(-pow(length(q - ${v3(b
         let Rw = reflect(normalize(v.world - F.cam.xyz), nm);
         near = sailFuseMirror(v.lp, vec3f(dot(vec3f(GI[0].x, GI[1].x, GI[2].x), Rw), dot(vec3f(GI[0].y, GI[1].y, GI[2].y), Rw), dot(vec3f(GI[0].z, GI[1].z, GI[2].z), Rw)));
       }
-      col = gelcoat(v.world, n, nm, alb, mix(1.0, 0.55, max(tape, ink)), near, select(vec3f(0.0), vec3f(GI[0].x, GI[1].x, GI[2].x), wing), v.ao);
+      // Lacquer over the narrow blue trim, split at the wing root.
+      // The service hatches and the spoiler lid have their own satin finish.
+      var finish = alb;
+      var satin = max(tape, ink);
+      if (wing) {
+        let spanM = au * ${f(SAIL_WING.spanM / 2)};
+        let trim = gband(spanM - 6.29, 0.073, spanPixel) + gline(spanM - 6.12, 0.026, spanPixel);
+        finish = mix(finish, ${v3(DYE.chart)}, clamp(trim, 0.0, 1.0));
+        let chordPx = max(fwidth(c) * ch, 0.0001);
+        let hatch = length(vec2f(spanM - 0.74, (c - 0.38) * ch));
+        let capEdge = gline(hatch - 0.067, 0.004, aa);
+        let lid = gband(spanM - 2.7, 0.45, spanPixel) * gband((c - 0.50) * ch, 0.02 * ch, chordPx);
+        let join = gline(spanM - 0.42, 0.007, spanPixel);
+        finish *= 1.0 - 0.64 * join - select(0.0, 0.22 * lid + 0.55 * capEdge, top);
+        // Flexible sealing strip casts a thin shadow on the recessed surface.
+        // Use chord coverage for the hinge, even when looking along the wing.
+        let slotM = (c - ${f(SAIL_AIL.hinge)}) * ch;
+        let working = smoothstep(0.06, 0.08, au) * (1.0 - smoothstep(0.91, 0.93, au));
+        let slotShade = gline(slotM, 0.009, chordPx) * working;
+        let flexSeal = gband(slotM + 0.037, 0.022, chordPx) * working;
+        finish *= (1.0 - 0.66 * slotShade) * (1.0 - 0.1 * flexSeal);
+        satin = max(satin, max(flexSeal, select(0.0, lid, top)));
+      } else if (tail) {
+        // A matching cap on the vertical fin below the tailplane.
+        let cap = gband(lp.y - 0.735, 0.049, aa) * (1.0 - smoothstep(0.065, 0.1, abs(lp.x)));
+        finish = mix(finish, ${v3(DYE.chart)}, cap);
+      } else if (!tail) {
+        let section = sailSec(lp.z);
+        let trim = lp.y - section.x - ${f(SAIL_MARKS.lineAt)} * section.z + 0.049;
+        let stripe = gband(trim, 0.012, aa) * smoothstep(-2.48, -1.84, lp.z) * (1.0 - smoothstep(1.85, 3.25, lp.z));
+        finish = mix(finish, ${v3(DYE.chart)}, stripe);
+      }
+      col = gelcoat(v.world, n, nm, finish, mix(1.0, 0.55, satin), near, select(vec3f(0.0), vec3f(GI[0].x, GI[1].x, GI[2].x), wing), v.ao);
     }
     case ${SLOT.cockpit}u: {
       // the tub: the glass-fibre's own light grey gelcoat (TUB), darker down the walls into the floor (the light it gets from the canopy
@@ -1765,6 +1835,18 @@ fn glassN(p: vec3f) -> vec3f {
     refl = env * fr2 + ggxSpec(n, V, s, 0.02, vec3f(0.04)) * sunPerp();
     // the smoked acrylic's own body: a grey-green glow of the light it scatters (SAIL_GLASS.tint), never a clear pane's black
     rgb = ${v3(SAIL_GLASS.tint)} * dot(ambientAt(n), vec3f(0.2126, 0.7152, 0.0722)) * smoke * (1.0 - fr2) / PI + refl;
+  }
+  // Sliding vent on the port pane. The two rails sit over the curved
+  // acrylic. Fade the millimetre-scale lip before it aliases at a distance.
+  let windowP = v.lp.zy - vec2f(-1.21, 0.105);
+  let windowPx = max(length(fwidth(windowP)), 0.0001);
+  if (v.lp.x < -0.14 && windowPx < 0.032) {
+    let rim = gline(rbox(windowP, vec2f(0.152, 0.061), 0.015), 0.0035, windowPx);
+    let rails = gline(abs(windowP.y) - 0.067, 0.004, windowPx) * gband(windowP.x - 0.064, 0.23, windowPx);
+    let grip = gband(windowP.x + 0.123, 0.006, windowPx) * gband(windowP.y, 0.026, windowPx);
+    let edgeLight = max(max(rim, rails), grip) * (1.0 - smoothstep(0.01, 0.032, windowPx));
+    rgb = mix(rgb, refl + ambientAt(n) * 0.17, edgeLight * 0.72);
+    a = mix(a, 1.0, edgeLight * 0.72);
   }
   // A canopy-space rain field, shared by the seated and outside views.
   // Each site fills, stretches aft, then drains. The rim catches the sky

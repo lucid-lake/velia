@@ -442,6 +442,13 @@ def airframe():
     Sk, Gl = fuselage_cage(24, (10, 10, 16))
     body = build('near.fuselage', Sk, groups['near']); subdivide(body, SHELL['subdiv'])
     edge = opening(body); shell(body, edge)
+    # A turned metal pressure probe. The boss seats inside the nose shell,
+    # the short bevel returns into the dark opening of the tube.
+    probe = Part()
+    nose = B['noseZ']
+    lathe(probe, [0, ROWS[0][1], nose + 0.034], [0, ROWS[0][1], nose - 0.028],
+          0.027, [(0, 1), (0.61, 0.92), (0.74, 0.56), (0.94, 0.50), (1, 0.46), (1, 0.29), (0.82, 0.29)], 9, 'fitting', 0)
+    build('near.pressureProbe', probe, groups['near'])
     Se = Part(); seal(Se, edge); build('near.seal', Se, groups['near'])
     glass = build('glass.canopy', Gl, groups['glass']); subdivide(glass, SHELL['subdiv'])
     on_glass(glass)
