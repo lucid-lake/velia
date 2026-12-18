@@ -1682,6 +1682,8 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   return {
     canopy,   // T3: the terrain binds its packed grid (main.js: terrain.attach({ canopy }))
     canopyMap,   // air mode: the terrain binds its packed map (main.js: terrain.attach({ canopyMap }))
+    // Read-only in the shore mirror. The place pass owns validity and elevation.
+    mirrorTrees: { buffer: inst, get source() { return picker.src.trees; } },
     L, stats, picker, OFF, atlas: { width: AW, height: AH, mips, frame: [fw, fh] },
     base: variant === 'phone' ? FOREST.phone : FOREST.desktop,
     // the sway's gain (1: v1's; 0: the trees stand still), the level's knob; read by the next update

@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { decodeShore, mergeShore, encodeShore, decodeMask, encodeMask, sampleRaster, maskAt, keepOut, keepOutR, MESH, RASTER, KEEP, matByte, matOf, BAY, inBay, isEmeraldPier, filterShore, filterMask, skiForestW, skiToneW, SKI_FOREST } from '../towns/format.js';
 import { SHORE_REGION } from '../../src/shoreline-layout.js';
-import { shoreArrays, pickDraws, RANGE, SHADOW_MESHES, mirrorProxies, pickMirror, MIRROR } from '../render/towns.js';
+import { shoreArrays, pickDraws, RANGE, SHADOW_MESHES, mirrorProxies, pickMirror, pickBankTrees, MIRROR } from '../render/towns.js';
 import { decodeLights } from '../sim/night.js';
 import { packTowns, townsDiff } from '../../tools/v2-towns-pack.mjs';
 import { makeTerrain } from './helpers/ground.mjs';
@@ -266,4 +266,24 @@ test('the phone\'s set: the pack\'s output, the bay\'s instances only (every one
   // the filters are exact: keep-all gives the file back byte for byte
   assert.equal(Buffer.compare(filterShore(file('shore.vsh.gz'), () => true), file('shore.vsh.gz')), 0);
   assert.equal(Buffer.compare(filterMask(file('mask.vtm.gz'), [RASTER.FINE, RASTER.SKI]), file('mask.vtm.gz')), 0);
+});
+
+test('bank mirror picks a bounded set from uploaded lidar tiles and preserves placement indices', () => {
+  const inst = new Uint32Array(4 * 32), f = new Float32Array(inst.buffer);
+  const tile = { inst, n: 32, x0: 0, z0: 0, tile: 200, tw: 1, th: 1, start: [0, 32] };
+  for (let i = 0; i < 32; i++) {
+    f[4 * i] = 32 - i;
+    inst[4 * i + 3] = (i === 31 ? 20 : 190) | (22 << 10);
+  }
+  const keys = new Float64Array(48), out = new Float32Array(16 * 24);
+  const pick = x => pickBankTrees(tile, [x, 1, 0], keys, out);
+  assert.equal(pick(0), 24);
+  for (let i = 0; i < 24; i++) {
+    assert.equal(out[i * 16], i + 2);
+    assert.equal(out[i * 16 + 3], 31 - i);
+    assert.equal(out[i * 16 + 5], 9.5);
+  }
+  assert.equal(pick(200), 0);
+  assert.equal(pick(1000), 0);
+  assert.equal(pickBankTrees(null, [0, 0, 0], keys, out), 0);
 });

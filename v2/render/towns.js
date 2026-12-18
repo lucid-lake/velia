@@ -310,6 +310,44 @@ export function pickMirror(all, eye, keys, out, outU, max = MIRROR.maxProxies) {
   return m;
 }
 
+// Pull from the same lidar tiles the forest has uploaded. Keep only a
+// bounded shortlist. Slot c.w carries the one-based instance index so
+// the GPU can reject trees removed by placement without a readback.
+const TREE_CAP = 24;
+export function pickBankTrees(g, eye, keys, out) {
+  if (!g || !g.n) return 0;
+  const data = new Float32Array(g.inst.buffer, g.inst.byteOffset, g.inst.length);
+  const range = 105, x = eye[0], z = eye[2];
+  const i0 = Math.max(0, Math.floor((x - range - g.x0) / g.tile));
+  const i1 = Math.min(g.tw - 1, Math.floor((x + range - g.x0) / g.tile));
+  const j0 = Math.max(0, Math.floor((z - range - g.z0) / g.tile));
+  const j1 = Math.min(g.th - 1, Math.floor((z + range - g.z0) / g.tile));
+  let n = 0;
+  for (let j = j0; j <= j1 && i0 <= i1; j++) {
+    const end = g.start[j * g.tw + i1 + 1];
+    for (let i = g.start[j * g.tw + i0]; i < end; i++) {
+      const b = g.inst[4 * i + 3], h = (b & 1023) * 0.1;
+      const d2 = (data[4 * i] - x) ** 2 + (data[4 * i + 1] - z) ** 2;
+      if (h < 5 || d2 > range * range) continue;
+      let k = n;
+      while (k > 0 && keys[k - 1] > d2) {
+        if (k < TREE_CAP) { keys[k] = keys[k - 1]; keys[TREE_CAP + k] = keys[TREE_CAP + k - 1]; }
+        k--;
+      }
+      if (k >= TREE_CAP) continue;
+      keys[k] = d2; keys[TREE_CAP + k] = i;
+      n = Math.min(n + 1, TREE_CAP);
+    }
+  }
+  for (let k = 0; k < n; k++) {
+    const i = keys[TREE_CAP + k], b = g.inst[4 * i + 3];
+    const h = (b & 1023) * 0.1, r = Math.max(0.5, Math.min(((b >>> 10) & 255) * 0.1, h * 0.22));
+    out.set([data[4 * i], 0, data[4 * i + 1], i + 1, r, h / 2, r, r,
+      0.036, 0.066, 0.033, 0.92, 1, 0, 0, range], k * PROXY_F);
+  }
+  return n;
+}
+
 // the mirror's compute pass: one workgroup a column (an azimuth), one thread a bin
 export const SHORE_MIRROR_WGSL = (fs) => `diagnostic(off, derivative_uniformity);
 ${fs}
@@ -342,6 +380,8 @@ const EMAX = ${(MIRROR.maxDeg * Math.PI / 180).toFixed(6)}; const TWO_PI = ${(2 
 var<workgroup> cIdx: array<u32, ${MIRROR.cand}>;
 var<workgroup> cAz: array<f32, ${MIRROR.cand}>;
 var<workgroup> cCov: array<f32, ${MIRROR.cand}>;
+@group(2) @binding(9) var<storage, read> bankTrees: array<vec4u>;
+var<workgroup> cBase: array<f32, ${MIRROR.cand}>;
 var<workgroup> nCand: atomic<u32>;
 var<workgroup> topBin: atomic<u32>;
 var<workgroup> eSkyW: vec3f;
@@ -403,6 +443,12 @@ fn shadeHit(q: Proxy, p: vec3f, n: vec3f, d: vec3f, t: f32) -> vec3f {
   // than the column is still hit, at its share), unless the terrain stands over the line from the water to its top
   for (var i = li; i < n; i += NB) {
     let q = PX.p[i];
+    var base = 0.0;
+    if (q.c.w > 0.0) {
+      let tree = bankTrees[u32(q.c.w) - 1u];
+      if ((tree.w & (1u << 23u)) == 0u) { continue; }
+      base = bitcast<f32>(tree.z);
+    }
     let ux = q.m.xy; let uz = vec2f(-ux.y, ux.x);
     let rel = q.c.xz - C.xz;
     var cov = 0.0; var aRep = az0;
@@ -421,7 +467,7 @@ fn shadeHit(q: Proxy, p: vec3f, n: vec3f, d: vec3f, t: f32) -> vec3f {
     }
     if (cov <= 0.0) { continue; }
     let dir = vec2f(cos(aRep), sin(aRep));
-    let tc = length(rel); let top = q.c.y + q.h.y + eye;
+    let tc = length(rel); let top = select(q.c.y + q.h.y, base + q.h.y * 2.0, q.c.w > 0.0) + eye;
     let ts = eye * tc / max(top, 1e-3); let te = tc - max(q.h.x, q.h.z);
     var hidden = false;
     if (te > ts) {
@@ -433,7 +479,7 @@ fn shadeHit(q: Proxy, p: vec3f, n: vec3f, d: vec3f, t: f32) -> vec3f {
     }
     if (hidden) { continue; }
     let slot = atomicAdd(&nCand, 1u);
-    if (slot < NC) { cIdx[slot] = i; cAz[slot] = aRep; cCov[slot] = min(cov, 1.0); }
+    if (slot < NC) { cBase[slot] = base; cIdx[slot] = i; cAz[slot] = aRep; cCov[slot] = min(cov, 1.0); }
   }
   workgroupBarrier();
   let nc = min(atomicLoad(&nCand), NC);
@@ -451,7 +497,22 @@ fn shadeHit(q: Proxy, p: vec3f, n: vec3f, d: vec3f, t: f32) -> vec3f {
       var ht = array<f32, 3>(1e30, 1e30, 1e30); var hk = array<u32, 3>(0u, 0u, 0u); var hn = array<vec3f, 3>(vec3f(0.0), vec3f(0.0), vec3f(0.0));
       for (var k = 0u; k < nc; k++) {
         let a = cAz[k];
-        let h = hitProxy(PX.p[cIdx[k]], C, vec3f(ce * cos(a), se, ce * sin(a)));
+        let q = PX.p[cIdx[k]];
+        let ray = vec3f(ce * cos(a), se, ce * sin(a));
+        var h: Hit;
+        if (q.c.w > 0.0) {
+          // Narrow trunk below a tapered crown. Test the section at
+          // closest approach, with the same elevation as the placed tree.
+          let delta = q.c.xz - C.xz;
+          let along = dot(delta, ray.xz) / max(ce * ce, 0.0001);
+          let u = (C.y + along * se - cBase[k]) / (2.0 * q.h.y);
+          if (u < 0.0 || u > 1.0 || along < ts) { continue; }
+          let radial = ray.xz * along - delta;
+          let reach = select(0.075, 1.18 * (1.0 - u), u > 0.25) * q.h.x;
+          if (dot(radial, radial) > reach * reach) { continue; }
+          let normal = normalize(vec3f(radial.x - ray.x, 0.35, radial.y - ray.z));
+          h = Hit(along, along + 0.01, normal);
+        } else { h = hitProxy(q, C, ray); }
         let t = max(h.t0, ts);
         if (h.t1 <= t || t > 1e29) { continue; }
         if (t < ht[2]) {
@@ -467,7 +528,9 @@ fn shadeHit(q: Proxy, p: vec3f, n: vec3f, d: vec3f, t: f32) -> vec3f {
         if (ht[m] > 1e29 || al > 0.995) { break; }
         let k = hk[m]; let a = cAz[k];
         let d = vec3f(ce * cos(a), se, ce * sin(a));
-        let w = (1.0 - al) * cCov[k];
+        let tree = PX.p[cIdx[k]].c.w > 0.0;
+        let cover = select(1.0, 0.63 * (1.0 - smoothstep(62.0, 100.0, ht[m])), tree);
+        let w = (1.0 - al) * cCov[k] * cover;
         c += w * shadeHit(PX.p[cIdx[k]], C + d * ht[m], hn[m], d, ht[m]);
         al += w;
       }
@@ -546,17 +609,22 @@ export function createTowns({ device, reg, graph, frameBGL, frameBG = null, U = 
   const mOut = new Float32Array(4 + 16 * MIRROR.maxProxies), mOutU = new Uint32Array(mOut.buffer), mAt = [NaN, 0, NaN];
   const mOfs = [0];
   let mBG = null, mPX = null;
-  const mStats = { proxies: 0, picked: 0, repacks: 0 };
+  const bank = phone ? null : forest?.mirrorTrees;
+  const treeKeys = new Float64Array(TREE_CAP * 2), treeRows = new Float32Array(TREE_CAP * PROXY_F);
+  let treeSource;
+  const mStats = { proxies: 0, picked: 0, repacks: 0, trees: 0 };
   if (mirror && frameBG && U) {
     mPX = device.createBuffer({ label: 'towns-mirror-proxies', size: mOut.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const mBGL = device.createBindGroupLayout({ label: 'towns-mirror', entries: [
       { binding: 0, visibility: C, texture: {} }, { binding: 1, visibility: C, texture: {} }, { binding: 2, visibility: C, sampler: {} }, { binding: 3, visibility: C, sampler: {} },
       { binding: 4, visibility: C, texture: { sampleType: 'depth' } }, { binding: 5, visibility: C, sampler: { type: 'comparison' } }, { binding: 6, visibility: C, buffer: { type: 'uniform' } },
-      { binding: 7, visibility: C, buffer: { type: 'read-only-storage' } }, { binding: 8, visibility: C, buffer: { type: 'storage' } }] });
+      { binding: 7, visibility: C, buffer: { type: 'read-only-storage' } }, { binding: 8, visibility: C, buffer: { type: 'storage' } },
+      { binding: 9, visibility: C, buffer: { type: 'read-only-storage' } }] });
     const sLin = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
     const sView = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'clamp-to-edge' });
     mBG = device.createBindGroup({ label: 'towns-mirror', layout: mBGL, entries: [{ binding: 0, resource: sky.textures.tT.createView() }, { binding: 1, resource: sky.textures.tV.createView() }, { binding: 2, resource: sLin }, { binding: 3, resource: sView },
-      { binding: 4, resource: shadow.view }, { binding: 5, resource: shadow.sampler }, { binding: 6, resource: { buffer: shadow.buffer } }, { binding: 7, resource: { buffer: mPX } }, { binding: 8, resource: { buffer: mirror.buffer } }] });
+      { binding: 4, resource: shadow.view }, { binding: 5, resource: shadow.sampler }, { binding: 6, resource: { buffer: shadow.buffer } }, { binding: 7, resource: { buffer: mPX } }, { binding: 8, resource: { buffer: mirror.buffer } },
+      { binding: 9, resource: { buffer: bank?.buffer ?? mPX } }] });
     const mMod = reg.shader('towns-mirror', SHORE_MIRROR_WGSL(frameStruct));
     reg.add('towns-mirror', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, terrain.hbgl, mBGL] }), compute: { module: mMod, entryPoint: 'main' } });
   }
@@ -694,9 +762,15 @@ export function createTowns({ device, reg, graph, frameBGL, frameBG = null, U = 
     update(eye, viewProj) {
       if (!arr) { stats.draws = 0; return; }
       // #41c: the mirror's proxies, re-picked after MIRROR.repackM of travel
-      if (mAll && !(Math.hypot(eye[0] - mAt[0], eye[2] - mAt[2]) < MIRROR.repackM)) {
+      if (mAll && (bank?.source !== treeSource || !(Math.hypot(eye[0] - mAt[0], eye[2] - mAt[2]) < MIRROR.repackM))) {
         mAt[0] = eye[0]; mAt[2] = eye[2];
-        mCount = pickMirror(mAll, eye, mKeys, mOut, mOutU);
+        treeSource = bank?.source;
+        const trees = pickBankTrees(treeSource, eye, treeKeys, treeRows);
+        mCount = pickMirror(mAll, eye, mKeys, mOut, mOutU, MIRROR.maxProxies - trees);
+        if (trees) mOut.set(treeRows.subarray(0, trees * PROXY_F), 4 + mCount * PROXY_F);
+        mCount += trees;
+        mOutU[0] = mCount;
+        mStats.trees = trees;
         device.queue.writeBuffer(mPX, 0, mOut.buffer, 0, 16 + 64 * mCount);
         mStats.picked = mCount; mStats.repacks++;
       }
