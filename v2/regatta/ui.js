@@ -16,6 +16,7 @@
 // time trial's split, a pursuit's "Start in 14 s"); the results card's model may carry title (a match race's "You win the match"),
 // mark (the disc's figure), cup ({ rows, raceN, of, done }: the series' standings, the podium at the end) and the Cup's buttons
 // (createRaceUi({ …, onCupNext, onCupNew }): Next race ›, Start a new Cup)
+import { createTagLayout } from './tagLayout.js';
 import { KN } from '../../src/sim/boat.js';
 import { profile, LIMITS } from '../../src/core/profile.js';
 import { LEVELS, LEVEL_IDS } from '../sim/raceLevels.js';
@@ -396,50 +397,55 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
     if (chip) { t.chip.hidden = false; if (t.chip.dataset.c !== chip) { t.chip.dataset.c = chip; t.chip.style.background = chip; } } else t.chip.hidden = true;
     const pf = profile.get(), small = pf.tokens.includes('slim') || pf.h <= LIMITS.phoneShort, cw = small ? 6.6 : 7.3;   // the device profile's layout (src/core/profile.js)
     t.w = Math.max(text.length + (chip ? 2 : 0), (sub ?? '').length * 0.85) * cw + (small ? 16 : 20); t.h = sub ? (small ? 40 : 42) : (small ? 28 : 30);   // the label and its leader line
-    t.x = Math.max(t.w / 2 + 4, Math.min(innerWidth - t.w / 2 - 4, x)); t.y = y; t.prio = prio; t.want = true;
-    pendTags.push(t);
+    t.x = x; t.y = y; t.prio = prio;
+    if (!t.want) pendTags.push(t);
+    t.want = true;
   }
-  const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
-  const boxes = [];
+  const layout = createTagLayout();
+  let edgePoint = null;
+  function edgeTag(o) {
+    edgePoint = o;
+    if (!o) { if (!edge.hidden) edge.hidden = true; return; }
+    if (edge.hidden) edge.hidden = false;
+    set(et, o.text); set(es, o.sub ?? '');
+    ear.style.transform = `rotate(${o.angleDeg.toFixed(0)}deg)`;
+  }
+  function block(r) {
+    if (r.width && r.height) layout.block(r.left - 4, r.top - 4, r.right + 4, r.bottom + 4);
+  }
+  function position(el, point, anchor) {
+    if (el.hidden !== !point) el.hidden = !point;
+    if (point) el.style.transform = `translate(${point.x.toFixed(1)}px,${point.y.toFixed(1)}px) translate(-50%,${anchor})`;
+  }
+  const priority = (a, b) => b.prio - a.prio;
   function place() {
-    const plates = [];
-    // the top bar's band (the game bar sits above --lk-cap-top): a tag never goes under it
+    if (!pendTags.length && !edgePoint) return;
+    // Both markers and boat labels use one snapshot. Read all plate bounds
+    // after the course card has settled and before writing any transforms.
     const cap = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue('--lk-cap-top')) || 58;
-    // a narrow upright window: the band above the clock row holds the two dials too (a tag pushed up went over them)
-    const pu = profile.get(), band = pu.h > pu.w && pu.tokens.includes('slim') ? Math.max(cap, watchEl.getBoundingClientRect().top - 4) : cap;
-    plates.push({ l: -1e4, r: 1e5, t: -1e4, b: band });
-    // Sail's own pieces the race keeps (the keys panel, the chart and wind dials; the flat controls, ui/flat.js): a tag keeps off them too
-    for (const e of doc.querySelectorAll('.lk-help:not([hidden]), .lk-chart .pane, .lk-inst, div.lk-flat:not([hidden]) .fl-plate:not([hidden])')) { const r = e.getBoundingClientRect(); if (r.width && r.height && getComputedStyle(e).display !== 'none' && +getComputedStyle(e).opacity > 0.05) plates.push({ l: r.left - 4, r: r.right + 4, t: r.top - 4, b: r.bottom + 4 }); }
-    for (const p of [fleetEl, watchEl, coach, pick, ccard]) { if (p.classList.contains('off') || p.hidden || root.classList.contains('rs')) continue; const r = p.getBoundingClientRect(); if (r.width) plates.push({ l: r.left - 4, r: r.right + 4, t: r.top - 4, b: r.bottom + 4 }); }
-    pendTags.sort((a, b) => b.prio - a.prio);
-    boxes.length = 0;
-    for (const t of pendTags) {
-      let x = t.x, y = t.y, ok = false;
-      for (let k = 0; k < 5 && !ok; k++) {
-        const bx = { l: x - t.w / 2, r: x + t.w / 2, t: y - t.h, b: y };
-        const p = plates.find((q) => hit(bx, q)), o = boxes.find((q) => hit(bx, q));
-        if (!p && !o) { ok = true; boxes.push(bx); break; }
-        if (p && k === 1) { const nx = p.r + t.w / 2 + 2; if (nx + t.w / 2 < innerWidth) { x = nx; continue; } }
-        if (p && k === 2 && p !== plates[0]) { x = t.x; y = p.b + t.h + 2; continue; }   // under the plate (a narrow upright window's watch and ladder)
-        if (!o && p === plates[0]) { y = p.b + t.h + 2; continue; }   // under the top bar: drop below it
-        y = (o ?? p).t - 2;
+    const pu = profile.get(), watchRect = watchEl.getBoundingClientRect();
+    const band = pu.h > pu.w && pu.tokens.includes('slim') ? Math.max(cap, watchRect.top - 4) : cap;
+    layout.begin(innerWidth, innerHeight, band);
+    for (const e of doc.querySelectorAll('.lk-help:not([hidden]), .lk-chart .pane, .lk-inst, div.lk-flat:not([hidden]) .fl-plate:not([hidden])')) {
+      const r = e.getBoundingClientRect();
+      if (r.width && r.height && +getComputedStyle(e).opacity > 0.05) block(r);
+    }
+    if (!root.classList.contains('rs')) {
+      for (const p of fixed) {
+        if (!p.hidden && !p.classList.contains('off')) block(p === watchEl ? watchRect : p.getBoundingClientRect());
       }
-      if (!ok || y - t.h < 0) { if (!t.el.hidden) t.el.hidden = true; continue; }
-      t.el.hidden = false;
-      t.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
+    }
+    if (edgePoint) {
+      const r = edge.getBoundingClientRect();
+      position(edge, layout.edge(edgePoint.x, edgePoint.y, r.width, r.height), '-50%');
+      edgePoint = null;
+    }
+    pendTags.sort(priority);
+    for (const t of pendTags) {
+      if (t.want) position(t.el, layout.tag(t.x, t.y, t.w, t.h), '-100%');
+      t.want = false;
     }
     pendTags.length = 0;
-  }
-  function edgeTag(o) {
-    if (!o) { if (!edge.hidden) edge.hidden = true; return; }
-    edge.hidden = false; set(et, o.text); set(es, o.sub ?? '');
-    ear.style.transform = `rotate(${o.angleDeg.toFixed(0)}deg)`;
-    // never over a plate (the fleet top-right, the watch): pushed below it
-    let y = o.y; const er = edge.getBoundingClientRect();
-    o.x = Math.max(er.width / 2 + 4, Math.min(innerWidth - er.width / 2 - 4, o.x));   // R4: never cut by the screen's edge
-    const avoid = [fleetEl, watchEl, coach, ccard, ...doc.querySelectorAll('div.lk-flat:not([hidden]) .fl-plate:not([hidden])')].filter((p) => !p.classList.contains('off')).map((p) => p.getBoundingClientRect()).filter((r) => r.width);
-    for (let pass = 0, moved = true; moved && pass < 6; pass++) { moved = false; for (const r of avoid) if (o.x + er.width / 2 > r.left && o.x - er.width / 2 < r.right && y + er.height / 2 > r.top && y - er.height / 2 < r.bottom) { y = r.bottom + er.height / 2 + 8; moved = true; } }   // until clear of every plate (one pushed below may land on the next)
-    edge.style.transform = `translate(${o.x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`;
   }
   // the marks' number plates on their buoys: placed straight at the projected point (no leader, no clash pass: small, under the tags)
   const plates = new Map();
@@ -452,6 +458,7 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
   }
   // the course card (desktop): the board art, × folds it, a tap on the watch's first line opens it again; Show course (the fly-over)
   const ccard = $('.ccard'), cart = $('.ccard .art'), cfly = $('.ccard .fly');
+  const fixed = [fleetEl, watchEl, coach, pick, ccard];
   let cardSvg = '', cardOn = false;
   // the race's compact screen: a layout 600 px wide or less (slim), 500 px tall or less, or the flat controls up
   const compactNow = () => { const pf = profile.get(); return pf.tokens.includes('slim') || pf.h <= LIMITS.phoneShort || doc.documentElement.classList.contains('lk-flat'); };

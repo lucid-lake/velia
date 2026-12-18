@@ -24,13 +24,16 @@ const isolated = new Set([
   'gliderVeil', 'keyHelp', 'loadingFeel', 'msaaLive',
 ].map(id => id + '.page.mjs'));
 
-export async function runQueue(files, jobs, run) {
+export async function runQueue(files, jobs, run, times = new Map()) {
   const results = new Array(files.length);
   const shared = [];
   for (const [i, file] of files.entries()) {
     if (jobs > 1 && isolated.has(file)) results[i] = await run(file, i);
     else shared.push(i);
   }
+  // Keep shard membership, isolated pages and reported results in their
+  // original order. Only dispatch shared work longest first.
+  if (jobs > 1 && times.size) shared.sort((a, b) => (times.get(files[b]) ?? 0) - (times.get(files[a]) ?? 0));
   let next = 0;
   async function worker() {
     while (next < shared.length) {

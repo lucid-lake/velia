@@ -234,12 +234,12 @@ const CSS = `
 .lk-helm .rd.ap .pp.kf .fx.k,.lk-helm .rd.ap .pp.af .fx.a{opacity:1}
 .lk-helm .rd.ap .lab{font:600 var(--pd-fs,10px)/1 var(--lk-ui);letter-spacing:var(--pd-tr,.06em);text-anchor:middle;dominant-baseline:central;text-transform:uppercase}
 .lk-helm .rd.ap .lab.sm{font-size:var(--pd-fs2,8px);letter-spacing:.14em}
-.lk-helm .rd.ap .lab .cut{fill:rgb(22 26 38 / .86)}
-.lk-helm .rd.ap .lab .lip{fill:rgb(255 255 255 / .55)}
+.lk-helm .rd.ap .lab .cut{fill:#fff5e2}
+.lk-helm .rd.ap .lab .lip{fill:#090e17}
 .lk-helm .rd.ap .dim .lab{opacity:.4}
 .lk-helm .rd.ap .ring{fill:none;stroke:rgb(var(--lk-amber));opacity:0;transition:opacity .15s linear;filter:drop-shadow(0 0 2.5px rgb(var(--lk-amber) / .8))}
 .lk-helm .rd.ap .on .ring{opacity:1}
-.lk-helm .rd.ap .on .lab .cut{fill:rgb(150 92 10 / .95)}
+.lk-helm .rd.ap .on .lab .cut{fill:rgb(var(--lk-amber))}
 .lk-helm .rd.ap .glow{opacity:calc(var(--cue) * .55);mix-blend-mode:screen}
 .lk-helm .rd.ap .hov{opacity:0;transition:opacity .15s linear}
 /* the mark set and NAV off: NAV's cap brightens once, slow and calm (the key's cue, in one beat), then rests */
@@ -255,7 +255,7 @@ const CSS = `
 :root[data-lk-theme=night] .lk-helm .rd.ap .lab .cut{fill:rgb(255 150 130 / .9)}
 :root[data-lk-theme=night] .lk-helm .rd.ap .lab .lip{fill:rgb(0 0 0 / .35)}
 :root[data-lk-theme=night] .lk-helm .rd.ap .ring{stroke:rgb(255 110 90);filter:drop-shadow(0 0 2.5px rgb(255 90 70 / .8))}
-:root[data-lk-theme=night] .lk-helm .rd.ap svg.pd{filter:brightness(.55) saturate(.6)}
+:root[data-lk-theme=night] .lk-helm .rd.ap svg.pd{filter:brightness(.87) saturate(.8)}
 `;
 // the finish's layers (pure, css px): the key's case rim cs and steel bezel b, its cap's radius and its on-ring's radius; the crescent's
 // steel edge mb, its cap's inset and its on-ring's inset from its outline (the ring 1.25 px inside the cap's edge, as the key's)
@@ -280,8 +280,8 @@ function padSvg(G, id) {
   return `<svg class="pd" viewBox="${-r - 8} ${-Hh} ${W2} ${2 * Hh}" style="left:${-r - 8}px;top:${-Hh}px;width:${W2}px;height:${2 * Hh}px" aria-hidden="true">
 <defs>
  <linearGradient id="${g('steel')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f9fb"/><stop offset=".38" stop-color="#bcc3cb"/><stop offset=".5" stop-color="#8d959e"/><stop offset=".62" stop-color="#b4bbc3"/><stop offset="1" stop-color="#e3e7eb"/></linearGradient>
- <radialGradient id="${g('cap')}" cx=".42" cy=".3" r=".8"><stop offset="0" stop-color="#eef0f2"/><stop offset=".6" stop-color="#cdd2d7"/><stop offset="1" stop-color="#a7aeb5"/></radialGradient>
- <radialGradient id="${g('capM')}" gradientUnits="userSpaceOnUse" cx="${(ri + G.moon * 0.4).toFixed(1)}" cy="${(-ro * 0.5).toFixed(1)}" r="${(ro * 1.3).toFixed(1)}"><stop offset="0" stop-color="#eef0f2"/><stop offset=".6" stop-color="#cdd2d7"/><stop offset="1" stop-color="#a3aab1"/></radialGradient>
+ <radialGradient id="${g('cap')}" cx=".42" cy=".3" r=".8"><stop offset="0" stop-color="#455564"/><stop offset=".6" stop-color="#233142"/><stop offset="1" stop-color="#101925"/></radialGradient>
+ <radialGradient id="${g('capM')}" gradientUnits="userSpaceOnUse" cx="${(ri + G.moon * 0.4).toFixed(1)}" cy="${(-ro * 0.5).toFixed(1)}" r="${(ro * 1.3).toFixed(1)}"><stop offset="0" stop-color="#455564"/><stop offset=".6" stop-color="#233142"/><stop offset="1" stop-color="#101925"/></radialGradient>
  <linearGradient id="${g('case')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#454b55"/><stop offset=".5" stop-color="#2b2f37"/><stop offset="1" stop-color="#1a1d23"/></linearGradient>
  <linearGradient id="${g('edge')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(255 255 255 / .55)"/><stop offset=".45" stop-color="rgb(255 255 255 / .08)"/><stop offset="1" stop-color="rgb(0 0 0 / .55)"/></linearGradient>
  <linearGradient id="${g('dome')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(255 255 255 / .28)"/><stop offset=".5" stop-color="rgb(255 255 255 / 0)"/><stop offset="1" stop-color="rgb(0 0 0 / .1)"/></linearGradient>

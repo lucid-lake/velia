@@ -6,6 +6,7 @@
 //   the desk's trim rates (deskTrim) and Battery by default (qualityDefault: Setup's row reads 'low', the level starts at L2)
 // Run by `npm run test:pages:v2 -- tabletCockpit`, or node v2/tests/pages/tabletCockpit.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { HELM_IN } from '../../../src/stations/sloop/helmInput.js';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -27,6 +28,18 @@ const drag = (page, sel, dx, dy, n = 12) => page.evaluate(async ([s, x1, y1, k])
   return { x0, y0 };
 }, [sel, dx, dy, n]);
 const lift = (page, sel) => page.evaluate((s) => { const el = document.querySelector(s); el?.dispatchEvent(new PointerEvent('pointerup', { pointerId: 41, pointerType: 'touch', isPrimary: true, bubbles: true })); }, sel);
+
+// A second finger lands on the same pad during the first finger's drag.
+const interrupt = (page, sel) => page.evaluate(s => {
+  const el = document.querySelector(s), r = el.getBoundingClientRect();
+  for (const type of ['pointerdown', 'pointerup']) {
+    el.dispatchEvent(new PointerEvent(type, {
+      pointerId: 42, pointerType: 'touch', bubbles: true, cancelable: true,
+      clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+    }));
+  }
+  return el.classList.contains('held');
+}, sel);
 
 try {
   for (const [w, h] of [[1180, 820], [1366, 1024]]) {
@@ -58,25 +71,55 @@ try {
     // the wheel by a finger
     await drag(page, '.lk-helm .pad.wheel', 70, 0);
     const steer = await page.evaluate(() => window.__velia.m4.ui.station.steer);
+    check(await interrupt(page, '.lk-helm .pad.wheel'), `${name}: another finger cannot take the wheel mid-drag`);
     await lift(page, '.lk-helm .pad.wheel');
+    check(await page.evaluate(() => window.__velia.m4.ui.station.steer === null), `${name}: lifting the first finger releases the helm`);
     check(steer != null && Math.abs(steer) > 0.05, `${name}: a finger dragged on the wheel steers (command ${steer?.toFixed?.(2)})`);
     // the main winch by a finger: a drag down pulls the sheet in
     const s0 = await page.evaluate(() => window.__velia.boat.state.mainSheet);
-    await drag(page, '.lk-helm .pad.winch[data-w=main]', 0, 90, 18); await lift(page, '.lk-helm .pad.winch[data-w=main]');
+    const mainPad = '.lk-helm .pad.winch[data-w=main]';
+    await drag(page, mainPad, 0, 90, 18);
+    check(await interrupt(page, mainPad), `${name}: a second finger cannot interrupt the main winch`);
+    await lift(page, mainPad);
     await page.waitForTimeout(400);
+    const readout = side => page.evaluate(s => window.__velia.m4.ui.station.readout[s], side);
+    check(/^MAIN in · \d+°$/.test(await readout('main')), `${name}: dragging down shows main trim and angle`);
     const s1 = await page.evaluate(() => window.__velia.boat.state.mainSheet);
     check(Number.isFinite(s0) && Number.isFinite(s1) && Math.abs(s1 - s0) > 0.005, `${name}: a finger dragged on the main winch trims (sheet ${s0?.toFixed?.(3)} → ${s1?.toFixed?.(3)})`);
     // a winch's step by a tap (the 44 px row a finger keeps: station.js TOUCH_STEPS_CSS)
     const stp = await page.evaluate(() => { const b = document.querySelector('.lk-helm .stp[data-w=jib] button'); if (!b) return null; const r = b.getBoundingClientRect(), cs = getComputedStyle(b);
       return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, op: +getComputedStyle(b.parentElement).opacity, pe: cs.pointerEvents }; });
     check(!!stp && stp.w >= 44 && stp.h >= 44 && stp.op > 0.9 && stp.pe !== 'none', `${name}: the jib's steps stand up for a finger, 44 px or more (${JSON.stringify(stp)})`);
+    const labels = await page.locator('.lk-helm .stp[data-w=jib] button').allTextContents();
+    check(labels.join(' ') === 'EASE IN', `${name}: the two jib steps name their actions`);
     if (stp) {
       const j0 = await page.evaluate(() => window.__velia.boat.state.jibSheet);
+      const taken = () => page.evaluate(() => window.__velia.m4.ui.station.taken.jib);
+      const before = await taken();
       for (let i = 0; i < 4; i++) { await page.touchscreen.tap(stp.x, stp.y); await page.waitForTimeout(150); }
       await page.waitForTimeout(500);
+      check(Math.abs(await taken() - before + 4 * HELM_IN.step) < 1e-6, `${name}: four finger taps give exactly four steps`);
+      check(/^JIB out · \d+°$/.test(await readout('jib')), `${name}: easing shows jib trim and angle`);
       const j1 = await page.evaluate(() => window.__velia.boat.state.jibSheet);
       check(Math.abs(j1 - j0) > 0.003, `${name}: taps on the jib's step trim it (sheet ${j0?.toFixed?.(3)} → ${j1?.toFixed?.(3)})`);
+      const button = page.locator('.lk-helm .stp[data-w=jib] button[data-d="1"]');
+      for (const key of ['Enter', 'Space']) {
+        const start = await taken();
+        await button.press(key);
+        await page.waitForFunction(x => window.__velia.m4.ui.station.taken.jib !== x, start, { timeout: 3000 });
+        check(Math.abs(await taken() - start - HELM_IN.step) < 1e-6, `${name}: ${key} activates the focused step once`);
+      }
+      check(/^JIB in · \d+°$/.test(await readout('jib')), `${name}: pulling in reverses jib feedback`);
+      await page.waitForFunction(() => !window.__velia.m4.ui.station.readout.jib, null, { timeout: 4000 });
     }
+    const fly = await page.evaluate(() => {
+      const el = document.querySelector('.lk-helm .pad.winch[data-w=jib]');
+      return [false, true].map(repeat => {
+        el.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', repeat, bubbles: true, cancelable: true }));
+        return window.__velia.m4.ui.station.takeFly('jib');
+      });
+    });
+    check(fly[0] && !fly[1], `${name}: holding Enter sends only one let-fly command`);
     const ve = await page.evaluate(() => window.__velia.errors.slice());
     check(!errors.length && !ve.length, `${name}: no page errors (${[...errors, ...ve].join(' | ').slice(0, 300) || 'none'})`);
     await ctx.close();

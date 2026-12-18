@@ -6,9 +6,9 @@
 //   drawPlate(canvas)        draws the plate's face into the top PLATE.band of a square canvas
 export const PLATE = Object.freeze({
   name: 'Halcyon',
-  x: -1.2,        // m: on the PRO recess's closed cover, right of its PRO word: the console's one wide blank face (it hides while PRO is open)
+  x: -1.43,        // m: on the PRO recess's closed cover, right of its PRO word: the console's one wide blank face (it hides while PRO is open)
   y: 0.125,       // m: its middle's height
-  w: 0.34, h: 0.1, t: 0.004,   // m: its width, height and standoff from the cover
+  w: 0.66, h: 0.174, t: 0.012,   // m: its width, height and standoff from the cover
   band: 0.25,     // the share of the square texture the plate's face uses (its aspect, 4:1-ish)
   navy: '#1C2340', gold: '#D1A04A', rule: '#B8893A',
 });
@@ -49,8 +49,14 @@ export function drawPlate(canvas) {
   c.clearRect(0, 0, S, S);
   c.fillStyle = PLATE.navy; c.fillRect(0, 0, S, H);
   c.strokeStyle = PLATE.rule; c.lineWidth = Math.max(2, H * 0.05); c.strokeRect(c.lineWidth, c.lineWidth, S - 2 * c.lineWidth, H - 2 * c.lineWidth);
+  for (const x of [S * 0.063, S * 0.937]) {
+    const y = H / 2, r = H * 0.065;
+    c.fillStyle = PLATE.gold; c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill();
+    c.strokeStyle = PLATE.navy; c.lineWidth = r * 0.55;
+    c.beginPath(); c.moveTo(x - r * 0.65, y + r * 0.4); c.lineTo(x + r * 0.65, y - r * 0.4); c.stroke();
+  }
   c.fillStyle = PLATE.gold; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.font = `italic 600 ${Math.round(H * 0.62)}px Georgia, 'Times New Roman', serif`;
-  c.fillText(PLATE.name, S / 2, H * 0.54, S * 0.86);
+  c.font = `italic 600 ${Math.round(H * 0.7)}px Georgia, 'Times New Roman', serif`;
+  c.fillText(PLATE.name, S / 2, H * 0.54, S * 0.74);
   return { w: S, h: H };
 }

@@ -66,9 +66,12 @@ const boxes = (page) => page.evaluate(() => {
 // through the live rig, on screen only: where the teak cap ends and where anything of the shell ends, each side; the console's own top
 // line (the front cap amidships) and the highest point of the ends (outboard of 2.2 m)
 const coamingEnds = (page) => page.evaluate(async () => {
-  const rig = window.__velia.m4.cockpit?.rig ?? window.__velia.m4.rig, { parseCockpit } = await import('/render/cockpit/asset.js'), { trimCockpit } = await import('/render/cockpit/trim.js'), { dropConsoleTools } = await import('/render/cockpit/lens.js');
-  const a = await parseCockpit(new Uint8Array(await (await fetch(`/assets/cockpit/${window.__velia.m4.cockpit?.stats?.bake ?? 'desktop'}.ckb.gz`)).arrayBuffer()));
-  dropConsoleTools(a); trimCockpit(a);
+  const { rig, stats } = window.__velia.m4.cockpit;
+  const { parseCockpit } = await import('/render/cockpit/asset.js');
+  const { editCockpit } = await import('/render/cockpit.js');
+  const a = await parseCockpit(await (await fetch(`/assets/cockpit/${stats.bake}.ckb.gz`)).arrayBuffer());
+  editCockpit(a, { trim: true });
+  if (a.json.layout.vertexCount !== rig.json.layout.vertexCount) throw Error('coaming geometry does not match the live cockpit');
   const P = a.streams.position, H = innerHeight, o = { teakL: Infinity, teakR: -Infinity, shellL: Infinity, shellR: -Infinity, top: Infinity, endTop: Infinity };
   const I = a.indices;
   for (const m of a.json.meshes) { const mat = a.json.materials[m.mat].name; if (mat !== 'ck_gelcoat' && mat !== 'ck_teak_cap') continue;
