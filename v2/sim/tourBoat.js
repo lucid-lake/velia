@@ -289,7 +289,7 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
   let knockS = null;   // { side, t: s since her weight landed }
   const kayaks = KAYAKS.slice(0, nK).map((row, i) => {
     const look = row.crew ? pickLook(row.seed + seed * 31) : null, look2 = row.crew === 2 ? pickLook(row.seed + 77 + seed * 31, { sex: look.sex }) : null;   // the tandem's bow paddler: the stern's stroke, so the same figure
-    return { i, row, crew: row.crew, x: boat.x, z: boat.z, vx: 0, vz: 0, heading: boat.heading, led: KAYAK_LEDS[i % KAYAK_LEDS.length], ph: i * 1.7 + 0.4,
+    return { i, id: `tour-kayak-${i}`, row, crew: row.crew, x: boat.x, z: boat.z, vx: 0, vz: 0, heading: boat.heading, led: KAYAK_LEDS[i % KAYAK_LEDS.length], ph: i * 1.7 + 0.4,
       free: false, a: row.crew ? agentOf(boat.x, boat.z, boat.heading) : null, st: null, look, look2, seed: (row.seed ?? 0) + seed * 1009, goal: null, restLeft: 0, leg: 0, events: null };
   });
   // the lines: 0 towed … 1 tied (eased over payS); a stop just begun is still paying them out
@@ -554,9 +554,9 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
     // noses; each kayak a small V and a short swirl
     emitters() {
       const tail = K.length * 0.5 - 0.2;
-      const out = [{ trail, length: K.length, kelvinAmp: 2.7, arms: { foam: 0.65, w: 0.7, life: 7, x0: 1.45 }, noses: [[K.length * 0.5 - 0.1, -1.15], [K.length * 0.5 - 0.1, 1.15]], noseR: 0.43,   // (the 40 ft class: the V a little stronger, the tubes 1.15 m out)
+      const out = [{ id: 'tour', trail, length: K.length, kelvinAmp: 2.7, arms: { foam: 0.65, w: 0.7, life: 7, x0: 1.45 }, noses: [[K.length * 0.5 - 0.1, -1.15], [K.length * 0.5 - 0.1, 1.15]], noseR: 0.43,   // (the 40 ft class: the V a little stronger, the tubes 1.15 m out)
         lines: [{ x: 0.82, aft: K.length * 0.5 + 0.5, w: 1.75, foam: 1.15, life: 36 }, { x: -1.15, aft: tail, w: 0.8, foam: 0.5, life: 8 }, { x: 1.15, aft: tail, w: 0.8, foam: 0.5, life: 8 }] }];
-      for (const k of kayaks) out.push({ trail: k.trail, length: P.length, noses: [[P.length * 0.5 - 0.15, 0]], noseR: 0.12, noseFoam: 0.5, kelvinAmp: 0,
+      for (const k of kayaks) out.push({ id: k.id, trail: k.trail, length: P.length, noses: [[P.length * 0.5 - 0.15, 0]], noseR: 0.12, noseFoam: 0.5, kelvinAmp: 0,
         lines: [{ x: 0, aft: P.length * 0.45, w: 0.5, foam: 1, life: 5 }] });
       return out;
     },

@@ -10,7 +10,7 @@
 //   const VW = createVesselWake({ device, reg, wake, name })   (its compute in the caller's group, named name; nothing when wake.sizes.vessel is 0)
 //   VW.update(emitters, focus)   once a frame before the water-sim pass (sets wake.vessel);   VW.run(pass, c)   in the water-sim pass
 //   VW.pause()   stand down for a frame without touching wake.vessel (another owner's map holds it: the paddle-wheeler yields to the glass boat)
-// An emitter: { trail: [{ age, x, z, fx, fz, v, churn }] newest first (sampled every VESSEL.dt s), length, lines: [{ x (m to starboard),
+// An emitter: { id (stable within the region), trail: [{ age, x, z, fx, fz, v, churn }] newest first (sampled every VESSEL.dt s), length, lines: [{ x (m to starboard),
 // aft (m aft of the middle), w (m wide), foam, life (s) }] (the props' wash, a hull's tails), noses: [[fwd, stbd]] (the bows), noseR,
 // noseFoam, kelvinAmp (0: no V), kelvinAge, arms: { foam, w, life, x0 } (the V's arms breaking white) }
 import { MX_NOISE_WGSL } from './wake.js';
@@ -28,44 +28,90 @@ export const VESSEL = Object.freeze({
   aheadM: 34,                   // m of the map ahead of the focus (the rest trails behind it)
 });
 
-// the sources for this frame from the emitters; focus { x, z, fx, fz }: the boat the map follows
-export function sources(emitters, focus, V = VESSEL) {
+// One reusable bank per overlapping vessel. Retain at most one map's capacity
+// in each bank, independent of the number of trail samples or the frame count.
+function bank(V) {
+  const rows = (n, size) => {
+    const slab = new Float64Array(n * size);
+    return Array.from({ length: n }, (_, i) => slab.subarray(i * size, (i + 1) * size));
+  };
+  return { kelvin: rows(V.maxK, 4), strips: rows(V.maxS, 8), noses: rows(V.maxN, 4),
+    nk: 0, ns: 0, nn: 0, d2: 0, x: 0, z: 0, id: '' };
+}
+
+function priority(a, b) {
+  return a.d2 - b.d2 || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) || a.x - b.x || a.z - b.z;
+}
+
+// Share each lane independently. A short trail gives unused rounds back to
+// the others. Nearest first only decides the last, incomplete round.
+function distribute(banks, n, lane, count, limit, stride, out) {
+  let total = 0;
+  for (let i = 0; i < n; i++) total += banks[i][count];
+  out.length = 0;
+  for (let base = 0; out.length < Math.min(total, limit); base += stride) {
+    for (let i = 0; i < n; i++) {
+      const b = banks[i], end = Math.min(b[count], base + stride);
+      for (let j = base; j < end && out.length < limit; j++) out.push(b[lane][j]);
+    }
+  }
+  return total - out.length;
+}
+
+function workspace() {
+  return { banks: [], result: { box: [0, 0, 0], kelvin: [], strips: [], noses: [],
+    dropped: { kelvin: 0, strips: 0, noses: 0 } } };
+}
+
+// The public pure query returns its own snapshot. Each live map reuses its
+// private workspace between uploads. Focus is the position and forward axis.
+export function sources(emitters, focus, V = VESSEL, scratch = workspace()) {
   const cell = V.extent / V.size;
   const cx = focus.x + focus.fx * (V.aheadM - V.extent / 2), cz = focus.z + focus.fz * (V.aheadM - V.extent / 2);
   const x0 = Math.round((cx - V.extent / 2) / cell) * cell, z0 = Math.round((cz - V.extent / 2) / cell) * cell;
-  const kelvin = [], strips = [], noses = [];
+  const { banks, result } = scratch;
+  let n = 0;
   const inBox = (x, z, m = 8) => x > x0 - m && x < x0 + V.extent + m && z > z0 - m && z < z0 + V.extent + m;
   for (const e of emitters) {
-    const tr = e.trail ?? [], L = e.length ?? 4;
+    const tr = e.trail, L = e.length ?? 4;
+    if (!tr?.length) continue;
+    const b = banks[n] ??= bank(V);
+    b.nk = b.ns = b.nn = 0;
+    b.x = tr[0].x; b.z = tr[0].z; b.id = e.id ?? '';
+    b.d2 = (b.x - focus.x) ** 2 + (b.z - focus.z) ** 2;
+    // Insertion order over the few overlapping boats, never over the samples.
+    let at = n++;
+    while (at && priority(b, banks[at - 1]) < 0) { banks[at] = banks[at - 1]; at--; }
+    banks[at] = b;
     // the V: a bow crest and a stern trough every kdt s younger than kelvinAge (the trail's samples interpolated: the player's 0.25 s,
     // sparser impulses read as separate rings, not a V), by the speed then (the player's impulse law: ∝ (U/3)²; none under 0.3 m/s)
     const kAge = e.kelvinAmp ? (e.kelvinAge ?? V.kelvinAge) : 0;
     for (let i = 0; i + 1 < tr.length && tr[i].age < kAge; i++) {
       const p = tr[i], q = tr[i + 1], span = q.age - p.age;
       if (!(span > 0) || Math.hypot(p.x - q.x, p.z - q.z) > 12) continue;
-      for (let age = Math.ceil(p.age / V.kdt) * V.kdt; age < q.age && age < kAge && kelvin.length < V.maxK - 1; age += V.kdt) {
+      for (let age = Math.ceil(p.age / V.kdt) * V.kdt; age < q.age && age < kAge && b.nk < V.maxK - 1; age += V.kdt) {
         const f = (age - p.age) / span, v = p.v + (q.v - p.v) * f;
         if (!(v > 0.3) || age < 0.1) continue;
         const x = p.x + (q.x - p.x) * f, z = p.z + (q.z - p.z) * f, fx = p.fx + (q.fx - p.fx) * f, fz = p.fz + (q.fz - p.fz) * f;
         const a = e.kelvinAmp * Math.min(1.5, (v / 3) ** 2);
         const bx = x + fx * L * 0.45, bz = z + fz * L * 0.45, sx = x - fx * L * 0.45, sz = z - fz * L * 0.45;
-        if (inBox(bx, bz)) kelvin.push([bx, bz, age, a]);
-        if (inBox(sx, sz)) kelvin.push([sx, sz, age, -a]);
+        if (inBox(bx, bz)) write4(b.kelvin[b.nk++], bx, bz, age, a);
+        if (inBox(sx, sz)) write4(b.kelvin[b.nk++], sx, sz, age, -a);
       }
     }
     // the wash lines (the props' wash, the white water off a hull's tails): each line's path as segments, its strength the churn then
     // (speed, and the reverse thrust of slowing into a stop) × the line's foam, widening as it ages
     for (const ln of e.lines ?? []) {
       const life = ln.life ?? V.washLife, aft = ln.aft ?? L * 0.5, sx = ln.x ?? 0;
-      const at = (p) => [p.x - p.fx * aft - p.fz * sx, p.z - p.fz * aft + p.fx * sx];
-      for (let i = 0, j; i + 1 < tr.length && strips.length < V.maxS; i = j) {
+      for (let i = 0, j; i + 1 < tr.length && b.ns < V.maxS; i = j) {
         j = Math.min(tr.length - 1, i + (tr[i].age > 8 ? 2 : 1));   // older than 8 s: a segment every 1 s (it has spread wider than the bends)
         const p = tr[i], q = tr[j]; if (p.age > life) break;
         const s = (ln.foam ?? 1) * Math.max(p.churn ?? 0, q.churn ?? 0);
         if (!(s > 0.02)) continue;
-        const [ax, az] = at(p), [bx, bz] = at(q);
+        const ax = p.x - p.fx * aft - p.fz * sx, az = p.z - p.fz * aft + p.fx * sx;
+        const bx = q.x - q.fx * aft - q.fz * sx, bz = q.z - q.fz * aft + q.fx * sx;
         if (!inBox(ax, az, 12) && !inBox(bx, bz, 12)) continue;
-        strips.push([ax, az, bx, bz, p.age, q.age, ln.w ?? 1, s]);
+        writeStrip(b.strips[b.ns++], ax, az, bx, bz, p.age, q.age, ln.w ?? 1, s);
       }
     }
     // the V's two arms (the divergent crests breaking white near the hull, as in the photo): a line each side of her track at the Kelvin
@@ -73,27 +119,42 @@ export function sources(emitters, focus, V = VESSEL) {
     const A = e.arms;
     if (A && tr.length > 1) {
       let run = 0;
-      const sa = L * 0.5, arm = (p, d, side) => { const o = 0.354 * d + (A.x0 ?? 1.2); return [p.x - p.fx * sa - p.fz * o * side, p.z - p.fz * sa + p.fx * o * side]; };
-      for (let i = 0; i + 1 < tr.length && strips.length < V.maxS - 1; i++) {
+      const sa = L * 0.5, origin = A.x0 ?? 1.2;
+      for (let i = 0; i + 1 < tr.length && b.ns < V.maxS - 1; i++) {
         const p = tr[i], q = tr[i + 1]; if (p.age > (A.life ?? 10)) break;
         const seg = Math.hypot(p.x - q.x, p.z - q.z), r0 = run; run += seg;
         const s = (A.foam ?? 0.5) * Math.min(1, Math.max(0, (Math.min(p.v, q.v) - 0.5) / 1.5));
         if (!(s > 0.02) || seg > 12) continue;
-        for (const side of [-1, 1]) {
-          const [ax, az] = arm(p, r0, side), [bx, bz] = arm(q, run, side);
-          if (inBox(ax, az, 12) || inBox(bx, bz, 12)) strips.push([ax, az, bx, bz, p.age, q.age, A.w ?? 0.5, s]);
+        for (let side = -1; side <= 1; side += 2) {
+          const a0 = (0.354 * r0 + origin) * side, a1 = (0.354 * run + origin) * side;
+          const ax = p.x - p.fx * sa - p.fz * a0, az = p.z - p.fz * sa + p.fx * a0;
+          const bx = q.x - q.fx * sa - q.fz * a1, bz = q.z - q.fz * sa + q.fx * a1;
+          if (inBox(ax, az, 12) || inBox(bx, bz, 12)) writeStrip(b.strips[b.ns++], ax, az, bx, bz, p.age, q.age, A.w ?? 0.5, s);
         }
       }
     }
     // the bows' foam (the water piling at her noses): by her speed now
     const n0 = tr[0];
     if (n0 && n0.v > 0.6) for (const [f, sd] of e.noses ?? []) {
-      if (noses.length >= V.maxN) break;
+      if (b.nn >= V.maxN) break;
       const x = n0.x + n0.fx * f - n0.fz * sd, z = n0.z + n0.fz * f + n0.fx * sd;
-      if (inBox(x, z)) noses.push([x, z, e.noseR ?? 0.35, Math.min(1, (n0.v - 0.6) / 1.4) * (e.noseFoam ?? 1)]);
+      if (inBox(x, z)) write4(b.noses[b.nn++], x, z, e.noseR ?? 0.35, Math.min(1, (n0.v - 0.6) / 1.4) * (e.noseFoam ?? 1));
     }
   }
-  return { box: [x0, z0, V.extent], kelvin, strips, noses };
+  result.box[0] = x0; result.box[1] = z0; result.box[2] = V.extent;
+  result.dropped.kelvin = distribute(banks, n, 'kelvin', 'nk', V.maxK, 2, result.kelvin);
+  result.dropped.strips = distribute(banks, n, 'strips', 'ns', V.maxS, 1, result.strips);
+  result.dropped.noses = distribute(banks, n, 'noses', 'nn', V.maxN, 1, result.noses);
+  return result;
+}
+
+function write4(out, x, z, a, b) {
+  out[0] = x; out[1] = z; out[2] = a; out[3] = b;
+}
+
+function writeStrip(out, x, z, bx, bz, t0, t1, w, s) {
+  write4(out, x, z, bx, bz);
+  out[4] = t0; out[5] = t1; out[6] = w; out[7] = s;
 }
 
 // the map: the V's slope, the wash's foam and slick, the bows' foam (the creature map's impulse maths: render/creature-map.js)
@@ -152,16 +213,25 @@ export function createVesselWake({ device, reg, wake, V = VESSEL, name = 'vessel
   const groups = Math.ceil(size / 8);
   let live = false, due = false, frame = 0;
   const box = [0, 0, V.extent];   // the last frame's box (re-stated on the frames between runs: another emitter's owner may have cleared the map's switch)
-  const stats = { kelvin: 0, strips: 0, noses: 0, on: false, dispatches: 0 };
+  const scratch = workspace();
+  let lastX = 0, lastZ = 0;
+  const stats = { kelvin: 0, strips: 0, noses: 0, dropped: scratch.result.dropped, on: false, dispatches: 0 };
+  function pause() {
+    live = due = stats.on = false;
+    stats.kelvin = stats.strips = stats.noses = 0;
+    stats.dropped.kelvin = stats.dropped.strips = stats.dropped.noses = 0;
+  }
   const self = {
     stats, repeat: 1,   // repeat: the cost probe's dispatches a run (tools/v2-glass-boat-shots.mjs cost wakex20); 1 in play
     // this frame's sources (none: the map off); t: the sim time (the foam's noise drifts with it)
     update(emitters, focus, t = 0) {
-      if (!emitters?.length || !focus) { live = false; due = false; wake.vessel.on = 0; stats.on = false; return; }
+      if (!emitters?.length || !focus) { pause(); wake.vessel.on = 0; return; }
       // at half the frame rate (the map keeps its last frame and its box in between: her V moves ≈ 7 cm a frame): the cost halved
-      due = !live || (frame++ & 1) === 0;
+      // A cut to another patch must not reuse the previous half-rate map.
+      due = !live || Math.abs(focus.x - lastX) > V.extent / 4 || Math.abs(focus.z - lastZ) > V.extent / 4 || (frame++ & 1) === 0;
       if (!due) { wake.vessel.on = 1; wake.vessel.x0 = box[0]; wake.vessel.z0 = box[1]; wake.vessel.extent = box[2]; return; }
-      const s = sources(emitters, focus, V);
+      lastX = focus.x; lastZ = focus.z;
+      const s = sources(emitters, focus, V, scratch);
       live = s.kelvin.length + s.strips.length + s.noses.length > 0;
       wake.vessel.on = live ? 1 : 0; wake.vessel.x0 = s.box[0]; wake.vessel.z0 = s.box[1]; wake.vessel.extent = s.box[2];
       box[0] = s.box[0]; box[1] = s.box[1]; box[2] = s.box[2];
@@ -175,7 +245,7 @@ export function createVesselWake({ device, reg, wake, V = VESSEL, name = 'vessel
       device.queue.writeBuffer(ubuf, 0, u);
     },
     // stand down without touching the map (another boat's map holds it this frame: one vessels' map on the page)
-    pause() { live = false; due = false; stats.on = false; },
+    pause,
     run(pass, c) {
       if (!live || !due) return;
       stats.dispatches++;

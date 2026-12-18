@@ -39,8 +39,12 @@ export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, sha
     },
     // the wakes of the boats near the eye: the nearest is the map's focus (render/vesselWake.js), the others inside its box ride along
     wakeEmitters(eye) {
-      if (!T || !active || tier !== 'full') return null;
-      let f = null, fd = Infinity; for (const b of T.live) { const d = Math.hypot(b.x - eye[0], b.z - eye[2]); if (d < fd) { fd = d; f = b; } }
+      if (!T || !self.on || tier !== 'full') return null;
+      let f = null, fd = Infinity;
+      for (const b of T.live) {
+        const d = Math.hypot(b.x - eye[0], b.z - eye[2]);
+        if (d < fd || (d === fd && f && b.id < f.id)) { fd = d; f = b; }
+      }
       const deck = self.tender?.();
       if (deck?.on && deck.boat.v > .3) {
         const b = deck.boat, d = Math.hypot(b.x-eye[0],b.z-eye[2]);

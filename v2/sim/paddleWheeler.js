@@ -562,7 +562,7 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
       // the wheel's wash: astern of a stern wheel, or along each quarter from the two side wheels (the screw's wash under her transom)
       const wash = W.x ? [{ x: -W.x, aft: W.z + W.r * 0.4, w: W.halfW * 2 + 0.4, foam: 0.7, life: 18 }, { x: W.x, aft: W.z + W.r * 0.4, w: W.halfW * 2 + 0.4, foam: 0.7, life: 18 }, { x: 0, aft: P.transomZ + 0.5, w: 1.6, foam: 0.9, life: 25 }]
         : [{ x: 0, aft: W.z + W.r * 0.4, w: W.halfW * 2, foam: 1.25, life: 40 }];
-      return [{ trail, length: P.length * 0.85, kelvinAmp: 3.6 * Math.sqrt(k), kelvinAge: 14, arms: { foam: 0.55, w: 1.2, life: 9, x0: P.beam / 2 },
+      return [{ id: 'paddle', trail, length: P.length * 0.85, kelvinAmp: 3.6 * Math.sqrt(k), kelvinAge: 14, arms: { foam: 0.55, w: 1.2, life: 9, x0: P.beam / 2 },
         noses: [[-P.bowZ - 0.4, 0]], noseR: 0.9 * Math.sqrt(k), noseFoam: 0.8,
         lines: [...wash, { x: -P.hullBeam / 2 + 0.3, aft: P.transomZ - 1, w: 1.2, foam: 0.35, life: 10 }, { x: P.hullBeam / 2 - 0.3, aft: P.transomZ - 1, w: 1.2, foam: 0.35, life: 10 }] }];
     },

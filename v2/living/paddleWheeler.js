@@ -13,9 +13,19 @@
 import { createPaddleWheeler, parsePaddle, paddleRoute, paddleRunFor, paddleLaps, paddleLapS, paddleDims } from '../sim/paddleWheeler.js';
 import { lifeOf } from '../sim/lakeLife.js';
 import { createPaddleRender } from '../render/paddleWheeler.js';
-import { createVesselWake } from '../render/vesselWake.js';
+import { createVesselWake, VESSEL } from '../render/vesselWake.js';
 
 const WAKE_M = 1500;   // m: her wake's map is written while she is this near the eye
+
+// The glass boat has first claim. Otherwise keep both sets of near-field
+// emitters on one map when the focus crosses between the two hulls.
+// The map clips individual sources against its own snapped bounds.
+export function sharedWakeFocus(boat, eye, power) {
+  if (!boat) return power ? 'power' : null;
+  const d = Math.hypot(boat.x - eye[0], boat.z - eye[2]);
+  if (power && power.d < d) return 'power';
+  return d < WAKE_M ? 'paddle' : null;
+}
 
 export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, flags = {}, tier = 'full', wake = null, row = null, cast = null }) {
   const pose = parsePaddle(flags.paddle), route = pose ? null : paddleRoute(row);
@@ -37,21 +47,26 @@ export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, sh
     // wakeBusy: another boat holds the vessels' map this frame (the glass boat near the eye): hers stands down (one map on the page)
     fill(eye, sunElevDeg, { heightAt, race = false, wakeBusy = false, extra = null, dt = 0 } = {}) {
       lastEye = eye; active = !race && self.on;
-      if (!S || !active) { R.update(null); if (wakeBusy) VW?.pause(); else VW?.update(null, null); wakeOf = null; return; }
-      const b = S.boat, d = Math.hypot(b.x - eye[0], b.z - eye[2]);
+      const boat = active ? S?.boat : null;
       if (VW) {
-        if (wakeBusy) { VW.pause(); wakeOf = null; } else {
-          // the map follows the nearest vessel: her, or a runabout nearer the eye (its emitters, and hers when she is inside the box)
-          const w = extra?.(eye);
-          const mine = { x: b.x, z: b.z, fx: Math.sin(b.heading), fz: -Math.cos(b.heading) };
-          if (w && w.d < d) { const em = Math.abs(b.x - w.focus.x) < 200 && Math.abs(b.z - w.focus.z) < 200 ? [...w.emitters, ...S.emitters()] : w.emitters; VW.update(em, w.focus, simT); wakeOf = 'power'; }
-          else if (d < WAKE_M) { VW.update(S.emitters(), mine, simT); wakeOf = 'paddle'; }
-          else { VW.update(null, mine, simT); wakeOf = null; }
+        const power = race || wakeBusy ? null : extra?.(eye);
+        wakeOf = wakeBusy ? null : sharedWakeFocus(boat, eye, power);
+        if (wakeBusy) VW.pause();
+        else if (!wakeOf) VW.update(null, null);
+        else {
+          const focus = wakeOf === 'power' ? power.focus :
+            { x: boat.x, z: boat.z, fx: Math.sin(boat.heading), fz: -Math.cos(boat.heading) };
+          const nearby = boat && power && Math.max(Math.abs(boat.x - power.focus.x),
+            Math.abs(boat.z - power.focus.z)) < VESSEL.extent + 72;
+          const emitters = nearby ? power.emitters.concat(S.emitters()) :
+            wakeOf === 'power' ? power.emitters : S.emitters();
+          VW.update(emitters, focus, simT);
         }
       }
+      if (!boat) { R.update(null); return; }
       R.update(S, { eye, heightAt, sunElevDeg, dt });
     },
-    runWater(pass, c) { if (active) VW?.run(pass, c); },
+    runWater(pass, c) { VW?.run(pass, c); },
     draw(pass, c) { if (S && active) R.draw(pass, c); },
     drawContact(pass, c) { if (S && active) R.drawContact(pass, c); },   // after the water: her contact line, rest ring, bow wave and wash
     lights(out, o, opts) { return S && active ? S.lights(out, o, { ...opts, eye: lastEye }) : 0; },

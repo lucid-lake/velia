@@ -434,7 +434,7 @@ export function createPowerTraffic({ rows = [], cast = castOf(CURRENT_WATERS), s
       for (const b of boats) {
         if (!b.live || raceNow || b.phase === 'anchored' || !near(b)) continue;
         const pw = b.kind === 'power', L = b.C.length;
-        out.push({ trail: b.trail, length: L, kelvinAmp: pw ? 1.5 : 0.7, kelvinAge: pw ? 10 : 6,
+        out.push({ id: b.id, trail: b.trail, length: L, kelvinAmp: pw ? 1.5 : 0.7, kelvinAge: pw ? 10 : 6,
           arms: { foam: (pw ? 0.75 : 0.5) * (0.4 + 0.6 * (1 - b.plane * 0.5)), w: pw ? 0.9 : 0.5, life: pw ? 8 : 5, x0: b.C.beam / 2 },
           noses: [[L * 0.42, 0]], noseR: pw ? 0.45 : 0.3, noseFoam: 0.5 + 0.5 * b.plane,
           lines: [{ x: 0, aft: L * 0.5 + 0.3, w: pw ? 1.3 : 0.7, foam: pw ? 1.3 : 1.1, life: pw ? 24 : 14 }] });
