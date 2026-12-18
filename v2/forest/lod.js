@@ -120,9 +120,10 @@ export function keepAt(d, u, L, shrub = false, air = null) {
 export const AIR_CARDS = Object.freeze({ fade: 140, far: 240 });
 // sin: the sine of the angle under the eye over which a tree is seen from above (0 to 1, smooth); side: a tree whose side still
 // stands tall in the view (its height across the line of sight over its distance, rad: 0.04 to 0.08, about 40 to 80 px at 1080p)
-// stays a tree however steeply it is seen, so a stand beside and ahead of a low wing keeps its trees; hRef: the tree the terrain
+// stays a tree, so a stand beside and ahead of a low wing keeps its trees, unless it is seen from high above (top: the sine of
+// the angle, 0.5 to 0.8: straight down the photo is the stand whatever a crown's size); hRef: the tree the terrain
 // assumes at a point (it has no tree's own height: the stands' typical crown)
-export const AIR_VIEW = Object.freeze({ sin: Object.freeze([0.07, 0.2]), side: Object.freeze([0.04, 0.08]), hRef: 18 });
+export const AIR_VIEW = Object.freeze({ sin: Object.freeze([0.07, 0.2]), side: Object.freeze([0.04, 0.08]), top: Object.freeze([0.5, 0.8]), hRef: 18 });
 // in air mode a tree the eye's move hands over (its view's angle, its distance, the thinning, the fill's edge) never appears or
 // goes at once: each tree's share eases toward its rule's over s seconds (the card's dissolve), and inside margin of its hash
 // either side of the rule's share its target stays where it was, so an edge the eye keeps crossing never flickers (render/forest.js
@@ -142,7 +143,7 @@ export function airFadeStep(was, u, kk, hard, dt) {
 export function airViewK(dy, d, h = AIR_VIEW.hRef) {
   const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const sn = dy / Math.max(d, 1), side = h * Math.sqrt(Math.max(0, 1 - Math.min(1, sn * sn))) / Math.max(d, 1);
-  return sm(AIR_VIEW.sin[0], AIR_VIEW.sin[1], sn) * (1 - sm(AIR_VIEW.side[0], AIR_VIEW.side[1], side));
+  return sm(AIR_VIEW.sin[0], AIR_VIEW.sin[1], sn) * (1 - sm(AIR_VIEW.side[0], AIR_VIEW.side[1], side) * (1 - sm(AIR_VIEW.top[0], AIR_VIEW.top[1], sn)));
 }
 // the reach drawn at weight k (into out): thin, fade, far and shrubFar; wmax and cap the ground's; air: k (the terrain's canopy
 // surface takes the ground under the cards by it). flying: air mode, at any height: no shrubs (shrubFar 0: seen from above a

@@ -637,7 +637,7 @@ fn nearJoin(rec: vec4f, slot: u32, idx: u32) -> vec4f {
 // yard: a yard tree's (forest/lod.js SOURCE.yard): it fades over the ground's reach (U.fade.w, U.air.w), the cards' own from the air
 fn airViewK(dy: f32, d: f32, h: f32) -> f32 {
   let sn = dy / max(d, 1.0); let side = h * sqrt(max(0.0, 1.0 - min(1.0, sn * sn))) / max(d, 1.0);
-  return smoothstep(${f(AIR_VIEW.sin[0])}, ${f(AIR_VIEW.sin[1])}, sn) * (1.0 - smoothstep(${f(AIR_VIEW.side[0])}, ${f(AIR_VIEW.side[1])}, side));
+  return smoothstep(${f(AIR_VIEW.sin[0])}, ${f(AIR_VIEW.sin[1])}, sn) * (1.0 - smoothstep(${f(AIR_VIEW.side[0])}, ${f(AIR_VIEW.side[1])}, side) * (1.0 - smoothstep(${f(AIR_VIEW.top[0])}, ${f(AIR_VIEW.top[1])}, sn)));
 }
 fn decide(rec0: vec4f, idx: u32, guard: bool, fill: bool, yard: bool, out: ptr<function, vec4f>) -> bool {
   var rec = rec0;
