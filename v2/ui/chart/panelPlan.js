@@ -40,7 +40,7 @@ import { shipClock } from '../../../src/ui/shipClock.js';
 import { plateHtml, KIND_OF, COURSE_KINDS, SHORES, coursesHtml } from './panelPlates.js';
 import { drawSky, drawRose, sunDrag, MARK_HOURS } from './condChart.js';
 import { MARKS as ACT } from '../activityMarks.js';
-import { vignette, craftArt, CRAFT_ICONS } from '../activityArt.js';
+import { vignette, craftArt, CRAFT_ICONS, MODE_ICONS, optionIcon } from '../activityArt.js';
 import { activityRows, activityRow, homeActivity } from '../../engine/activities.js';
 import { PANEL_ON } from './panelCss.js';
 import { pageSettings } from '../settingsStore.js';
@@ -60,15 +60,14 @@ export const PILL_WORDS = Object.freeze({ sail: 'Just sail' });   // the pill's 
 export const FOLD_AT = 4;
 // the legend's heights (px): a column of the one row (cartouche over name), a folded row
 const COL_H = 74, ROW_H2 = 42, CAP_AIR = 8;   // CAP_AIR: px between a caption's last line and the next rule
-const STRIP_H = 36;   // a sub-mode's line (44 px on touch)
+const STRIP_H = 50;   // the option row's height: a small icon over its word (the same on touch: 44 px or more)
 // the pick's id for a row: Sail's is the boat's, 'halcyon' (the 'vesselPick' service and its readers carry it); an id back to its row
 export const pickId = (r) => (r.home ? 'halcyon' : r.id);
 export const pickRow = (id) => (id === 'halcyon' ? homeActivity() : activityRow(id));
-// the glider's crafts' strip (ui/crafts.js CRAFTS): its radio buttons, each its icon in a small cartouche over its name (activityArt.js
+// the glider's crafts' strip (ui/crafts.js CRAFTS): the option row's radio buttons, each its small icon over its name (activityArt.js
 // CRAFT_ICONS), the chosen one lit and the tab stop
-const craftIcon = (id, word) => vignette({ id: `craft-${id}`, label: word, art: CRAFT_ICONS[id] ?? craftArt(id) });
 export const craftsHtml = (on) => CRAFTS.map(([id, word]) => `<button type="button" class="lk-craft" role="radio" data-craft="${id}"`
-  + ` aria-checked="${id === on}" tabindex="${id === on ? 0 : -1}">${craftIcon(id, word)}<span>${esc(word)}</span></button>`).join('');
+  + ` aria-checked="${id === on}" tabindex="${id === on ? 0 : -1}">${optionIcon(CRAFT_ICONS[id] ?? craftArt(id))}<span>${esc(word)}</span></button>`).join('');
 export const gliderStripHtml = (craft) => `<div class="crs" role="radiogroup" data-own-keys="arrows" aria-label="Craft">${craftsHtml(craft)}</div>`;
 export const DEEP_M = 10;            // m: the pins Tessie may start from (her behaviours' depth)
 
@@ -262,14 +261,13 @@ ${P} .lk-ledger .vg .ini{fill:#1c2340;font:500 15px var(--lk-font);font-variant:
    no line drowns in the fill */
 ${P} .lk-ledger :is(.vb,.lk-craft)[aria-checked=true] .vg .cart{fill:rgb(var(--lk-amber));stroke:#1c2340;stroke-width:1.2}
 ${P} .lk-ledger :is(.vb,.lk-craft)[aria-checked=true] .vg .cart2{stroke:rgb(28 35 64 / .45)}
-${P} .lk-ledger :is(.vb,.lk-craft)[aria-checked=true] .vg .s{fill:rgb(var(--lk-amber))}
-${P} .lk-ledger :is(.vb,.lk-craft)[aria-checked=true] .vg .g{stroke:#1c2340;stroke-width:1.2}
+${P} .lk-ledger :is(.vb,.lk-craft,.lk-pick)[aria-checked=true] .vg .s{fill:rgb(var(--lk-amber))}
+${P} .lk-ledger :is(.vb,.lk-craft,.lk-pick)[aria-checked=true] .vg .g{stroke:#1c2340;stroke-width:1.2}
 ${T} .lk-ledger .lr.vs .vb{min-height:44px}
 /* the strip's slot: the sub-modes' 36 px (44 on touch), or the tallest caption an offered row may show plus its air (--lk-cap-h, measured
    by paint), so a wrapped caption never meets the next rule and place, time and the go button stay put whichever row is picked; the
    glider's crafts fit the same slot */
 ${P} .lk-plan{--lk-strip0:${STRIP_H}px;--lk-strip:max(var(--lk-strip0),var(--lk-cap-h,0px))}
-${T} .lk-plan{--lk-strip0:44px}
 /* one row: Sail's sub-modes under it end on the start row's own hairline (no second rule over it) */
 ${P} .lk-sheet .lk-plan[data-legend="1"] .lk-row.plan .v.picks{border-bottom:0!important}
 /* two columns (FOLD_AT or more): cartouche beside name in ruled rows, the chosen one's line in the caption under them */
@@ -288,21 +286,26 @@ ${P} .lk-ledger .lr.vs .lgcap{display:none}
 ${P} .lk-plan[data-legend="2"] .lk-ledger .lr.vs .lgcap{display:block;grid-column:1 / -1;margin:6px 0 2px;
   font:italic 400 15px/1.2 var(--lk-font);color:var(--navy);opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ${P} .lk-ledger .lr.vs .lgcap b{font:500 15px/1 var(--lk-font);font-style:normal;font-variant:small-caps;letter-spacing:.09em}
-${P} .lk-sheet .lk-row.plan .v.picks{display:flex!important;align-items:stretch!important;gap:0;box-sizing:border-box;width:100%!important;
-  max-width:100%;height:36px!important;
-  margin:0!important;padding:0!important;border:0!important;border-bottom:1px solid rgb(28 35 64 / .22)!important;border-radius:0!important;
-  background:none!important}
-${P} .lk-sheet .lk-row.plan .lk-pick{flex:1 1 0;min-width:0;display:flex!important;align-items:center;justify-content:center;gap:7px;
-  min-height:0!important;height:auto!important;
-  margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;
-  color:rgb(28 35 64 / .8)!important;
-  font:500 14px/1 var(--lk-font)!important;font-variant:small-caps!important;letter-spacing:.09em!important;text-transform:none!important}
-${P} .lk-sheet .lk-row.plan .lk-pick:hover:not([disabled]){color:rgb(28 35 64)!important}
-${P} .lk-sheet .lk-row.plan .lk-pick[aria-checked=true]{color:rgb(28 35 64)!important}
-${P} .lk-sheet .lk-row.plan .lk-pick[aria-checked=true]::before{content:''!important;display:block!important;position:static!important;flex:none;
-  width:6px;height:6px;
-  border-radius:50%;background:rgb(var(--lk-amber));box-shadow:0 0 0 1px rgb(28 35 64 / .55)}
-${T} .lk-sheet .lk-row.plan .v.picks{height:44px!important}
+/* the option row: the chosen activity's options (Sail's modes, the glider's crafts) as one segmented control under the legend, so they
+   read as choices of that activity, not more activities: a rounded box on a navy hairline, three equal cells parted by hairlines, each a
+   small borderless icon over its word, the chosen cell amber; a caret on its top edge under the chosen activity's column ties it to it */
+${P} .lk-sheet .lk-row.plan .v.picks,${P} .lk-sheet .lk-row.plan > .tcap.craft > .crs{display:flex!important;align-items:stretch!important;gap:0;
+  box-sizing:border-box;width:100%!important;max-width:100%;height:${STRIP_H}px!important;margin:0!important;padding:0!important;
+  border:1px solid rgb(28 35 64 / .5)!important;border-radius:12px!important;background:none!important;overflow:hidden}
+${P} .lk-sheet .lk-row.plan .lk-pick,${P} .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:1 1 0;min-width:0;box-sizing:border-box;
+  display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:auto!important;min-height:0!important;
+  margin:0!important;padding:0 2px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;
+  cursor:pointer;white-space:nowrap;color:rgb(28 35 64 / .8)!important;
+  font:500 13px/1 var(--lk-font)!important;font-variant:small-caps!important;letter-spacing:.06em!important;text-transform:none!important}
+${P} .lk-sheet .lk-row.plan .lk-pick + .lk-pick,${P} .lk-sheet .lk-row.plan > .tcap .lk-craft + .lk-craft{border-left:1px solid rgb(28 35 64 / .25)!important}
+${P} .lk-sheet .lk-row.plan :is(.lk-pick,.lk-craft) > span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+${P} .lk-sheet .lk-row.plan :is(.lk-pick,.lk-craft) svg.op{display:block;flex:none;width:30px;height:20px;overflow:visible;fill:none;stroke:none}
+${P} .lk-sheet .lk-row.plan :is(.lk-pick,.lk-craft):hover:not([disabled]){color:rgb(28 35 64)!important;background:rgb(var(--ink3) / .1)!important}
+${P} .lk-sheet .lk-row.plan :is(.lk-pick,.lk-craft)[aria-checked=true]{color:rgb(28 35 64)!important;background:rgb(var(--lk-amber))!important}
+${P} .lk-sheet .lk-row.plan .lk-pick[aria-checked=true]::before{content:none!important}
+${P} .lk-sheet .lk-row.plan :is(.lk-pick,.lk-craft):focus-visible{outline:2px solid var(--navy)!important;outline-offset:-3px!important}
+${P} .lk-sheet .lk-plan[data-opts]:not([data-legend="2"]) .lk-row.plan::after{content:'';position:absolute;z-index:1;top:-6px;
+  left:calc(var(--lk-notch,16.7%) - 6px);border:6px solid transparent;border-top:0;border-bottom-color:rgb(28 35 64 / .5);pointer-events:none}
 ${P} .lk-sheet .lk-row.plan .lk-sep{display:none!important}
 /* another activity than Sail: the pill's row keeps its height and holds its caption, so place, time and the button do not move */
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan{display:block!important}
@@ -312,20 +315,10 @@ ${P}[data-vessel-own] .lk-sheet .lk-row.plan > :not(.tcap){visibility:hidden}
 ${P} .lk-sheet .lk-row.plan > .tcap{display:none;position:absolute;left:0;right:0;top:0;margin:0;padding:5px 0 0;box-sizing:border-box;
   font:italic 400 15px/18px var(--lk-font);letter-spacing:.01em;color:var(--navy);opacity:.7;text-wrap:balance}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap{display:block}
-/* the glider's crafts: three equal columns like the activity row's, smaller: each its icon in a cartouche over its name, the chosen one's
-   cartouche amber; the slot is measured (fitCaption), so nothing moves */
+/* the glider's crafts: the option row (above); the slot is measured (fitCaption), so nothing moves */
 ${P} .lk-sheet .lk-row.plan > .tcap.craft{left:0;right:0;padding:0;pointer-events:auto;flex-wrap:wrap;justify-content:space-between;align-items:stretch;
   column-gap:8px;row-gap:0;font:500 14px/1 var(--lk-font);opacity:1}
 ${P}[data-vessel-own] .lk-sheet .lk-row.plan > .tcap.craft{display:flex}
-${P} .lk-sheet .lk-row.plan > .tcap.craft > div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
-${P} .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;
-  justify-content:center;gap:4px;min-width:0;height:58px;padding:2px 0;cursor:pointer;white-space:nowrap;border-radius:6px;
-  color:rgb(28 35 64 / .8);font:500 14px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.06em}
-${P} .lk-sheet .lk-row.plan > .tcap .lk-craft svg.vg{display:block;flex:none;width:40px;height:27px;overflow:visible;fill:none;stroke:none}
-${P} .lk-sheet .lk-row.plan > .tcap .lk-craft > span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
-${P} .lk-sheet .lk-row.plan > .tcap .lk-craft:hover{color:rgb(28 35 64);background:rgb(var(--ink3) / .1)}
-${P} .lk-sheet .lk-row.plan > .tcap .lk-craft[aria-checked=true]{color:rgb(28 35 64)}
-${P} .lk-sheet .lk-row.plan > .tcap .lk-craft:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
 /* the header (2026-12-02): one lockup, VELIA over LAKE TAHOE SIM, both in Jost's
    tracked capitals on one left edge; the script hero and its wave leave the card (they stay on the loading screen, the share card and
    the site). The caps line is tracked so its ink ends near VELIA's last letter: one block, not two lines. */
@@ -402,7 +395,8 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   const words0 = [];
   for (const b of pill?.querySelectorAll('.lk-pick[data-mode]') ?? []) {
     words0.push([b, b.textContent, b.getAttribute('title'), b.getAttribute('aria-description')]);
-    const word = PILL_WORDS[b.dataset.mode]; if (word) b.textContent = word;
+    const word = PILL_WORDS[b.dataset.mode] ?? b.textContent.trim(), art = MODE_ICONS[b.dataset.mode];
+    if (art) b.innerHTML = `${optionIcon(art)}<span>${esc(word)}</span>`; else b.textContent = word;
     const line = SUB_LINES[b.dataset.mode]; if (line) { b.title = line; b.setAttribute('aria-description', line); }
   }
   const tcap = pill ? doc.createElement('div') : null;
@@ -684,6 +678,10 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
       for (const b of tabs) { const t = b === f ? 0 : -1; if (b.tabIndex !== t) b.tabIndex = t; }
       const fold = !two ? '0' : live.length >= FOLD_AT ? '2' : '1';
       if (plan.dataset.legend !== fold) plan.dataset.legend = fold;
+      // the option row's caret under the chosen column (Sail's modes, the glider's crafts; an activity with none shows its caption)
+      const at = live.findIndex((b) => b.dataset.vb === boat), notch = `${(((at + 0.5) / Math.max(1, live.length)) * 100).toFixed(2)}%`;
+      plan.toggleAttribute('data-opts', boat === 'halcyon' || boat === 'glider');
+      if (plan.style.getPropertyValue('--lk-notch') !== notch) plan.style.setProperty('--lk-notch', notch);
       const cap = seg.querySelector('.lgcap'), r = pickRow(boat), h = r ? `<b>${esc(r.label)}</b>${r.sub ? `, <i>${esc(r.sub)}</i>` : ''}` : '';
       if (cap && cap.innerHTML !== h) cap.innerHTML = h;
       paintCraftArt(); fitCaption(live); }
@@ -750,6 +748,6 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     el: led, plate: pl, paint, fitArt, get boat() { return boat; }, setBoat,
     escTaken: () => closePlate(true),
     contains: (t) => pl.contains(t),
-    dispose() { offDrag?.(); mo?.disconnect(); so?.disconnect(); ro?.disconnect(); win.clearInterval?.(tick); doc.removeEventListener('pointerdown', onDown, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); offPick?.(); offMoved?.(); tcap?.remove(); root.removeAttribute('data-vessel-own'); delete plan.dataset.legend; plan.style.removeProperty('--lk-cap-h'); for (const [b, t, ti, ad] of words0) { b.textContent = t; if (ti == null) b.removeAttribute('title'); else b.title = ti; if (ad == null) b.removeAttribute('aria-description'); else b.setAttribute('aria-description', ad); } for (const [el, par, nx] of order0.reverse()) { try { par.insertBefore(el, nx && nx.parentNode === par ? nx : null); } catch { /* gone */ } } if (own) led.remove(); pl.remove(); root.removeAttribute('data-art'); root.removeAttribute('data-art-low'); },
+    dispose() { offDrag?.(); mo?.disconnect(); so?.disconnect(); ro?.disconnect(); win.clearInterval?.(tick); doc.removeEventListener('pointerdown', onDown, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); offPick?.(); offMoved?.(); tcap?.remove(); root.removeAttribute('data-vessel-own'); delete plan.dataset.legend; plan.removeAttribute('data-opts'); plan.style.removeProperty('--lk-notch'); plan.style.removeProperty('--lk-cap-h'); for (const [b, t, ti, ad] of words0) { b.textContent = t; if (ti == null) b.removeAttribute('title'); else b.title = ti; if (ad == null) b.removeAttribute('aria-description'); else b.setAttribute('aria-description', ad); } for (const [el, par, nx] of order0.reverse()) { try { par.insertBefore(el, nx && nx.parentNode === par ? nx : null); } catch { /* gone */ } } if (own) led.remove(); pl.remove(); root.removeAttribute('data-art'); root.removeAttribute('data-art-low'); },
   };
 }
