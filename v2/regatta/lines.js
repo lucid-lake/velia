@@ -167,6 +167,15 @@ export function buildRaceLines(W, pic) {
   } else { const F = pic.finishLine ?? L; W.seg(F.pin[0], 0, F.pin[1], F.pin[0], 9, F.pin[1], WIDTH.post + 1, 5, INK.cream); }
   W.lit(false);
   if (pre) {
+    // Projected crossing on our current track. Keep the gold ghost as the aim point.
+    // A white chevron turns gold when the watch reads on time.
+    const hit = pic.start?.crossingAt;
+    if (hit && !pic.ocs && !pic.preview && aids.ghostPath && pic.start.distM > 2) {
+      const color = Math.round(pic.start.burnS) === 0 ? INK.amber : INK.cream;
+      for (const k of [-2, 2]) {
+        W.seg(hit[0] + k * L.dir[0], 3, hit[1] + k * L.dir[1], hit[0], 0.4, hit[1], WIDTH.line, 5, color);
+      }
+    }
     // the "stay below" guide 20 m under the line, dashed
     W.flat([L.pin[0] - L.up[0] * 20, L.pin[1] - L.up[1] * 20], [L.committee[0] - L.up[0] * 20, L.committee[1] - L.up[1] * 20], WIDTH.guide, 0, INK.creamFaint, 3);
     // the gold ghost, "be here at 0:00", and the dashed path to it

@@ -6,7 +6,7 @@ Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map 
 is the design; § 10.5 the owner's calls (6 boats at most, in the box at −0:45 with no card,
 red/green laylines, the race cuts, v1 frozen, no cost to the other modes). **R1, the box and the clock:** tap Regatta (the home
 card's pick, `?mode=regatta`, v1's `racing`, `race`) and the boat is in the box at −0:45; the start helper sails an untouched
-boat to a clean start; the watch (the countdown, "Line 48 m · 16 s away", "Time to burn 19 s" / "Late by 3 s: go now"); the gold
+boat to a clean start; the watch (the countdown, "Line 48 m · 16 s away", "Time to burn 19 s" / "Late by 3 s"); the gold
 ghost "Be here at 0:00"; OCS (the line amber, "Over early: dip back below the line", the officer's call); v1's officer and the
 committee boat's horns. **R2, the course on the water:** the glowing start line with posts at the pin and the committee boat,
 the 20 m line, the course line (the next leg amber), the laylines to W on the beat (cream, the one to tack on amber, since 2026-11-15; R1–R4 drew them red for port and green for starboard), the zone
@@ -238,3 +238,20 @@ tags, the fleet, the picker and the course card stand aside while it plays (`U.p
 8.2 s; Bay Tour's 4: 12 s); the race waits at its first clock as before and any input skips to the start. Tests:
 `v2/tests/regatta-preview.test.mjs` (speed ≤ 2 m/s, turn ≤ 3°/s, level, cuts under the dip, the cap, land, reduce motion, the
 lines), `v2/tests/regatta-guidance.test.mjs`.
+
+
+## Reading the race watch
+
+Time to the start line uses the boat’s current course and speed over ground. The dot below
+the countdown moves left for early and right for late. On Beginner, the moving chevron on the
+line shows where you’ll cross. It turns gold when the watch reads on time. The ghost boat
+still marks the suggested starting position. Outside the ends the rules allow the extended
+line, so the time remains and the chevron disappears. A pursuit measures lateness from your
+own start.
+
+Leg VMG measures how fast you advance along the axis from the previous mark to the next,
+in knots. Compare boards in a shift. When you approach the opposite layline, the watch
+switches to seconds to the line at your current speed. It stays quiet for the rounding cue.
+The coach and the watch use the same ground track and tack selection.
+
+Run `node --test v2/tests/regatta-tactics.test.mjs` for crossing, timing and tack fixtures.

@@ -29,7 +29,7 @@ export const STEPS = Object.freeze([
     when: (s) => s.clock >= 0 && s.clock < 6 && !s.ocs && s.status !== 'racing', done: (s) => s.status === 'racing' },
   { id: 'beat', n: 3, maxS: 10, perLeg: true, lit: ['laylines'], text: () => 'The mark is upwind: zig-zag. Tack when its line lights up.',
     when: (s) => s.status === 'racing' && s.legKind === 'beat' && !!s.lay && !s.inZone, done: (s) => s.tacked || s.inZone },
-  { id: 'layline', n: 3, maxS: 8, urgent: true, mistake: true, perLeg: true, lit: (s) => [`layline:${s.lay?.side ?? 'port'}`], text: () => 'Tack now: the mark is straight ahead.',
+  { id: 'layline', n: 3, maxS: 8, urgent: true, mistake: true, perLeg: true, lit: (s) => [`layline:${s.lay?.side ?? 'port'}`], text: (s) => `Tack now onto ${s.lay?.side === 'stbd' ? 'starboard' : 'port'} for the mark.`,
     when: (s) => s.status === 'racing' && s.legKind === 'beat' && !!s.lay && s.lay.m < 12 && !s.inZone, done: (s) => s.tacked || s.inZone },
   { id: 'rounding', n: 4, maxS: 12, urgent: true, perLeg: true, lit: ['zone', 'nextLeg'], text: (s) => `Turn ${side(s.rounding)} round the mark, then head for ${s.next?.id === 'finish' ? 'the finish' : s.next?.num ? `mark ${s.next.num}` : 'the next mark'}.`,
     when: (s) => s.status === 'racing' && s.inZone, done: (s, e) => e.rounded },

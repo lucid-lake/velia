@@ -16,6 +16,7 @@
 // time trial's split, a pursuit's "Start in 14 s"); the results card's model may carry title (a match race's "You win the match"),
 // mark (the disc's figure), cup ({ rows, raceN, of, done }: the series' standings, the podium at the end) and the Cup's buttons
 // (createRaceUi({ …, onCupNext, onCupNew }): Next race ›, Start a new Cup)
+import { KN } from '../../src/sim/boat.js';
 import { profile, LIMITS } from '../../src/core/profile.js';
 import { LEVELS, LEVEL_IDS } from '../sim/raceLevels.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
@@ -33,6 +34,10 @@ html.v2-regatta .lk-hint{display:none!important}
 /* the clock pill: the countdown and one readout on one row, the cue (amber) on a second only when there is one */
 #rg .watch{position:absolute;left:var(--rm);top:var(--rtop);padding:0 10px 0 0;pointer-events:auto;display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;max-width:min(360px,62vw)}
 #rg .watch .clk{grid-row:1 / span 2;height:calc(var(--rh) * 1.5);min-width:58px;padding:0 10px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.02em;background:rgb(var(--lk-brand-navy) / .88);border-radius:var(--rr) 0 0 var(--rr);border-left:3px solid rgb(var(--lk-cream) / .85)}
+#rg .watch .clk{position:relative}
+#rg .watch .clk.timing::before,#rg .watch .clk.timing::after{content:"";position:absolute;bottom:4px}
+#rg .watch .clk.timing::before{left:10%;width:80%;height:2px;background:linear-gradient(to right,transparent,rgb(var(--lk-cream) / .5) 48%,rgb(var(--lk-cream)) 48% 52%,rgb(var(--lk-cream) / .5) 52%,transparent)}
+#rg .watch .clk.timing::after{left:var(--arrival);width:6px;height:6px;border-radius:100%;transform:translate(-50%,2px);background:rgb(var(--lk-amber))}
 #rg .watch.warn .clk{border-left-color:rgb(var(--lk-amber));color:rgb(var(--lk-amber))}
 #rg .watch .l{font-size:var(--rf);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #rg .watch .l2:empty{display:none}
@@ -202,14 +207,36 @@ export function watchLines(o) {
     out.l1 = `Line ${Math.max(0, Math.round(o.line.distM))} m${t}`;
     // a pursuit (step C): her own start, so many seconds after the gun (slotIn: the seconds left to it)
     if (o.slotIn != null && o.slotIn > 0.5) { out.l2 = `Your start in ${Math.ceil(o.slotIn)} s`; out.l2amber = true; return out; }
-    if (o.clock < 0 && o.line.burnS != null) { const b = Math.round(o.line.burnS); out.l2 = b >= 1 ? `Time to burn ${b} s` : b <= -1 ? `Late by ${-b} s: go now` : 'On time: go'; out.l2amber = true; }
+    // While the start helper deliberately slows down, a steady-speed ETA would
+    // wrongly suggest the player has to take over and accelerate.
+    if (o.clock < 0 && o.holding) {
+      out.l1 = `Line ${Math.max(0, Math.round(o.line.distM))} m`;
+      out.l2 = 'Helper holding back';
+      return out;
+    }
+    if (o.clock < 0 && o.line.burnS != null) {
+      const b = Math.round(o.line.burnS);
+      out.l2 = b >= 1 ? `Time to burn ${b} s` : b <= -1 ? `Late by ${-b} s` : 'On time';
+      out.l2amber = true;
+      // Ten seconds either side of the gun. Early on the left, late on the right.
+      out.arrival = 50 - Math.max(-10, Math.min(10, o.line.burnS)) * 4;
+    }
     else if (o.clock >= 0) { out.l2 = 'Cross the line now'; out.l2amber = true; }
+    else { out.l2 = 'No closing speed'; }
     return out;
   }
   // racing (owner 2026-11-16, one voice per fact): line 1 the leg, the mark and the side (marks.js legLine: "Leg 1 of 3 · Mark 1 · round to
-  // port"); the metres live on the mark's tag; line 2 only the amber cue
+  // port"); the metres live on the mark's tag. The tack countdown takes priority over leg speed
   if (o.next) { out.l1 = o.next.text ?? ''; out.l2 = ''; }
-  if (o.layline) { out.l2 = `Tack line in ${Math.round(o.layline.m)} m`; out.l2amber = true; }
+  if (o.layline) {
+    const eta = o.sog > 0.3 ? Math.ceil(o.layline.m / o.sog) : null;
+    const distance = `${Math.round(o.layline.m)} m`;
+    out.l2 = eta && eta < 100 ? `Tack line ${eta} s${o.compact ? '' : ' · ' + distance}` : `Tack line in ${distance}`;
+    out.l2amber = true;
+  } else if (Number.isFinite(o.legMs) && !o.cue && !o.flash) {
+    const kn = Math.round(o.legMs / KN * 10) / 10;
+    out.l2 = `Leg VMG ${kn.toFixed(1)} kn`;
+  }
   // the rounding (owner 2026-11-17): a mark just counted flashes "Mark 1 ✓" (amber) over the leg line; near a mark not counted yet,
   // "Round mark 1 →" says what is missing
   if (o.flash) { out.l1 = o.flash; out.l1amber = true; out.l1flash = true; }
@@ -327,6 +354,8 @@ export function createRaceUi({ canvas, onHelper = () => {}, onRestart = () => {}
   function tick() { /* the card's line is set by line() at each paint */ }
   function watch(o) {
     const w = watchLines(o);
+    clk.classList.toggle('timing', w.arrival != null);
+    if (w.arrival != null) clk.style.setProperty('--arrival', `${w.arrival.toFixed(1)}%`);
     set(clk, w.clk); set(l1, w.l1); set(l2, w.l2); set(l3, w.l3);
     l2.classList.toggle('a', w.l2amber); l1.classList.toggle('a', w.l1amber); l1.classList.toggle('fl', w.l1flash);
     watchEl.classList.toggle('warn', !!o.ocs);   // R4 HUD: the warning is an accent on the clock pill, not a new box

@@ -3,10 +3,9 @@
 // change; paint: the watch, the ladder, the card's line (through the lean skipper) and the tags; lights: a night race's lit marks.
 import { BOAT_LENGTH_M } from '../../src/sim/race/course.js';
 import { edgeMarker } from '../../src/sim/race/newbie.js';
-import { polarKn, polarTargets } from '../../src/sim/ai/skipper.js';
 import { KN } from '../../src/sim/boat.js';
 import { laneGhost } from './helper.js';
-import { ZONE_M, laylineAhead, laylines, lineReadout, tackAngle } from './geometry.js';
+import { ZONE_M, laylines, nextTack, legSpeed, lineReadout, tackAngle } from './geometry.js';
 import { buildRaceLines, laylinesShown } from './lines.js';
 import { LOD_BANDS, fleetLod, focalOf } from './lod.js';
 import { lodDither, lodDraws } from '../render/lodCut.js';
@@ -84,6 +83,8 @@ export function installPicture(R) {
     if (key !== R.lastKey || R.linesT >= 1 / LINES_HZ) {
       R.linesT = 0; R.lastKey = key;
       pic.clock = r.clock; pic.ocs = !!v.ocs || v.status === 'ocs'; pic.leg = Math.min(v.leg, R.course.legs.length - 1);
+      pic.start = r.clock < 0 || v.status === 'behind' || pic.ocs
+        ? lineReadout(L, s, r.clock - (R.S.slots?.me ?? 0)) : null;
       pic.path = r.clock < 0 ? [s.x, s.z] : null;
       pic.boat[0] = s.x; pic.boat[1] = s.z; pic.march = R.realT; pic.thenLit = R.realT < R.thenUntil; pic.legLit = R.realT < R.legLitUntil; pic.compactScreen = !!R.ui?.compactScreen;
       pic.committeeYaw = windFrom;   // the committee boats' heading (put above): the line's end off her side (lines.js committeeEnd)
@@ -98,7 +99,10 @@ export function installPicture(R) {
       const nearMark = next?.at && Math.hypot(s.x - next.at.x, s.z - next.at.z) < ZONE_M * 1.6;   // in the zone the turn takes the picture
       if (beat && !nearMark && (v.status === 'racing' || r.clock >= 0)) { const m = next.at ? [next.at.x, next.at.z] : R.course.byId[R.course.markIds[0]].at, al = tackAngle(s.trueWind?.speed ?? 5, B.phys.vessel?.polar); pic.laylines = laylines(m, windFromAt(m[0], m[1]), al, layLen(m, al)); }
       else pic.laylines = null;
-      { const a = pic.laylines ? laylineAhead(pic.laylines, s.x, s.z, s.heading) : null; pic.layTarget = a?.side ?? null; pic.layTargetM = a?.m ?? Infinity; }   // the one to tack on (lines.js: lit amber near it)
+      // One intersection for the lit line and watch, including leeway.
+      pic.tack = nextTack(pic.laylines, s);
+      pic.layTarget = pic.tack?.side ?? null;
+      pic.layTargetM = pic.tack?.m ?? Infinity;
       // a place race: the gate's line between its buoys (cream; it is the target), the finish line of its own (Tessie's ring is never drawn)
       pic.gateLine = next?.gate && v.status === 'racing' ? R.course.byId[next.mark] : null;
       pic.finishLine = R.course.finish ?? null;
@@ -161,8 +165,7 @@ export function installPicture(R) {
   const putBoat = (kind, P, rgba, label, dither, tint) => (props.putBoat ? props.putBoat(kind, P, rgba, label, dither, tint) : props.put(kind, P.x, P.heave, P.z, P.heading, P.heel, P.boomAngle, rgba, label, 0, P.pitch));
   function paint(vp, w, h, r, v, s, windFrom, full, dt = 0) {
     const L = R.course.line, cw = canvas.clientWidth, ch = canvas.clientHeight;
-    const tws = s.trueWind?.speed ?? 5, tg = polarTargets(tws, B.phys.vessel?.polar), vUp = polarKn(tws, tg.up.twa, B.phys.vessel?.polar) * KN * Math.cos(tg.up.twa * DEG);
-    const slotMe = R.S.slots?.me ?? 0, rd = lineReadout(L, s, r.clock - slotMe, vUp);   // a pursuit: her own start is her gun
+    const tws = s.trueWind?.speed ?? 5, slotMe = R.S.slots?.me ?? 0;
     lean()?.hold('rounding', !!sit.inZone);   // a mark rounding: only a MUST line takes the card (the lean skipper, owner 2026-11-17)
     // the course preview's caption on the card's one line ("Mark 1 · round to port"), the coach's own line after it
     const cap = R.fly && !R.fly.done ? R.fly.caption : null;
@@ -170,10 +173,13 @@ export function installPicture(R) {
     R.ui.line(cap ? { kind: 'coach', id: 'preview', text: cap.text, sub: cap.sub } : leanLine(raceLine(R.coach.line)));
     if (R.ui.pickerOpen && r.clock >= 0) R.ui.picker(false);   // the first race's picker goes at the gun
     // the watch: line 1 the leg (marks.js legLine); line 2's tack cue only while its line is on the water (lines.js laylinesShown)
-    if (full) R.ui.watch({ clock: r.clock, status: v.status, ocs: !!v.ocs || v.status === 'ocs', line: rd, slotIn: slotMe > 0 && v.status !== 'racing' && v.status !== 'finished' ? slotMe - r.clock : null, wind: { from: compass(windFrom / DEG), kn: Math.round(tws / KN) },
+    if (full) R.ui.watch({ clock: r.clock, status: v.status, ocs: !!v.ocs || v.status === 'ocs', line: pic.start, slotIn: slotMe > 0 && v.status !== 'racing' && v.status !== 'finished' ? slotMe - r.clock : null, wind: { from: compass(windFrom / DEG), kn: Math.round(tws / KN) },
+      legMs: v.status === 'racing' && !sit.inZone ? legSpeed(s, R.course.legs[v.leg]) : null,
+      holding: R.S.helper && ['luff', 'hold'].includes(R.S.helperBrain?.state?.phase),
+      sog: s.sog, compact: R.ui.compactScreen,
       next: v.status === 'racing' ? { text: legLine(R.course, v.leg, R.ui.compactScreen) } : null,
       flash: R.realT < R.flashUntil ? R.flash : null, cue: sit.cue && v.status === 'racing' ? `Round mark ${legMark(R.course, v.leg).text} \u2192` : null,
-      layline: R.aids.laylines && laylinesShown(pic).includes(pic.layTarget) ? laylineAhead(pic.laylines, s.x, s.z, s.heading) : null, helper: R.S.helper, finish: v.status === 'finished' ? v.finishedAt : null });
+      layline: R.aids.laylines && laylinesShown(pic).includes(pic.layTarget) ? pic.tack : null, helper: R.S.helper, finish: v.status === 'finished' ? v.finishedAt : null });
     if (full) {   // R4: the ladder with the gaps (metres on a beat, seconds after a mark), the chips
       const order = r.order(); ladder.length = order.length;
       for (let i = 0; i < order.length; i++) {

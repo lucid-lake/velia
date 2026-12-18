@@ -6,11 +6,11 @@ import { saluteDue } from './salute.js';
 import { track } from '../../src/metrics.js';
 import { raceFinished } from '../ui/engagement.js';
 import { DT } from '../../src/sim/boat.js';
-import { ZONE_M, laylineAhead, laylines, tackAngle } from './geometry.js';
+import { ZONE_M, laylines, nextTack, tackAngle } from './geometry.js';
 import { LEG } from './lines.js';
 import { roundRule, roundingCue } from './rounding.js';
 import { legKind } from './coach.js';
-import { TRIAL, splitDelta, splitWord, toFrame } from './events.js';
+import { PURSUIT, TRIAL, splitDelta, splitWord, toFrame } from './events.js';
 import { shiftOf, shiftTo } from './shifts.js';
 import { legMark, markNumbers } from './marks.js';
 import { DEG, PRO_MOMENTS, QUIET, RACE_CAM, RESULTS, ROUND_FX, SHIFT_COACH, rivalRef } from './tuning.js';
@@ -89,13 +89,14 @@ export function installRaceStep(R) {
   }
   // the race's situation for the coach: the leg's kind, the laylines ahead, the zone, a tack
   function situation(r, v, s) {
-    sit.clock = r.clock; sit.status = v.status; sit.ocs = !!v.ocs || v.status === 'ocs'; sit.leg = v.leg; sit.flying = !!R.S.flying;
+    // The fleet gun can precede the player's pursuit slot by several seconds.
+    sit.clock = r.clock - (R.S.slots?.me ?? 0); sit.status = v.status; sit.ocs = !!v.ocs || v.status === 'ocs'; sit.leg = v.leg; sit.flying = !!R.S.flying;
     const t = v.target, legs = R.course.legs, leg = legs[Math.min(v.leg, legs.length - 1)];
     sit.finishLeg = v.status === 'racing' && v.leg >= legs.length - 1;
     sit.legKind = v.status === 'racing' && leg ? legKind(leg.from, leg.to, windFromAt(leg.to[0], leg.to[1])) : null;
     if (sit.legKind === 'beat' && t?.at) {
       const m = [t.at.x, t.at.z], al = tackAngle(s.trueWind?.speed ?? 5, B.phys.vessel?.polar), lay = laylines(m, windFromAt(m[0], m[1]), al, R.layLen(m, al));
-      sit.lay = laylineAhead(lay, s.x, s.z, s.heading);
+      sit.lay = nextTack(lay, s);
     } else sit.lay = null;
     sit.inZone = v.status === 'racing' && !!t?.at && !t.gate && Math.hypot(s.x - t.at.x, s.z - t.at.z) < ZONE_M;   // a gate has no zone (no wide-rounding tip)
     sit.rounding = t?.rounding ?? 'port';
@@ -127,11 +128,17 @@ export function installRaceStep(R) {
     R.officer.feed(ev, R.S.race.clock);
     for (const h of R.officer.horns(ev)) R.horn?.play(h, B.phys.state);
     for (const e of ev) {
-      R.coach.event(e); R.review.event(e);
+      const ownStart = e.type === 'started' && e.id === 'me';
+      const delayS = ownStart ? e.delayS - (R.S.slots?.me ?? 0) : null;
+      R.coach.event(e);
+      R.review.event(ownStart ? { ...e, delayS } : e);
       if (e.type === 'helperOff') { if (B.ctl) B.ctl.jibFree = false; if (!R.auto && B.driven) B.drive(null); R.coach.note(e.why === 'hands' ? 'You have the helm. The helper is off.' : 'Clean start. You have the helm: sail for the mark.', 5, 'helperOff', e.why === 'hands'); if (e.why === 'hands' && R.aids.helper) R.ui?.helperButton(R.S.race.clock < 0); }
       else if (e.type === 'helperOn') R.ui?.helperButton(false);
       else if (e.type === 'gun') R.ui?.helperButton(false);
-      else if (e.type === 'started' && e.id === 'me') { stats.start = +e.delayS.toFixed(2); if (!R.S.helper) R.coach.note(e.delayS < 3 ? 'A clean start!' : `Started, ${Math.round(e.delayS)} s after the gun.`, 4, 'started'); }
+      else if (ownStart) {
+        stats.start = +e.delayS.toFixed(2);
+        if (!R.S.helper && delayS >= -PURSUIT.earlyS) R.coach.note(delayS < 3 ? 'A clean start!' : `Started ${Math.round(delayS)} s late.`, 4, 'started');
+      }
       else if (e.type === 'finished' && e.id === 'me') R.finishAt = R.S.t;
       else if (e.type === 'rounded' && e.id === 'me') {   // the moment (owner 2026-11-17): the watch's tick, the chime, the new leg lit
         const n = markNumbers(R.course).get(e.mark) ?? '';
