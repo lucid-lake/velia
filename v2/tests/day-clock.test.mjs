@@ -36,7 +36,8 @@ test('Sail starts in the afternoon with the regular base rate and speed', () => 
 
 test('the hour on v2\'s clock equals v1\'s TimeOfDay on Sail\'s v2 schedule (v1\'s, the night at the day\'s rate) at every sim time (two game days)', () => {
   const c = live();
-  const v1 = new TimeOfDay({ hour: c.hour, rate: DEFAULT_TIMERATE, schedule: dayClockSchedule({ base: DEFAULT_TIMERATE, clock: { ...DAY_CLOCK, nightMult: 1 } }) });   // v1's TimeOfDay, v1's table with nightMult 1
+  const schedule = dayClockSchedule({ base: DEFAULT_TIMERATE, clock: { ...DAY_CLOCK, nightMult: 1 } });
+  const v1 = new TimeOfDay({ hour: c.hour, rate: DEFAULT_TIMERATE, schedule });
   let worst = 0, worstRate = 0;
   for (let t = 0; t <= 2 * 3900; t += 7.3) {
     worst = Math.max(worst, Math.abs(c.hourUnwrappedAt(t) - v1.hourAt(t)));

@@ -182,7 +182,7 @@ export function liveChartOn(search = '', hasShell = false) {
 // The day clock (v1's Sail: src/sail/options.js timeSchedule, timeRate; src/core/index.js), clockMode:
 //   'day'     a live page with no ?timerate: v1's day clock (slow golden hours, a quick night) at its base rate,
 //             DEFAULT_TIMERATE game s per sim s (1 game hour per 3 real minutes at the 2 × game speed), from ?hour when given
-//             (v1's timeParams: ?mode=sail&hour=13 starts at 13:00 and runs; owner 2026-11-14, BACKLOG-v2 #36), else 16:30 on a first visit
+//             or 16:30 on a first visit. The opening afternoon eases into this schedule (clock.js).
 //   'rate'    ?timerate= on a live page, or ?clock=flat: a constant rate (v1: an explicit rate has no schedule)
 //   'film'    a headless film's ?filmrate= (constant)
 //   'frozen'  every capture (?headless), ?timerate=0, and a ?filmui=1 film with ?hour (the goldens' live hud frames keep
