@@ -51,6 +51,17 @@ struct HV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let p4 = vec4f(p, 1.0); let n4 = vec4f(n, 0.0);
   let wp = vec3f(dot(r0, p4), dot(r1, p4), dot(r2, p4)); let wn = vec3f(dot(r0, n4), dot(r1, n4), dot(r2, n4));
   var o: HV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = p; o.slot = sl; o.inst = ii;
+  if (sl >= 128u && sl < 160u) {
+    // Project the tangent at this endpoint, then extrude in pixels.
+    // A small footprint gives fractional coverage even with MSAA off.
+    let t = F.viewProj * vec4f(wn, 0.0);
+    let d = (t.xy * o.pos.w - o.pos.xy * t.w) * F.res.xy;
+    let perp = vec2f(-d.y, d.x) / max(length(d), 0.00001);
+    let offset = select(-1.1, 1.1, (sl & 1u) == 1u);
+    o.pos = vec4f(o.pos.xy + perp * offset * 2.0 * o.pos.w / F.res.xy, o.pos.zw);
+    o.lp = vec3f(offset, f32((sl >> 1u) & 3u), f32((sl - 128u) >> 3u));
+    return o;
+  }
   if (sl >= 256u) {
     let rgb = vec3f((vec3u(sl - 256u) >> vec3u(0,7,14)) & vec3u(127)) / 127.0;
     o.lp = rgb * rgb;
@@ -139,7 +150,15 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
     let direct = sunPerp();
     let diffuse = max(dot(sW,n),0.0);
     var radiance = lp * (ambientAt(n) + direct * diffuse) / PI;
-    if (p3.z == ${f(SURFACE.balloon)}) {
+    if (p3.z == ${f(SURFACE.wing)}) {
+      // Backlit ripstop and sailcloth transmit sunlight. The solid
+      // sailplane instead catches the sky in its curved gelcoat.
+      if (p3.x > 0.0) {
+        radiance += lp * direct * (max(-dot(n,sW),0.0) * p3.x / PI);
+      } else {
+        radiance = paint(v.world, n, lp, 0.33, 0.42, 1.0, 1.0);
+      }
+    } else if (p3.z == ${f(SURFACE.balloon)}) {
       if (local.y > 3.55) {
         // 24 sewn gores. Tapes interrupt transmission, tangential folds
         // vary the density, and burner light falls off above the throat.
@@ -331,6 +350,13 @@ fn rotorCover(th: f32, ang: f32, r: f32, chord: f32, S: f32, px: f32) -> f32 {
 @fragment fn fsRotor(v: HV) -> @location(0) vec4f {
   let lp = v.lp; let p3 = HI[v.inst * ${REC}u + 3u];
   let V = normalize(F.cam.xyz - v.world); let s = normalize(F.sun.xyz);
+  if (v.slot >= 128u && v.slot < 160u) {
+    let weight = select(select(0.11, 0.065, lp.z > 1.5), 0.22, lp.z < 0.5);
+    let cover = weight * max(0.0, 1.0 - abs(lp.x));
+    let line = select(vec3f(0.07,0.11,0.16), vec3f(0.47,0.41,0.30), abs(lp.y - 2.0) < 0.5);
+    let lit = line * (ambientAt(vec3f(0,1,0)) + sunPerp() * 0.4) / PI;
+    return finishClear(lit * cover, cover, v.pos.xy, v.world);
+  }
   if (v.slot == ${SLOT.glass}u) {
     // the windows (near): a clear pane over the cabin's inside (drawn before it, opaque), the sky and the sun mirrored by Fresnel, a
     // light tint; only where the paint is open (paneIn)
@@ -442,6 +468,10 @@ export function createHeliRender({ device, reg, frameBGL, frameStruct, sky, shad
     for (let i = 0; i < shown.length; i++) { const r = mesh.runs[shown[i]]; pass.draw(r.count, 1, r.first, i); c.calls++; c.triangles += r.count / 3; stats.calls++; stats.triangles += r.count / 3; }
   }
   function drawRotors(pass, c) {
+    if (traffic.stats.lines) {
+      pass.setPipeline(reg.get('heli-rotor')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
+      traffic.drawLines(pass, c);
+    }
     if (!shown.length || !mesh) return;
     pass.setPipeline(reg.get('heli-rotor')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
     for (let i = 0; i < shown.length; i++) { const r = mesh.discRuns[shown[i]]; pass.draw(r.count, 1, r.first, i); c.calls++; c.triangles += r.count / 3; stats.calls++; stats.triangles += r.count / 3; }

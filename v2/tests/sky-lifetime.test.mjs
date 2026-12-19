@@ -153,3 +153,43 @@ test('Tessie can find a launch away from the sailboat, switching heroes cannot m
   assert.equal(traffic.balloon, departure);
   assert.equal(departure.boat.x, 11942);
 });
+
+test('a close pass draws the detailed model and blended rigging from one flight-owned buffer', async t => {
+  const { buildHangMesh } = await import('../render/gliderMesh.js');
+  const { buildParaMesh } = await import('../render/paraMesh.js');
+  const { buildSailMesh } = await import('../render/sailplaneMesh.js');
+  const device = gpu(t);
+  let packed;
+  device.queue.writeBuffer = (_, offset, data) => { packed = data; };
+  for (const [id, build] of Object.entries({ hang: buildHangMesh, para: buildParaMesh, sailplane: buildSailMesh })) {
+    const mesh = build(readFileSync(new URL('../assets/gliders/' + id + '.glb', import.meta.url)));
+    const { mid, near, proxy, glass, glassMid } = mesh.runs;
+    const low = mid.count + (glassMid?.count ?? 0);
+    const high = near.count + proxy.count + (glass?.count ?? 0);
+    const lines = (mesh.lines?.length ?? 0) / 2 + (mesh.wires?.length ?? 0) / 8 * 6;
+    const peers = [{ index: 0, on: true, pose }];
+    const activity = { flight: { mesh, id, peers } };
+    for (const lite of [false, true]) {
+      const render = createTraffic(device, null, lite);
+      for (const [d, close] of [[102,false],[42,true],[87,true],[101,false]]) {
+        render.update([0,10,d-30], inst(), activity);
+        assert.equal(render.stats.calls, 1);
+        assert.equal(device.live.size, 1);
+        assert.equal(render.stats.bytes, (low + (lite ? 0 : high + lines)) * 28);
+        const draws = [];
+        render.draw({ setVertexBuffer() {}, draw(n, k, first) { draws.push([n, first]); } }, { calls: 0, triangles: 0 });
+        assert.deepEqual(draws, [close && !lite ? [high, low] : [low, 0]], id);
+        draws.length = 0;
+        render.drawLines({ setVertexBuffer() {}, draw(n, k, first) { draws.push([n, first]); } }, { calls: 0, triangles: 0 });
+        assert.deepEqual(draws, close && !lite && lines ? [[lines, low + high]] : [], id);
+      }
+      assert.ok(packed.every(Number.isFinite));
+      for (let i = 6; i < packed.length; i += 7) {
+        if (i < (low + high) * 7) assert.ok(packed[i] >= 256);
+        else assert.ok(packed[i] >= 128 && packed[i] < 160);
+      }
+      render.update(eye, inst(), null);
+      assert.equal(device.live.size, 0);
+    }
+  }
+});

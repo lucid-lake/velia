@@ -446,16 +446,17 @@ export function createGliderPlayer(ctx) {
     // the helicopter's pass, aimed now (under the veil) at her flight as predicted: on to the column, then circling it the eagle's way
     S.lastHeli = ctx.heli?.()?.gliderPass?.({ x: p.x, y: p.y, z: p.z, headingDeg: L.at.heading / DEG, facingDeg: L.site.facingDeg, speedMs: L.at.speedMs,
       column: { x: col.x, z: col.z }, side: PLAY.eagle.side }) ?? null;
-    if (!S.winch) startClub(col);
+    if (!S.winch && !S.run) startClub(col, L.airs?.course);
   }
-  function startClub(cue) {
+  const pilotAir = course => course ? createCourseAir(course, { height, tReal: () => tReal }) : makeAir(peerWind);
+  function startClub(cue, course) {
     const traffic = ctx.skyActivity?.();
-    if (!traffic?.enabled || air !== lakeAir || S.game || S.winch || !fair(S.craft.p)) return;
+    if (!traffic?.enabled || (!course && !fair(S.craft.p))) return;
     const renderer = ctx.render?.();
     if (!renderer?.meshFor) return;
     club = companions({
       player: S.craft, polar, cue, side: PLAY.eagle.side, seed: ctx.seed ?? 1,
-      hill: !!S.run, lite: traffic.lite, makeAir: () => makeAir(peerWind),
+      hill: !!S.run, lite: traffic.lite, makeAir: () => pilotAir(course),
       ground: groundY, surface, speed: y => trimMs(polar, y),
     });
     traffic.wings(polar.id, renderer.meshFor(polar.id), club.peers);
@@ -555,7 +556,7 @@ export function createGliderPlayer(ctx) {
   // pilot's medals hold); the flight's site, column and eagle kept (base: the launch of this entry, searched once), the game counting down
   const courseAirs = new Map();   // per course: its wind and its air, made once
   const airsOf = (course) => {
-    if (!courseAirs.has(course.id)) courseAirs.set(course.id, { wind: courseWind(course), air: createCourseAir(course, { height, tReal: () => tReal }) });
+    if (!courseAirs.has(course.id)) courseAirs.set(course.id, { course, wind: courseWind(course), air: createCourseAir(course, { height, tReal: () => tReal }) });
     return courseAirs.get(course.id);
   };
   function beginCourse(course, base = S.launch ?? launch()) {
@@ -574,9 +575,15 @@ export function createGliderPlayer(ctx) {
     hud?.show(course); ctx.gates?.()?.setCourse(S.marks ? course : null, S.game.view.next);
   }
   // the air eased from the one flown into `to` over PLAY.course.easeS (sim/glider/courseAir.js easedAir), then `to` itself
-  function easeTo(to) {
+  function easeTo(to, course) {
     const t0 = tReal, s = PLAY.course.easeS;
-    air = easedAir(air, to, () => smooth(0, s, tReal - t0)); S.ease = { at: t0 + s, to };
+    const blend = () => smooth(0, s, tReal - t0);
+    air = easedAir(air, to, blend); S.ease = { at: t0 + s, to };
+    for (const b of club?.peers ?? []) {
+      b.to = pilotAir(course);
+      b.air = easedAir(b.air, b.to, blend);
+      b.next = 0;
+    }
   }
   // a course begun through its start ring in free flight: flown on from where the craft is, no cut: the game's countdown from the gate
   // the ring joins it at, the lake's air eased into the course's own and the clock turned to its hour within the countdown, so from the
@@ -587,7 +594,8 @@ export function createGliderPlayer(ctx) {
     endCard?.hide(); S.endShown = false;
     for (const t of Object.values(TIPS)) svc()?.get?.('hint')?.drop?.(t.kind);   // a flight tip up or waiting goes: the HUD has the top centre
     S.hourBack = ctx.hour(); ctx.glideHour?.(course.air.hour, PLAY.course.easeS);
-    easeTo(A.air); S.launch = { ...S.launch, airs: A };
+    easeTo(A.air, course); S.launch = { ...S.launch, airs: A };
+    if (!club) startClub(S.launch.eagle, course);
     startGame(course, { next: ring.join, clock: course.joins[polar.id] ?? 0, from: ring });
   }
   // that course over (its card's Next, or the craft flown on past it): free flight again where the craft is, the lake's air and the
@@ -654,6 +662,8 @@ export function createGliderPlayer(ctx) {
     S.down = 0; S.endShown = false; S.acc = 0;
     FM.poseOf(c, prev); FM.poseOf(c, cur); Object.assign(drawn, cur); fillDrawPose();
     lastCam.pos = null;
+    endClub();
+    startClub(columnAt(c.p.y) ?? S.launch.eagle, S.course);
   }
   // the course's end card: the result, the medal, the best (saved when this run beat it), Retry (R) and Next
   function courseCard() {
@@ -744,9 +754,16 @@ export function createGliderPlayer(ctx) {
     // the scripted pilot's hands in a course, or to a start ring in free flight: the page test's and the captures'
     const pilot = S.auto && !off ? (S.game ? S.pilot : S.toRing) : null;
     if (pilot) { pilot.control(c, S.game?.view ?? RING_VIEW, autoCtl); ctl.pitch = autoCtl.pitch; ctl.roll = autoCtl.roll; ctl.brake = autoCtl.brake; }
-    if (S.ease && tReal >= S.ease.at) { air = S.ease.to; S.ease = null; }
-    if (club && (!ctx.skyActivity()?.enabled || !fair(c.p) || S.game || land.state !== 'aloft' || club.player !== c)) endClub();
-    if (S.run) { club?.step(Math.min(dt, .05), ctx.heli().fleet); stepRun(dt); return; }
+    if (S.ease && tReal >= S.ease.at) {
+      air = S.ease.to; S.ease = null;
+      for (const b of club?.peers ?? []) if (b.to) { b.air = b.to; b.to = null; }
+    }
+    if (club && (!ctx.skyActivity()?.enabled || (!S.game && !S.ease && !fair(c.p)) || land.state !== 'aloft' || club.player !== c)) endClub();
+    if (S.run) {
+      stepRun(dt);
+      if (club) club.step(Math.min(dt, .05), ctx.heli().fleet, true);
+      return;
+    }
     if (S.winch) { stepWinch(dt); return; }
     const sHeld = ctl.pitch <= -0.5;
     air.frame(c.p, polar);
@@ -845,6 +862,7 @@ export function createGliderPlayer(ctx) {
     if (!R.going && ctl.pitch > RUN.goPitch) R.going = true;
     // the run's line once the veil is up, asked again each second while standing (the row may be busy; once shown it never comes back)
     if (!R.going && (R.tipIn -= dt) <= 0) { R.tipIn = 1; tip({ ...TIPS.run, keys: ctx.ranOnce?.() ? TIPS.run.again : TIPS.run.keys }); }
+    if (R.going && !R.t) startClub(columnAt(c.p.y) ?? S.launch.eagle);
     if (R.going) { R.t += dt; R.phase = (R.phase ?? 0) + dt * 2 * Math.PI * (RUN.strideHz[0] + (RUN.strideHz[1] - RUN.strideHz[0]) * Math.min(1, R.t / HILL.runS)); }
     const q = runAt(R.ramp, R.t, height, R.pose);
     // Transfer weight from the final stride to the wing before the feet clear the deck.
