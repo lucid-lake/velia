@@ -100,7 +100,7 @@ export const GLIDER = {
   at: {
     // the lake's boats' wakes from above (render/farWake.js): recorded and drawn only while the eye is high; dropped as it comes down
     'fill.boats': (g, c, f) => {
-      g.launch?.update(c.B?.t ?? c.clock.t);   // the hill launches' and the airfield's windsocks flown from the wind's clock
+      g.launch?.update(c.B?.t ?? c.clock.t, f.viewProj);   // the hill launches' and the airfield's windsocks flown from the wind's clock
       if (f.eye[1] <= AIR_WATER.eye[0]) { if (g.wakes) { g.wakes.clear(); c.water.farWake.off(); } return; }
       g.wakes ??= createWakeTracks({ depthAt: (x, z) => -c.terrain.field.height(x, z) });
       g.wakes.update(lakeVessels(c.plugins, g.vessels ??= [], c.B?.state), c.clock.t);

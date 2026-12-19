@@ -456,3 +456,14 @@ read the totals; the per-pass split is indicative.
 | `dist-v2/` | no v1 assets | 12 MB: 11.1 MB terrain grids (both sets' heights, the cover grids), 125 kB JS | 77 kB | 216.8 MB |
 | CPU a frame | – | p50 0.1 ms, p95 0.2–0.3 ms (the CDLOD selection included) | p50 0.1 ms | p50 2.0–2.2 ms |
 | GPU memory, terrain | – | ≈ 130 MB desktop (heights 26 MB, normal + albedo maps 104 MB), ≈ 28 MB on the phone set | – | – |
+
+## Removing repeated frame work
+
+- Projecting cockpit controls consumes the latest pose. Rebuild world transforms once after a pose change. Keep the pending model upload until the renderer writes the buffer. A projection must never acknowledge that upload.
+- Read the observed CSS height once during frame preparation. Boat detail and fleet level of detail use CSS pixels even when the backing buffer shrinks. Live feature queries evaluate the requested policy. Profile changes and mount transitions still refresh the published attributes.
+- In the water vertex stage the original grid coordinates supply a single bed sample for damping, shore waves and visibility. A blocked ray stays blocked. The fragment stage keeps its own depth for the shelf, and the underwater path reads wave folds only when whitecaps can contribute.
+- Forest elevation ranges survive camera movement. New source lists and terrain bounds merges invalidate them. Camera culling and distance tests still run every frame. The tree shader checks coverage after all texture gradients are available and before lighting.
+- Wind direction and fill continue to evolve offscreen. A padded box around each swivel covers the full windsock. Only visible socks need new vertex positions. These meshes have no independent shadow pass.
+- Boat ribbons keep side and index buffers until a line length or the number of lines changes. The model upload ends at the last occupied rival slot. Retained slots can leave holes during a fleet transition.
+
+For comparisons use the same build settings, seed, backing size, graphics level and camera. Alternate the order of builds. Record CPU median and p95 separately from GPU work. Use the pass's own time for attribution because GPU intervals can overlap. Check forest streaming, cockpit picking after resizing, night reflections, underwater whitecaps and a turn back toward the launch.

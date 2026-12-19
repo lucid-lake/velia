@@ -36,7 +36,7 @@ export function fillLake(c, f = null) {
   if (raceProps) raceProps.lakeBegin();
   const lakePoses = k.lakePoses; lakePoses.length = 0;
   if (items.length) {
-    const cssH = c.canvas?.clientHeight || c.canvas?.height || 720;
+    const cssH = f?.cssHeight || c.canvas?.clientHeight || c.canvas?.height || 720;
     k.view.eye = eye; k.view.focalPx = 0.5 * cssH / Math.tan(0.5 * (c.fovDeg ?? 50) * Math.PI / 180);
     fleetLod(k.view, pts, c.feature('fleetDetail').tier === 'full' ? LAKE_BANDS.full : LAKE_BANDS.lite, k.lodOut, k.lodSt, f?.dt ?? 1 / 60);   // src/core/features.js fleetDetail: every near boat on a desktop, one on a phone
     const bt = c.B.t, fdt = k.floatT == null ? 0 : bt - k.floatT; k.floatT = bt;

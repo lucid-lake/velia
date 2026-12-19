@@ -165,7 +165,7 @@ export function coverNear(d, L) {
 
 // the tile picker. sources: { trees, shrubs } decoded files (v2/forest/format.js; either may be null) and region (bool:
 // the GPU scatter has run). ground(x0, z0, x1, z1, out) → out = [lo, hi] (m) of the terrain over a box, or lo > hi
-// when no grid holds it. Returns { out (Uint32Array MAX_TILES × 4), count, pick(eye, planes) → count, tested }
+// when no grid holds it. Returns { out (Uint32Array MAX_TILES × 4), count, pick(eye, planes, boundsVersion) → count, tested }
 // offsets: where the shrubs and the region's slots start in the one instance buffer (render/forest.js CAP); region: the rules'
 // box (REGION, or the start level's: forestRegion); yardL: the yard trees' reach (the ground's, where L is air mode's: airReach)
 export function createTilePicker({ L, yardL = L, ground, boxInFrustum, offsets = { shrubs: 0, region: 0 }, region = REGION }) {
@@ -185,16 +185,49 @@ export function createTilePicker({ L, yardL = L, ground, boxInFrustum, offsets =
     return d2box(eye[0], eye[2], x0, z0, x1, z1) > (AIR_CARDS.far + 90) ** 2 && airViewK(dyS, Math.hypot(dx, dz, dyS), TREE_TOP) >= 1;
   }
   function d2box(ex, ez, x0, z0, x1, z1) { const dx = ex < x0 ? x0 - ex : ex > x1 ? ex - x1 : 0, dz = ez < z0 ? z0 - ez : ez > z1 ? ez - z1 : 0; return dx * dx + dz * dz; }
+  // Source grids and cell lists are replaced as a unit. Cache height ranges only,
+  // including empty cells, until the next terrain bounds merge or a new source.
+  function cache() { return { source: null, version: -1, values: new Float64Array(0) }; }
+  const lidar = cache(), scatter = cache(), yard = cache(), fill = cache();
+  function ranges(c, source, n, version) {
+    if (c.source !== source || c.version !== version) {
+      if (c.values.length < 2 * n) c.values = new Float64Array(2 * n);
+      c.values.fill(NaN);
+      c.source = source; c.version = version;
+    }
+    return c.values;
+  }
+  function readGround(a, k, x0, z0, x1, z1) {
+    const i = 2 * k;
+    if (Number.isNaN(a[i])) {
+      ground(x0, z0, x1, z1, gb);
+      a[i] = gb[0]; a[i + 1] = gb[1];
+    } else { gb[0] = a[i]; gb[1] = a[i + 1]; }
+  }
+  function pickCells(cells, cache, ex, ez, planes, version) {
+    if (!cells) { cache.source = null; return; }
+    const a = ranges(cache, cells, cells.length, version);
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      if (d2box(ex, ez, c.x0, c.z0, c.x1, c.z1) > (c.fill ? far2 : yardL.far * yardL.far)) continue;
+      readGround(a, i, c.x0, c.z0, c.x1, c.z1);
+      if (!(gb[0] <= gb[1])) continue;
+      tested++;
+      if (!boxInFrustum(planes, c.x0, gb[0] - 1, c.z0, c.x1, gb[1] + TREE_TOP, c.z1)) continue;
+      push(c.first, c.count, c.fill ? SOURCE.fill : SOURCE.yard);
+    }
+  }
   return {
     out, src,
     get count() { return count; }, get tested() { return tested; }, get overflow() { return overflow; },
-    pick(eye, planes) {
+    pick(eye, planes, boundsVersion = 0) {
       count = 0; tested = 0; overflow = 0;
       far2 = L.far * L.far; shrub2 = L.shrubFar * L.shrubFar;
       const ex = eye[0], ez = eye[2];
       const lid = src.trees ?? src.shrubs;
       if (lid) {
         const { x0, z0, tile, tw, th } = lid, T = src.trees, S = src.shrubs;
+        const heights = ranges(lidar, lid, tw * th, boundsVersion);
         // only the tile rows and columns within `far` of the eye
         const i0 = Math.max(0, Math.floor((ex - L.far - x0) / tile)), i1 = Math.min(tw - 1, Math.floor((ex + L.far - x0) / tile));
         const j0 = Math.max(0, Math.floor((ez - L.far - z0) / tile)), j1 = Math.min(th - 1, Math.floor((ez + L.far - z0) / tile));
@@ -203,7 +236,7 @@ export function createTilePicker({ L, yardL = L, ground, boxInFrustum, offsets =
           if (!nt && !ns) continue;
           const bx0 = x0 + i * tile, bz0 = z0 + j * tile, d2 = d2box(ex, ez, bx0, bz0, bx0 + tile, bz0 + tile);
           if (d2 > far2) continue;
-          ground(bx0, bz0, bx0 + tile, bz0 + tile, gb);
+          readGround(heights, k, bx0, bz0, bx0 + tile, bz0 + tile);
           if (!(gb[0] <= gb[1])) continue;
           tested++;
           if (above(eye, bx0, bz0, bx0 + tile, bz0 + tile, gb[1])) continue;
@@ -214,23 +247,18 @@ export function createTilePicker({ L, yardL = L, ground, boxInFrustum, offsets =
       }
       // the yard trees beside the buildings (render/forest.js setYard) and air mode's fill (scatter.js AIR_FILL): their cells in range
       // and view, as the region's tiles
-      for (const c of [...(src.yard ?? []), ...(src.fill ?? [])]) {
-        if (d2box(ex, ez, c.x0, c.z0, c.x1, c.z1) > (c.fill ? far2 : yardL.far * yardL.far)) continue;
-        ground(c.x0, c.z0, c.x1, c.z1, gb);
-        if (!(gb[0] <= gb[1])) continue;
-        tested++;
-        if (!boxInFrustum(planes, c.x0, gb[0] - 1, c.z0, c.x1, gb[1] + TREE_TOP, c.z1)) continue;
-        push(c.first, c.count, c.fill ? SOURCE.fill : SOURCE.yard);
-      }
+      pickCells(src.yard, yard, ex, ez, planes, boundsVersion);
+      pickCells(src.fill, fill, ex, ez, planes, boundsVersion);
       if (src.region) {
         const R = region, per = R.n * R.n, base = offsets.region;
+        const heights = ranges(scatter, R, R.tw * R.th, boundsVersion);
         const i0 = Math.max(0, Math.floor((ex - L.far - R.x0) / R.tile)), i1 = Math.min(R.tw - 1, Math.floor((ex + L.far - R.x0) / R.tile));
         const j0 = Math.max(0, Math.floor((ez - L.far - R.z0) / R.tile)), j1 = Math.min(R.th - 1, Math.floor((ez + L.far - R.z0) / R.tile));
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
           const bx0 = R.x0 + i * R.tile, bz0 = R.z0 + j * R.tile;
           if (inBox(bx0 + 1, bz0 + 1)) continue;   // the lidar's own tiles
           if (d2box(ex, ez, bx0, bz0, bx0 + R.tile, bz0 + R.tile) > far2) continue;
-          ground(bx0, bz0, bx0 + R.tile, bz0 + R.tile, gb);
+          readGround(heights, j * R.tw + i, bx0, bz0, bx0 + R.tile, bz0 + R.tile);
           if (!(gb[0] <= gb[1]) || gb[1] < 2.5) continue;   // no data, or all lake: no rule tree stands there
           tested++;
           if (above(eye, bx0, bz0, bx0 + R.tile, bz0 + R.tile, gb[1])) continue;

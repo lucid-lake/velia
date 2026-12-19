@@ -59,3 +59,31 @@ test('a phone-sized desktop window, 844×390: the phone lens puts the hub at 98.
   rig.layout({ w: 844, h: 390, phone: true });
   assert.ok(Math.abs(rig.project('hub').y - 0.985 * 390) < 1.5);
 });
+
+test('screen projections share a composed pose while model upload is pending', async () => {
+  const { rig, a } = await load('desktop');
+  rig.layout({ w: 1280, h: 720 });
+  const spin = a.json.roles.wheelSpin, node = rig.nodes[spin], visible = node.visible;
+  let visits = 0;
+  Object.defineProperty(node, 'visible', { get() { visits++; return visible; } });
+  const before = rig.projectNode(spin, [0.2, 0, 0]);
+  rig.project('hub');
+  rig.projectPart('winch.jib.spin', rig.grip('jib'));
+  rig.compose();
+  assert.equal(visits, 1);
+  assert.equal(rig.dirty.nodes, true);
+  rig.wheel(0.5);
+  const turned = rig.projectNode(spin, [0.2, 0, 0]);
+  assert.notDeepEqual(turned, before);
+  assert.equal(visits, 2);
+  assert.equal(rig.dirty.nodes, true);
+  rig.dirty.nodes = false;
+  rig.layout({ w: 844, h: 390, phone: true });
+  assert.notDeepEqual(rig.projectNode(spin, [0.2, 0, 0]), turned);
+  assert.equal(visits, 2);
+  rig.winch('main', { fly: 1 });
+  rig.compose();
+  assert.equal(visits, 3);
+  assert.equal(rig.visible[a.json.roles.winch.main.hd], 0);
+  assert.equal(rig.dirty.nodes, true);
+});

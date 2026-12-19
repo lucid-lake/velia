@@ -421,3 +421,37 @@ test('lensSpray: drops on the Action camera\'s lens on a desktop or a tablet at 
   assert.equal(make('desktop', 2).f.feature('lensSpray').tier, 'off'); assert.equal(make('desktop', 3).f.feature('lensSpray').tier, 'off');
   assert.equal(make('iphoneTurned', 0).f.feature('lensSpray').tier, 'off'); assert.equal(make('ipadTrackpad', 1).f.feature('lensSpray').tier, 'on');
 });
+
+test('unchanged live reads leave unrelated policies alone while profile, mount and override changes still publish', () => {
+  const events = {}, dataset = {};
+  let level = 'full', calls = 0;
+  const profile = { get: () => level, on: (event, fn) => { events[event] = fn; } };
+  const policies = {
+    moving: { fixed: false, tier: (p) => p },
+    other: { fixed: false, tier: (_, c, mounts) => { calls++; return mounts.other ? 'on' : 'off'; } },
+    once: { fixed: true, tier: (p, c) => c.flags.pin || p },
+  };
+  const f = createFeatures({ profile, policies, doc: { documentElement: { dataset } } });
+  assert.equal(f.feature('moving').tier, 'full');
+  assert.equal(dataset.fOther, 'off');
+  const first = calls;
+  for (let i = 0; i < 20; i++) assert.equal(f.feature('moving').tier, 'full');
+  assert.equal(calls, first);
+  f.feature('once');
+  assert.equal(dataset.fOnce, 'full');
+  level = 'lite';
+  events.change();
+  assert.equal(dataset.fMoving, 'lite');
+  assert.equal(dataset.fOnce, 'full');
+  f.mounted('other', true);
+  assert.equal(dataset.fOther, 'on');
+  delete dataset.fOther;
+  events.publish();
+  assert.equal(dataset.fOther, 'on');
+  f.configure({ flags: { pin: 'off' } });
+  assert.equal(f.feature('once').tier, 'off');
+  assert.equal(dataset.fOnce, 'off');
+  level = 'full';
+  assert.equal(f.feature('moving').tier, 'full');
+  assert.equal(dataset.fMoving, 'full');
+});

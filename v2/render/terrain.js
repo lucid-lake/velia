@@ -1713,6 +1713,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   // audit W1: the height grids as they land, for a worker's own copy of the field (sim/windTex.js: the wind texture's terrain)
   const slotData = new Array(nS).fill(null), slotFns = [];
   const bounds = createBounds();
+  let boundsVersion = 0;
   const selector = createSelector(bounds);
   const planes = new Float64Array(20);
 
@@ -1863,7 +1864,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     const t0 = performance.now();
     stats.bytes += msg.bytes; stats.files++; stats.decodeMs += msg.ms;
     if (first) stats.firstBytes += msg.bytes;
-    if (msg.bounds) bounds.merge(msg.bounds);
+    if (msg.bounds) { bounds.merge(msg.bounds); boundsVersion++; }
     const isH = grid.kind === 'h', bpt = isH ? 2 : 1;
     const target = device.createTexture({ label: `terrain-${grid.slot}-${grid.variant}`, size: [grid.w, grid.h], format: isH ? 'r16uint' : 'r8uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | (isH ? GPUTextureUsage.COPY_SRC : 0) });   // ultra M2: a height grid may be copied (the bay's codes for the fragment)
     queue.push({ grid, codes: msg.codes, target, row: 0, bpt });
@@ -1917,6 +1918,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   let probe = null, probeBG = null, probeOut = null, probeRead = null;
   return {
     bgl, hbgl, waterBGL, field, bounds, selector, stats, triangles: 0, look,
+    get boundsVersion() { return boundsVersion; },
     gust,   // the glider's drawn gusts (render/gustDraw.js createGustDraw): the water binds it too, the glider writes it
     heightScale: H,   // audit W1: the codes' offset and step (createHeightField's H)
     onSlot(fn) { slotFns.push(fn); for (const d of slotData) if (d) fn(d); },   // audit W1: every height grid, now and as each lands

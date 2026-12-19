@@ -1010,6 +1010,8 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
     if (top) { b2 = textureSampleBias(tTN, sA, ut, L, ${f(ABOVE.bias)}); b3 = b2; }
     else { b2 = textureSample(tN, sA, u2, L); b3 = textureSample(tN, sA, u3, L); }
   }
+  // All atlas gradients are available. Reject empty coverage before lighting.
+  ${msaa > 1 ? 'smask = smask & covMask(v.pos.xy, aa); if (smask == 0u) { discard; }' : ''}
   // the channels: each frame by its weight and its own alpha (a frame whose texel lies outside its outline says little)
   let wc = v.w * vec4f(a0.a, a1.a, a2.a, a3.a); let ws = max(wc.x + wc.y + wc.z + wc.w, 1e-4);
   let nl0 = (wc.x * a0.xyz + wc.y * a1.xyz + wc.z * a2.xyz + wc.w * a3.xyz) / ws * 2.0 - 1.0;
@@ -1030,7 +1032,6 @@ struct CO { @location(0) c: vec4f${msaa > 1 ? ', @builtin(sample_mask) m: u32' :
   // M5a's clouds: a cloud nearer than this tree along the view ray lies over it (the terrain's rule)
   let toP = v.world - F.cam.xyz; let dist = length(toP);
   if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
-  ${msaa > 1 ? 'smask = smask & covMask(v.pos.xy, aa); if (smask == 0u) { discard; }' : ''}
   return CO(vec4f(out, aa)${msaa > 1 ? ', smask' : ''});
 }`;
 
@@ -1803,7 +1804,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
       const gH = terrain.field?.height(eye[0], eye[2]) ?? 0, agl = eye[1] - gH;
       if ((airK > 0) !== Lv.flying) terrain?.setForest?.(airReach(L, 0, Lv, airK > 0), true);
       frustumPlanes(viewProj, planes);
-      tileCount = stats.mipsDone ? picker.pick(eye, planes) : 0;
+      tileCount = stats.mipsDone ? picker.pick(eye, planes, terrain.boundsVersion) : 0;
       if (tileCount) device.queue.writeBuffer(tilesBuf, 0, picker.out.buffer, 0, tileCount * 16);
       stats.tiles = tileCount; stats.tested = picker.tested;
       for (let i = 0; i < 20; i++) fuData[i] = planes[i];

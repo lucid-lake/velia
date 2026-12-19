@@ -122,3 +122,27 @@ test('the props go to the landmarks once: the static set, and the socks as a liv
   let moved = 0; for (let i = 0; i < a.length; i += 16) moved = Math.max(moved, Math.hypot(sets.socks.V[i] - a[i], sets.socks.V[i + 2] - a[i + 2]));
   assert.ok(moved > 2, `its cloth written again (${moved.toFixed(2)} m)`);
 });
+
+test('offscreen windsocks keep easing and match a continuously drawn set on the first frame back', () => {
+  function make() {
+    let writes = 0, data;
+    const landmarks = { addParts(parts, o) {
+      if (!o.live) return {};
+      data = new Float32Array(parts.reduce((n, p) => n + p.pos.length / 3, 0) * 16);
+      return { write(fn) { writes++; fn(data, 16); } };
+    } };
+    const wind = { sample: (x, z, t) => ({ vx: 3 * Math.cos(t), vz: 5 * Math.sin(t) }) };
+    const props = createLaunchProps({ landmarks, height: heightAt, ramps, wind });
+    return { props, data, writes: () => writes };
+  }
+  const a = make(), b = make();
+  const away = new Float64Array(16);
+  away[0] = away[5] = away[10] = away[15] = 1;
+  away[12] = 1e6;
+  for (let i = 0; i < 12; i++) { a.props.update(i / 4, away); b.props.update(i / 4); }
+  assert.equal(a.writes(), 0);
+  assert.equal(a.props.stats.samples, b.props.stats.samples);
+  a.props.update(3); b.props.update(3);
+  assert.equal(a.writes(), 1);
+  assert.deepEqual(a.data, b.data);
+});

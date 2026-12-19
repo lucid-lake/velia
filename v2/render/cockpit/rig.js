@@ -47,7 +47,9 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
   const matState = json.materials.map((m) => ({ emissive: m.emissiveIntensity ?? 1, emissiveColor: m.emissive ? [...m.emissive] : [0, 0, 0], colorScale: 1, map: m.map, emissiveMap: m.emissiveMap, run: 0 }));
   if (R.amberFaint != null) matState[R.amberFaint].emissive *= CUE_GLOW;   // faint before the first setNight too
   const dirty = { nodes: true, mats: true, cover: false };
-  const mark = () => { dirty.nodes = true; };
+  // Projections need current world matrices, but only the GPU upload clears dirty.nodes.
+  let poseDirty = true;
+  const mark = () => { poseDirty = true; dirty.nodes = true; };
   const setVis = (i, v) => { if (i == null) return false; if (nodes[i].visible === v) return false; nodes[i].visible = v; mark(); return true; };
   const setMat = (node, mat) => { const mi = meshOfNode.get(node); if (mi == null || matOf[mi] === mat) return false; matOf[mi] = mat; dirty.mats = true; return true; };
 
@@ -216,12 +218,11 @@ export function createCockpitRig(json, { coverFrames = null } = {}) {
 
   // ---- composing and projecting ----
   function compose() {
-    if (!dirty.nodes && !composedOnce) return;
+    if (!poseDirty) return;
     composeNodes(nodes, world, work);
     for (let i = 0; i < nodes.length; i++) { const p = nodes[i].parent; visible[i] = nodes[i].visible && (p < 0 || visible[p]) ? 1 : 0; }
-    composedOnce = false;
+    poseDirty = false;
   }
-  let composedOnce = true;
   const toScreen = (x, y, z) => {
     const cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12], cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13], cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
     return { x: (cx / cw + 1) / 2 * W, y: (1 - cy / cw) / 2 * Hh };
