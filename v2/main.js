@@ -1611,7 +1611,7 @@ async function boot() {
     F.cssHeight = sizer.cssHeight || h;
     F.eye = eye; F.focal = 0.5 * h / Math.tan(0.5 * fovDeg * DEG); F.dt = lastDt; F.race = !!regatta?.on; F.sun = sunNow;
     raceProps?.fillCraft(eye, F.focal); plugins.run('fill.boats', F);   // the lake's boats on the rival slots (no race on), then the glass boat's records (nothing in a race but Glass Boat Chase)
-    if (boatR) boatR.update(B.pose, { gustPunch: gust?.on && !filmOn && !cruise?.on ? gustNow?.punch ?? 0 : 0, t: clock.t, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), sun: [sunNow.x, sunNow.y, sunNow.z], debug: flags.boatdebug, eye, instant: P.headless, vhf: m4.captain?.lcd ?? null, pxScale: h / F.cssHeight, viewH: F.cssHeight, kd: B.kdFx.state.mix > 0 && kdLook ? B.kdFx.state : null });   // K2: the knockdown's look (null upright)   // #35: the VHF set's LCD (ui/captain.js)
+    if (boatR) boatR.update(B.pose, { gustPunch: gust?.on && !filmOn && !cruise?.on ? gustNow?.punch ?? 0 : 0, t: clock.t, focalPx: F.focal, sun: [sunNow.x, sunNow.y, sunNow.z], debug: flags.boatdebug, eye, instant: P.headless, vhf: m4.captain?.lcd ?? null, pxScale: h / F.cssHeight, viewH: F.cssHeight, kd: B.kdFx.state.mix > 0 && kdLook ? B.kdFx.state : null });   // K2: the knockdown's look (null upright)   // #35: the VHF set's LCD (ui/captain.js)
     terrain.select(eye, viewProj);          // the CDLOD node quadrants for this camera (one writeBuffer of their records)
     shore?.update({ eye, viewProj, wind: seaAt.wind });   // #56 M3: on only with a shore tile in view; the frame's waves, the spray's near tiles
     forest?.update(eye, viewProj, F.focal, { dt: lastDt, snap: P.headless, sun: sunNow, fwd, air: player.as === 'glider' });
@@ -1636,10 +1636,9 @@ async function boot() {
     if (nightOn && aidsNear) litN += markLights(raceLit, litN * 8, aids, { t: clock.t, sunElevDeg: sunNow.elevDeg, heightAt: aidWat, pose: (i) => aidPoses[i] });   // channel markers: the lamps flashing in their patterns (0 by day)
     litN = plugins.reduce('night.lights', litN, raceLit, { on: nightOn && raceLitOn, sunElevDeg: sunNow.elevDeg, heightAt: aidWat, mastHead: MAST_HEAD });   // boats at anchor: the riding light; the glass boat's nav lights (0 by day)
     night.setRace(raceLit, litN);
-    night.update({ hour: clock.hour, levels: lv, t: clock.t, pose: B ? B.pose : null, eye, dims: B ? DEFAULT_DIMS.HULL : null, mastHead: B ? MAST_HEAD : null, sunElevDeg: sunNow.elevDeg, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG) });
+    night.update({ hour: clock.hour, levels: lv, t: clock.t, pose: B ? B.pose : null, eye, dims: B ? DEFAULT_DIMS.HULL : null, mastHead: B ? MAST_HEAD : null, sunElevDeg: sunNow.elevDeg, focalPx: F.focal });
     m4.fill({ w, h, sun: sunNow, heading: B?.pose.heading ?? 0, exposure: expNow() });   // M4: the cockpit's camera and light
-    const raceOn = !!regatta?.on;   // Regatta: the cut systems' CPU stops too
-    F.eye = eye; F.focal = 0.5 * h / Math.tan(0.5 * fovDeg * DEG); F.dt = lastDt; F.race = raceOn;
+    const raceOn = F.race;   // Regatta: the cut systems' CPU stops too
     plugins.run('fill.living', F);   // kayaks: the palettes and the instance records; Tessie: the spine and her water's sources
     plugins.run('fill.birds', F);   // #24: the dive director on a live page; the splash's droplets   // birds: the flock on real time (v1's scene time, never Sail's 2 ×), its records up, its calls; in the storm's rain they go to shelter (L1)
     plugins.run('sim.show', raceOn, () => ({ simT: clock.t - P.t0, hour: clock.hour, dt: lastDt, eye, fwd, h, fovDeg, sunElevDeg: sunNow.elevDeg, exposure: expNow(), rate: clock.rate, speed: modes.speed(), cuts: clock.cuts, gliding: clock.gliding, loading: !P.headless && !viewOpened }));   // the fireworks; a race cuts the show but its salute (v2's night exposure; the live show clock's pace, cuts and glides)
@@ -1657,7 +1656,7 @@ async function boot() {
       navTgNow = tg;
       navSailTg = sailing && tg ? { x: tg.x, z: tg.z, key: tg.key, name: (own === chartTg ? chartTg?.name : null) ?? null } : null;   // the pilot head's AUTO target (ui/autopilot.js)
       const snap = beacon.sim.update(tg, B ? B.state : { x: eye[0], z: eye[2] }, lastDt), wy = snap.visible ? water.heightAt(snap.x, snap.z) : 0;
-      beaconFx.frame({ snap, y: Number.isFinite(wy) ? wy : 0, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), pxScale: h / Math.max(1, F.cssHeight), t: clock.t, nightK: lv.k, haze: storm.weather.on > 0.5 ? Math.max(storm.weather.rain ?? 0, storm.weather.haze ?? 0) : 0 });
+      beaconFx.frame({ snap, y: Number.isFinite(wy) ? wy : 0, focalPx: F.focal, pxScale: h / Math.max(1, F.cssHeight), t: clock.t, nightK: lv.k, haze: storm.weather.on > 0.5 ? Math.max(storm.weather.rain ?? 0, storm.weather.haze ?? 0) : 0 });
       if (snap.phase === 'done' && snap.kind === 'sail') beacon.mark?.clear();   // Sail's mark reached: gone (a new double-tap sets the next)
     }
     U.begin();

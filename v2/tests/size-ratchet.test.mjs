@@ -12,10 +12,10 @@ import { fileURLToPath } from 'node:url';
 const LONG = 300;
 const CHART_LIMIT = 160;
 const CEILING = {
-  'main.js': { lines: 2236, long: 67, bytes: 263913 },
+  'main.js': { lines: 2236, long: 67, bytes: 263737 },
   'living/tessiePlayer.js': { lines: 1459, long: 24 },
   'ui/chart/liveChart.js': { lines: 1313, long: 7, bytes: 113000 },
-  'render/boat.js': { lines: 1408, long: 21 },
+  'render/boat.js': { lines: 1406, long: 21 },
 };
 
 // Lines over CHART_LIMIT in each v2/ui/chart file that had some on the day the limit began. Lower a count when
