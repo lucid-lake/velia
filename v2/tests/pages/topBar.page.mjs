@@ -116,6 +116,16 @@ const sheetRead = (page) => page.evaluate(() => {
 const click = async (page, sel) => { await wake(page); await page.locator(`.lk-view:not(.off) ${sel}`).filter({ visible: true }).first().click(); await frames(page, 4); };
 const sheetClick = async (page, sel) => { await page.locator(`.lk-cond:not([hidden]) ${sel}`).first().click(); await frames(page, 4); };
 
+// Compare actual pointer targets, since the bar's invisible hit extensions don't affect layout boxes.
+const weatherHits = (page) => page.evaluate(() => {
+  const buttons = document.querySelectorAll('.lk-cond:not([hidden]) button[data-w]');
+  return buttons.length > 0 && [...buttons].every((button) => {
+    const r = button.getBoundingClientRect();
+    return [r.left + 3, r.left + r.width / 2, r.right - 3].every((x) =>
+      document.elementFromPoint(x, r.top + r.height / 2)?.closest('button') === button);
+  });
+});
+
 try {
   // ---------------- Sail, the default bar ----------------
   {
@@ -351,6 +361,20 @@ try {
     const onPhone = phone && !tablet;
     check(onPhone ? !fwPick.btn && !/fireworks/i.test(fwPick.text) && fwPick.hours === 'Dawn|Midday|Golden|Night' : fwPick.btn,
       `${at}: ${onPhone ? 'a phone has no Fireworks pick and no ✳ on the Conditions sheet, the four cuts stay' : 'desktop and a tablet keep the ✳ Fireworks pick'} (${fwPick.hours})`);
+    if (tablet) check(await weatherHits(page), `${at}: weather targets at centre and edges on touch`);
+    if (mode === 'sail' && w === 1280 && h === 720) {
+      check(await weatherHits(page), `${at}: weather targets at centre and edges`);
+      for (const [width, height] of [[1440, 900], [960, 540]]) {
+        await page.setViewportSize({ width, height }); await frames(page, 4);
+        check(await weatherHits(page), `${width}×${height}: weather targets at centre and edges`);
+      }
+      const song = await page.evaluate(() => window.__velia.music?.player?.songId);
+      await sheetClick(page, '[data-w="storm"]');
+      check(await page.evaluate(() => window.__velia.weatherMenu.current() === 'storm'), '960×540: Storm starts from its centre');
+      check(await page.evaluate(() => window.__velia.music?.player?.songId) === song, 'Storm leaves the song alone');
+      await sheetClick(page, '[data-w="clear"]');
+      check(await page.evaluate(() => window.__velia.weatherMenu.current() === 'clear'), '960×540: Clear restores the sky');
+    }
     check(errors.length === 0, `${at}: no page errors (${errors.join(' | ')})`);
     await page.close();
   }
