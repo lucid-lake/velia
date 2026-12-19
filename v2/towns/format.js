@@ -4,7 +4,7 @@
 // share it.
 //
 // mask.vtm (the ground's paint and the forest's keep-out; the GPU reads the inflated bytes as one storage buffer):
-//   words 0–3   'VTM1', u32 rasters (≤ 4), u32 bytes (the whole file), 0
+//   words 0–3   'VTM1', u32 rasters (≤ 4), u32 bytes (the whole file), coverage word offset (0 unless joined)
 //   per raster  16 words at 4 + 16 r: f32 x0, f32 z0 (the corner, world m), f32 cell (m), u32 w, u32 h, u32 ch (bytes a
 //               texel), u32 levels (≤ 8), u32 kind (RASTER), then u32 × 8: each level's byte offset in the file
 //   then        the levels' bytes: level l is ⌈w / 2^l⌉ × ⌈h / 2^l⌉ texels of ch bytes, row-major from the corner, each a
@@ -26,6 +26,7 @@
 //   Instances run mesh by mesh, each mesh's sorted by its 1 km chunk (the loader's culling cells).
 // Deterministic: v1's layouts hash indices only; the same inputs give the same bytes (the test demands the shipped ones).
 
+import { COVER_WORDS, markCoverage } from './coverage.js';
 import { inClearing } from './clearings.js';
 
 export const MASK_MAGIC = 'VTM1', SHORE_MAGIC = 'VSH1';
@@ -312,7 +313,8 @@ export function joinMasks(a, b) {
   const A = decodeMask(a), B = decodeMask(b), n = A.rasters.length + B.rasters.length;
   if (n > 4) throw new Error('towns mask: at most 4 rasters');
   const head = 16 + 64 * n, aData = A.size - (16 + 64 * A.rasters.length), bData = B.size - (16 + 64 * B.rasters.length);
-  const out = new Uint8Array(head + aData + bData), dv = new DataView(out.buffer);
+  const tail = head + aData + bData;
+  const out = new Uint8Array(tail + COVER_WORDS * 4), dv = new DataView(out.buffer);
   out.set(a.subarray(16 + 64 * A.rasters.length, A.size), head);
   out.set(b.subarray(16 + 64 * B.rasters.length, B.size), head + aData);
   for (let i = 0; i < 4; i++) out[i] = MASK_MAGIC.charCodeAt(i);
@@ -324,6 +326,10 @@ export function joinMasks(a, b) {
   });
   put(a, A, 0, head - (16 + 64 * A.rasters.length));
   put(b, B, A.rasters.length, head + aData - (16 + 64 * B.rasters.length));
+  // Reserved word 3 points to the optional coverage bits, in words.
+  dv.setUint32(12, tail / 4, true);
+  const bits = new Uint32Array(out.buffer, tail);
+  for (const r of decodeMask(out).rasters) markCoverage(bits, out, r);
   return out;
 }
 
