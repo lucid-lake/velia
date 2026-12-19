@@ -124,7 +124,7 @@ ${P} .lk-by{display:none!important}
 ${F}{display:flex;align-items:center;justify-content:space-between;gap:0;margin:4px 0 0!important;padding:4px 0 0}   /* spread across the content width like the extras row; --xg (fitArt) is the gap, so each divider sits at its middle */
 ${F} > *{flex:none;display:flex;align-items:center;justify-content:center;position:relative;min-width:0;margin:0;padding:0;background:none}
 ${F} .lk-supl,${F} .lk-sup .lk-cup,${F} .lk-news .t i{display:none!important}
-${F} .lk-sup,${F} .lk-gh,${F} .lk-ver,${F} .lk-news{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:.5em;min-height:40px;padding:0!important;cursor:pointer;white-space:nowrap;font:400 14px/1 var(--lk-ui,var(--lk-font));letter-spacing:.04em;color:var(--navy);opacity:.86;border-radius:4px}
+${F} .lk-sup,${F} .lk-gh,${F} .lk-ver,${F} .lk-news{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:.5em;min-height:40px;padding:0!important;cursor:pointer;white-space:nowrap;font:400 14px/1 var(--lk-ui,var(--lk-font));letter-spacing:.01em;color:var(--navy);opacity:.86;border-radius:4px}
 ${F} .lk-news .t{font:inherit;letter-spacing:inherit}
 ${F} .lk-supc{order:1}
 ${F} .lk-gh{order:2;gap:.45em}
@@ -132,9 +132,9 @@ ${F} .lk-gh .lk-ghm{width:14px;height:14px}
 ${F} .lk-ver{order:3}
 ${F} .lk-news{order:4}
 ${F} .lk-ver{font-size:0}
-${F} .lk-gh::before,${F} .lk-ver::before,${F} .lk-news::before{content:''!important;position:absolute;left:calc(var(--xg,18px) / -2);top:28%;bottom:28%;width:1px;height:auto;margin:0!important;background:rgb(var(--ink3) / .34)}
+${F} .lk-gh::before,${F} .lk-ver::before,${F} .lk-news::before{content:''!important;position:absolute;left:calc(var(--xg,18px) / -2);top:37%;bottom:37%;width:1px;height:auto;margin:0!important;background:rgb(var(--ink3) / .24)}
 ${F} .lk-gh,${F} .lk-ver,${F} .lk-news{position:relative}
-${F} .lk-ver::after{content:attr(data-short)!important;font:400 14px/1 var(--lk-ui,var(--lk-font));letter-spacing:.04em;font-variant-numeric:tabular-nums}
+${F} .lk-ver::after{content:attr(data-short)!important;font:400 14px/1 var(--lk-ui,var(--lk-font));letter-spacing:.01em;font-variant-numeric:tabular-nums}
 ${F} .lk-sup::before{content:'';flex:none;width:6px;height:6px;border-radius:50%;background:var(--brass)}
 ${F} .lk-sup:hover,${F} .lk-gh:hover,${F} .lk-ver:hover,${F} .lk-news:hover,${F} .lk-sup:focus-visible,${F} .lk-gh:focus-visible,${F} .lk-ver:focus-visible,${F} .lk-news:focus-visible{opacity:1;background:none;color:var(--navy);text-decoration:underline;text-underline-offset:.3em;text-decoration-thickness:1px}
 ${F} .lk-sup:focus-visible,${F} .lk-gh:focus-visible,${F} .lk-ver:focus-visible,${F} .lk-news:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
@@ -280,8 +280,6 @@ ${T} .lk-ledger .lr.vs .vb{min-height:44px}
    by paint), so a wrapped caption never meets the next rule and place, time and the go button stay put whichever row is picked; the
    glider's crafts fit the same slot */
 ${P} .lk-plan{--lk-strip0:${STRIP_H}px;--lk-strip:max(var(--lk-strip0),var(--lk-cap-h,0px))}
-/* one row: Sail's sub-modes under it end on the start row's own hairline (no second rule over it) */
-${P} .lk-sheet .lk-plan[data-legend="1"] .lk-row.plan .v.picks{border-bottom:0!important}
 /* two columns (FOLD_AT or more): cartouche beside name in ruled rows, the chosen one's line in the caption under them */
 ${P} .lk-plan[data-legend="2"] .lk-ledger .lr.vs{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,max-content));justify-content:space-between;
   column-gap:10px;row-gap:0;margin-top:6px;padding-bottom:4px}   /* each column as wide as its longest name: Helicopter or Seaplane whole */
@@ -717,7 +715,8 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     for (const [l, n] of lists) {
       // Remove whole rows so a short window never opens mid-name or mid-caption.
       const row = l.firstElementChild?.offsetHeight || 42, floor = row * n;
-      const cut = over > 0 ? Math.min(Math.ceil(over / row) * row, Math.max(0, l.scrollHeight - floor)) : 0, want = cut > 0 ? `${l.scrollHeight - cut}px` : '';
+      const cut = over > 0 ? Math.min(Math.ceil(over / row) * row, Math.max(0, l.scrollHeight - floor)) : 0;
+      const want = cut > 0 ? `${l.scrollHeight - cut}px` : '';
       if (l.style.maxHeight !== want) l.style.maxHeight = want;
       over -= cut;
     }
