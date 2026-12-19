@@ -1239,8 +1239,11 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
       fillRibbons(R, lineBuf); lineCount = lineBuf.length;
       const nv = R.points * 2;
       device.queue.writeBuffer(ribbon.pos, 0, R.position, 0, nv * 3); device.queue.writeBuffer(ribbon.oth, 0, R.other, 0, nv * 3);
-      device.queue.writeBuffer(ribbon.side, 0, R.side, 0, nv); device.queue.writeBuffer(ribbon.diam, 0, R.diam, 0, nv); device.queue.writeBuffer(ribbon.col, 0, R.color, 0, nv * 3);
-      device.queue.writeBuffer(ribbon.idx, 0, R.index, 0, R.indices);
+      device.queue.writeBuffer(ribbon.diam, 0, R.diam, 0, nv); device.queue.writeBuffer(ribbon.col, 0, R.color, 0, nv * 3);
+      if (R.topologyChanged) {
+        device.queue.writeBuffer(ribbon.side, 0, R.side, 0, nv);
+        device.queue.writeBuffer(ribbon.idx, 0, R.index, 0, R.indices);
+      }
       // #20: the telltales, the vane and the flag, from the physics' trim and winds (the drawn sails' grids for the yarns' roots)
       if (detailsShown) {
         const dist = eye ? Math.hypot(eye[0] - pose.x, eye[1] - (pose.heave ?? 0) - 5, eye[2] - pose.z) : 0;   // to the rig's middle
@@ -1249,12 +1252,18 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         jibIdx = details.jibLines * TELL_SEGS * 6;
         const nd = RD.points * 2;
         device.queue.writeBuffer(detailRib.pos, 0, RD.position, 0, nd * 3); device.queue.writeBuffer(detailRib.oth, 0, RD.other, 0, nd * 3);
-        device.queue.writeBuffer(detailRib.side, 0, RD.side, 0, nd); device.queue.writeBuffer(detailRib.diam, 0, RD.diam, 0, nd); device.queue.writeBuffer(detailRib.col, 0, RD.color, 0, nd * 3);
-        device.queue.writeBuffer(detailRib.idx, 0, RD.index, 0, RD.indices);
+        device.queue.writeBuffer(detailRib.diam, 0, RD.diam, 0, nd); device.queue.writeBuffer(detailRib.col, 0, RD.color, 0, nd * 3);
+        if (RD.topologyChanged) {
+          device.queue.writeBuffer(detailRib.side, 0, RD.side, 0, nd);
+          device.queue.writeBuffer(detailRib.idx, 0, RD.index, 0, RD.indices);
+        }
       }
       if (nRivals) updateRivals(t, focalPx);
       playerAt[0] = pose.x; playerAt[1] = pose.z;
-      device.queue.writeBuffer(mbuf, 0, models);
+      // A near boat keeps her slot across frames. A sparse fleet can use a high slot.
+      let end = SLOT.rivals;
+      for (let i = 0; i < nRivals; i++) end = Math.max(end, rivals[live[i]].base + RIVAL_SLOT.n);
+      device.queue.writeBuffer(mbuf, 0, models, 0, end * (STRIDE / 4));
       // the shadow's light box: centred on the boat (its mast's middle), from SHADOW.depth / 2 up-sun
       const cx = pose.x, cy = (pose.heave ?? 0) + 5, cz = pose.z;
       const sd = [sun[0], sun[1], sun[2]], sl = Math.hypot(sd[0], sd[1], sd[2]) || 1; sd[0] /= sl; sd[1] /= sl; sd[2] /= sl;

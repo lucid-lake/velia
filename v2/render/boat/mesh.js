@@ -354,15 +354,20 @@ const boomPointSide = (rad, along, dx, dy) => { const b = boomPoint(rad, along);
 // The vertex shader widens each ribbon to at least one pixel and fades it by its true coverage (v1's lines.js).
 export function ribbonArrays(maxPoints) {
   const n = maxPoints * 2;
-  return { max: maxPoints, position: new Float32Array(n * 3), other: new Float32Array(n * 3), side: new Float32Array(n), diam: new Float32Array(n), color: new Float32Array(n * 3), index: new Uint32Array(maxPoints * 6), points: 0, indices: 0 };
+  return { lengths: [], topologyChanged: true, max: maxPoints, position: new Float32Array(n * 3), other: new Float32Array(n * 3), side: new Float32Array(n), diam: new Float32Array(n), color: new Float32Array(n * 3), index: new Uint32Array(maxPoints * 6), points: 0, indices: 0 };
 }
 // fill from a line set; → the index count to draw
 export function fillRibbons(R, lines) {
   const { position: pos, other: oth, side, diam, color: col, index: idx } = R;
-  let v = 0, ii = 0;
+  // Sides and indices depend only on where each polyline ends. Moving a point
+  // changes neither. Equal total point counts can still have different ends.
+  let v = 0, ii = 0, count = 0;
+  R.topologyChanged = false;
   for (const line of lines) {
     const pts = line.points;
     if (v / 2 + pts.length > R.max) break;
+    if (R.lengths[count] !== pts.length) R.topologyChanged = true;
+    R.lengths[count++] = pts.length;
     for (let i = 0; i < pts.length; i++) {
       const last = i === pts.length - 1, q = last ? pts[i - 1] : pts[i + 1];
       for (const s of [1, -1]) {
@@ -375,6 +380,8 @@ export function fillRibbons(R, lines) {
       if (i < pts.length - 1) { const a = v - 2, b = v - 1, c = v, d = v + 1; idx[ii++] = a; idx[ii++] = b; idx[ii++] = d; idx[ii++] = a; idx[ii++] = d; idx[ii++] = c; }
     }
   }
+  if (R.lengths.length !== count) R.topologyChanged = true;
+  R.lengths.length = count;
   R.points = v / 2; R.indices = ii;
   return ii;
 }

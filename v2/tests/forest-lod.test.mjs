@@ -147,3 +147,34 @@ test('a glider flying draws no shrubs at any height (from above a shrub\'s card 
   }
   assert.ok(seen > 0, 'the same views pick shrub tiles on the boat');
 });
+
+test('cached forest bounds follow terrain merges and new cell lists while the frustum stays live', () => {
+  let reads = 0, loaded = false;
+  const P = createTilePicker({
+    L: FOREST.desktop, region: { x0: 4000, z0: 0, tile: 64, tw: 1, th: 1, n: 2 },
+    ground(x, z, x1, z1, out) {
+      reads++;
+      out[0] = loaded ? 0 : Infinity;
+      out[1] = loaded ? 10 : -Infinity;
+    },
+    boxInFrustum: (edge, x) => x >= edge,
+  });
+  const cell = (x, fill) => ({ x0: x, z0: 0, x1: x + 20, z1: 20, first: 7, count: 4, fill });
+  P.src.trees = { x0: 3800, z0: 0, tile: 64, tw: 1, th: 1, start: [0, 2] };
+  P.src.region = true;
+  P.src.yard = [cell(3900, false)]; P.src.fill = [cell(3950, true)];
+  const pick = (edge, version) => {
+    const n = P.pick([3900, 50, 0], edge, version);
+    return Array.from({ length: n }, (_, i) => P.out[4 * i + 2]);
+  };
+  assert.deepEqual(pick(0, 1), []);
+  assert.deepEqual(pick(0, 1), []);
+  assert.equal(reads, 4);
+  loaded = true;
+  assert.deepEqual(pick(0, 2), [SOURCE.trees, SOURCE.yard, SOURCE.fill, SOURCE.region]);
+  assert.deepEqual(pick(3920, 2), [SOURCE.fill, SOURCE.region]);
+  assert.equal(reads, 8);
+  P.src.fill = [cell(3820, true)];
+  assert.deepEqual(pick(3920, 2), [SOURCE.region]);
+  assert.equal(reads, 9);
+});

@@ -21,6 +21,7 @@
 //   launchModels() → { launch, hang }   the props' pieces and the flown hang glider's levels (readModel's groups; loadCrafts first)
 //   createLaunchProps({ landmarks, height, ramps, wind, models, masts }) → { stats, update(t), flight(k) }   the parts added to the
 //                                    landmarks (masts: fieldSocks()'s unless given), the socks flown each frame from the wind's clock t
+import { boxInFrustum, frustumPlanes } from '../terrain/quadtree.js';
 import { HILL } from '../sim/hillLaunch.js';
 import { POLARS } from '../sim/glider/polars.js';
 import { AIRFIELD, onRunway } from '../sim/glider/airfield.js';
@@ -332,28 +333,43 @@ export function createLaunchProps({ landmarks, height, ramps, wind, models = lau
   }
   const sockSet = landmarks.addParts(live, { key: 'socks', live: true });
   const per = map.length / socks.length;
+  // The cloth does not cast into other views. Enclose its full swing plus slack and flutter.
+  const reach = SOCK.armM + SOCK.L + SOCK.r0 + 0.5;
+  const planes = new Float64Array(20), visible = new Uint8Array(socks.length);
+  const tops = socks.map(({ x, y, z }) => [x, y, z]);
   let last = null;
   return {
     stats,
     // t: the wind's clock (s): each sock's flight eased toward the local wind at its swivel, its cloth written
-    update(t) {
+    update(t, viewProj) {
       const dt = last == null ? 1 : Math.min(1, Math.max(0, t - last)); last = t;
       const e = 1 - Math.exp(-dt / SOCK.tauS);
+      if (viewProj) frustumPlanes(viewProj, planes);
+      let any = false;
+      for (let k = 0; k < socks.length; k++) {
+        const top = socks[k];
+        const fl = flights[k];
+        sockFlight(wind.sample(top.x, top.z, t), target); stats.samples++;
+        if (!fl.has) { Object.assign(fl, target); fl.has = true; } else {
+          const x = fl.fx + (target.fx - fl.fx) * e, z = fl.fz + (target.fz - fl.fz) * e, l = Math.hypot(x, z) || 1;
+          fl.fx = x / l; fl.fz = z / l; fl.fill += (target.fill - fl.fill) * e;
+        }
+        const { x, y, z } = top;
+        visible[k] = !viewProj || boxInFrustum(planes, x - reach, y - reach, z - reach, x + reach, y + reach, z + reach);
+        if (visible[k]) any = true;
+      }
+      // Keep the wind history even behind the camera. Rebuild before the first visible draw.
+      if (!any) return;
       sockSet.write((V, floats) => {
-        socks.forEach((top, k) => {
-          const fl = flights[k];
-          sockFlight(wind.sample(top.x, top.z, t), target); stats.samples++;
-          if (!fl.has) { Object.assign(fl, target); fl.has = true; } else {
-            const x = fl.fx + (target.fx - fl.fx) * e, z = fl.fz + (target.fz - fl.fz) * e, l = Math.hypot(x, z) || 1;
-            fl.fx = x / l; fl.fz = z / l; fl.fill += (target.fill - fl.fill) * e;
-          }
-          sockPose(rest, [top.x, top.y, top.z], fl, t, pose);
+        for (let k = 0; k < socks.length; k++) {
+          if (!visible[k]) continue;
+          sockPose(rest, tops[k], flights[k], t, pose);
           for (let j = 0; j < per; j++) {
             const i = map[k * per + j], o = (k * per + j) * floats;
             V[o] = pose[3 * i]; V[o + 1] = pose[3 * i + 1]; V[o + 2] = pose[3 * i + 2];
             V[o + 3] = pose[3 * nv + 3 * i]; V[o + 4] = pose[3 * nv + 3 * i + 1]; V[o + 5] = pose[3 * nv + 3 * i + 2];
           }
-        });
+        }
       });
     },
     flight: (k) => ({ ...flights[k] }),

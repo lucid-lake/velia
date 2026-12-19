@@ -152,3 +152,24 @@ test('working sheets straighten under load on either tack and sag on release', (
     }
   }
 });
+
+test('ribbon topology follows individual line ends even with the same total vertex count', () => {
+  const R = ribbonArrays(12);
+  const line = n => ({ points: Array.from({ length: n }, (_, i) => [i, 0, 0]), diameterM: .02, color: [1, 0, 0] });
+  const a = line(3), b = line(4);
+  fillRibbons(R, [a, b]);
+  assert.equal(R.topologyChanged, true);
+  const index = R.index.slice(), side = R.side.slice();
+  a.points[1][0] = 10;
+  fillRibbons(R, [a, b]);
+  assert.equal(R.topologyChanged, false);
+  assert.equal(R.position[6], 10);
+  assert.deepEqual(R.index, index);
+  assert.deepEqual(R.side, side);
+  fillRibbons(R, [b, a]);
+  assert.equal(R.topologyChanged, true);
+  assert.notDeepEqual(R.index, index);
+  assert.notDeepEqual(R.side, side);
+  fillRibbons(R, [b]);
+  assert.equal(R.topologyChanged, true);
+});
