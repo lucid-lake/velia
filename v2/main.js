@@ -215,7 +215,8 @@ async function boot() {
   let diagStage = 'starting';   // perf(v2) phone: the panel's loading line
   const loadStage = (step) => { diagStage = step; window.__veliaLoading?.stage?.(stageOf(step)); };   // v1's loading bar and captions (v2/ui/loading.js)
   // --- end front door ---
-  let P = sceneParams(flags);
+  const birthSeed = visitSeed(flags);
+  let P = sceneParams(flags, { returning: pageSettings().get('welcomed'), visit: birthSeed });
   const canvas = document.getElementById('c');
   if (P.headless) document.body.classList.add('headless');   // the dev label hidden in captures (the goldens hold the scene, not the label)
   // --- the phone pass: the diag panel first (it shows a failed start too), then the device, then the quality level ---
@@ -275,7 +276,6 @@ async function boot() {
   const bootId = pendingEnter ? pendingEnter.mode : bootMode(flags, modeOk);   // the reload's mode wins over the URL's ?mode= (the player's press, moments ago)   // the mode the URL opens in (engine/modes.js: ?mode= or an alias; else Sail)
   const cruiseBoot = bootId === CRUISE.id;
   if (cruiseBoot && (flags.hour == null || flags.hour === '')) P = Object.freeze({ ...P, hour: Number.isFinite(pendingEnter?.hour) ? pendingEnter.hour : CRUISE_HOUR });
-  // --- end Cruise ---
   if (pendingPick && !cruiseBoot && !isRace(bootId) && (flags.hour == null || flags.hour === '') && Number.isFinite(pendingPick.hour)) P = Object.freeze({ ...P, hour: pendingPick.hour });   // the card's hour, kept across the start's reload
   const raceBoot = isRace(bootId);   // Regatta: ?mode=regatta opens the page in the race's box at v1's 15:00 unless ?hour names one
   if (raceBoot && (flags.hour == null || flags.hour === '')) P = Object.freeze({ ...P, hour: RACE.hour });
@@ -320,7 +320,7 @@ async function boot() {
   // The show's window: a Sail start with no chosen place (a first visit) takes the show's own start in the bay (showStart below), so it
   // loads the bay's level; a saved pick or ?birth= wins over the show. A page opened in Cruise starts at the player's own pick, else at
   // Cruise's own start in the bay (cruiseBirth below: never a first visit's row, never a slip), so only that pick moves its level
-  const levelBirth0 = resolveStart({ flags, settings: pageSettings(), waters: CURRENT_WATERS, seed: visitSeed(flags) });
+  const levelBirth0 = resolveStart({ flags, settings: pageSettings(), waters: CURRENT_WATERS, seed: birthSeed });
   const levelBerth = !!levelBirth0 && !!listBirthplaces(CURRENT_WATERS).find((r) => r.id === levelBirth0.id)?.berth;
   const showTakes = !cruiseBoot && !raceBoot && flags.birth == null && (!levelBirth0 || levelBirth0.source === 'first') && feature('fireworks').on && showOn(flags, isHighlightDay(CURRENT_WATERS)) && inShowScene(P.hour, flags.fwt != null);
   const levelBirth = cruiseBoot && levelBirth0 && (levelBirth0.source === 'first' || levelBerth) ? null : levelBirth0;
@@ -329,13 +329,14 @@ async function boot() {
   regionP?.catch(() => {});
   // --- the scene's shared state ---
   const sun = createSun();
-  // the day clock (engine/clock.js, engine/flags.js clockParams): v1's Sail schedule on a live page with no ?hour (18:45, slow golden
-  // hours, no quick night in Sail (engine/clock.js sailSchedule): DEFAULT_TIMERATE game s per sim s by day, 1 game hour per 3 real minutes at the 2 × game speed); a constant
-  // rate under ?timerate (or ?clock=flat) and a headless film's ?filmrate; ?hour sets the start (v1); frozen in every capture,
-  // ?timerate=0 and a ?filmui=1 film with ?hour
+  // Pace only a new free outing. A carried time, a capture and a mode with its own clock keep their schedules.
+  const afternoon = P.opening && !cruiseBoot && !raceBoot && !pendingPick && !pendingEnter;
   const clock = createSimClock({ step: 1 / 120, t0: P.t0, hour0: P.hour, timerate: P.timerate, maxSteps: Math.ceil(10 * P.speed),   // the stall cap in real time at v1's game speed
     schedule: P.clockMode === 'day' ? (cruiseBoot ? cruiseSchedule(flags) : sailSchedule())
       : cruiseBoot && P.clockMode === 'rate' && (flags.timerate == null || flags.timerate === '') ? cruiseSchedule(flags) : null });   // Cruise: v1's own day clock (base 20 at 1 ×; ?clock=flat its quick night)
+  if (afternoon && !document.documentElement.classList.contains('lk-nol')) {
+    const depart = clock.holdAfternoon(); addEventListener('lakeshore:entered', depart, { once: true });
+  }
   hook.clock = clock;   // the page's clock for the harness and the tools (its API: engine/clock.js)
   const U = createFrameUniforms();
   const ubuf = device.createBuffer({ label: 'frame-uniforms', size: U.layout.stride * (U.slots + 1), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });   // + 1: play as Tessie's split, the other side's copy of the block (its eye on that side of the surface)
@@ -861,7 +862,6 @@ async function boot() {
   // a first visit (tied up in its slip), else on a reach off the live wind (below, once the field exists); ?start= / ?heading= alone pin today's pose (the
   // goldens, the page tests). Cruise and Regatta keep their own starts (Cruise takes a chosen pick: cruiseBirth below)
   let cruiseBirth = () => null;   // set with the birthplaces' service (below)
-  const birthSeed = visitSeed(flags);
   const birthAt = resolveStart({ flags, settings: pageSettings(), waters: CURRENT_WATERS, seed: birthSeed });
   const birthRow = birthAt ? listBirthplaces(CURRENT_WATERS).find((r) => r.id === birthAt.id) : null;
   const sailBirth = !!birthRow && !cruiseBoot && !raceBoot;

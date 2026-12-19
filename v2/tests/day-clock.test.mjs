@@ -23,10 +23,10 @@ const P = (q) => sceneParams(parseV2Flags(q));
 const live = () => { const p = P(''); return createSimClock({ step: 1 / 120, hour0: p.hour, timerate: p.timerate, schedule: p.clockMode === 'day' ? sailSchedule() : null }); };
 const elev = (h) => { const s = analyticSun(h); return Math.asin(s.y / Math.hypot(s.x, s.y, s.z)) * 180 / Math.PI; };
 
-test('a live page with no ?hour runs v1 Sail\'s day clock: its start hour, its base rate, its schedule', () => {
+test('Sail starts in the afternoon with the regular base rate and speed', () => {
   const p = P(''), v1 = sailCoreOptions(parseFlags(''));
-  assert.equal(p.hour, parseFloat(v1.defaultHour), 'v1 Sail\'s 18:45');
-  assert.equal(p.hour, parseFloat(SAIL_HOUR));
+  assert.equal(p.hour, 16.5);
+  assert.equal(parseFloat(v1.defaultHour), parseFloat(SAIL_HOUR));
   assert.equal(p.clockMode, 'day'); assert.equal(p.timerate, v1.timeRate); assert.equal(p.timerate, DEFAULT_TIMERATE);
   assert.equal(p.speed, GAME_SPEED, 'the 2 x game speed the rate is counted on');
   // ?clock=flat: v1's constant rate, no schedule (v1: clockIsFlat → timeSchedule null)
@@ -36,7 +36,7 @@ test('a live page with no ?hour runs v1 Sail\'s day clock: its start hour, its b
 
 test('the hour on v2\'s clock equals v1\'s TimeOfDay on Sail\'s v2 schedule (v1\'s, the night at the day\'s rate) at every sim time (two game days)', () => {
   const c = live();
-  const v1 = new TimeOfDay({ hour: parseFloat(SAIL_HOUR), rate: DEFAULT_TIMERATE, schedule: dayClockSchedule({ base: DEFAULT_TIMERATE, clock: { ...DAY_CLOCK, nightMult: 1 } }) });   // v1's TimeOfDay, v1's table with nightMult 1
+  const v1 = new TimeOfDay({ hour: c.hour, rate: DEFAULT_TIMERATE, schedule: dayClockSchedule({ base: DEFAULT_TIMERATE, clock: { ...DAY_CLOCK, nightMult: 1 } }) });   // v1's TimeOfDay, v1's table with nightMult 1
   let worst = 0, worstRate = 0;
   for (let t = 0; t <= 2 * 3900; t += 7.3) {
     worst = Math.max(worst, Math.abs(c.hourUnwrappedAt(t) - v1.hourAt(t)));
@@ -123,6 +123,8 @@ test('the time menu on v2\'s clock: v1\'s rows; a pick is a forward cut to its h
   const c = live();
   const dc = createDayClock({ clock: c, speed: 2 });
   assert.deepEqual(dc.menu.rows.map((r) => r.id), TIME_ROWS.map((r) => r.id));
+  assert.equal(dc.menu.current(), null, 'afternoon is between presets');
+  c.setHour(18.75);
   assert.equal(dc.menu.current(), 'golden', '18:45 is golden hour');
   const h0 = c.hourUnwrapped;
   assert.equal(dc.menu.pick('night'), 'time');
@@ -380,4 +382,55 @@ test('the boat\'s radio row (the fireworks evening) shows only where the Firewor
   assert.equal(FEATURE_SETUP.fireworks.shown(flags, () => true), true, 'on: the row');
   assert.equal(FEATURE_SETUP.fireworks.shown(flags, () => false), false, 'off (a phone): no row');
   assert.equal(FEATURE_SETUP.fireworks.shown(parseFlags('fireworks=0'), () => true), false, '?fireworks=0: no row, as before');
+});
+
+test('first and return visits share the afternoon while explicit hours and captures stay pinned', () => {
+  const returns = new Set();
+  for (let visit = 0; visit < 61; visit++) {
+    const f = parseV2Flags('');
+    assert.equal(sceneParams(f, { visit }).hour, 16.5);
+    const p = sceneParams(f, { returning: true, visit });
+    assert.ok(p.hour >= 16 && p.hour <= 17 && p.opening);
+    returns.add(Math.round(p.hour * 60));
+  }
+  assert.equal(returns.size, 61);
+  for (const q of ['?hour=0', '?hour=16.5', '?timerate=0', '?clock=flat', '?filmui=1', '?headless=1', '?testclock=1']) {
+    assert.equal(P(q).opening, false, q);
+  }
+  assert.equal(sceneParams(parseV2Flags('?hour=0'), { returning: true, visit: 45 }).hour, 0);
+});
+
+test('an unhurried card, a first front near 17:15 and a single continuous return to golden light', () => {
+  const c = live(), depart = c.holdAfternoon();
+  for (let i = 0; i < 1200; i++) c.advance(1 / 20);
+  assert.equal(c.hour, 16.5);
+  depart();
+  const at = seconds => c.hourUnwrappedAt(c.t + seconds * GAME_SPEED);
+  assert.ok(Math.abs(at(45) - 17.25) < 0.01);
+  assert.ok(Math.abs(at(95) - 18) < 0.1);
+  assert.ok(Math.abs(at(185) - 18.75) < 0.1);
+  assert.equal(c.cuts, 0);
+  const normal = sailSchedule();
+  for (let t = 200; t < 6000; t += 10) {
+    assert.ok(Math.abs(c.rateAt(c.t + t * 2) - normal(c.hourAt(c.t + t * 2))) < 0.05);
+  }
+  for (let t = 180; t < 210; t += 0.25) {
+    const dh = at(t + 0.25) - at(t);
+    assert.ok(dh > 0 && dh < 0.002);
+  }
+});
+
+test('setting a time on the card or underway retires the opening pace', () => {
+  for (const onCard of [true, false]) {
+    const c = live(), depart = c.holdAfternoon();
+    if (!onCard) depart();
+    c.setHour(17);
+    if (onCard) depart();
+    assert.equal(c.hour, 17);
+    assert.equal(c.rate, DEFAULT_TIMERATE);
+  }
+  const c = live(), depart = c.holdAfternoon();
+  c.setSchedule(() => 20);
+  depart();
+  assert.equal(c.rate, 20, 'another mode already owns the clock');
 });

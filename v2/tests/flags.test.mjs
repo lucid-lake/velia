@@ -27,7 +27,7 @@ test('sceneParams: headless freezes the clock and turns the governor off; hour w
   assert.equal(h.hour, 1.5); assert.equal(h.headless, true); assert.equal(h.timerate, 0); assert.equal(h.gov, false);
   assert.equal(h.camYawDeg, 75); assert.equal(h.timing, true); assert.equal(h.exposure, 6); assert.equal(h.msaa, 4, 'MSAA 4 is the default since M1');
   const live = sceneParams(parseV2Flags('?timerate=10&msaa=1&scale=0.3&w=640&h=360'));
-  assert.equal(live.hour, 18.75, 'v1 Sail\'s start hour when ?hour is absent'); assert.equal(live.timerate, 10); assert.equal(live.clockMode, 'rate', 'an explicit ?timerate is a constant rate'); assert.equal(live.gov, true); assert.equal(live.msaa, 1);
+  assert.equal(live.hour, 16.5, 'first afternoon without an explicit hour'); assert.equal(live.timerate, 10); assert.equal(live.clockMode, 'rate', 'an explicit ?timerate is a constant rate'); assert.equal(live.gov, true); assert.equal(live.msaa, 1);
   assert.equal(live.scale, 0.5, 'the start scale is clamped to 0.5–1'); assert.deepEqual(live.fixed, [640, 360]); assert.equal(live.timing, false);
   assert.equal(sceneParams(parseV2Flags('?msaa=2')).msaa, 4, 'only 1 or 4');
   assert.equal(sceneParams(parseV2Flags('?gov=0')).gov, false);
