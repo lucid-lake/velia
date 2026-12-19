@@ -52,7 +52,9 @@ if (root) {
   const off = document.documentElement.classList.contains('lk-nol');
   shellWords(root);
   const reel = off ? null : installNoReel({ root });   // a first visit and a returning one alike: no staged minute in v2
-  const L = installLoading({ gate: frontGate({ flags: FLAGS, webdriver, resumeAt, now: Date.now() }), home: true, prefetch: false, stageLines: false, reel });
+  const gate = frontGate({ flags: FLAGS, webdriver, resumeAt, now: Date.now() });
+  const L = installLoading({ gate, home: true, prefetch: false, stageLines: false, reel });
+  L.waitsForEntry = gate && !off;
   if (!off) {
     installLoadStills({ root, fireworks: feature('loadStillFireworks').on, automated: webdriver,
       reducedMotion: !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches });

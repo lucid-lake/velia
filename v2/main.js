@@ -334,7 +334,7 @@ async function boot() {
   const clock = createSimClock({ step: 1 / 120, t0: P.t0, hour0: P.hour, timerate: P.timerate, maxSteps: Math.ceil(10 * P.speed),   // the stall cap in real time at v1's game speed
     schedule: P.clockMode === 'day' ? (cruiseBoot ? cruiseSchedule(flags) : sailSchedule())
       : cruiseBoot && P.clockMode === 'rate' && (flags.timerate == null || flags.timerate === '') ? cruiseSchedule(flags) : null });   // Cruise: v1's own day clock (base 20 at 1 ×; ?clock=flat its quick night)
-  if (afternoon && !document.documentElement.classList.contains('lk-nol')) {
+  if (afternoon && window.__veliaLoading?.waitsForEntry) {
     const depart = clock.holdAfternoon(); addEventListener('lakeshore:entered', depart, { once: true });
   }
   hook.clock = clock;   // the page's clock for the harness and the tools (its API: engine/clock.js)

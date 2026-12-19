@@ -27,7 +27,7 @@ const clockNow = (page) => page.evaluate(() => { const V = window.__velia, s = V
 try {
   // A returning player's visit seed pins 16:45. The home card holds that time until launch.
   {
-    const { page, errors } = await open('mode=sail&attract=0&seed=45');
+    const { page, errors } = await open('mode=sail&attract=0&seed=45&gate=1');
     await page.waitForFunction(() => window.__veliaLoading?.state === 'home');
     const card = await clockNow(page);
     check(card.hour === 16.75 && !card.running, 'return visit waits at 16:45');
@@ -42,7 +42,7 @@ try {
   }
   // ---------------- the running clock, the bar, the menu ----------------
   {
-    const { page, errors } = await open('mode=sail&once=0&noload=1&fv=1&hm=0&chatter=0&hud=full', { welcomed: false });
+    const { page, errors } = await open('mode=sail&once=0&gate=0&fv=1&hm=0&chatter=0&hud=full', { welcomed: false });
     let c = await clockNow(page);
     check(c.mode === 'day' && c.running && Math.abs(c.hour - 16.5) < 0.05, `no ?hour: Sail from 16:30 (${JSON.stringify(c)})`);
     check(/16:3\d/.test(c.bar), `the top bar's clock reads it ("${c.bar}")`);
@@ -52,6 +52,7 @@ try {
     const dh = (c.hourUnwrapped - h0) * 3600;
     check(dh > 25 && dh < 120, `the hour runs: ${dh.toFixed(0)} game s in 4 real s (ordinary daylight with the opening card bypassed)`);
     // the bar's Conditions pill opens the sheet; its Time of day holds the four cuts and the strip's fireworks marker; Night cuts forward to 22:30
+    await page.waitForFunction(() => window.__veliaLoading?.state === 'gone');
     await page.mouse.move(600, 400); await page.mouse.move(620, 410);
     await page.click('.lk-view:not(.off) .xt[data-x=cond]'); await frames(page);
     const rows = await page.evaluate(() => [...document.querySelectorAll('.lk-cond:not([hidden]) [data-t]')].map((b) => b.textContent.trim()));
