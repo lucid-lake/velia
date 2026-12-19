@@ -64,7 +64,8 @@ const live = !!await h.maybe(t.until(() => { const g = window.__velia.played.get
 const flying = live && !!await h.maybe(t.until(() => { const G = window.__velia.played.get('glider'), g = G.stats(); if (g.state === 'stand') G.runNow(); return g.active && g.state === 'aloft'; }, null, { what: 'glider: aloft', within: 10, step: 0.25 }), 'glider: aloft');
 check(flying, `glider: the top bar's pick flies it (live ${live}: on the ramp or flying, then the run off its lip)`);
 if (flying) {
-  await t.wait(6000);   // a track behind it
+  // A headwind can delay the first 20 m of ground track beyond six seconds.
+  await t.until(() => window.__velia.played.get('glider').trail().length >= 2, null, { what: 'glider: track behind it', within: 15, step: 0.25 });
   const air = await lc(() => !!document.querySelector('#lk-fly .fd-map')?.hasAttribute('data-air'));
   check(air, 'glider: the flight dials\' map draws its air');
   await openMenu('glider: the menu');

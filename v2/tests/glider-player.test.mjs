@@ -15,10 +15,10 @@ import { airReading, AIRCRAFT, DIAL } from '../ui/aircraftDial.js';
 const DT = 1 / 60, GROUND = 50, sun = createSun();
 // a page's context on flat meadow GROUND m up, a steady wind (vx, vz) m/s, a veil and spies on the eagle and the helicopter
 function make({ height = () => GROUND, course = () => '', vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, film = false, gates = null, services = () => null,
-  render = () => ({ update() {} }), glideHour = () => {} } = {}) {
+  loadSeconds, render = () => ({ update() {} }), glideHour = () => {} } = {}) {
   const spy = { guide: 0, pass: 0, veil: [] };
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
-  const G = createGliderPlayer({ B, height, course, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
+  const G = createGliderPlayer({ B, height, course, loadSeconds, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render, services, reduced: () => false,
     veil: veil ? (op, s) => spy.veil.push([op, s]) : null, dark, headless: !pad, pad: pad ? () => pad : null, roofAt, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
     craft: () => craft, film, gates, birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
@@ -122,10 +122,14 @@ test('the veil lifts on the step after the cut, so the first frame it shows is t
 
 test('the menu\'s entry waits for the pipelines however long they take (a cold first visit); a T swap gives up after PLAY.pendingS', () => {
   for (const [entry, waits] of [['menu', true], ['swap', false]]) {
-    let built = false;
-    const { G } = make({ render: () => (built ? { update() {} } : null) });
+    let built = false, wall = 0;
+    const { G } = make({ loadSeconds: () => wall, render: () => (built ? { update() {} } : null) });
     assert.equal(G.swap(entry).why, 'loading');
-    for (let i = 0; i < Math.round(12 / DT); i++) G.step(DT);   // 12 s of pipelines still building (8 s is PLAY.pendingS)
+    wall = PLAY.pendingS - 1;
+    for (let i = 0; i < Math.round(12 / DT); i++) G.step(DT);
+    assert.ok(G.entering, 'accelerated frames cannot exhaust the wall-time budget');
+    wall = 12;
+    G.step(DT);
     assert.equal(G.entering, waits, `${entry}: ${waits ? 'still waiting' : 'dropped'} after 12 s`);
     built = true;
     for (let i = 0; i < 30; i++) frame(G, {});
