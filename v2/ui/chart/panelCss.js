@@ -20,7 +20,20 @@ ${PANEL_ON} #lk-load[data-pg] .lk-livechart :is(.lkc-ctl,.lkc-hint){visibility:h
 ${P}{--lk-panel:${PANEL_W}}
 ${PANEL_ON} #lk-load{--lk-panel:${PANEL_W}}
 ${P} .lk-card{--cw:var(--lk-panel);--F:calc(var(--lk-panel) / 23.5);left:0;top:0;bottom:0;width:var(--lk-panel);height:auto;min-height:0;display:flex;flex-direction:column;border-radius:0;transform:none;z-index:3;
-  border-right:1px solid rgb(var(--ink3) / .34);box-shadow:6px 0 28px rgb(var(--lk-shade) / .4);animation:lk-panelin .4s cubic-bezier(.2,0,0,1) both}
+  border:0;box-shadow:none;background:var(--ivory);animation:lk-panelin .4s cubic-bezier(.2,0,0,1) both}
+/* Keep the in-play scrim over the 3D world, below the chart and its lettering. */
+${P}[data-state=menu]:has(> .lk-livechart:not([hidden])) .lk-veil{z-index:0}
+/* The canvas already spans the left inset. A single wash on the chart keeps the relief
+   registered as it moves. Leave ordinary paper when there is no map behind the type. */
+${P} .lk-livechart:not([hidden]) ~ .lk-card{background:transparent}
+${P} .lk-livechart::after{content:'';position:absolute;pointer-events:none;inset:0 auto 0 0;width:calc(var(--lk-panel) + 52px);
+  background:
+    radial-gradient(ellipse 100% 37% at 0 18%,#f4efdfab 68%,transparent),
+    radial-gradient(ellipse 100% 42% at 0 92%,#f4efdfb8 70%,transparent),
+    linear-gradient(90deg,#f4efdfdf,#f4efdfc9 46%,#f4efdf9e 64%,#f4efdf45 78%,transparent)}
+${P} .lk-livechart:not([hidden]) ~ .lk-card::after{display:none}
+${P} .lk-card .lk-word{color:#172844}
+${P} .lk-card .lk-hero .hs2{color:#264366;opacity:1}
 @keyframes lk-panelin{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
 ${P}[data-state=menu] .lk-card{animation:none;transform:translateX(-24px);transition:opacity .4s var(--lk-ease),transform .4s cubic-bezier(.2,0,0,1)}
 ${P}[data-state=menu][data-on] .lk-card{transform:none}

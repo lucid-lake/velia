@@ -101,9 +101,12 @@ ${P} .lk-ledger .lr.vs:hover{background:none}
 ${P} .lk-ledger .lr:hover,${P} .lk-ledger .lr[aria-expanded=true]{background:rgb(var(--ink3) / .1)}
 ${P} .lk-ledger .lr:focus-visible{outline:2px solid var(--navy);outline-offset:-2px}
 ${P} .lk-card::before,${P} .lk-card::after{content:'';display:block;position:absolute;z-index:0;pointer-events:none;border:0;opacity:0;background:url(${ART}) no-repeat 0 0 / 100% auto;aspect-ratio:880 / 1180;transition:opacity .8s var(--lk-ease)}
-${P}[data-art] .lk-card::before{opacity:.22}
-${P}[data-art] .lk-card::after{opacity:.66}
-${P} .lk-card::before{inset:auto;left:calc(var(--lk-panel) * -.557);top:calc(var(--lk-panel) * -.37);transform:translateY(-56px);width:calc(var(--lk-panel) * 1.86);-webkit-mask-image:radial-gradient(circle at 81% 20.5%,#000 0 10.5%,rgba(0,0,0,.55) 15%,rgba(0,0,0,.18) 22%,transparent 30%);mask-image:radial-gradient(circle at 81% 20.5%,#000 0 10.5%,rgba(0,0,0,.55) 15%,rgba(0,0,0,.18) 22%,transparent 30%)}
+${P}[data-art] .lk-card::before{opacity:.72}
+${P}[data-art] .lk-card::after{opacity:.66;filter:invert(1);mix-blend-mode:darken}
+/* Centre the engraved compass at the end of the wordmark. Its outer bearings fade into the relief. */
+${P} .lk-card::before{inset:auto;left:31px;top:-20px;width:237px;filter:invert(1);mix-blend-mode:multiply;
+  mask-image:radial-gradient(circle at 81% 20.5%,black 0 31px,rgb(0 0 0 / .45) 39px,transparent 47px)}
+${P}[data-state=menu] .lk-card::before{left:10px}
 ${P} .lk-card::after{inset:auto;left:-3%;bottom:var(--lk-art-b,44px);width:var(--lk-art-w,124%);-webkit-mask-image:radial-gradient(ellipse 46% 26% at 16% 86%,#000 0 50%,transparent 100%);mask-image:radial-gradient(ellipse 46% 26% at 16% 86%,#000 0 50%,transparent 100%)}
 ${P}[data-art-low] .lk-card::after{display:none}
 ${P} .lk-card > .lk-sheet,${P} .lk-card > .lk-links{z-index:1}
@@ -190,9 +193,11 @@ ${P} .lk-ledger .cl .css{display:flex;flex-direction:column;overflow-y:auto;over
 ${P} .lk-ledger .cl .cs{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:22px minmax(0,1fr) auto;
   align-items:center;column-gap:10px;
   flex:none;height:42px;padding:0 6px 0 0;cursor:pointer;border-radius:6px;color:rgb(28 35 64 / .82)}
-${P} .lk-ledger .cl .cs + .cs::before{content:'';position:absolute;left:32px;right:0;top:0;height:1px;background:rgb(28 35 64 / .11)}
+${P} .lk-ledger .cl .cs + .cs::before{content:'';position:absolute;left:32px;right:0;top:0;height:1px;
+  background:linear-gradient(90deg,rgb(28 35 64 / .14) 32%,transparent)}
 ${P} .lk-ledger .cl .cs:hover{color:rgb(28 35 64);background:rgb(var(--ink3) / .1)}
-${P} .lk-ledger .cl .cs[aria-checked=true]{color:rgb(28 35 64);background:rgb(255 251 240 / .82);box-shadow:inset 0 0 0 1px rgb(141 100 37 / .48)}
+${P} .lk-ledger .cl .cs[aria-checked=true]{color:rgb(28 35 64);
+  background:linear-gradient(90deg,rgb(255 251 240 / .96),rgb(255 251 240 / .7) 60%,transparent 96%)}
 ${P} .lk-ledger .cl .cs[aria-checked=true]::before,${P} .lk-ledger .cl .cs[aria-checked=true] + .cs::before{content:none}
 ${P} .lk-ledger .cl .cs:focus-visible{outline:2px solid var(--navy);outline-offset:-2px}
 ${T} .lk-ledger .cl .cs{height:46px}
@@ -202,7 +207,7 @@ ${P} .lk-ledger .cl .cs[aria-checked=true] .md{border:1.5px solid rgb(28 35 64);
 ${P} .lk-ledger .cl .nm{display:flex;flex-direction:column;gap:4px;min-width:0}
 ${P} .lk-ledger .cl .nm b{font:500 15px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ${P} .lk-ledger .cl .nm i{font:italic 400 13px/1.1 var(--lk-font);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.86}
-${P} .lk-ledger .cl .cs[data-off] .nm{opacity:.62}
+${P} .lk-ledger .cl .cs[data-off] .nm{opacity:.83}
 ${P} .lk-ledger .cl .rs{display:flex;align-items:center;gap:7px;font:400 14px/1 var(--lk-ui);font-variant-numeric:tabular-nums;letter-spacing:.01em}
 ${P} .lk-ledger .cl .mw{flex:none;width:11px;height:11px;box-sizing:border-box;border-radius:50%;border:1.5px solid rgb(28 35 64 / .7)}
 ${P} .lk-ledger .cl .mw[data-medal=gold]{background:#E2B24A}
@@ -219,9 +224,11 @@ ${P} .lk-ledger .sl .sts{display:flex;flex-direction:column;overflow-y:auto;over
 ${P} .lk-ledger .sl .st,${P} .lk-ledger .sl .sfx{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:22px minmax(0,1fr);
   align-items:center;column-gap:10px;flex:none;height:42px;padding:0 6px 0 0;border-radius:6px;color:rgb(28 35 64 / .82)}
 ${P} .lk-ledger .sl .st{cursor:pointer}
-${P} .lk-ledger .sl .st + .st::before{content:'';position:absolute;left:32px;right:0;top:0;height:1px;background:rgb(28 35 64 / .11)}
+${P} .lk-ledger .sl .st + .st::before{content:'';position:absolute;left:32px;right:0;top:0;height:1px;
+  background:linear-gradient(90deg,rgb(28 35 64 / .14) 32%,transparent)}
 ${P} .lk-ledger .sl .st:hover{color:rgb(28 35 64);background:rgb(var(--ink3) / .1)}
-${P} .lk-ledger .sl .st[aria-checked=true]{color:rgb(28 35 64);background:rgb(255 251 240 / .82);box-shadow:inset 0 0 0 1px rgb(141 100 37 / .48)}
+${P} .lk-ledger .sl .st[aria-checked=true]{color:rgb(28 35 64);
+  background:linear-gradient(90deg,rgb(255 251 240 / .96),rgb(255 251 240 / .7) 60%,transparent 96%)}
 ${P} .lk-ledger .sl .st[aria-checked=true]::before,${P} .lk-ledger .sl .st[aria-checked=true] + .st::before{content:none}
 ${P} .lk-ledger .sl .st[aria-checked=true] .pn path:first-child{fill:#F7C060}
 ${P} .lk-ledger .sl .st:focus-visible{outline:2px solid var(--navy);outline-offset:-2px}
@@ -231,7 +238,7 @@ ${P} .lk-ledger .sl .nm{display:flex;flex-direction:column;gap:4px;min-width:0}
 ${P} .lk-ledger .sl .nm b{font:500 15px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ${P} .lk-ledger .sl .nm i{font:italic 400 13px/1.1 var(--lk-font);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.86}
 ${P} .lk-ledger .sl .tg{display:inline-block;width:auto;vertical-align:-1px;margin-left:.15em}
-${P} .lk-ledger .lr[data-lr=cond]{order:7}
+${P} .lk-ledger .lr[data-lr=cond]{order:7;text-shadow:0 0 3px var(--ivory),0 0 6px var(--ivory)}
 /* one row: equal columns, a hairline between them (never through a cartouche), each its cartouche over its name */
 ${P} .lk-ledger .lr.vs{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:stretch;gap:0;
   margin-top:22px;padding:0 0 8px;min-height:0;border-top:0;cursor:default}

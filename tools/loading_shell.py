@@ -223,21 +223,18 @@ V2_SAND_CSS = """    /* the menu card in the sunlit chart's colours (the in-game
        (#E4DAC6), navy ink (#1C2340), the binnacle amber (#F7C060) for what is primary or chosen. The card's own inks are variables, so
        they are reset on the card: the text, its lines, the panel, the ink on a filled button; the brand cream and amber are reset inside
        the card too (the panel's own rules draw in them). One rule for its controls: primary (the go button, the phone's SAIL) an amber
-       fill with navy ink; a chosen part one small amber mark (the panel's own rules: ui/chart/panelPlan.js); secondary the paper and navy ink. A navy hairline and soft shadow where the
-       paper meets the map; the art inked navy, faint */
+       fill with navy ink; a chosen part one small amber mark (the panel's own rules: ui/chart/panelPlan.js); secondary the paper and navy ink. The chart supplies the paper beneath the panel. */
     html:root #lk-load .lk-card{--navy:#1c2340;--navy2:#2c3a6a;--paper:#e4dac6;--ink3:28 35 64;--pan:228 218 198;--tint:204 194 176;--onink:#efe6d2;--sail:#fffaf0;--brass:#7f5a14;
       --lk-cream:28 35 64;--lk-amber:247 192 96;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);--lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);
       --lk-glass:rgb(228 218 198 / .9);--lk-glass-dense:rgb(228 218 198 / .96);--lk-glass-edge:rgb(28 35 64 / .3);--lk-shade:60 48 28;background:#e4dac6;color:#1c2340}
-    /* The chart cover. One masthead for both layouts, scoped away from the inner pages. */
-    html:root #lk-load:not([data-pg]) .lk-card{--mast:86px;--gilt:#dec38d;--ivory:#f4eedf;
+    /* The phone has a separate inset map. Its masthead stays on the opaque cover. */
+    html:root #lk-load:not([data-pg]) .lk-card{--ivory:#f4eedf}
+    html:root[data-f-phone-card=on] #lk-load:not([data-pg]) .lk-card{--mast:60px;--gilt:#dec38d;
       background:linear-gradient(115deg,#233750,#101c30) 0 0 / 100% var(--mast) no-repeat,
         linear-gradient(to bottom,var(--gilt) calc(var(--mast) + 1px),transparent calc(var(--mast) + 1px)),
         linear-gradient(110deg,#f4eedf,#e9dfcb)}
-    html:root #lk-load:not([data-pg]) .lk-card .lk-word{color:var(--ivory)}
-    html:root #lk-load:not([data-pg]) .lk-card .lk-hero{color:var(--gilt)}
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card{border-right:1px solid rgb(28 35 64 / .48);box-shadow:4px 0 18px rgb(28 35 64 / .25)}
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card::after{filter:invert(1);mix-blend-mode:darken}
-    html:root[data-f-phone-card=on] #lk-load:not([data-pg]) .lk-card{--mast:60px}
+    html:root[data-f-phone-card=on] #lk-load:not([data-pg]) .lk-card .lk-word{color:var(--ivory)}
+    html:root[data-f-phone-card=on] #lk-load:not([data-pg]) .lk-card .lk-hero{color:var(--gilt)}
     html:root #lk-load:not([data-pg]) .lk-card :is(.lk-pmore,.lk-x){background:#233750;border-color:rgb(244 238 223 / .45);color:var(--ivory)}
     html:root #lk-load:not([data-pg]) .lk-card :is(.lk-pmore,.lk-x):is(:hover,:focus-visible,[aria-expanded=true]){background:#354c67;border-color:var(--gilt);outline-color:var(--ivory)}
     html:root #lk-load:not([data-pg]) .lk-card .lk-go,html:root[data-f-phone-card=on] #lk-load:not([data-pg]) .lk-card .lk-pick[data-mode=sail]{box-shadow:inset 0 1px rgb(255 255 255 / .45),inset 0 0 0 1px rgb(99 63 9 / .32),0 2px 4px rgb(28 35 64 / .1)}

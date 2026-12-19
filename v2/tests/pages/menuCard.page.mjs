@@ -41,14 +41,20 @@ try {
     const openMenu = async () => { await page.keyboard.press('Escape'); await page.waitForFunction(() => window.__velia.m4.front.home.isOpen, null, { timeout: 5000 }); await page.waitForTimeout(500); };
     const closed = () => page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 5000 }).then(() => true, () => false);
 
-    // A later layout rule used to erase the dark masthead behind the light lettering.
-    const cover = await page.evaluate(() => {
+    // The full-screen chart supplies the desktop paper. The phone keeps its opaque cover and inset map.
+    const cover = () => page.evaluate((phone) => {
       const card = document.querySelector('#lk-load .lk-card'), style = getComputedStyle(card);
-      const title = card.querySelector('.lk-word'), mast = parseFloat(style.getPropertyValue('--mast'));
-      return style.backgroundImage.includes('rgb(16, 28, 48)') && getComputedStyle(title).color === 'rgb(244, 238, 223)'
-        && title.getBoundingClientRect().bottom <= card.getBoundingClientRect().top + mast;
-    });
-    check(cover, `${vn}: the ivory wordmark fits on the navy masthead`);
+      const title = card.querySelector('.lk-word'), ink = getComputedStyle(title).color;
+      if (phone) return style.backgroundImage.includes('rgb(16, 28, 48)') && ink === 'rgb(244, 238, 223)'
+        && title.getBoundingClientRect().bottom <= card.getBoundingClientRect().top + parseFloat(style.getPropertyValue('--mast'));
+      const chart = document.querySelector('#lk-load > .lk-livechart:not([hidden])');
+      if (!chart) return false;
+      const wash = getComputedStyle(chart, '::after');
+      return style.backgroundImage === 'none' && style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.boxShadow === 'none'
+        && ink === 'rgb(23, 40, 68)' && wash.pointerEvents === 'none' && wash.backgroundImage.includes('linear-gradient')
+        && parseFloat(wash.width) > card.offsetWidth;
+    }, touch);
+    check(await cover(), `${vn}: the title contrasts with the home chart`);
     const h = await look();
     check(h.state === 'home' && h.classic === 0 && h.go === !touch && h.lit === (touch ? '' : 'sail') && !h.x, `${vn}: the home card has no classic row, ${touch ? 'no ENTER button, no lit mode' : 'Set sail, Sail selected'}, no × (${JSON.stringify(h)})`);
     if (touch) { await page.tap('#lk-load .lk-pmore'); await page.waitForTimeout(250); }   // the phone card folds the row into its ⋯ menu (v2/ui/phoneCard.js)
@@ -95,6 +101,7 @@ try {
 
     await openMenu();
     const m = await look();
+    check(await cover(), `${vn}: the in-play chart keeps the same cover`);
     check(m.state === 'menu' && m.open && m.classic === 0 && m.go === !touch && m.x && m.xCorner, `${vn}: the Menu card: no classic row, ${touch ? 'no Resume' : 'Resume'}, a × at its top-right (${JSON.stringify(m)})`);
     if (!touch) check(/^resume$/i.test(await page.evaluate(() => document.querySelector('#lk-load .lk-go .pq')?.textContent.trim())), `${vn}: in play the go button reads Resume`);
     if (!touch) {
