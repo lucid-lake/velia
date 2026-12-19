@@ -53,7 +53,7 @@ import { createBoat } from './render/boat.js';
 import { createForest } from './render/forest.js';
 import { createClouds } from './render/clouds.js';
 import { createCloudsNear } from './render/cloudsNear.js';
-import { skyMenu } from './sim/gliderSky.js';   // the Weather menu and the glider sky
+import { createPageSky } from './sim/gliderSky.js';   // the Weather menu and the glider sky
 import { createTerrainShadow } from './render/shadow.js';   // M5c: the terrain's sun shadow
 import { createGround } from './render/ground.js';          // M5c: the ground photo tiles and the detail set
 import { createRocks, BED_REGION } from './render/rocks.js';
@@ -1111,18 +1111,12 @@ async function boot() {
   const lensWater = createLensWater(), lensRec = { amount: 0, gx: 0, gy: 1, wet: 0 }, sprayRig = feature('lensSpray').on ? createSprayLens() : null;   // sprayRig: the Action camera's spray drops (sim/actionCam.js)
   const lensPolicy = feature('lensRain').on && stormOn && flags.lensrain;   // ?lensrain=0: a dry lens (stills);   //: no storm, no rain on the lens (a phone)
   const lensMotion = createLensMotion(), camVel = lensMotion.velocity;
-  storm.begin({ natural: flags.storms === 'natural' });
-  const stormUrl = stormSim ? stormSim.stormFromParams(flags) : null;   // a phone: ?weather=storm is skipped
-  if (stormUrl) storm.start({ s0: stormUrl.s0, rate: stormUrl.rate, ref: stormUrl.ref, t0: clock.t });
-  const deckCover = { value: clouds.deck.coverage };
-  const gliderSky = skyMenu({ storm: stormSim ? storm : null, deck: deckCover, sky: cloudMode !== 'off' && flags.clouds !== false, wave: feature('playGlider').on, start: { flag: flags.weather, card: pendingPick?.weather, explicit: flags.cloudcov != null && Number.isFinite(flags.cloudcov), storm: !!stormUrl } }), wx = gliderSky.menu;   // a phone: no Storm row; V2_WEATHER: Clear is cloudless (sim/clouds.js); start: Clear (startSky); wave: a Wave row where the glider flies
-  if (pendingPick?.weather === 'storm' && wx.rows.some((r) => r.id === 'storm')) wx.pick('storm');   // the card's Storm, kept across the start's reload (the others: startSky)
-  // the storm's place: a Storm picked from the Weather menu builds where she is, in a bay or on the open lake; she is never moved. Its
-  // sea stays real there (fetch-limited: a bay's short fetch gives a small sea; sim/stormSea.js)
-  // the clear night (owner, 2026-11-18: "Maybe at night we don't need clouds?"; sim/night.js nightCover): under Clear and Fair the deck
-  // thins away from the sunset to the sun's -5 deg, the show's sky is clear; a storm, Cloudy and a URL's ?cloudcov keep theirs. coverNow:
-  // the deck drawn this frame (the night-sky line reads it too)
-  const coverExplicit = flags.cloudcov != null && Number.isFinite(flags.cloudcov);
+  const { gliderSky, wx, deckCover, coverExplicit, passing } = createPageSky({
+    stormSim, storm, flags, card: pendingPick?.weather ?? pendingEnter?.weather, coverage: clouds.deck.coverage,
+    sky: cloudMode !== 'off' && flags.clouds !== false, wave: feature('playGlider').on,
+    seed: birthSeed, storage, live: P.clockMode !== 'frozen',
+  });
+  const forecast = (line) => m4.ui?.hint?.flash?.(line, { secs: 5, kind: 'storm.front' });
   let coverNow = deckCover.value;
   const coverAt = () => nightCover({ cover: deckCover.value, sunElevDeg: sunNow.elevDeg, sky: wx.current(), storm: !!storm.running, show: plugins.first('show.t') != null, explicit: coverExplicit });
   lmStart('audio');
@@ -1287,7 +1281,7 @@ async function boot() {
     if (reloading) return; reloading = true;   // once a press
     let wind = null; try { wind = windField.level ?? null; } catch { /* none */ }
     let as = null; try { as = m4.ui?.services?.get?.('vesselPick')?.get?.() ?? null; } catch { /* none */ }   // the panel's activity (Tessie or the glider rides the reload)
-    try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: gliderSky?.saved() ?? null, wind, as })); } catch { /* no session storage: the saved pick alone (the new load's card) */ }
+    try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: gliderSky.carry(), wind, as })); } catch { /* no session storage: the saved pick alone (the new load's card) */ }
     hook.levelReload = pick;
     try { const d = m4.ui?.services?.get?.('liveChart')?.peekDest?.(); if (d) sessionStorage.setItem(DEST_KEY, JSON.stringify(d)); } catch { /* no session storage: the start alone */ }   // the map's pending destination (ui/chart/mapScreen.js reads it)
     // a URL's ?birth= would win over the saved pick on the new load: it goes; site data blocked (the head's store in memory, which
@@ -1319,7 +1313,7 @@ async function boot() {
   hook.birthplaces = birthplaces;
   // the UI's view of the service: at the entrance a far pick is the start the card names and lights (current), though she has not moved
   const farMove = farMoveOf({ waters: CURRENT_WATERS, levelKey, birthplaces, cruiseId: CRUISE.id, blocked: () => !!regatta?.on || (kdGame && kdGame.state !== 'sailing'), mode: () => modes.current, reload: reloadForPick,   // in play: another level's start reloads into it
-    enter: (mode) => { try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode, hour: clock?.hour ?? null })); return true; } catch { return false; } } });   // Cruise's entry for the new load (terrain/region.js farMoveOf)
+    enter: (mode) => { try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode, hour: clock?.hour ?? null, weather: gliderSky.carry() })); return true; } catch { return false; } } });   // Cruise's entry for the new load (terrain/region.js farMoveOf)
   const bpUi = birthplaces ? new Proxy(birthplaces, { get: (t, k) => (k === 'current' ? (farPick ?? t.current)
     : k === 'moveTo' ? (id, opts) => { const st = m4.front?.home?.state, far = st === 'home' || st === 'company' ? null : farMove(id); return far ? Promise.resolve(far) : t.moveTo(id, opts); } : t[k]) }) : null;
   if (birthplaces) {
@@ -1380,7 +1374,7 @@ async function boot() {
   function handOff(id) {
     const st = m4.front?.home?.state;
     if (!farPick || P.headless || isRace(id) || !modeOk(id) || (st !== 'home' && st !== 'company')) return false;
-    if (id === CRUISE.id) { try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode: id, hour: clock?.hour ?? null })); } catch { return false; } }
+    if (id === CRUISE.id) { try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode: id, hour: clock?.hour ?? null, weather: gliderSky.carry() })); } catch { return false; } }
     reloadForPick(farPick, id === CRUISE.id ? null : id);
     return true;
   }
@@ -1388,7 +1382,7 @@ async function boot() {
     const st = m4.front?.home?.state;
     const lvl = P.headless ? null : modeLevel(id);
     if (modeOk(id) && (st === 'home' || st === 'company') && lvl && lvl !== levelKey && !pendingEnter) {   // once a load: never a reload loop; a mode the device does not play never reloads
-      try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode: id, hour: clock?.hour ?? null })); } catch { return t.go(id, opts); }   // no session storage: as before
+      try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode: id, hour: clock?.hour ?? null, weather: isRace(id) ? null : gliderSky.carry() })); } catch { return t.go(id, opts); }   // no session storage: as before
       hook.levelReload = `mode:${id}`; location.reload(); return true;
     }
     return t.go(id, opts);
@@ -2174,6 +2168,12 @@ async function boot() {
     if (MS.dtNext) { MS.dtNext = false; MS.switches.at(-1).dtMs = +dtMs.toFixed(2); }   // #31: the switch frame's interval
     if (stream.active && hook.frames > 2) { stream.frames++; stream.worstFrameMs = Math.max(stream.worstFrameMs, dtMs); }
     const n = clock.advance(dt * modes.speed());   // Regatta: real time (v1)   // v1's game speed: the sim, the wind, the water and the scene clock at 2 × real time (Cruise: 1 ×)
+    if (passing) {
+      const card = cardNow(), free = player.as === 'glider' || cruise?.on || !sea?.berthed;
+      passing(dt, clock.hour, free && !document.hidden && (!card || card === 'gone') && !filmOn && player.as !== 'tessie'
+        && !arrival.playing && !intro.active && !birthCam.active && !birthplaces?.moving && !sailOut?.running,
+        regatta?.on || plug('glider')?.play?.inCourse || plugins.first('show.t') != null, forecast);
+    }
     simFrame(n, dt); sailClock.tick(dt);
     graph.setTag(sweep?.running ? sweep.next(now) : 0);   // perf(v2) phone round 2: the sweep's case and state ride this frame's timestamps
     if (document.documentElement.hasAttribute('data-lake-paused')) return;   // a phone's menu map is opaque over the lake: the lake sleeps under it, the sim runs on (ui/chart/mapScreen.js)
@@ -2225,7 +2225,7 @@ async function boot() {
   // comes back at the same pick (or in the same mode) and hour
   const saveResume = () => saveResumeKeys(sessionStorage, { pickKey: PICK_KEY, enterKey: ENTER_KEY, mode: modes.current,
     whole: modes.current === CRUISE.id || isRace(modes.current), hour: clock?.hour ?? null, pick: birthplaces?.current,
-    weather: () => wx?.current?.() ?? null, wind: () => windField.level ?? null });
+    weather: gliderSky.carry, wind: () => windField.level ?? null });
 
   frames = guardFrames({ frame, schedule: driver.schedule, errors, onFail: (why, kind) => {
     try { audio.gain = 0; music?.setMuted?.(true); } catch { /* no sound */ }   // the page's sound and the music's own elements

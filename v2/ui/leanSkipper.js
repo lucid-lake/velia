@@ -53,7 +53,7 @@ export const LEAN_CLASS = Object.freeze({
   'sea.sailsHint': TIP, 'sea.engineHint': TIP,
   // a knockdown on its way (v2/main.js kdSay, v2/sim/knockdownGame.js: "Overpowered — ease the sails or reef"); once she is over the
   // row is hushed (notes only) until Start again, and the end card is its own UI, not a line
-  'knock.warn': MUST,
+  'knock.warn': MUST, 'storm.front': MUST,
   // the crew flies the gennaker (v2/sim/gennakerCrew.js, owner 2026-11-21): one quiet line as it goes up and as it comes down
   'gk.up': CREW, 'gk.down': CREW,
   'crew.sheets': CREW,   // the player's first W/S or R/F with crew trim on: "You have the sheets." (v2/sim/boat.js take-over)
