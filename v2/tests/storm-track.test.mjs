@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStorm, cellMask, stormFromParams, STORM_TRACK, turnToward } from '../sim/storm.js';
 import { steerFlow, towardOf, WEATHER_WIND } from '../sim/weatherWind.js';
-import { MIST, mistWeight, mistDrift, mistLevel, mistDir, mistFlagOf } from '../sim/mist.js';
+import { MIST, shoreMist, mistWeight, mistDrift, mistLevel, mistDir, mistFlagOf } from '../sim/mist.js';
 import { createFrameUniforms, wgslStruct } from '../engine/uniforms.js';
 import { LEVELS } from '../engine/quality.js';
 import { WATER_DRAW_WGSL } from '../render/water.js';
@@ -158,4 +158,34 @@ test('the spray mist is off by default; ?spray=1 restores the level\'s amount at
   assert.equal(mistLevel({ rung: 0.5, flag: mistFlagOf('1', undefined) }), 1);
   assert.equal(mistLevel({ rung: 1, flag: mistFlagOf('0', '1') }), 0, '?spray wins');
   assert.equal(mistLevel({ rung: 0, flag: mistFlagOf(undefined, '1') }), 1);
+});
+
+test('a dry sailor sees the advancing shaft, local rain takes over, flight keeps its physical ceiling', () => {
+  const { S } = stormAt(200, [0], { s0: 150.27 });
+  const U = createFrameUniforms();
+  const row = (ceiling = 0, flashes = true) => {
+    U.begin();
+    S.fillFrame(U, undefined, 1, flashes, ceiling);
+    const i = U.layout.offsets.track;
+    return [...U.view.slice(i + 2, i + 4)];
+  };
+  const w = S.weather;
+  assert.ok(w.rainCore > 0 && w.under > 0);
+  w.rain = 0;
+  assert.deepEqual(row(), [w.rainCore, w.under]);
+  w.rain = 0.5;
+  assert.deepEqual(row(), [w.rainCore / 2, w.under]);
+  w.rain = 1;
+  assert.deepEqual(row(), [0, w.under]);
+  assert.deepEqual(row(1420, false), [w.rainCore, 1420]);
+  assert.equal(U.view[U.layout.offsets.rain + 1], 0);
+  assert.equal(U.view[U.layout.offsets.bow + 2], 0);
+});
+
+test('the low shore veil is confined to sheltered dawns', () => {
+  assert.equal(shoreMist(6, 3, 2, 0), 1);
+  assert.equal(shoreMist(6, 3, 2, 0.5), 0.5);
+  for (const c of [[6, 3, 10, 0], [19, 3, 2, 0], [6, 3, 2, 1], [5, -6, 2, 0], [8, 16, 2, 0]]) {
+    assert.equal(shoreMist(...c), 0);
+  }
 });

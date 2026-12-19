@@ -244,3 +244,18 @@ test('her live waterline is a desktop\'s and a tablet\'s (src/core/features.js h
   }
   assert.match(GLB_WGSL('', 'opaque'), /heroLap\(v\.world/, 'on by default');
 });
+
+test('rain tightens stainless highlights only on exposed, resolved surfaces', () => {
+  function rough(rain, up, footprint, dry = 0.23) {
+    const w = wgslScope(GLB, 'fn railRoughness(');
+    const env = { rain, up, footprint, dry };
+    w.lets(['wet', 'detail'], env);
+    return w.expr('return ', env);
+  }
+  assert.equal(rough(0, 1, 0.001), 0.23);
+  assert.equal(rough(1, -1, 0.001), 0.23);
+  assert.equal(rough(1, 1, 0.02), 0.23);
+  assert.ok(rough(1, 1, 0.001) < rough(0.5, 1, 0.001));
+  assert.ok(rough(1, 1, 0.001) < rough(1, 0, 0.001));
+  near(rough(1, 1, 0.001, 0.15), 0.12, 1e-6, 'polish limit');
+});

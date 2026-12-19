@@ -13,16 +13,20 @@ for (const lite of [false, true]) {
     });
     assert.equal(visibility(1, 0), 0);
     assert.equal(visibility(0.5, 1), 0.5);
-    const light = (ridgeSun, hullLight) => wgslScope(source, 'let direct = hullLight').lets(
-      ['direct', 'eSky', 'eSun', 's', 'rCam', 'sunPerp'],
+    const light = (ridgeSun, hullLight, sun = 1) => wgslScope(source, 'let direct = hullLight').lets(
+      ['direct', 'transmission', 'eSky', 'eSun', 's', 'rCam', 'openSun', 'sunPerp'],
       { v: { ridgeSun }, hullLight, LIGHT: { sky: { rgb: 3 }, sun: { rgb: 8 } },
         sunDir: { y: 0.26 }, Rg: 1, F: { sky: { x: 10, z: 1 }, storm: { y: 1 } },
-        transAt: () => 1, raySphere: () => -1 });
+        cloudSunAt: () => sun, transAt: () => 1, raySphere: () => -1 });
     for (const [ridge, hull] of [[1, 1], [0, 1], [0.5, 0.25], [1, 0]]) {
       const v = light(ridge, hull);
       assert.equal(v.eSun, 8 * ridge * hull);
       assert.equal(v.sunPerp, 10 * ridge * hull);
       assert.equal(v.eSky, 3);
+      const broken = light(ridge, hull, 0.5);
+      assert.equal(broken.eSun, v.eSun / 2);
+      assert.equal(broken.sunPerp, v.sunPerp / 2);
+      assert.equal(broken.eSky, v.eSky);
     }
   });
   test('the terrain shadow fades at the light box margin, lite=' + lite, () => {

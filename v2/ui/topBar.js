@@ -103,6 +103,9 @@ const CSS = `
 /* the navy paper and cream ink only in game: the home card's plate is also .lk-cond.cc and stays sand */
 .lk-view .lk-cond{--cc-ink:239 230 210;--cc-paper:28 35 64;--cc-state:239 230 210;--cc-on-state:28 35 64;background:rgb(var(--cc-paper));border:1px solid rgb(var(--cc-ink) / .28);box-shadow:0 6px 24px rgb(8 12 28 / .55)}
 .lk-cond[hidden]{display:none}
+/* The chart sizes its own touch targets. The slim bar's absolute hit extension would span the entire
+   sheet on static buttons, letting Next song intercept Storm. The VHF indicator below owns its own dot. */
+.lk-view .lk-cond button::after{content:none;inset:auto;transform:none}
 .lk-cond section{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0;align-content:start}
 /* the sound row: mute, play / pause, next as the chart's round buttons, the volume on a hairline; Cruise's VHF a round button, a pip when on */
 .lk-cond .snd{display:flex;align-items:center;gap:8px}

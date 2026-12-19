@@ -798,6 +798,13 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let Rs0 = reflect(-V, normalize(vec3f(-slC.x * ${MIRROR.damp.toFixed(3)}, 1.0, -slC.y * ${MIRROR.damp.toFixed(3)})));
   let Rs = normalize(vec3f(Rs0.x, max(Rs0.y, 0.015), Rs0.z));
   var skyR = stormSky(mirrorBlur(R, 2.0 * sqrt(sigma2), mix(1.0, 0.6, smoothstep(0.004, 0.03, sigma2)), Rs));
+  // A rough facet sees a broader, dimmer patch of the illuminated base.
+  if (F.rain.y > 0.0 && any(F.skyNoon.zw != vec2f(0.0))) {
+    let lamp = vec3f(F.skyNoon.z, max(600.0, F.track.w), F.skyNoon.w);
+    let delta = R - normalize(lamp - v.world);
+    let spread = 0.045 + 3.0 * sigma2;
+    skyR += vec3f(0.67, 0.78, 1.0) * (min(F.rain.y, 0.55) * 0.11 / (spread * max(F.params.x, 1e-6))) * exp(-dot(delta,delta) / spread);
+  }
   if (gustW > 0.0) { skyR = gustSky(skyR, gustW, skyRadiance(normalize(vec3f(R.x, ${GUST_FX.skyUp}, R.z)))); }   // W1: a patch's facets see the open sky above
   // the lake from above: a lane mirrors a wider cone of the sky, a slick the ray; rough water reads darker, a slick silvery
   ${lite ? '' : 'if (awK > 0.0) { skyR = awSheen(skyR, LIGHT.sky.rgb, awM, awK) * mix(1.0, awTn, awK); }'}
@@ -810,11 +817,15 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // A ridge can hide the sun at the reflecting facet even when the camera
   // is in sunlight. Preserve skylight, moon glitter and the reflected sky.
   let direct = hullLight * v.ridgeSun;
-  let eSky = LIGHT.sky.rgb; let eSun = LIGHT.sun.rgb * direct;
+  // The lake body, spray, foam and glitter see one moving shadow.
+  // Keep glitter attenuation after its soft cap so the peak fades too.
+  let transmission = cloudSunAt(v.world, sunDir);
+  let eSky = LIGHT.sky.rgb; let eSun = LIGHT.sun.rgb * direct * transmission;
   let eSkyB = eSky + vec3f(0.86, 0.92, 1.0) * dot(eSky, vec3f(0.2126, 0.7152, 0.0722)) * ((STORM_BODY_V1 - 1.0) * F.storm.x * F.storm.z);
   let s = sunDir;
   let rCam = Rg + F.sky.z;
-  let sunPerp = direct * F.sky.x * transAt(rCam, s.y) * step(0.0, raySphere(vec3f(0.0, rCam, 0.0), s, Rg) * -1.0) * F.storm.y;   // M5e: the cell's shade on the glint
+  let openSun = direct * F.sky.x * transAt(rCam, s.y) * step(0.0, raySphere(vec3f(0.0, rCam, 0.0), s, Rg) * -1.0) * F.storm.y;   // M5e: the cell's shade on the glint
+  let sunPerp = openSun * transmission;
   // the glint over a lobe never narrower than half the clean sea's for the wind (a glitter path stays broad from the
   // sub-pixel ripples), its light gathered into the sun's facets the pixel holds and each rolled off softly toward 4 × the sky's
   // luminance round the sun (rolled off as a mean, a broad low-sun path sat at the ceiling: one flat white sheet)
@@ -840,7 +851,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     }
   } else { glintL = glintOf(n, V, s, glintSigma2(sigma2, F.wind.x)); }
   // #18: sealed by the deck; W1: a patch's rough facets scatter the glitter
-  var glint = rollOff(sunPerp * glintL, AA_CAP_MUL * dot(skyRadiance(s), LUMA)) * stormGlint(s) * cloudSunAt(v.world, s) * (1.0 - gustW * ${GUST_FX.glint});
+  var glint = rollOff(openSun * glintL, AA_CAP_MUL * dot(skyRadiance(s), LUMA)) * stormGlint(s) * transmission * (1.0 - gustW * ${GUST_FX.glint});
   // the moon's glitter path (look/v2-night-look): the sun's lobe off the moon, each facet cell on its own clock (the glint's
   // glitter, weighted MOON_GLINT.glitter: a broken path of sparkles, not a stripe); only with the moon up at night (a uniform
   // branch: no cost by day); its light the moon's share × MOON_GLINT.k, sealed by the deck and the storm as the sun's

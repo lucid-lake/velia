@@ -365,6 +365,8 @@ The impostor hull card follows the idea in agargaro/octahedral-impostor (MIT), s
 | `v2/render/storm.js` the rain's streak along the drop's motion past the camera | web-ocean-3d, `src/sky/Weather.ts` (the idea: world-anchored drops, the streak laid along the relative motion) | MIT (as above) | the storm's rain streaks |
 | `v2/sim/weatherLook.js` the grade's form (the ASC CDL slope, offset and power on linear light, a saturation about Rec. 709 luma, a cos^4 vignette) | web-ocean-3d, `src/post/ColorGrade.ts` (the form; our own numbers per weather) | MIT (as above) | the look per weather |
 
+[Light Through the Storm by Theo Bod](https://github.com/theo-bod/light-through-the-storm) (revision `d66db69`, studied 2026-12-18) inspired the way lightning illuminates rain, low clouds and reflections on the lake. Velia uses its own implementation. No code or artwork was imported. See the project's [licence terms](https://github.com/theo-bod/light-through-the-storm/blob/d66db69406e1c1e559b6c1a01fa68408dee75713/LICENSE.md).
+
 ## Terrain packing (v2: `v2/terrain/pack.js`, the `.lsz` grids)
 
 | What | Source | Licence | Use |

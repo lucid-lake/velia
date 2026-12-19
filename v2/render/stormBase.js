@@ -13,18 +13,30 @@ fn scudNoise(q: vec2f) -> f32 {
 }
 fn rainBase(c: vec3f, ray: vec3f, fog: vec3f) -> vec3f {
   let base = select(900.0, F.track.w, F.track.w > 0.0);
-  let wet = smoothstep(0.03, 0.43, F.rain.x) * (1.0 - smoothstep(base - 250.0, base, F.cam.y));
-  if (wet <= 0.0 || ray.y <= 0.03) { return c; }
-  let pos = F.cam.xz + ray.xz * ((base - F.cam.y) / sqrt(ray.y * ray.y + 0.012));
+  if (ray.y <= 0.03 || F.cam.y >= base) { return c; }
+  // At a dry eye only shade the part of the ceiling reached by this ray.
+  let hit = F.cam.xz + ray.xz * ((base - F.cam.y) / ray.y);
+  let bank = F.track.z * (1.0 - smoothstep(0.48, 1.15, distance(hit, F.cell.xy) / max(F.cell.z, 1.0)));
+  let wet = max(smoothstep(0.03, 0.43, F.rain.x), bank) * (1.0 - smoothstep(base - 250.0, base, F.cam.y));
+  if (wet <= 0.0) { return c; }
+  // Resolve the distant lip on the same world plane as the shaft. Cap
+  // the projected distance near the horizon so high octaves cannot crawl.
+  let pos = F.cam.xz + ray.xz * min((base - F.cam.y) / ray.y, 12000.0);
   let q = (pos - F.track.xy * F.bow.w * 7.0) * 0.0014;
   let n = scudNoise(q);
-  let f = 0.5*n + 0.29*scudNoise(q*2.31 + n) + 0.15*scudNoise(q*5.7 + n) + 0.06*scudNoise(q*13.7);
-  let w = wet * smoothstep(0.055, 0.215, ray.y + (f - 0.5) * 0.21);
-  var under = fog * (0.08 + 0.52 * f * f);
+  let billow = scudNoise(q * 2.31 + n);
+  let folds = scudNoise(q * 5.7 + billow);
+  let detail = scudNoise(q * 13.7 + folds);
+  let f = 0.42*n + 0.27*billow + 0.2*folds + 0.11*detail;
+  let lip = ray.y + (f - 0.5) * 0.17;
+  let w = wet * smoothstep(0.032, 0.148, lip);
+  var under = fog * (0.065 + 0.68 * f * f);
   if (F.rain.y > 0.0 && any(F.skyNoon.zw != vec2f(0.0))) {
     let strikeDir = vec3f(F.skyNoon.z, base * 0.88, F.skyNoon.w) - F.cam.xyz;
     let delta = (ray - normalize(strikeDir)) * 4.6;
-    under += vec3f(0.68, 0.78, 1.0) * min(F.rain.y, 0.55) * 1.8 / max(F.params.x, 1e-6) * exp(-dot(delta,delta)) * (0.25 + f);
+    let halo = exp(-dot(delta, delta));
+    let scatter = halo * (1.2 + 2.8 * halo * halo) * (0.25 + f);
+    under += vec3f(0.65, 0.74, 1.0) * min(F.rain.y, 0.55) * scatter / max(F.params.x, 1e-6);
   }
   return mix(c, under, 0.985 * w);
 }`;

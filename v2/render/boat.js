@@ -418,7 +418,7 @@ fn solidCol(v: V) -> vec3f {
   }
   let s = normalize(F.sun.xyz);
   let nl = max(dot(n, s), 0.0);
-  let crest = crestLit(v.world, s);
+  let crest = crestLit(v.world, s) * cloudSunAt(v.world, s);
   rimGlow = mix(0.20, 1.0, crest);
   let eSun = sunPerp() * crest * shadowAt(v.world, nl);
   let eSky = ambientAt(n) * skyK;
@@ -594,7 +594,7 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   let s = normalize(F.sun.xyz);
   let nl = max(dot(n, s), 0.0);
   let sh = shadowAt(v.world, nl);
-  let crest = crestLit(v.world, s);
+  let crest = crestLit(v.world, s) * cloudSunAt(v.world, s);
   rimGlow = mix(0.20, 1.0, crest);
   let eSun = sunPerp() * crest;
   // Use the camera-facing cloth normal for transmission.

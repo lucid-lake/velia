@@ -115,7 +115,10 @@ ${mode === 'bow' ? `  // the depth is read only for the bow (its distance mask a
   }
 ` : ''}  // the storm's grade (its steel, vignette, the clearing's warmth) is the weather look's (render/weatherLook.js: the storm, rain and
   // clearing rows, after the exposure); here only the flash: the whole scene lit blue-white, its lift held at the day's level
-  return c * (vec3f(0.85, 0.92, 1.12) * (F.rain.y * 3.0) + 1.0) + vec3f(0.6, 0.68, 0.9) * (F.bow.z * ${FLASH_ADD});
+  // Sheet lightning still fills the whole sky. A resolved channel spends
+  // most of that energy in the rain and cloud instead of bleaching the view.
+  let fill = select(1.0, 0.32, any(F.skyNoon.zw != vec2f(0.0)));
+  return c * (vec3f(0.85, 0.92, 1.12) * (F.rain.y * 3.0 * fill) + 1.0) + vec3f(0.6, 0.68, 0.9) * (F.bow.z * ${FLASH_ADD} * fill);
 }`}
 fn srgb(c: vec3f) -> vec3f {
   let lo = c * 12.92;

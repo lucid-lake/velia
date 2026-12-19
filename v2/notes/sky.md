@@ -2,6 +2,19 @@
 
 Moved verbatim from `v2/README.md` on 2026-11-23 (refactor round 3 D1). The map is `v2/README.md`; the section list is `INDEX.md`.
 
+## Current lighting across views
+
+The cloud key shares its spare first-layer mip with a four-height sun transmission map.
+The map uses the active mode’s density and wind drift. Sail anchors it on a moving texel grid.
+Flight includes the local lift columns. The underlying cloud formations differ on a mode change.
+CloudU.j.y holds the shelf drop in metres, j.z enables the map. Clear, storms and low sun
+skip the new sailing dispatch. Terrain and trees keep diffuse fill while the direct light
+on canvas, hardware, glints and foam follows the cloud. Terrain and hull masks still apply.
+
+The frame’s mist.y is the shallow dawn veil on low terrain and trees, independent of the
+optional spray overlay. This fades with the sun, wind, storm darkness and camera height.
+The shore uses the integrated drift in mist.zw. Near objects within 140 m get no extra haze.
+
 ## The clouds (M5a: render/clouds.js, sim/clouds.js, cloud-read.js)
 
 **The look is v1's deck** (`src/clouds.js`, owner-approved in the v1 goldens: big sunlit cumulus over the Sierra, soft
@@ -632,7 +645,7 @@ at 288 s. Measured before the cuts (all streak points, 32 then 160 puffs, the mi
   the top bar's).
 - **Clear is cloudless (look/clear-no-cloud, 2026-11-28: sim/clouds.js CLEAR_COVER, V2_WEATHER):** v2's menu takes its own numbers:
   Clear's deck coverage is −0.36, under the weather map's ±0.35 swing, so no sample of the deck holds a cloud (no small clouds,
-  none at the horizon, none in the water's mirror; v2 draws no cloud shadows and no cirrus, so the deck is the only cloud). The
+  none at the horizon, none in the water's mirror and no cumulus shadows in Clear). The
   ease is 0.065 a second: Fair to Clear in about 10 s (the last small cloud gone at about 9 s), back to Fair the first wisps
   within a second. While a storm runs the deck stays at Fair's at least (`stormDeck`): a storm picked from Clear brings its
   clouds, and Storm → Clear clears by the storm's own path first, then the deck eases to Clear. The sky's air, haze, colour
@@ -686,10 +699,13 @@ rainbow's amount; `src/sim/weather/weatherMenu.js` the Weather menu), wrapped fo
 - **The lightning** uses a seeded channel with 256 segments and shorter, tapering forks below the cloud.
   The mesh stays within 2,400 vertices. The additive core and halo use 3.2 m and 42 m half-widths respectively,
   widened for distant strikes with energy compensation. The channel fades into the deck at the flight ceiling
-  or 900 m in Sail. Both sky and close clouds share the rain base in `render/stormBase.js`. The storm packs
+  or the reported rain base in Sail (900 m fallback). Both sky and close clouds share the rain base in `render/stormBase.js`. The storm packs
   the strike's horizontal position in `skyNoon.zw` and lights the underside after temporal resolve. The local
-  light follows the same reduced-motion switch as the global flash. **The flash** lights the
-  whole scene in the composite's grade; its lift is held at the daytime screen level through v1's `flashAdd` (the flash
+  light follows the same reduced-motion switch as the global flash. The slanted shaft in `render/sky.js`
+  integrates total density and the part illuminated near the bolt along the same depth-clipped segment.
+  A dry skipper sees the curtain ahead. Local sailing haze takes over in heavy rain. A rough water facet
+  sees a broader, dimmer image of the discharge. Sheet lightning retains the full composite fill.
+  **The flash** with a resolved channel retains 32% of that fill in the grade. Its lift is held at the daytime screen level through v1's `flashAdd` (the flash
   scaled by the exposure's ratio to its base), so a night flash lights the scene instead of whiting it out. **The thunder:**
   v1's synthesis (`src/weather/stormAudio.js createThunder`: the crack, the roll, the bay's echoes, in a worker) on the
   page's AudioContext (engine/audio.js: made in the first pointer or key; a capture is silent), each new strike played at its

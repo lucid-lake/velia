@@ -12,7 +12,7 @@ struct CloudU { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, f: vec4f, g: v
 // d: the storm cell x, z, radius (m), its cover   e: the cell's slab (m), its shade, density (/m), the layer being baked
 // f: seed, the night floor, rows this dispatch, the evening's high deck (0–1: sim/clouds.js highDeckShare)   g: the light as v1's camera shows it: sun gain, sky gain, sky chroma, the low sun's softening
 // (sim/clouds.js cloudLightMatch)   h: the storm cell's drift x, z, the near march's hand-over (m; air mode, 0 off), #18 the towers' growth (0–1)
-// i: air mode (1), the thermal map's centre x, z, the thermal clouds' weight   j: the thermal map's read (1 the cubic B-spline, 0 bilinear), sun map active, 0, 0`;
+// i: air mode (1), the sun and thermal maps' centre x, z, the thermal clouds' weight   j: the thermal map's read (1 the cubic B-spline, 0 bilinear), shelf drop (m), sun map active, 0`;
 
 // The evening's high deck (sim/clouds.js HIGH_DECK tells what it is): two thin shells over the lake, the cirrus's streaks and under
 // them the altocumulus's field, each read from the deck's noise tile where the view's ray meets the shell (the planet's curve kept:
@@ -132,7 +132,7 @@ export const CLOUD_READ = (g = 1) => `${CLOUD_STRUCT}
 // Intersect the sun ray with cloud base, including a backwards projection
 // inside the slab. Interpolate the remaining light up to clear sky at the top.
 fn cloudSunAt(point: vec3f, sun: vec3f) -> f32 {
-  if (CL.j.y < 0.5 || point.y >= CL.b.z + CL.b.w) { return 1.0; }
+  if (CL.j.z < 0.5 || point.y >= CL.b.z + CL.b.w) { return 1.0; }
   let delta = point.xz - CL.i.yz + sun.xz * ((CL.b.z - point.y) / max(sun.y, 0.1));
   let weight = (1.0 - smoothstep(6500.0, 9000.0, length(delta))) * smoothstep(0.11, 0.3, sun.y);
   if (weight <= 0.0) { return 1.0; }

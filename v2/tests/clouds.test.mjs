@@ -177,17 +177,17 @@ test('the guard: six pipelines at load (the speed pass: + the blend; the far wat
   // the far water's shimmer fix: after the blend, the blended layer's mip chain, level by level down to one row
   const mips = keyMips(H), chain = Array.from({ length: mips - 1 }, (_, l) => [Math.ceil((W >> (l + 1)) / 8), Math.ceil((H >> (l + 1)) / 8)]);
   assert.equal(mips, 10);
-  assert.deepEqual(dev.calls.dispatches.slice(-2 - chain.length), [[W / 8, H / 8], [W / 8, H / 8], ...chain], 'the march, the blend over the whole key, its chain');
+  assert.deepEqual(dev.calls.dispatches.slice(-3 - chain.length), [[W / 8, H / 8], [H / 16, H / 16], [W / 8, H / 8], ...chain], 'the march, the blend over the whole key, its chain');
   assert.equal(cl.params[11], 0); assert.equal(cl.params[22], H); assert.equal(cl.params[8], 15, 'the drift: 5 m/s × 1.5 × 2 s east'); assert.equal(cl.params[20], 3, 'the seed');
   const st2 = cl.update({ wind, t: 2.1, eye: [1, 1.6, 0] });
   assert.equal(st2.rows, cl.schedule.state.perFrame); cl.run(pass, c);
-  assert.deepEqual(dev.calls.dispatches.slice(-2 - chain.length), [[W / 8, Math.ceil(cl.schedule.state.perFrame / 8)], [W / 8, H / 8], ...chain], 'every frame: the blend changes, so its chain is re-made');
+  assert.deepEqual(dev.calls.dispatches.slice(-3 - chain.length), [[W / 8, Math.ceil(cl.schedule.state.perFrame / 8)], [H / 16, H / 16], [W / 8, H / 8], ...chain], 'every frame: the blend changes, so its chain is re-made');
   const st3 = cl.update({ wind, t: 2.2, eye: [500, 1.6, 0] });   // a cut: the eye jumped 500 m
   assert.equal(st3.rows, H); assert.equal(cl.stats.full, 2);
   cl.set(false); assert.equal(cl.update({ wind, t: 2.3, eye: [500, 1.6, 0] }), null); const n = dev.calls.dispatches.length; cl.run(pass, c); assert.equal(dev.calls.dispatches.length, n, 'off: no march');
   assert.equal(cl.params[3], 0, 'the readers see on = 0');
   assert.equal(reg.late, 0); assert.deepEqual(errors, []);
-  assert.equal(c.dispatches, 4 + 2 * (mips - 1));
+  assert.equal(c.dispatches, 6 + 2 * (mips - 1));
 
   cl.set(true);
   const air = { x: 0, z: 0, ceilM: 1100, clouds: [], n: 0, version: 1 };
@@ -198,7 +198,28 @@ test('the guard: six pipelines at load (the speed pass: + the blend; the far wat
     cl.update({ wind, air: sky, deck: { coverage: 0.6 }, sunElevDeg: elevation });
     cl.run(pass, c);
     assert.equal(draws.includes('cloud-sun'), expected);
-    assert.equal(cl.params[37], Number(expected), 'readers only use a current transmission map');
+    assert.equal(cl.params[38], Number(expected), 'readers only use a current transmission map');
+    assert.equal(cl.params[37], 0, 'the sun flag never creates a shelf');
+  }
+  const eye = [21000, 2, -20000], weather = createWeatherState();
+  weather.on = 1; weather.shelfDrop = 460;
+  for (const [sky, w, elevation, coverage, expected] of [
+    [null, null, 42, 0.6, true], [null, null, 2, 0.6, false], [null, null, 42, -0.36, false],
+    [null, weather, 42, 0.6, false], [air, weather, 42, 0.6, false],
+  ]) {
+    draws.length = 0;
+    cl.update({ eye, drift: [12, -5], air: sky, deck: { coverage }, weather: w, sunElevDeg: elevation });
+    cl.run(pass, c);
+    assert.equal(draws.includes('cloud-sun'), expected);
+    assert.equal(cl.params[38], Number(expected));
+    assert.equal(cl.params[37], sky && w ? 460 : 0, 'the air storm keeps its shelf drop');
+    if (expected) {
+      const step = 20000 / (H / 2);
+      for (const [slot, at, drift] of [[33, eye[0], 12], [34, eye[2], -5]]) {
+        assert.ok(Math.abs(cl.params[slot] - at) <= step / 2, 'map follows the camera away from the origin');
+        assert.ok(Number.isInteger((cl.params[slot] - drift) / step), 'map texels follow the same cloud in wind space');
+      }
+    }
   }
 });
 
