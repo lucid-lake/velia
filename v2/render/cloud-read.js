@@ -129,6 +129,7 @@ export const CLOUD_READ = (g = 1) => `${CLOUD_STRUCT}
 @group(${g}) @binding(7) var<uniform> CL: CloudU;
 @group(${g}) @binding(8) var tKey: texture_2d_array<f32>;
 @group(${g}) @binding(9) var tKeyD: texture_2d_array<f32>;
+@group(${g}) @binding(10) var sDist: sampler;
 // Intersect the sun ray with cloud base, including a backwards projection
 // inside the slab. Interpolate the remaining light up to clear sky at the top.
 fn cloudSunAt(point: vec3f, sun: vec3f) -> f32 {
@@ -209,10 +210,11 @@ fn cloudDistKm(d: vec3f) -> f32 {
   // the objects bar: bilinear over the four nearest texels (one nearest texel stepped the cloud's edge across a far ridge in
   // key-texel stairs); each tap's distance capped at 60 km so an empty texel (1000) does not drag a near edge out to the horizon
   let sz = vec2i(textureDimensions(tKeyD)); let t = cloudUV(d) * vec2f(sz) - 0.5; let i = vec2i(floor(t)); let f = t - floor(t);
-  let L = i32(CL.a.x); let mx = sz - 1;
-  let a = min(textureLoad(tKeyD, clamp(i, vec2i(0), mx), L, 0).r, 60.0); let b = min(textureLoad(tKeyD, clamp(i + vec2i(1, 0), vec2i(0), mx), L, 0).r, 60.0);
-  let c = min(textureLoad(tKeyD, clamp(i + vec2i(0, 1), vec2i(0), mx), L, 0).r, 60.0); let e = min(textureLoad(tKeyD, clamp(i + vec2i(1, 1), vec2i(0), mx), L, 0).r, 60.0);
-  let v = mix(mix(a, b, f.x), mix(c, e, f.x), f.y);
+  // Gather at the shared corner so hardware subtexel rounding cannot shift the
+  // four selected distances. Retain full precision for the original interpolation.
+  let q = (vec2f(i) + 1.0) / vec2f(sz);
+  let taps = min(textureGather(0, tKeyD, sDist, q, i32(CL.a.x)), vec4f(60.0));
+  let v = mix(mix(taps.w, taps.z, f.x), mix(taps.x, taps.y, f.x), f.y);
   return select(v, 1000.0, v >= 59.9);
 }
 ${HIGH_DECK_WGSL()}

@@ -16,6 +16,7 @@
 //   draws the bed as seen through the water column: Tahoe's per-channel attenuation and backscatter (src/sim/
 //   water-spectrum.js WATER_K, WATER_B; v1's clarity-optics bodyRadiance) along the refracted view and the refracted
 //   sun, so the water surface (render/water.js) only adds its Fresnel reflection, glint and foam over it.
+import { dayFrame, addDaylight } from './daylight.js';
 import { wgslStruct } from '../engine/uniforms.js';
 import { ATMO_WGSL, SKY_READ, AP_READ, TRANS_READ, NIGHT_SKY_WGSL, STORM_FOG_WGSL, LAND_SKY, LAND_LOOK } from './sky.js';
 import { NIGHT } from '../sim/night.js';   // look/v2-night-look: the mirrored land's share of the airglow
@@ -26,7 +27,7 @@ import { createHeightField } from '../terrain/sample.js';
 import { WATER_K, WATER_B } from '../../src/sim/water-spectrum.js';
 import { bedWgsl } from './bed.js';
 import { UNDER_WGSL } from './underMedium.js';   // play as Tessie, phase 2a: the bed from under the water
-import { underPipe } from './underState.js';
+import { underPipe, UNDER_STATE } from './underState.js';
 import { SETS } from '../towns/buildings.js';   // the south box: where the low shore's canopy reads as the town's pines
 import { ROCK_BOXES } from '../terrain/rocks-rules.js';   // Sand Harbor's level box
 const SOUTH_BOX = SETS.south.box;
@@ -1792,9 +1793,12 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   function bakeInto(k) { const tm = bake(k, grids[k], tex[k]); mtex[k]?.destroy(); mtex[k] = tm; }
 
   // pipelines (built with every other at load)
-  const mDraw = reg.shader('terrain', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, meadow, stand, ground }));
-  reg.add('terrain', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mDraw, entryPoint: 'vs' }, fragment: { module: mDraw, entryPoint: 'fs', targets: [hdrTarget] },
-    primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
+  const drawSource = TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, meadow, stand, ground });
+  const mDraw = reg.shader('terrain', drawSource);
+  const dayDesc = { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mDraw, entryPoint: 'vs' }, fragment: { module: mDraw, entryPoint: 'fs', targets: [hdrTarget] },
+    primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } };
+  reg.add('terrain', dayDesc);
+  addDaylight(reg, 'terrain-day', dayDesc, drawSource);
   if (under) {   // phase 2a: the bed from under the water (a module of its own; the deferred 'under' group)
     const prevU = reg.group?.('under');
     const mU = reg.shader('terrain-under', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, meadow, stand, ground }) + TERRAIN_UNDER_WGSL());
@@ -2006,7 +2010,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     draw(pass, c) {
       const n = selector.count; if (!n) return;
       pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
-      pass.setPipeline(reg.get(underPipe(reg, 'terrain'))); pass.setIndexBuffer(ibuf, 'uint16'); pass.drawIndexed(idx.length, n); c.calls++; c.triangles += n * quads * 2;
+      pass.setPipeline(reg.get(!UNDER_STATE.split && !UNDER_STATE.on && dayFrame(U) && reg.has?.('terrain-day') ? 'terrain-day' : underPipe(reg, 'terrain'))); pass.setIndexBuffer(ibuf, 'uint16'); pass.drawIndexed(idx.length, n); c.calls++; c.triangles += n * quads * 2;
     },
     // the GPU's heights at the probe points vs the CPU twin (call when the stream is done; one dispatch, one read)
     async runProbe() {

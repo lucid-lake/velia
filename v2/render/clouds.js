@@ -460,8 +460,10 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
   const FR = STAGE.FRAGMENT | STAGE.VERTEX, C = STAGE.COMPUTE;
   // what the sky-read group binds (render/sky.js createSky({ clouds })): the params, the key, its distances
   const bind = {
-    layout: [{ binding: 7, visibility: FR, buffer: { type: 'uniform' } }, { binding: 8, visibility: FR, texture: { viewDimension: '2d-array' } }, { binding: 9, visibility: FR, texture: { viewDimension: '2d-array', sampleType: 'unfilterable-float' } }],
-    entries: [{ binding: 7, resource: { buffer: paramsBuf } }, { binding: 8, resource: keyView }, { binding: 9, resource: distView }],
+    layout: [{ binding: 7, visibility: FR, buffer: { type: 'uniform' } }, { binding: 8, visibility: FR, texture: { viewDimension: '2d-array' } }, { binding: 9, visibility: FR, texture: { viewDimension: '2d-array', sampleType: 'unfilterable-float' } },
+      { binding: 10, visibility: FR, sampler: { type: 'non-filtering' } }],
+    entries: [{ binding: 7, resource: { buffer: paramsBuf } }, { binding: 8, resource: keyView }, { binding: 9, resource: distView },
+      { binding: 10, resource: device.createSampler({ label: 'cloud-distance' }) }],
   };
   // the evening's high deck (cloud-read.js highDeck): its noise tile in the key's last layer with the whole mip chain, written the
   // first time the deck shows (an evening's first frame; a page that never sees one pays nothing)

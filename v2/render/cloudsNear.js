@@ -399,6 +399,14 @@ const UP_R = ${NEAR.upsampleR};
 fn resolvedCloud(pixel: vec2f, sd: f32) -> vec4f {
   let qp = pixel / NU.b.w - 0.5;
   let qc = vec2i(round(qp)); let qd = vec2i(NU.a.xy);
+  // If all nine clouds lie behind the scene, each tap contributes exactly
+  // (0, 0, 0, 1) regardless of its weight. Keep the banks composited afterwards.
+  var nearest = 1e10;
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+    let p = clamp(qc + vec2i(i, j), vec2i(0), qd - vec2i(1));
+    nearest = min(nearest, textureLoad(tHistD, p, 0).r);
+  } }
+  if (nearest >= max(sd, 1.0)) { return vec4f(0.0, 0.0, 0.0, 1.0); }
   var col = vec4f(0.0); var wSum = 0.0;
   for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
     let p = clamp(qc + vec2i(i, j), vec2i(0), qd - vec2i(1));

@@ -19,6 +19,8 @@
 //   Stream events (never a frame's own work): a file landed (its slices uploaded ≤ 1 MB a frame), a height or cover grid
 //   swapped (the place pass sets every lidar crown's ground and drops any in the lake; the scatter re-runs).
 // Nothing is created in a frame: every buffer, texture and bind group is made here; pipelines are built at load.
+import { dayFrame, daySource } from './daylight.js';
+import { UNDER_STATE } from './underState.js';
 import { wgslStruct } from '../engine/uniforms.js';
 import { ATMO_WGSL, SKY_READ, AP_READ, LAND_SKY, LAND_LOOK } from './sky.js';
 import { TERRAIN_BIND, TERRAIN_HEIGHT, COVER_BIND, GROUND_WGSL } from './terrain.js';
@@ -145,7 +147,7 @@ export const TREE_LIGHT = Object.freeze({ trans: [1.15, 1.3, 0.62], sunSide: 1.1
 
 const SHAPES_WGSL = `
 struct Shape { cb: f32, rho: f32, R: f32, kind: f32, tiers: f32, droop: f32, trunk: f32, pad: f32 }
-var<private> SH: array<Shape, ${ATLAS_LAYERS}> = array<Shape, ${ATLAS_LAYERS}>(${SHAPES.map((s) => `Shape(${f(s.cb)}, ${f(s.rho)}, ${f(s.R)}, ${f(s.kind)}, ${f(s.tiers)}, ${f(s.droop)}, ${f(s.trunk)}, 0.0)`).join(', ')});
+const SH: array<Shape, ${ATLAS_LAYERS}> = array<Shape, ${ATLAS_LAYERS}>(${SHAPES.map((s) => `Shape(${f(s.cb)}, ${f(s.rho)}, ${f(s.R)}, ${f(s.kind)}, ${f(s.tiers)}, ${f(s.droop)}, ${f(s.trunk)}, 0.0)`).join(', ')});
 const NA = ${ATLAS.az}u; const NE = ${ATLAS.el.length}u; const AZS = ${(2 * Math.PI / ATLAS.az).toFixed(7)}; const ELS = ${(ATLAS.el[1] * Math.PI / 180).toFixed(7)};
 const EMAX = ${(ATLAS.el[ATLAS.el.length - 1] * Math.PI / 180).toFixed(7)}; const ETOP = ${(Math.PI / 2).toFixed(7)};
 // the frame's window in the tree's unit frame for view elevation e: u ∈ [−R, R], v ∈ [−R|sin e|, cos e + R|sin e|]
@@ -757,9 +759,9 @@ ${AP_READ}
 ${HASH_WGSL}
 ${SHAPES_WGSL}
 ${FU_STRUCT}
-var<private> NEEDLE: array<vec3f, ${ATLAS_LAYERS}> = array<vec3f, ${ATLAS_LAYERS}>(${SHAPES.map((s) => v3(s.needle)).join(', ')});
-var<private> BARK: array<vec3f, ${ATLAS_LAYERS}> = array<vec3f, ${ATLAS_LAYERS}>(${SHAPES.map((s) => v3(s.bark)).join(', ')});
-var<private> OPEN: array<f32, ${ATLAS_LAYERS}> = array<f32, ${ATLAS_LAYERS}>(${SHAPES.map((s) => f(s.open ?? 0)).join(', ')});
+const NEEDLE: array<vec3f, ${ATLAS_LAYERS}> = array<vec3f, ${ATLAS_LAYERS}>(${SHAPES.map((s) => v3(s.needle)).join(', ')});
+const BARK: array<vec3f, ${ATLAS_LAYERS}> = array<vec3f, ${ATLAS_LAYERS}>(${SHAPES.map((s) => v3(s.bark)).join(', ')});
+const OPEN: array<f32, ${ATLAS_LAYERS}> = array<f32, ${ATLAS_LAYERS}>(${SHAPES.map((s) => f(s.open ?? 0)).join(', ')});
 @group(2) @binding(0) var<storage, read> vis: array<vec4f>;
 ${own}
 @group(2) @binding(4) var<uniform> U: FU;
@@ -1048,7 +1050,7 @@ struct Near { n: u32, p1: u32, p2: u32, p3: u32, keys: array<u32, CAPN> }
 @group(0) @binding(3) var<storage, read_write> dargs: array<u32>;
 @group(0) @binding(4) var<storage, read_write> starts: array<u32>;
 var<workgroup> K: array<u32, CAPN>;
-var<private> IR: array<vec2u, NL> = array<vec2u, NL>(${ranges.map((r) => `vec2u(${r.i0}u, ${r.ni}u)`).join(', ')});
+const IR: array<vec2u, NL> = array<vec2u, NL>(${ranges.map((r) => `vec2u(${r.i0}u, ${r.ni}u)`).join(', ')});
 fn lowerBound(x: u32, n: u32) -> u32 { var lo = 0u; var hi = n; while (lo < hi) { let m = (lo + hi) >> 1u; if (K[m] < x) { lo = m + 1u; } else { hi = m; } } return lo; }
 @compute @workgroup_size(256) fn nearSort(@builtin(local_invocation_index) li: u32) {
   let n = min(near.n, CAPN);
@@ -1120,10 +1122,10 @@ export const NEAR_DRAW_WGSL = (frameStruct, msaa, ranges, V = VARIETY) => `${DRA
 ${TREE_CUT_WGSL}
 ${TREE_SURF_WGSL}
 const NLY = ${ranges.length}u;
-var<private> VR: array<u32, NLY> = array<u32, NLY>(${ranges.map((r) => `${r.v0}u`).join(', ')});
-var<private> MODEL_H: array<f32, NLY> = array<f32, NLY>(${SPECIES.map((s) => f(s.H)).join(', ')});
-var<private> TXS: array<f32, NLY> = array<f32, NLY>(${SPECIES.map((s, l) => f(txsOf(l))).join(', ')});
-var<private> ENV: array<vec4f, NLY> = array<vec4f, NLY>(${SPECIES.map((s) => `vec4f(${f(s.R0 ?? 1)}, ${f(s.pw ?? 1)}, ${f(s.y0 ?? 0)}, ${f(NEAR_LIGHT.dens[s.foliage] ?? 1)})`).join(', ')});
+const VR: array<u32, NLY> = array<u32, NLY>(${ranges.map((r) => `${r.v0}u`).join(', ')});
+const MODEL_H: array<f32, NLY> = array<f32, NLY>(${SPECIES.map((s) => f(s.H)).join(', ')});
+const TXS: array<f32, NLY> = array<f32, NLY>(${SPECIES.map((s, l) => f(txsOf(l))).join(', ')});
+const ENV: array<vec4f, NLY> = array<vec4f, NLY>(${SPECIES.map((s) => `vec4f(${f(s.R0 ?? 1)}, ${f(s.pw ?? 1)}, ${f(s.y0 ?? 0)}, ${f(NEAR_LIGHT.dens[s.foliage] ?? 1)})`).join(', ')});
 struct VI { @location(0) pos: vec3f, @location(1) nrm: vec3f, @location(2) mat: vec4f, @location(3) tx: vec4f }
 struct NV {
   @builtin(position) @invariant pos: vec4f,   // (the depth pass and the shading pass meet at the same depth: equal)
@@ -1465,9 +1467,15 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
   // #31 (MSAA live): the cut changes with the sample count (alpha to coverage under MSAA, a plain cut without), so the draw is
   // declared as a function of the count: the registry makes each count's module at load and builds each count's pipeline
   const drawLayout = pl(frameBGL, sky.skyBGL, drawBGL);
-  reg.add('forest-draw', (n) => { const mDraw = reg.shader(n === msaa ? 'forest-draw' : `forest-draw@${n}x`, CARD_DRAW_WGSL(frameStruct, n, fw, fh, varietyOf(region)));
+  const cards = (name, transform) => reg.add(name, (n) => {
+    const mDraw = reg.shader(n === msaa ? name : `${name}@${n}x`, transform(CARD_DRAW_WGSL(frameStruct, n, fw, fh, varietyOf(region))));
     return { layout: drawLayout, vertex: { module: mDraw, entryPoint: 'vs' }, fragment: { module: mDraw, entryPoint: 'fs', targets: [hdrTarget] },
       primitive: { topology: 'triangle-strip', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: n } }; });   // (coverage: the shader's sample mask, covMask and nearMask)
+
+  cards('forest-draw', code => code);
+  const previous = reg.group('water-alt');
+  cards('forest-day', daySource);
+  reg.group(previous);
 
   // the near trees: the sort (one workgroup) and the meshes' draw (a pipeline per sample count, as the cards')
   let nearSortBG = null, nearDrawBG = null, tuftTex = null, tuftBGs = [], branchTex = null, branchBGs = [], tuftsBaked = false;
@@ -1844,7 +1852,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
     draw(pass, c) {
       if (!active) return;
       pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, drawBG);
-      pass.setPipeline(reg.get('forest-draw')); pass.drawIndirect(args, 0); c.calls++; c.triangles += (CARD_VERTS - 2) * stats.visible;
+      pass.setPipeline(reg.get(!UNDER_STATE.split && dayFrame(U) && reg.has?.('forest-day') ? 'forest-day' : 'forest-draw')); pass.drawIndirect(args, 0); c.calls++; c.triangles += (CARD_VERTS - 2) * stats.visible;
       // the near trees' meshes: a drawIndexedIndirect a layer (the shrub too), the counts never leave the GPU
       if (merged && fuData[35] > 0) {
         pass.setBindGroup(2, nearDrawBG); pass.setVertexBuffer(0, nearV); pass.setIndexBuffer(nearI, 'uint32');
