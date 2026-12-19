@@ -399,7 +399,10 @@ fn lakeBelow(I: u32, lp: vec3f, d: vec3f, wp: vec3f, night: f32, fp: f32) -> vec
     let bw = wp + Tw * tb; let blur = fp * (de + tb) / de; let fade = exp(-bed * ${IMAGE_SCATTER} / max(-Tw.y, 0.05));
     let c = causticAt(bw, bed, blur, fade);
     let vis = deckSun(I, lp + T * tb, ${WELL_LIGHT.penumbra[0].toFixed(2)} + ${WELL_LIGHT.penumbra[1].toFixed(2)} * bed);
-    let sh = share.y; let S = ${WELL_LIGHT.shade.toFixed(2)};
+    // Only the bed's direct budget can be removed by the hull. Diffuse light
+    // from the open water fills the shade as the path to the bed grows.
+    let sh = min(share.y, UM_DSHARE);
+    let S = ${WELL_LIGHT.shade.toFixed(2)} * exp(-s * tb);
     k = mix(k, (1.0 - sh * S + sh * S * vis * c) / (1.0 - sh + sh * c), exp(-s * tb));
   }
   return vec4f(vec3f(0.15, 0.5, 0.8) * ${(LED.under * 2).toFixed(4)} * night * glow / wsum, k);
