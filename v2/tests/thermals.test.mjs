@@ -183,3 +183,21 @@ test('T16 T19: work counts; a young thermal grows from the ground up', () => {
   const t = col(3, 900, { zTop: 200 });
   assert.equal(allenW(t, 0, 300, 0), 0); assert.ok(allenW(t, 0, 150, 0) > 0);
 });
+
+test('a broad tow thermal spreads aloft, leaves final approach intact and expires with its pin', () => {
+  const p = createThermals({ seed: 2, height: flatLand }), out = pool();
+  const read = width => {
+    const id = p.pin({ x: 2600, z: 2600, tReal: 0, width });
+    const n = p.near(2600, 2600, 1000, 0, 15, sunAt(15), null, out);
+    const source = { ...out.slice(0, n).find(t => t.id === id) };
+    p.unpin(id);
+    return source;
+  };
+  const broad = read(2), ordinary = read(1);
+  const lift = (t, r, h) => allenW(t, t.cx + r, t.sy + h, t.cz);
+  assert.equal(ordinary.width, 1);
+  assert.equal(broad.width, 2);
+  for (const r of [0, 50, 100, 200]) assert.equal(lift(broad, r, 30), lift(ordinary, r, 30));
+  assert.ok(lift(broad, 100, 600) > lift(ordinary, 100, 600));
+  assert.equal(lift(broad, 0, THERMALS.ceilM - broad.sy), 0);
+});

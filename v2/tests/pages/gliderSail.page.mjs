@@ -1,12 +1,12 @@
 // The sailplane on the real page (live, not a capture): the menu card's second craft and the flight it picks.
 //   desktop   the Glider tab's row holds three words, each inside its own place (HANG GLIDER · SAILPLANE · PARAGLIDER, ui/crafts.js); a press on
-//             Sailplane is selected by default. Launch flies the sailplane from the tow's release over the lake at 700 m (or along the ridge
-//             line low over the trees, where its circling pilot would still climb): drawn at the near
+//             Sailplane is selected by default. Launch flies the sailplane from a high tow over the lake or the ridge: drawn at the near
 //             level with its pilot under the glass, the dial's face to 140 kn with the sailplane's mark on the map; the first view is the
 //             cockpit, where the cockpit model (fetched only then) is drawn in the inside's place; the end card's Launch re-flies it
 //   iPad      the same row and the sailplane flies (a tablet stacks the dials)
 // Run by `npm run test:pages:v2 -- gliderSail` (LAKESHORE_BASE set), or node v2/tests/pages/gliderSail.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { LAUNCH } from '../../sim/glider/launch.js';
 import { CRAFTS } from '../../ui/crafts.js';
 
 const argv = process.argv.slice(2);
@@ -58,8 +58,9 @@ try {
     const actions = await page.locator('.lk-help dt[data-row="g-brake"]').allTextContents();
     check(actions.length === 1 && actions[0].trim().toLowerCase() === 'airbrakes', `Space names the sailplane airbrakes (${actions})`);
     check(s.craft === 'sailplane', `Launch flies the sailplane (${s.craft})`);
-    // released by the tow over the lake at 700 m, or along the ridge line low over the trees (sim/glider/ridgeLine.js), 60 m or more over the ground
-    check((s.at?.y === 700 && s.at.ground < 0) || (s.ridge && s.at.y - Math.max(0, s.at.ground) >= 60), `from the tow's release over the lake at 700 m, or on the ridge line (${JSON.stringify(s.at)}, ridge ${s.ridge})`);
+    const tow = LAUNCH.tow;
+    check(s.at?.y >= tow.upM && (s.ridge ? s.at.y - Math.max(0, s.at.ground) >= tow.reserveM : s.at.ground < 0),
+      `high release with room to turn (${JSON.stringify(s.at)}, ridge ${s.ridge})`);
     check(s.render?.craft === 'sailplane' && s.render.lod === 'near' && s.render.pilot, `drawn at the near level with its pilot (${JSON.stringify(s.render)})`);
     check(Math.max(...s.face) === 140 && /^M1.5 10.6/.test(s.mark), `the dial's face to 140 kn, the sailplane's mark on the map (${s.face.join(' ')})`);
     await page.waitForFunction(() => window.__velia.stats().glider?.render?.cockpit, null, { timeout: 15000 });

@@ -10,3 +10,4 @@ export { createWingSmoke } from '../render/wingSmoke.js';
 export { airfieldParts } from '../render/airfieldParts.js';
 export { craftBytes } from '../render/craftModels.js';
 export { createLaunchProps } from '../render/launchSite.js';
+export { mindenParts } from '../render/minden.js';

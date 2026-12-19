@@ -28,6 +28,7 @@ import { MX_NOISE_WGSL } from './wake.js';
 import { createShoreFlagsSim, SHORE_FLAGS } from '../sim/shoreFlags.js';
 
 export const LANDMARKS_FILE = new URL('../assets/towns/landmarks.json', import.meta.url);
+import { MINDEN_GROUND } from './mindenGround.js';
 const FLOATS = 16, STRIDE = FLOATS * 4;   // pos 3, normal 3, a (rgb, kind), b (rgb, roughness), uv 2
 const lin = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 
@@ -131,6 +132,7 @@ fn weathered(p: vec3f, along: f32, sharp: f32) -> f32 {
   let mottle = 0.32 * blot + 0.14 * streak;
   return mix(0.948 + 0.2 * mottle, WEATHER_FAR + mottle, 1.0 - sharp);
 }
+${MINDEN_GROUND}
 @fragment fn fs(v: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let p = v.world; let kind0 = u32(round(v.a.w));
   // the neutral-lit kinds (litTea, trimmed by night): the tea house's (render/teaHouse.js, a desktop's) and the Rubicon light's 5
@@ -139,7 +141,7 @@ fn weathered(p: vec3f, along: f32, sharp: f32) -> f32 {
   let tea = kind0 >= 5u; let kind = select(kind0, select(select(kind0, 0u, kind0 == 6u), 1u, kind0 == 5u), tea);
   var n = normalize(v.n); if (!ff) { n = -n; }   // v1's DoubleSide: the back face's normal turned to the viewer
   var A = v.a.rgb; var alpha = 1.0;
-  if (kind == 1u) {          // v1's stoneMaterial: ≈ 0.4 m stones, the mortar's courses
+  if (kind == 13u) { A = valley(p.xz); } else if (kind == 1u) {          // v1's stoneMaterial: ≈ 0.4 m stones, the mortar's courses
     let blocks = mxNoise3(vec3f(p.x * 2.2, p.y * 3.5, p.z * 2.2));
     let mortar = select(smoothstep(0.55, 0.7, fract(p.y * 3.2) + blocks * 0.15), 0.0, tea);   // the tea house's stones are each a stone: no painted courses across them
     A = mix(mix(v.b.rgb, v.a.rgb, smoothstep(-0.4, 0.5, blocks)), vec3f(${MORTAR.map((x) => x.toFixed(6)).join(', ')}), mortar * 0.35);
@@ -297,17 +299,17 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
   // order), then they are uploaded; a set that casts (a desktop's) draws into the terrain's sun shadow too
   const extras = new Map();
   let ruinHidden = false;
-  function addParts(parts, { hide = null, key = 'tea', live = false, cast = false } = {}) {
+  function addParts(parts, { hide = null, key = 'tea', live = false, cast = false, visible = null } = {}) {
     const { V, I, nv, ni, ranges } = pack({ extra: parts.filter((p) => p.kind !== CONTACT.kind), blend: parts.filter((p) => p.kind === CONTACT.kind) }, Uint32Array);
     const v = device.createBuffer({ label: `landmarks-${key}-verts`, size: V.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(v, 0, V);
     const ib = device.createBuffer({ label: `landmarks-${key}-index`, size: I.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(ib, 0, I);
     const old = extras.get(key); old?.vbuf.destroy(); old?.ibuf.destroy();
-    extras.set(key, { vbuf: v, ibuf: ib, count: ranges.extra.count, blend: ranges.blend, cast: cast && !!castBGL });
+    extras.set(key, { vbuf: v, ibuf: ib, count: ranges.extra.count, blend: ranges.blend, visible, cast: cast && !!castBGL });
     if (cast && castBGL && !castBG) {
       castBG = device.createBindGroup({ label: 'landmarks-cast', layout: castBGL, entries: [{ binding: 0, resource: { buffer: shadow.buffer } }] });
       shadow.addCaster({ draw(pass, c) {
         pass.setPipeline(reg.get('landmarks-cast')); pass.setBindGroup(1, castBG);
-        for (const e of extras.values()) if (e.cast) { pass.setVertexBuffer(0, e.vbuf); pass.setIndexBuffer(e.ibuf, 'uint32'); pass.drawIndexed(e.count); c.calls++; }
+        for (const e of extras.values()) if (e.cast && (!e.visible || e.visible())) { pass.setVertexBuffer(0, e.vbuf); pass.setIndexBuffer(e.ibuf, 'uint32'); pass.drawIndexed(e.count); c.calls++; }
       } });
     }
     if (hide === 'ruin') ruinHidden = true;
@@ -347,6 +349,7 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
         pass.drawIndexed(R.cloth.count); c.calls++; c.triangles += R.cloth.count / 3;
       }
       for (const e of extras.values()) {   // the added sets: the same pipeline and bind groups, their own buffers
+        if (e.visible && !e.visible()) continue;
         pass.setVertexBuffer(0, e.vbuf); pass.setIndexBuffer(e.ibuf, 'uint32');
         pass.drawIndexed(e.count); c.calls++; c.triangles += e.count / 3;
       }
@@ -359,6 +362,7 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
       if (R.blend.count) { pass.setVertexBuffer(0, vbuf); pass.setIndexBuffer(ibuf, 'uint16'); pass.drawIndexed(R.blend.count, 1, R.blend.first); c.calls++; c.triangles += R.blend.count / 3; }
       for (const e of extras.values()) {
         if (!e.blend.count) continue;
+        if (e.visible && !e.visible()) continue;
         pass.setVertexBuffer(0, e.vbuf); pass.setIndexBuffer(e.ibuf, 'uint32');
         pass.drawIndexed(e.blend.count, 1, e.blend.first); c.calls++; c.triangles += e.blend.count / 3;
       }

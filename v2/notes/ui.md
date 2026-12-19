@@ -364,7 +364,7 @@ the hang glider's a plan view, so it never repeats the activity's glider beside 
 its menu lists the three crafts in the card's order, the flown one lit, and a row flies that craft, saved as the card's pick. Aloft the
 new craft takes over under the veil
 where the old one is, on its heading at its own trim speed, never under 150 m over the ground below (`LAUNCH.clearM`) and the sailplane
-never under its tow release (700 m over the lake, `LAUNCH.tow.upM`), the launch's thermal and eagle kept; on the ground or in the lake
+never under its tow release (850 m over the lake, `LAUNCH.tow.upM`), the launch's thermal and eagle kept; on the ground or in the lake
 the pick is a fresh Launch in that craft. No key (keys stay for what a pilot needs mid-flight). The camera ▾ wears the camera icon
 whatever the view (the views' paint repaints only the button's hidden view icon). Tests: `v2/tests/glider-views.test.mjs`,
 `v2/tests/pages/gliderCraftBar.page.mjs`.
@@ -391,8 +391,10 @@ and cuffs, gloves with gauntlets) swings 7.5 m over the pilot
 a landing. Tests: `v2/tests/para-flight.test.mjs`, `para-mesh.test.mjs`, `glider-player.test.mjs`, `v2/tests/pages/gliderPara.page.mjs`.
 The sailplane: a single-seat glass club sailplane's polar (XCSoar's club two-seater points at its 26 kg/m²: trim 80.7 km/h at the lake,
 best glide 32.6, minimum sink 0.72 m/s, W full 161 km/h; a heavier roll, τ 0.8 s and 17°/s; a 45° bank), so the energy game is the flight
-model's own: a pull at 150 km/h zooms it about 60 m back to 80. Launch is the tow's release over the lake (`sim/glider/launch.js`
-`release`, `LAUNCH.tow`): 700 m up, off the shore below the chosen slope, heading along it with the most lake in view. Its chase sits 22 m
+model's own: a pull at 150 km/h zooms it about 60 m back to 80. The normal free-flight tow releases 850–950 m over lake level.
+The ridge approach aims through a broad, drifting column with a shore in view. Both a straight glide and a circling flight must
+clear the terrain for two minutes, with a 60 m climb in the turn. Otherwise the tow releases over the lake.
+The airfield winch and wave release have their own heights. Its chase sits 22 m
 back and its pilot's eye under the canopy (`GCAM_SAIL`), its sound a hiss over the canopy (brighter, quieter, a third of the buffet), its
 dial face to 140 kn (260 km/h) with a plan-view mark. The airframe is a Blender model built by script (`tools/gliders/build.mjs` runs
 `build_sailplane.py` headless on the figures of `render/sailplaneMesh.js`; `--check` builds twice and compares the bytes with the

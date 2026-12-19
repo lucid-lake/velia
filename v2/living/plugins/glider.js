@@ -79,7 +79,7 @@ function airfieldOn(g, c, line, winch) {
   catch (e) { c.errors.push(`airfield: ${e?.message ?? e}`); }
 }
 // ?airscene=<id>: the scene's module, once (null on every other page)
-const sceneOf = (c) => (c.flags.airscene ? import('../airScene.js').then((m) => (m.AIR_SCENES[c.flags.airscene] ? m : null)) : null);
+const sceneOf = (c) => (c.flags.airscene ? import('../airScene.js').then((m) => (m.airScene(c.flags.airscene) ? m : null)) : null);
 
 export const GLIDER = {
   id: 'glider', group: 'glider', createAt: 'glider', statsAt: 'lake',
@@ -100,6 +100,11 @@ export const GLIDER = {
   at: {
     // the lake's boats' wakes from above (render/farWake.js): recorded and drawn only while the eye is high; dropped as it comes down
     'fill.boats': (g, c, f) => {
+      // Load on the Tahoe side of the crest before the valley comes into view.
+      g.nearMinden = CURRENT_WATERS.id.startsWith('tahoe') && Math.abs(f.eye[0] - 30200) < 14500 && Math.abs(f.eye[2] + 5300) < 14500;
+      if (g.nearMinden && !g.minden && g.mod && c.hook.landmarks) {
+        g.minden = c.hook.landmarks.addParts(g.mod.mindenParts(), { key: 'minden', cast: true, visible: () => g.nearMinden });
+      }
       g.launch?.update(c.B?.t ?? c.clock.t, f.viewProj);   // the hill launches' and the airfield's windsocks flown from the wind's clock
       if (f.eye[1] <= AIR_WATER.eye[0]) { if (g.wakes) { g.wakes.clear(); c.water.farWake.off(); } return; }
       g.wakes ??= createWakeTracks({ depthAt: (x, z) => -c.terrain.field.height(x, z) });
@@ -109,7 +114,7 @@ export const GLIDER = {
     attach: (g, c) => {
       if (!c.B || !c.activities?.maker) return;
       const sun = createSun(), towns = regionNamesOf(CURRENT_WATERS), sites = gliderSitesOf(CURRENT_WATERS);
-      if (!c.P.headless) { g.screen = createAirLoading({ host: () => c.sea?.hooks?.layer ?? null, phase: () => airPhase(g, c), courses: courseList, craft: () => flightSelection(pageSettings()).craft }); c.activities.covered('glider', () => g.screen.start()); }
+      if (!c.P.headless) { g.screen = createAirLoading({ host: () => c.sea?.hooks?.layer ?? null, phase: () => airPhase(g, c), courses: courseList, craft: () => g.air?.scene.craft ?? flightSelection(pageSettings()).craft }); c.activities.covered('glider', () => g.screen.start()); }
       c.activities.maker('glider', (mod) => {
         g.mod ??= mod;
         c.towns?.loadLand();   // the air pack's land-use map (the towns' streets, paving and roofs; render/towns.js)
@@ -121,7 +126,7 @@ export const GLIDER = {
           render: () => (g.ready ? g.render : null), veil: (op, s) => c.sea?.hooks?.veil?.(op, s), dark: () => !!c.sea?.hooks?.dark?.(), services: () => c.m4?.ui?.services ?? null, reduced: () => reducedNow(),
           headless: !!c.P.headless, film: c.flags.filmcam === true, aspect: () => c.canvas.width / Math.max(1, c.canvas.height), screenH: () => c.canvas.height, birds: () => c.plugins.get('birds')?.sim ?? null, heli: () => c.plugins.get('heli') ?? null, skyActivity: () => skyOf(c.plugins),
           openMenu: () => c.m4?.front?.home?.open?.(), card: c.P.headless ? () => false : cardUp, wheelOpen: () => !!c.activities.open, played: () => c.player.as,
-          touch: () => c.feature('gliderTouch').on, pad: firstPad, craft: () => flightSelection(pageSettings()).craft, setCraft: (id) => pageSettings().set('glider', id),
+          touch: () => c.feature('gliderTouch').on, pad: firstPad, craft: () => g.air?.scene.craft ?? flightSelection(pageSettings()).craft, setCraft: (id) => pageSettings().set('glider', id),
           // the course picked on the menu card ('' free flight; a fixed air scene flies its free air, whatever the last pick), the courses'
           // bests on this device (ui/gliderGame.js bestKey), the cues
           course: () => (c.flags.airscene ? '' : flightSelection(pageSettings()).course?.id ?? ''), setCourse: (id) => pageSettings().set('gliderCourse', id),
@@ -144,7 +149,7 @@ export const GLIDER = {
         return g.play;
       });
       // ?airscene=<id> on a live page: the pack fetched at once, and the glider entered as the card goes (the scene's step asks)
-      g.scene?.then((m) => { if (!m) return; g.air = { flyScene: m.flyScene, scene: m.AIR_SCENES[c.flags.airscene] }; if (!c.P.headless) c.activities.load('glider'); });
+      g.scene?.then((m) => { if (!m) return; g.air = { flyScene: m.flyScene, scene: m.airScene(c.flags.airscene) }; if (!c.P.headless) c.activities.load('glider'); });
     },
     audio: (g, c, audio) => { g.audio = audio; },   // the page's sound door: the crash's voices (audio/gliderCrashSound.js)
     // a held-compiler load (main.js): the wing's chunk and pipelines now, under the home card, so the first pick compiles nothing
