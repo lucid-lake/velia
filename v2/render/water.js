@@ -437,7 +437,10 @@ ${(lite ? LITE_TAPS : MIRROR_TAPS).cloud.offsets.map((o, i) => `  { let e = max(
   // feat/v2-night-clouds: by night the deck in the mirror keeps a long exposure's sheen, NIGHT.deckMirror × its own light (as the clear
   // sky's mirror takes airMirror of the airglow, not airSky): the deck went dark toward v1's, the water that mirrors it stays readable
   let deckNight = mix(1.0, ${NIGHT.deckMirror.toFixed(2)}, clamp(F.night.x, 0.0, 1.0));
-  let sky = (mirrorSky(skyRadianceMirror(R), R.y) + milkyWay(R) * transAt(Rg + F.sky.z, max(R.y, 0.0))) * cl.a + cl.rgb * mix(1.0, ${MIRROR_DECK.toFixed(4)}, max(F.look.w, 0.0)) * deckNight;
+  // Skip the atmospheric lookup too when the Milky Way is off.
+  var stars = vec3f(0.0);
+  if (NU.p.x > 0.0) { stars = milkyWay(R) * transAt(Rg + F.sky.z, max(R.y, 0.0)); }
+  let sky = (mirrorSky(skyRadianceMirror(R), R.y) + stars) * cl.a + cl.rgb * mix(1.0, ${MIRROR_DECK.toFixed(4)}, max(F.look.w, 0.0)) * deckNight;
   let base = sky * (1.0 - land.a * landK) + land.rgb * landK;
   // #41c: the shore over the land at the land's taps (premultiplied), the same share on a rough sea; none near: one word
   if (SHM[0] == 0u) { return base; }
@@ -555,10 +558,10 @@ const S0 = ${(GRID.a * (Math.exp(GRID.b) - 1)).toFixed(9)};
   var p = vec3f(x0, 0.0, z0);
   // #21, #25: v1's per-point sea, each cascade's gain: the depth's calm (the swell under 14 m, the chop under 2 m) × the sea's
   // size here against the boat's own (the fetch map; 1 at the boat); the fragment's slopes take the same gains
-  ${lite ? 'let gd = terrainHeight(x0, z0);' : ''}
+  // The damping, shore and sightline all use the same undisplaced bed sample.
+  let gd = terrainHeight(x0, z0);
   var dmp = vec2f(1.0); var gn = vec4f(1.0); var shr = SU.share.xyz;   // #56 M1: the bay's share of each tile (the boat's without the map)
-  if (SF.map.w < 0.5) {   // the A/B's off switch (seaField.off): the old water, no depth read
-    ${lite ? '' : 'let gd = terrainHeight(x0, z0);'}
+  if (SF.map.w < 0.5) {   // the A/B's off switch (seaField.off): no depth damping
     dmp = seaDamp(-gd, ${lite ? '-gd' : 'seaFeel(x0, z0, -gd, cell)'}); gn = seaGainsShare(x0, z0, dmp, &shr);   // the phone's lite water: the point's depth (its frame time first)
   }
   let w = warpOf(x0, z0);
@@ -573,19 +576,18 @@ const S0 = ${(GRID.a * (Math.exp(GRID.b) - 1)).toFixed(9)};
   // wet sand draw over it (eps over the ground for the depth test, growing with the cell)
   var shv = vec4f(0.0);
   if (shOn()) {
-    let gS = ${lite ? 'gd' : 'terrainHeight(x0, z0)'};
-    if (gS > -SH_DIN && gS < SH_LAND) {
+    if (gd > -SH_DIN && gd < SH_LAND) {
       let tx = shoreTex(vec2f(x0, z0));
       if (tx.fade > 0.0) {
         let hsU = shoreHs(x0, z0);
         shv.x = max(hsU, 1e-4);
-        if (gS < 0.0) {
-          let sw = shoreWaves(vec2f(x0, z0), -gS, hsU, F.cam.w, tx);
+        if (gd < 0.0) {
+          let sw = shoreWaves(vec2f(x0, z0), -gd, hsU, F.cam.w, tx);
           let lam = 2.0 * PI / max(sw.k0, 1e-3);
           p += sw.disp * (1.0 - smoothstep(0.12 * lam, 0.35 * lam, cell));
         } else {
-          let s = swashAt(vec2f(x0, z0), gS, hsU, F.cam.w, tx);
-          if (gS < max(1.6 * s.w, 0.03)) { p.y = max(p.y, gS + s.x + 0.02 + 0.012 * cell); shv.y = 1.0; }
+          let s = swashAt(vec2f(x0, z0), gd, hsU, F.cam.w, tx);
+          if (gd < max(1.6 * s.w, 0.03)) { p.y = max(p.y, gd + s.x + 0.02 + 0.012 * cell); shv.y = 1.0; }
         }
       }
     }
@@ -609,12 +611,14 @@ const S0 = ${(GRID.a * (Math.exp(GRID.b) - 1)).toFixed(9)};
   // the deep lake the body is opaque anyway, and over land or a steep view the bed below is the one drawn (one read)
   { let toE = F.cam.xyz - p; let hz = max(length(toE.xz), 1e-3); let dirH = -toE.xz / hz; let k = hz / max(toE.y, 0.05);
     var clear = 0.0;
-    let d0 = -${lite ? 'gd' : 'terrainHeight(x0, z0)'};   // the lite water has read it already
+    let d0 = -gd;
     if (d0 > 0.0 && d0 < DEEP1 && k > 3.0) {
       clear = 1.0;
       var dd = array<f32, 6>(0.0625, 0.125, 0.25, 0.5, 0.75, 1.0);
       for (var j = 0; j < 6; j++) { let dj = DEEP1 * dd[j]; let q = vec2f(x0, z0) + dirH * min(dj * k, 4000.0);
-        let g = terrainHeight(q.x, q.y); clear *= smoothstep(-6.0, 0.0, -(g + dj)); }   // the bed under the ray there (g < −dj) keeps it clear
+        let g = terrainHeight(q.x, q.y); clear *= smoothstep(-6.0, 0.0, -(g + dj));
+        if (clear == 0.0) { break; }   // fully blocked, later factors cannot restore visibility
+      }
     }
     o.hole = clear; }
   ${lite ? 'o.ground = gd;   // perf(v2) phone: the lite water reads the ground once a vertex, interpolated (the full water: once a pixel)' : ''}
@@ -797,7 +801,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // flecks that re-roll every frame
   let Rs0 = reflect(-V, normalize(vec3f(-slC.x * ${MIRROR.damp.toFixed(3)}, 1.0, -slC.y * ${MIRROR.damp.toFixed(3)})));
   let Rs = normalize(vec3f(Rs0.x, max(Rs0.y, 0.015), Rs0.z));
-  var skyR = stormSky(mirrorBlur(R, 2.0 * sqrt(sigma2), mix(1.0, 0.6, smoothstep(0.004, 0.03, sigma2)), Rs));
+  var skyR = stormSky(mirrorBlur(R, 2.0 * sp, mix(1.0, 0.6, smoothstep(0.004, 0.03, sigma2)), Rs));
   // A rough facet sees a broader, dimmer patch of the illuminated base.
   if (F.rain.y > 0.0 && any(F.skyNoon.zw != vec2f(0.0))) {
     let lamp = vec3f(F.skyNoon.z, max(600.0, F.track.w), F.skyNoon.w);
@@ -896,21 +900,24 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
       // the density's own ceiling, so the caps' share and their shading stay v2's; the depth's calm as the caps'
       let fm = fmAt(v.uv0);
       if (fm.x > 0.002) {
-        // the streaks on two fixed directions (spume.js SPUME.binDeg apart) cross-faded by the wind, riding the foam's drift
-        // (F.spume.zw: the same 3 % of the wind as the map's): turned with the wind about the world's origin, they swept
-        // sideways at the boat's distance from it × the turn's rate during a shift (the lanes' fault, render/spume.js laneAt)
-        let fb = F.wind.y / FM_BIN; let fk = floor(fb); let fw1 = smoothstep(FM_FADE.x, FM_FADE.y, fb - fk); let fw0 = 1.0 - fw1;
-        var st = 0.0;
-        for (var j = 0; j < 2; j++) {
-          let wj = select(fw0, fw1, j == 1);
-          if (wj > 0.0) {   // one tap inside a bin's middle, two only across its fade
-            let a = (fk + f32(j)) * FM_BIN; let wd = vec2f(cos(a), sin(a)); let wp = vec2f(-wd.y, wd.x); let ux = v.uv0 - F.spume.zw;
-            let su = vec2f(dot(ux, wd), dot(ux, wp)) * FM_STREAK;
-            let sgx = vec2f(dot(fgx, wd), dot(fgx, wp)) * FM_STREAK; let sgy = vec2f(dot(fgy, wd), dot(fgy, wp)) * FM_STREAK;
-            st += (textureSampleGrad(tSlope, sRep, su, FOAM_LAYER, sgx, sgy).r - 0.5) * wj;
+        var st = 0.5;   // mean of the streak map when disabled
+        if (wfxOn(${BITS.streaks}u)) {
+          // the streaks on two fixed directions (spume.js SPUME.binDeg apart) cross-faded by the wind, riding the foam's drift
+          // (F.spume.zw: the same 3 % of the wind as the map's): turned with the wind about the world's origin, they swept
+          // sideways at the boat's distance from it × the turn's rate during a shift (the lanes' fault, render/spume.js laneAt)
+          let fb = F.wind.y / FM_BIN; let fk = floor(fb); let fw1 = smoothstep(FM_FADE.x, FM_FADE.y, fb - fk); let fw0 = 1.0 - fw1;
+          var streak = 0.0;
+          for (var j = 0; j < 2; j++) {
+            let wj = select(fw0, fw1, j == 1);
+            if (wj > 0.0) {   // one tap inside a bin's middle, two only across its fade
+              let a = (fk + f32(j)) * FM_BIN; let wd = vec2f(cos(a), sin(a)); let wp = vec2f(-wd.y, wd.x); let ux = v.uv0 - F.spume.zw;
+              let su = vec2f(dot(ux, wd), dot(ux, wp)) * FM_STREAK;
+              let sgx = vec2f(dot(fgx, wd), dot(fgx, wp)) * FM_STREAK; let sgy = vec2f(dot(fgy, wd), dot(fgy, wp)) * FM_STREAK;
+              streak += (textureSampleGrad(tSlope, sRep, su, FOAM_LAYER, sgx, sgy).r - 0.5) * wj;
+            }
           }
+          st = 0.5 + streak / sqrt(fw0 * fw0 + fw1 * fw1);
         }
-        st = select(0.5 + st / sqrt(fw0 * fw0 + fw1 * fw1), 0.5, !wfxOn(${BITS.streaks}u));   // ?lanes=streaks0: no streaks (the map's mean)
         let freshK = clamp(fm.y * 2.0, 0.0, 1.0);
         let aged = clamp(fm.x * FM_GAIN, 0.0, 1.0) * mix(smoothstep(0.25, 0.75, st) * 1.2, 1.0, freshK);
         // a storm's cap (STORM_WATER.capMem, capDens): densest while it breaks, then its density falls with the remembered foam
@@ -1196,10 +1203,13 @@ const UM_SUN0 = ${UNDER.sunTight.toFixed(1)}; const UM_SUN1 = ${UNDER.sunWide.to
     let g = v.gain[min(c, 3u)];
     slC += m4.xy * g; vr += max(m4.zw - m4.xy * m4.xy, vec2f(0.0)) * g * g;
   }
-  for (var c = 0u; c < CPU_C; c++) {
-    let L = F.water[c]; var xz = v.uv0; if (c > 0u) { xz += w; }
-    let d4 = textureSample(tDisp, sRep, xz / L, i32(c));
-    jac = min(jac, mix(1.0, d4.w, select(v.damp.y, v.damp.x, c == 0u)));
+  // Below the surface only whitecaps need the folds. Wind is uniform across the draw.
+  if (F.wind.x > ${FOAM.windLo}.0) {
+    for (var c = 0u; c < CPU_C; c++) {
+      let L = F.water[c]; var xz = v.uv0; if (c > 0u) { xz += w; }
+      let d4 = textureSample(tDisp, sRep, xz / L, i32(c));
+      jac = min(jac, mix(1.0, d4.w, select(v.damp.y, v.damp.x, c == 0u)));
+    }
   }
   let wk = wakeAt(v.uv0, fp);
   slC += wk.slope;
