@@ -63,6 +63,25 @@ const courses = (page) => page.evaluate(() => { const l = document.querySelector
   const tiles = [...l.querySelectorAll('[data-cs]')];
   return { flightSwitch: !!l.querySelector('.fms'), tiles: tiles.map((b) => Math.round(b.getBoundingClientRect().height)), ids: tiles.map((b) => b.dataset.cs),
     cut: tiles.flatMap((b) => [...b.querySelectorAll('.nm b, .nm i')].filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent)) }; });
+async function checkCourses(page, touch = false) {
+  for (const [index, [id, ids]] of [
+    ['sailplane', 'free'],
+    ['hang', 'narrows,pine-skim,tea-time,runway-18,free'],
+    ['para', 'narrows,tea-time,runway-18,free'],
+    ['sailplane', 'free'],
+  ].entries()) {
+    if (index > 0) {
+      const button = page.locator('#lk-load .lk-craft[data-craft=' + id + ']');
+      if (touch) await button.tap();
+      else await button.click();
+      await page.waitForTimeout(400);
+    }
+    const C = await courses(page);
+    check(C?.ids.join() === ids && !C.flightSwitch && !C.cut.length && (!touch || C.tiles.every(h => h >= 44)),
+      `${touch ? 'iPad' : 'desktop'} ${id} shows only compatible courses with readable labels (${JSON.stringify(C)})`);
+  }
+}
+
 try {
   {
     const { ctx, page, errors } = await open();
@@ -107,9 +126,9 @@ try {
       if (id === 'tessie') check(!O2.on && O2.sts && !O2.sts.split(',').includes('harbour') && !O2.sts.split(',').includes('tahoe-city'), `tessie: no option row, only her deep starts (${O2.sts})`);
       else check(O2.on && O2.notch === '83.33%', `glider: its crafts' row, the caret under Glider (${O2.notch})`);
       if (id === 'glider') {
-        const C = await courses(page);
-        check(!!L.course && L.course.y >= L.cap.b - 1 && L.course.b <= L.go.y && L.place.h > 0 && C?.ids.join() === 'narrows,pine-skim,tea-time,runway-18,free' && !C.cut.length,
-          `glider: its course list under the crafts, the start row visible in free flight, Free flight last, no word cut (course ${JSON.stringify(L.course)}, ${JSON.stringify(C)})`);
+        check(!!L.course && L.course.y >= L.cap.b - 1 && L.course.b <= L.go.y && L.place.h > 0,
+          'Sailplane course list below the aircraft with the start row visible');
+        await checkCourses(page);
       } else check(!L.course && L.strip.h === strip0, `${id}: no course list; its strip as tall as Sail's (${L.strip.h}, ${strip0})`);
       check(L.go.word.toLowerCase() === word.toLowerCase() && (id === 'glider' ? L.go.y > L.course.b : L.go.b <= 720), `${id}: the go button reads ${word}, on screen (${L.go.word}, y ${L.go.y}; Sail's ${go0})`);
     }
@@ -148,9 +167,7 @@ try {
     const links = await page.evaluate(() => [...document.querySelectorAll('#lk-load .lk-links > .lk-link:not(.lk-go)')].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(); return [e.textContent.trim(), Math.round(b.left), Math.round(b.right)]; }));
     const gaps = links.slice(1).map((l, i) => l[1] - links[i][2]);
     await page.tap('#lk-load .lk-ledger [data-vb=glider]'); await page.waitForTimeout(400);
-    const C = await courses(page);
-    check(!!C && !C.flightSwitch && C.tiles.length === 5 && C.tiles.every((h) => h >= 44),
-      `iPad: one flight model, five course tiles 44 px or more (${C?.tiles.join(', ')})`);
+    await checkCourses(page, true);
     check(links.length === 4 && gaps.every((g) => g >= 12) && links.at(-1)[2] <= L.place.x + L.place.w + 1, `iPad: the page links keep 12 px or more between words, inside the card's column (${links.map((l) => l[0]).join(' | ')}: ${gaps.join(', ')})`);
     check(!errors.length, `no page errors (${errors.slice(0, 2).join(' | ')})`);
     await ctx.close();
