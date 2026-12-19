@@ -18,6 +18,7 @@ import { STORM_BASE_WGSL } from './stormBase.js';
 import { STORM_COLOUR_WGSL, ATMO_WGSL, TRANS_READ, NIGHT_SKY_WGSL } from './sky.js';
 import { CLOUD_STRUCT } from './cloud-read.js';
 import { CLOUD_SHARED_WGSL, NOISE_WGSL } from './clouds.js';
+import { nightFloor } from './sky.js';
 import { BANK_LIMIT, cloudBanks } from '../sim/cloudBanks.js';
 import { BANK_WGSL } from './cloudBanks.js';
 import { cloudHistoryCut, NEAR, nearSize, phaseTexel, jitter, noiseShift, lightTaps, insideTaps } from '../sim/cloudsNear.js';
@@ -405,6 +406,23 @@ fn resolvedCloud(pixel: vec2f, sd: f32) -> vec4f {
   } }
   return col / wSum;
 }`;
+
+// Resolve the near hand-over before updating the far sky. Course gates must
+// stay visible even when a detached bank drifts across the route.
+export function updateCloudLayers(clouds, cloudsNear, {
+  airPlayer, airSky, layer, seed, coverNow, day, wind, weather, hand, eye, viewProj, drift, clock, sunElevDeg,
+}) {
+  const view = airSky && airPlayer.view?.()?.view;
+  const near = cloudsNear?.frame({
+    layer, air: airSky, seed, cover: airPlayer?.inCourse ? undefined : coverNow,
+    clouds, storm: weather, hand, eye, viewProj, drift, cut: clock.cuts, view,
+  }) ?? 0;
+  clouds.update({
+    wind, t: clock.t, eye, night: nightFloor(sunElevDeg), weather, deck: { coverage: coverNow, day },
+    drift, sunElevDeg, cut: clock.cuts + (clock.gliding ? 0.5 : 0), air: airSky, near,
+  });
+  return view;
+}
 
 export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruct, sky, clouds, graph, counts = [1] }) {
   const C = STAGE.COMPUTE, FR = STAGE.FRAGMENT;
