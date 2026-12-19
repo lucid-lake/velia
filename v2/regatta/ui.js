@@ -213,7 +213,7 @@ export function watchLines(o) {
     // While the start helper deliberately slows down, a steady-speed ETA would
     // wrongly suggest the player has to take over and accelerate.
     if (o.clock < 0 && o.holding) {
-      out.l1 = `Line ${Math.max(0, Math.round(o.line.distM))} m`;
+      if (!o.traffic) out.l1 = `Line ${Math.max(0, Math.round(o.line.distM))} m`;
       out.l2 = 'Helper holding back';
       return out;
     }

@@ -11,6 +11,9 @@ test('a crossing warns the port boat, clears when separating and preserves recal
   const a = at(Math.PI / 4), b = at(-Math.PI / 4);
   const traffic = trafficCue(a, [b], 0, false);
   assert.match(traffic, /Right · Give way · 7.1 kn/);
+  const parallel = { ...a, x: a.x - 10, z: a.z + 4 };
+  assert.equal(trafficCue(a, [parallel, b], 0, false), traffic);
+  assert.equal(watchLines({ clock: -3, traffic, holding: true, line: { distM: 2 } }).l1, traffic);
   assert.equal(watchLines({ clock: 2, traffic, legMs: 3 }).l2, traffic);
   assert.match(watchLines({ clock: 2, traffic, ocs: true, line: { distM: -2 } }).l2, /Over early/);
   assert.equal(trafficCue(b, [a], 0, false), null);
