@@ -87,7 +87,7 @@ const WAKE_STRUCT = `struct WakeU { kc: vec4f, fc: vec4f, boat: vec4f, dims: vec
 // out of the hull and the cockpit while she is knocked down, render/hullMask.js; 0: never tested); vs: the vessels' map (the other
 // boats' wakes: render/vesselWake.js writes it after the creature map; desktop and tablet with the glass boat): its world corner x0,
 // z0, its extent m, 1 on (0: never read); lane: the lanes' frame (v2/sim/wake.js createLaneFrame): the along and across of the
-// boat's own point, so the strip's and the slick's noise turns about the boat, not the world origin`;
+// boat's own point, so the strip's and the slick's noise turns about the boat. lane.zw: foam dispatch origin in texels`;
 
 // the strip's profile (v2/sim/wake.js stripProfile): [foam, rough] at distance d from the transom's path, `age` s on
 const PROFILE_WGSL = `
@@ -141,8 +141,9 @@ fn source(p: vec2f, at: vec2f, amp: f32, g4: f32, r02: f32, rc: f32, acc: ptr<fu
   }
   M[g.y * KS + g.x] = vec2u(pack2x16float(acc.xy), pack2x16float(vec2f(acc.z, 0.0)));
 }
-@compute @workgroup_size(8, 8) fn foam(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) li: u32) {
+@compute @workgroup_size(8, 8) fn foam(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_index) li: u32) {
   loadPoints(li);
+  let g = gid.xy + vec2u(W.lane.zw);
   if (g.x >= FS || g.y >= FS) { return; }
   var o = vec2f(0.0);
   let p = W.fc.xy + ((vec2f(g.xy) + 0.5) / f32(FS) - 0.5) * W.fc.z;
@@ -418,6 +419,33 @@ struct SV { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) 
 
 const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
+// Phone foam covers 256 m but only the trail's padded box can be nonzero.
+// Include the previous frame's footprint in map coordinates so the existing
+// shader clears every retired texel, even across a turn, reset or teleport.
+// A fresh WebGPU buffer starts zeroed. Round outward with a texel of slack.
+function phoneFoamWindow(side, cell) {
+  const groups = Math.ceil(side / 8);
+  const edge = (m, upper) => {
+    const texel = side / 2 + m / cell;
+    const group = upper ? Math.ceil((texel + 1) / 8) : Math.floor((texel - 1) / 8);
+    return Math.max(0, Math.min(groups, group));
+  };
+  let left = groups, top = groups, right = 0, bottom = 0;
+  const window = { x: 0, y: 0, width: 0, height: 0 };
+  return (u, live) => {
+    const x0 = live ? edge(u[20] - u[4], false) : groups;
+    const y0 = live ? edge(u[21] - u[5], false) : groups;
+    const x1 = live ? edge(u[22] - u[4], true) : 0;
+    const y1 = live ? edge(u[23] - u[5], true) : 0;
+    window.x = Math.min(left, x0);
+    window.y = Math.min(top, y0);
+    window.width = Math.max(0, Math.max(right, x1) - window.x);
+    window.height = Math.max(0, Math.max(bottom, y1) - window.y);
+    left = x0; top = y0; right = x1; bottom = y1;
+    return window;
+  };
+}
+
 export function createWakeFx({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', variant = 'full',
   on = true, sprayOn = true, length = 7.26, beam = 3.15, knobs = {}, creature = 0, vessel = 0, broken = false } = {}) {   // broken: src/core/features.js brokenWater (BOW_PEEL, the strip aerated)
   // vessel: the other boats' map's texels a side (render/vesselWake.js: 192 on a desktop or tablet page with the glass boat; 0 elsewhere)
@@ -471,6 +499,8 @@ export function createWakeFx({ device, reg, frameBGL, frameBG, U, frameStruct, s
   const snap = (v, cell) => Math.round(v / cell) * cell;
   const kCell = WAKE.kelvinExtentM / sizes.kelvin, fCell = WAKE.foamExtentM / sizes.foam;
   const gK = Math.ceil(sizes.kelvin / 8), gF = Math.ceil(sizes.foam / 8);
+  const full = { x: 0, y: 0, width: gF, height: gF };
+  const foamWindow = variant === 'phone' ? phoneFoamWindow(sizes.foam, fCell) : null;
 
   const fx = {
     track, lanes, stats, sizes, mapsBuffer: mapsBuf, uniformBuffer: ubuf, uniforms: uni, points: pts,
@@ -514,11 +544,15 @@ export function createWakeFx({ device, reg, frameBGL, frameBG, U, frameStruct, s
       uni[32] = hull.heel; uni[33] = hull.heave; uni[34] = hull.pitch; uni[35] = hull.on && on ? 1 : 0;
       const vs = fx.vessel; uni[36] = vs.x0; uni[37] = vs.z0; uni[38] = vs.extent; uni[39] = vessel && vs.on ? 1 : 0;
       const lo = lanes.step(b.x, b.z, b.fx, b.fz); uni[40] = lo[0]; uni[41] = lo[1];
+      const area = foamWindow ? foamWindow(uni, live) : full;
+      uni[42] = 8 * area.x; uni[43] = 8 * area.y;
       device.queue.writeBuffer(ubuf, 0, uni);
       if (n) device.queue.writeBuffer(pbuf, 0, pts, 0, n * POINT_FLOATS);
       pass.setBindGroup(0, bgC);
       pass.setPipeline(reg.get('wake-kelvin')); pass.dispatchWorkgroups(gK, gK); c.dispatches++;
-      pass.setPipeline(reg.get('wake-foam')); pass.dispatchWorkgroups(gF, gF); c.dispatches++;
+      if (area.width && area.height) {
+        pass.setPipeline(reg.get('wake-foam')); pass.dispatchWorkgroups(area.width, area.height); c.dispatches++;
+      }
       // the spray's droplets: uploaded only when the flight changed
       const s = spray.sim;
       sprayAlive = s ? s.alive : 0; stats.sprayAlive = sprayAlive;

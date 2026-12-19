@@ -348,6 +348,16 @@ html.lk-flat #rg .coach .o{display:none}
 html.lk-flat #rg .pick{left:var(--fl-pick-x)!important;top:var(--fl-pick-y)!important;max-width:var(--fl-pick-w)!important;right:auto!important}
 html.lk-flat #rg .pick button{height:44px}
 html.lk-flat #rg .pick .h{display:none}
+/* Cast-metal rims and smoked glass, with no separate blur pass over the moving water. */
+:root[data-f-phone-card=on] div.lk-flat{
+  --fl-glass:linear-gradient(155deg,rgb(40 57 75 / .93),rgb(8 20 34 / .9));
+  --fl-edge:rgb(236 223 193 / .43);
+  --fl-shadow:inset 0 1px rgb(255 255 255 / .13),inset 0 -2px rgb(0 0 0 / .22),0 3px 8px rgb(0 0 0 / .22)}
+:root[data-f-phone-card=on] div.lk-flat :is(.ring,.b,.ro){-webkit-backdrop-filter:none;backdrop-filter:none}
+:root[data-f-phone-card=on] div.lk-flat .eng .nd:not(.lit){stroke:#ffda96}
+:root[data-f-phone-card=on] div.lk-flat .eng .hl{stroke:rgb(243 215 166 / .52)}
+:root[data-f-phone-card=on] div.lk-flat .qd.l{border-radius:8px 100% 8px 10px}
+:root[data-f-phone-card=on] div.lk-flat .qd.r{border-radius:100% 8px 10px 8px}
 @media (prefers-reduced-motion:reduce){div.lk-flat{--fl-fade:0s}}
 `;
 

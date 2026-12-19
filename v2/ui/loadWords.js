@@ -7,7 +7,7 @@
 //                  under the bar, never a plate: the advice first, each line ADVICE_MIN_MS once with the caption's own fade (Add to
 //                  Home Screen, then a computer; in the Home Screen app the computer line alone), then the stage caption's own
 //                  lines (the load's real work, ui/loadLines.js). Meanwhile the slot is lent (psay data-lent: src/ui/loading.js keeps the
-//                  stage captions in data-cap meanwhile). The hold waits until every line has had its turn once
+//                  stage captions in data-cap meanwhile). These lines never delay a ready chart.
 //   the hold       the shell turns to data-state=home at the first frame, but the card's own layout (the desktop panel on the live
 //                  map, the phone's card in its box: ui/chart/mapScreen.js sets data-map-card) arrives with Sail's UI chunk after it.
 //                  Until then v1's big home card would paint (the old card's flash on a cold load: 11 s at 12 Mbit/s and 150 ms latency, no cache). While
@@ -15,23 +15,20 @@
 //                  the line, its caption (HOLD_LINE; a phone's advice lines instead) stay; the hold lifts when data-map-card is set (or at once with
 //                  ?livechart=0, where no map comes), when the shell leaves home (a mode entered, a failure), or after HOLD_MAX_MS
 //   const w = installLoadWords({ root, phone, waitMap });   w.release(why), w.dispose(), w.state()
-export const ADVICE_MIN_MS = 3000;    // each advice line stands this long; the card may cover them only after every line had its turn
+export const ADVICE_MIN_MS = 3000;    // rotate while loading
 export const FADE_MS = 250;           // the caption's own swap (src/ui/loading.js line())
 export const HOLD_MAX_MS = 20000;     // the hold never outlasts this from the first frame (a map that never comes)
 export const HOLD_LINE = 'The chart · map and controls';   // the hold waits on Sail's UI chunk and the map's layout (ui/loadLines.js tone)
 // each 60 characters or fewer a line (two lines at most on a sideways phone)
 export const ADVICE = Object.freeze({
-  tab: ['Add Velia to your Home Screen.', 'A demo. The full game is on a computer.'],   // short sentences; the second is the phone card's own line
-  app: ['A demo. The full game is on a computer.'],
+  tab: ['Add Velia to your Home Screen.', 'Sail here. Fly and race on your computer.'],
+  app: ['Sail here. Fly and race on your computer.'],
 });
 export const adviceLines = ({ standalone = false } = {}) => (standalone ? ADVICE.app : ADVICE.tab);
 
-// when the hold may lift (pure): the map's layout is there (or none will come), every advice line has had its turn
-// (adviceAt: when the first line took the slot, lines: how many)
-export function holdDone({ mapSet = false, waitMap = true, adviceAt = null, lines = 1, now = 0, homeAt = null } = {}) {
-  if (homeAt != null && now - homeAt >= HOLD_MAX_MS) return true;
-  const advised = adviceAt == null || now - adviceAt >= lines * ADVICE_MIN_MS;
-  return (mapSet || !waitMap) && advised;
+// Advice only occupies time the player would already spend waiting.
+export function holdDone({ mapSet = false, waitMap = true, now = 0, homeAt = null } = {}) {
+  return mapSet || !waitMap || (homeAt != null && now - homeAt >= HOLD_MAX_MS);
 }
 
 const CSS = `#lk-load .lk-prog .lk-psay{width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;margin-left:auto;margin-right:auto;padding:.2em .75em;border-radius:8px;background:rgb(var(--lk-brand-navy) / .5)}   /* legible over the still's white sail */
@@ -85,7 +82,6 @@ export function installLoadWords({ root, phone = false, waitMap = true, standalo
     turn = 0; lend(lines[0], { now: true });   // from the first line: the stage caption never shows on a phone
     adviceAt = clock.now();
     later(step, ADVICE_MIN_MS);
-    later(check, lines.length * ADVICE_MIN_MS + 50);
   }
 
   function check() {
@@ -99,7 +95,7 @@ export function installLoadWords({ root, phone = false, waitMap = true, standalo
       if (say) sayMo?.observe(say, { childList: true, characterData: true, subtree: true });   // the card's "Pick a mode" waits for the card
       later(check, HOLD_MAX_MS + 50);
     }
-    if (holdDone({ mapSet: !!H.dataset.mapCard, waitMap, adviceAt, lines: lines.length, now: clock.now(), homeAt })) release('ready');
+    if (holdDone({ mapSet: !!H.dataset.mapCard, waitMap, now: clock.now(), homeAt })) release('ready');
   }
   // the hold line: the caption's own slot (a phone's slot while still lent to the advice keeps it)
   function holdSay() { if (held && !done && say && !say.dataset.lent && say.textContent !== HOLD_LINE) { say.textContent = HOLD_LINE; say.classList.remove('off'); } }

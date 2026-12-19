@@ -55,7 +55,7 @@ export const GOAL = { name: CURRENT_WATERS.chart.destination.name, text: CURRENT
 export const ARRIVAL = CURRENT_WATERS.goal.arrival;
 export const NEXT = { trim: 'Try trimming the sails yourself — scroll on a winch', race: 'Try a race in Regatta' };
 // the same lines on v2's phone flat controls (v2/ui/flat.js: no wheel, no winches; html.lk-flat)
-export const FLAT_LINES = { new: 'Drag the steer ring to steer — the crew handles the sails.', sail: 'Drag the sheet ring to trim.', race: LINES.race };
+export const FLAT_LINES = { new: 'Drag the left ring to steer.', sail: 'Drag the right ring to trim.', race: LINES.race };
 export const FLAT_NEXT = { trim: 'Try trimming the sails yourself — drag the sheet ring', race: NEXT.race };
 const flatOn = () => !!globalThis.document?.documentElement?.classList?.contains('lk-flat');
 export const introLine = (profile) => (flatOn() ? FLAT_LINES : LINES)[profile] ?? (flatOn() ? FLAT_LINES : LINES).new;
