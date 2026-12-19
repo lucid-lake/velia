@@ -509,6 +509,8 @@ export function createWakeFx({ device, reg, frameBGL, frameBG, U, frameStruct, s
     get creatureOffset() { return sizes.kelvin ** 2 + sizes.foam ** 2; },
     // the vessels' map this frame (render/vesselWake.js sets it before the water-sim pass; on: 0 when no boat is in it)
     vessel: { on: 0, x0: 0, z0: 0, extent: 128 },
+    // The uploaded record has no lee foam, creature, knockdown mask or vessel map.
+    get simple() { return uni[24] === 0 && uni[31] === 0 && uni[35] === 0 && uni[39] === 0; },
     get vesselOffset() { return sizes.kelvin ** 2 + sizes.foam ** 2 + creature ** 2; },
     get spray() { return spray.sim; },   // the flight (the harness, the tests)
     // on / off without a reload (the budget's A/B in one page: off is ?nowake=1's frame: the maps write 0, the reads see off)

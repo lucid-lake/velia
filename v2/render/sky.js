@@ -1,3 +1,5 @@
+import { dayFrame, addDaylight, clearDeck, noon } from './daylight.js';
+import { UNDER_STATE } from './underState.js';
 import { STORM_BASE_WGSL } from './stormBase.js';
 // The sky: a physically based atmosphere in WGSL, after Hillaire 2020 ("A Scalable and Production Ready Sky and
 // Atmosphere Rendering Technique", EGSR 2020) with Bruneton's transmittance parametrisation (Bruneton & Neyret 2008,
@@ -161,7 +163,9 @@ function TWILIGHT_SKY_WGSL(T = TWILIGHT_SKY) {
   const f = (x) => x.toFixed(5), sn = (x) => f(Math.sin(x * Math.PI / 180));
   const knots = (K) => `select(mix(${f(K[1][1])}, ${f(K[2][1])}, clamp((${f(K[1][0])} - e) / ${f(K[1][0] - K[2][0])}, 0.0, 1.0)), mix(${f(K[0][1])}, ${f(K[1][1])}, clamp((${f(K[0][0])} - e) / ${f(K[0][0] - K[1][0])}, 0.0, 1.0)), e > ${f(K[1][0])})`;
   return `
+const LOW_SUN_POSSIBLE = true;
 fn twilightSky(d: vec3f, c: vec3f) -> vec3f {
+  if (!LOW_SUN_POSSIBLE) { return c; }
   let s = normalize(F.sun.xyz);
   let k = (1.0 - smoothstep(${sn(T.on[1])}, ${sn(T.on[0])}, s.y)) * ${f(T.recolour)};   // in as the sun sinks (WGSL's smoothstep needs low < high)
   if (k <= 0.0) { return c; }
@@ -777,7 +781,7 @@ const DUSK_WGSL = () => {
   const sn = (x) => Math.sin(x * Math.PI / 180).toFixed(5), v = (c, k = 1) => `vec3f(${c.map((x) => (x * k).toFixed(4)).join(', ')})`, u = (c) => v(c, 1 / lumOf(c)), D = DUSK;
   return `
 // the low sun's look (DUSK): 0 by day and by night
-fn duskW() -> f32 { let e = normalize(F.sun.xyz).y; return smoothstep(${sn(D.deg[0])}, ${sn(D.deg[1])}, e) * (1.0 - smoothstep(${sn(D.deg[2])}, ${sn(D.deg[3])}, e)); }
+fn duskW() -> f32 { if (!LOW_SUN_POSSIBLE) { return 0.0; } let e = normalize(F.sun.xyz).y; return smoothstep(${sn(D.deg[0])}, ${sn(D.deg[1])}, e) * (1.0 - smoothstep(${sn(D.deg[2])}, ${sn(D.deg[3])}, e)); }
 // the sky colour c along d with the low sun's warm band and aureole, the Belt of Venus and the earth's shadow laid on it
 fn duskGlow(d: vec3f, c: vec3f) -> vec3f {
   let w = duskW();
@@ -823,6 +827,7 @@ fn crestEdge(k: i32, a: f32, y: f32, tanE: f32) -> f32 {
   return smoothstep(top - sw, top + sw, y);
 }
 fn crestLit(p: vec3f, s: vec3f) -> f32 {
+  if (!LOW_SUN_POSSIBLE) { return 1.0; }
   let sl = max(length(s.xz), 1e-4); let sunB = vec2f(${f(sun[0])}, ${f(sun[1])});
   let w = (1.0 - smoothstep(${sn(C.lowDeg[0])}, ${sn(C.lowDeg[1])}, s.y)) * smoothstep(${cs(C.nearDeg[1])}, ${cs(C.nearDeg[0])}, dot(s.xz, sunB) / sl);
   if (w <= 0.0) { return 1.0; }
@@ -832,6 +837,7 @@ fn crestLit(p: vec3f, s: vec3f) -> f32 {
 }
 // the land's sun light c with the alpenglow on it (sim/crestShade.js ALPENGLOW; lowSunLand there is the JS twin)
 fn lowSunLand(c: vec3f, s: vec3f) -> vec3f {
+  if (!LOW_SUN_POSSIBLE) { return c; }
   let w = 1.0 - smoothstep(${sn(ALPENGLOW.deg[0])}, ${sn(ALPENGLOW.deg[1])}, s.y);
   let g = mix(${ALPENGLOW.last.toFixed(3)}, ${ALPENGLOW.gain.toFixed(3)}, smoothstep(${sn(ALPENGLOW.lastDeg[1])}, ${sn(ALPENGLOW.lastDeg[0])}, s.y));
   return mix(c, vec3f(dot(c, vec3f(0.2126, 0.7152, 0.0722))), ${ALPENGLOW.soften.toFixed(3)} * w) * (1.0 + (g - 1.0) * w);
@@ -1043,18 +1049,22 @@ export function createSky({ device, reg, frameBGL, frameBG, U, frameStruct = wgs
   const skyBG = device.createBindGroup({ layout: skyBGL, entries: [{ binding: 0, resource: vT }, { binding: 1, resource: vV }, { binding: 2, resource: sLin }, { binding: 3, resource: sView }, { binding: 4, resource: vS }, { binding: 5, resource: vTr }, { binding: 6, resource: { buffer: lightBuf } }, ...clouds.bind.entries] });
 
   const mT = reg.shader('sky-transmittance', TRANSMITTANCE_WGSL), mM = reg.shader('sky-multiscat', MULTISCAT_WGSL), mV = reg.shader('sky-view', SKYVIEW_WGSL(frameStruct));
-  const mS = reg.shader('sky', SKY_DRAW_WGSL(frameStruct, fullscreen));
+  const drawSource = SKY_DRAW_WGSL(frameStruct, fullscreen);
+  const mS = reg.shader('sky', drawSource);
   const mA = reg.shader('sky-aerial', AERIAL_WGSL(frameStruct));
   reg.add('sky-aerial', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, bglA] }), compute: { module: mA, entryPoint: 'main' } });
   reg.add('sky-transmittance', { layout: device.createPipelineLayout({ bindGroupLayouts: [bglT] }), compute: { module: mT, entryPoint: 'main' } });
   reg.add('sky-multiscat', { layout: device.createPipelineLayout({ bindGroupLayouts: [bglM] }), compute: { module: mM, entryPoint: 'main' } });
   reg.add('sky-view', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, bglV] }), compute: { module: mV, entryPoint: 'main' } });
-  reg.add('sky', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, skyBGL, night.bgl] }), vertex: { module: mS, entryPoint: 'vs' }, fragment: { module: mS, entryPoint: 'fs', targets: [hdrTarget] },
-    primitive: { topology: 'triangle-list' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater-equal' }, multisample: { count: msaa } });
+  const dayDesc = { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, skyBGL, night.bgl] }), vertex: { module: mS, entryPoint: 'vs' }, fragment: { module: mS, entryPoint: 'fs', targets: [hdrTarget] },
+    primitive: { topology: 'triangle-list' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater-equal' }, multisample: { count: msaa } };
+  reg.add('sky', dayDesc);
+  addDaylight(reg, 'sky-day', dayDesc, drawSource, true);
 
   const wg = ([w, h]) => [Math.ceil(w / 8), Math.ceil(h / 8)];
   let baked = false;
   return {
+    get highDeck() { return clouds.params[23]; },
     skyBGL, skyBG, textures: { tT, tM, tV, tS, tTr }, samplers: { sLin, sView }, lightBuf,   // M5a: the clouds' key march binds the LUTs, the samplers and the light record
     // once, after buildAll(), before the first frame: the two sun-independent LUTs (one encoder of their own)
     bakeOnce() {
@@ -1079,7 +1089,7 @@ export function createSky({ device, reg, frameBGL, frameBG, U, frameStruct = wgs
     },
     draw(pass, c) {
       pass.setBindGroup(1, skyBG); pass.setBindGroup(2, night.bg);
-      pass.setPipeline(reg.get('sky')); pass.draw(3); c.calls++; c.triangles += 1;
+      pass.setPipeline(reg.get(!UNDER_STATE.split && !UNDER_STATE.on && dayFrame(U) && noon(U) && clearDeck(U, clouds.params[23]) && reg.has?.('sky-day') ? 'sky-day' : 'sky')); pass.draw(3); c.calls++; c.triangles += 1;
     },
   };
 }

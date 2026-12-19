@@ -147,12 +147,10 @@ fn slopeBSpline(uv: vec2f, lod: f32, c: i32) -> vec2f {
   return g0.y * (g0.x * textureSampleLevel(tS, sS, h0, c, lod).xy + g1.x * textureSampleLevel(tS, sS, vec2f(h1.x, h0.y), c, lod).xy)
        + g1.y * (g0.x * textureSampleLevel(tS, sS, vec2f(h0.x, h1.y), c, lod).xy + g1.x * textureSampleLevel(tS, sS, h1, c, lod).xy);
 }
-@vertex fn vs(@builtin(vertex_index) vi: u32) -> VO {
-  // the grid: span × span cells (cells + 2 margins), two triangles a cell, no vertex buffer
-  let cells = S.a.y; let m = round(S.a.w * cells) + 1.0; let span = u32(cells + 2.0 * m + 0.5);
-  let q = vi / 6u; let k = vi % 6u;
-  let corner = array<vec2u, 6>(vec2u(0u, 0u), vec2u(1u, 0u), vec2u(0u, 1u), vec2u(1u, 0u), vec2u(1u, 1u), vec2u(0u, 1u))[k];
-  let g = vec2f(vec2u(q % span, q / span) + corner) - m;   // cell corner, in cells from the tile's corner
+@vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) row: u32) -> VO {
+  // One instance per row of cells. Adjacent cells share the pair of corners at each column.
+  let cells = S.a.y; let m = round(S.a.w * cells) + 1.0;
+  let g = vec2f(vec2u(vi >> 1u, row + (vi & 1u))) - m;
   let t = (g + 0.5) / cells;                                // tile uv at a texel centre of the slope's mip (outside 0..1 in the margins: the neighbours' light)
   let s = slopeBSpline(t, S.a.z, i32(S.mask.w));
   let sun = normalize(S.sun.xyz);
@@ -182,9 +180,21 @@ export const CMIP_WGSL = `
   textureStore(dst, vec2i(g.xy), l, (textureLoad(src, p, l, 0) + textureLoad(src, p + vec2i(1, 0), l, 0) + textureLoad(src, p + vec2i(0, 1), l, 0) + textureLoad(src, p + vec2i(1, 1), l, 0)) * 0.25);
 }`;
 
-// the slice's grid: cells + 2 margins a side (the shader's span)
+// the slice's grid: cells + 2 margins a side
 export const spanOf = (s) => s.cells + 2 * s.margin;
 export const sliceLod = (s) => Math.max(0, Math.log2(N / s.cells));
+
+// All slices draw a prefix of this row. Keep the original diagonal, winding and
+// primitive order because overlapping triangles add into a half-float target.
+export function splatRow() {
+  const span = Math.max(...CAUSTICS.layers.flatMap(layer => layer.slices.map(spanOf)));
+  const indices = new Uint16Array(span * 6);
+  for (let x = 0; x < span; x++) {
+    const a = x * 2;
+    indices.set([a, a + 2, a + 1, a + 2, a + 3, a + 1], x * 6);
+  }
+  return indices;
+}
 
 // --- the GPU side ---
 // slope: the water's slope texture (2d-array, mips); onView(view): called with the array view the bed reads (at load and
@@ -210,6 +220,9 @@ export function createCaustics({ device, reg, slope, onView }) {
   const bglM = device.createBindGroupLayout({ label: 'caustics-mip', entries: [{ binding: 0, visibility: C, texture: { sampleType: 'float', viewDimension: '2d-array' } }, { binding: 1, visibility: C, storageTexture: { access: 'write-only', format: FMT, viewDimension: '2d-array' } }] });
   // the slices' records at 256 B each (sun, depth / tile, cells, lod, margin, the channel, the cascade), layer by layer
   const slices = CAUSTICS.layers.flatMap((L, k) => L.slices.map((s, i) => ({ ...s, layer: k, channel: i, cascade: L.cascade, tile: L.tile })));
+  const row = splatRow();
+  const indices = device.createBuffer({ label: 'caustics-row', size: row.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(indices, 0, row);
   const nS = slices.length;
   const sliceData = new Float32Array(64 * nS);
   const sliceBuf = device.createBuffer({ label: 'caustics-slices', size: 256 * nS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -273,7 +286,13 @@ export function createCaustics({ device, reg, slope, onView }) {
         const pass = enc.beginRenderPass(d);
         if (!flat) {
           pass.setPipeline(reg.get('caustics-splat'));
-          slices.forEach((s, i) => { if (s.layer !== k) return; pass.setBindGroup(0, bgS, [256 * i, 256 * active]); const sp = spanOf(s); pass.draw(sp * sp * 6); });
+          pass.setIndexBuffer(indices, 'uint16');
+          slices.forEach((s, i) => {
+            if (s.layer !== k) return;
+            pass.setBindGroup(0, bgS, [256 * i, 256 * active]);
+            const sp = spanOf(s);
+            pass.drawIndexed(sp * 6, sp);
+          });
         }
         pass.end();
       }

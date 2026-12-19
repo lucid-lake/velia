@@ -16,6 +16,7 @@
 //   draws the bed as seen through the water column: Tahoe's per-channel attenuation and backscatter (src/sim/
 //   water-spectrum.js WATER_K, WATER_B; v1's clarity-optics bodyRadiance) along the refracted view and the refracted
 //   sun, so the water surface (render/water.js) only adds its Fresnel reflection, glint and foam over it.
+import { dayFrame, addDaylight } from './daylight.js';
 import { wgslStruct } from '../engine/uniforms.js';
 import { ATMO_WGSL, SKY_READ, AP_READ, TRANS_READ, NIGHT_SKY_WGSL, STORM_FOG_WGSL, LAND_SKY, LAND_LOOK } from './sky.js';
 import { NIGHT } from '../sim/night.js';   // look/v2-night-look: the mirrored land's share of the airglow
@@ -26,7 +27,7 @@ import { createHeightField } from '../terrain/sample.js';
 import { WATER_K, WATER_B } from '../../src/sim/water-spectrum.js';
 import { bedWgsl } from './bed.js';
 import { UNDER_WGSL } from './underMedium.js';   // play as Tessie, phase 2a: the bed from under the water
-import { underPipe } from './underState.js';
+import { underPipe, UNDER_STATE } from './underState.js';
 import { SETS } from '../towns/buildings.js';   // the south box: where the low shore's canopy reads as the town's pines
 import { ROCK_BOXES } from '../terrain/rocks-rules.js';   // Sand Harbor's level box
 const SOUTH_BOX = SETS.south.box;
@@ -463,7 +464,8 @@ fn drapeAt(p: vec3f, dx: vec2f, dz: vec2f, ny: f32) -> vec4f {
 // height (Mishkinis), each anti-tiled with two taps (Quilez); the texture's grain rides on the photo's colour as a ratio to
 // the layer's mean (its last mip), so the photo keeps its tone and the ground gains its grit within 350–700 m
 const DETAIL_READ = `
-const TILE_M = array<f32, 6>(4.0, 3.0, 3.0, 2.5, 3.0, 4.0);   // granite, talus (DG), duff, sand, grass, snow (src/ground-layout.js)
+// Granite and snow repeat at 4 m, sand at 2.5 m, talus, duff and grass at 3 m.
+fn detailTile(i: i32) -> f32 { return select(select(3.0, 2.5, i == 3), 4.0, i == 0 || i == 5); }
 fn antiTile(uv: vec2f, layer: i32, k: f32, lod: f32) -> vec4f {
   let l = k * 8.0; let ia = floor(l); let f = fract(l);
   let offa = sin(vec2f(3.0, 7.0) * ia); let offb = sin(vec2f(3.0, 7.0) * (ia + 1.0));
@@ -475,18 +477,18 @@ struct Detail { grain: vec3f, n: vec2f, w: f32 }
 // weights → the two heaviest layers, blended by height; grain = the albedo over the layer's mean (linear), n the pack's
 // tangent normal xy, w how much detail the pixel takes (0 past 700 m)
 fn detailAt(p: vec3f, n: vec3f, fp: f32, dist: f32, wts: array<f32, 6>) -> Detail {
-  var o: Detail; o.grain = vec3f(1.0); o.n = vec2f(0.0); o.w = 0.0;
-  if (M.detail.x < 0.5 || dist > 700.0) { return o; }
+  var o: Detail;
   let xz = p.xz; let x_ = p.x; let y_ = p.y; let z_ = p.z;
   let steep = length(n.xz) / max(n.y, 1e-4);
-  var i0 = 0; var w0 = wts[0];
-  for (var k = 1; k < 6; k++) { if (wts[k] > w0) { w0 = wts[k]; i0 = k; } }
-  var i1 = select(0, 1, i0 == 0); var w1 = -1.0;
-  for (var k = 0; k < 6; k++) { if (k != i0 && wts[k] > w1) { w1 = wts[k]; i1 = k; } }
+  // Stable top two in one pass. Constant indices keep the weights in registers.
+  var i0 = 0; var w0 = wts[0]; var i1 = 1; var w1 = -1.0;
+${[1, 2, 3, 4, 5].map(k => `  if (wts[${k}] > w0) { w1 = w0; i1 = i0; w0 = wts[${k}]; i0 = ${k}; }
+  else if (wts[${k}] > w1) { w1 = wts[${k}]; i1 = ${k}; }`).join('\n')}
+  let tile0 = detailTile(i0); let tile1 = detailTile(i1);
   let b = w1 / max(w0 + w1, 1e-4);
   let kcell = vnoise(xz * 0.31 / 3.0 + vec2f(11.3, 5.7));
-  let uv0 = xz / TILE_M[i0]; let uv1 = xz / TILE_M[i1];
-  let lod0 = max(log2(max(fp / TILE_M[i0] * 512.0, 1.0)), 0.0); let lod1 = max(log2(max(fp / TILE_M[i1] * 512.0, 1.0)), 0.0);
+  let uv0 = xz / tile0; let uv1 = xz / tile1;
+  let lod0 = max(log2(max(fp / tile0 * 512.0, 1.0)), 0.0); let lod1 = max(log2(max(fp / tile1 * 512.0, 1.0)), 0.0);
   var a0 = antiTile(uv0, i0, kcell, lod0); var a1 = antiTile(uv1, i1, kcell, lod1);
   var p0 = antiTile(uv0, i0 + 6, kcell, lod0); var p1 = antiTile(uv1, i1 + 6, kcell, lod1);
   // cliffs: the side projections (v1's triplanar, GPU Gems 3 ch. 1 § 1.5) weighted by the normal's x and z over the
@@ -494,7 +496,7 @@ fn detailAt(p: vec3f, n: vec3f, fp: f32, dist: f32, wts: array<f32, 6>) -> Detai
   let tri = smoothstep(0.42, 0.62, steep);
   if (tri > 0.01) {
     let ax = abs(n.x); let az = abs(n.z); let sx = ax / max(ax + az, 1e-3);
-    let uvX0 = vec2f(z_, y_) / TILE_M[i0]; let uvZ0 = vec2f(x_, y_) / TILE_M[i0]; let uvX1 = vec2f(z_, y_) / TILE_M[i1]; let uvZ1 = vec2f(x_, y_) / TILE_M[i1];
+    let uvX0 = vec2f(z_, y_) / tile0; let uvZ0 = vec2f(x_, y_) / tile0; let uvX1 = vec2f(z_, y_) / tile1; let uvZ1 = vec2f(x_, y_) / tile1;
     let s0 = mix(textureSampleLevel(tDetail, sDetail, uvZ0, i0, lod0), textureSampleLevel(tDetail, sDetail, uvX0, i0, lod0), sx);
     let s1 = mix(textureSampleLevel(tDetail, sDetail, uvZ1, i1, lod1), textureSampleLevel(tDetail, sDetail, uvX1, i1, lod1), sx);
     a0 = mix(a0, s0, tri); a1 = mix(a1, s1, tri);
@@ -943,17 +945,20 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     let phL = dot(ph.rgb, vec3f(0.2126, 0.7152, 0.0722));
     let bank = (1.0 - smoothstep(2.0, 4.0, h)) * (1.0 - smoothstep(0.9, 1.4, steep)) * smoothstep(0.16, 0.26, phL) * top;
     let lowFlat = max((1.0 - smoothstep(0.12, 0.3, steep)) * (1.0 - smoothstep(12.0, 30.0, h)) * (1.0 - cliff), bank);
-    let slabs = smoothstep(-0.1, 0.6, vnoise(p.xz / 90.0) * 2.0 - 1.0 + (vnoise(p.xz / 4.0) * 2.0 - 1.0) * 0.35);
-    let brush = max(1.0 - fshare - bare, 0.0);
-    let openFlat = (1.0 - smoothstep(0.05, 0.16, steep));
     let cliffS = cliff * (1.0 - lowFlat);
-    // the town's ground under the pines (render/buildings.js yards, the canopy rule below): the forest floor's own detail, needles and
-    // cones and grit, not a flat brown (the photo's dark green on the south shore's low ground)
-    let ph0 = ph.rgb; let phGr = smoothstep(1.1, 1.18, ph0.g / max(0.5 * (ph0.r + ph0.b), 1e-4)); let phG = phGr * (1.0 - smoothstep(0.06, 0.12, phL));
     let tcTown = step(${TC_TOWN[0].toFixed(1)}, p.x) * step(p.x, ${TC_TOWN[1].toFixed(1)}) * step(${TC_TOWN[2].toFixed(1)}, p.z) * step(p.z, ${TC_TOWN[3].toFixed(1)});
-    let canopy0 = phG * lowFlat * max(step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)}), tcTown) * top;
-    var wts = array<f32, 6>(max(cliffS, bare * slabs * 0.9 * (1.0 - lowFlat)), (bare * (1.0 - slabs * (1.0 - lowFlat)) + brush * 0.6 + 0.05) * (1.0 - canopy0), max(fshare * (1.0 - cliff), canopy0 * 1.2), max(beach, bank * (1.0 - phGr)), brush * openFlat * 0.8 * (1.0 - canopy0) * (1.0 - 0.7 * phGr * lowFlat), snow * 2.0);
-    let det = detailAt(p, n, fp, dist, wts);
+    var det = Detail(vec3f(1.0), vec2f(0.0), 0.0);
+    if (M.detail.x >= 0.5 && dist <= 700.0) {
+      let slabs = smoothstep(-0.1, 0.6, vnoise(p.xz / 90.0) * 2.0 - 1.0 + (vnoise(p.xz / 4.0) * 2.0 - 1.0) * 0.35);
+      let brush = max(1.0 - fshare - bare, 0.0);
+      let openFlat = (1.0 - smoothstep(0.05, 0.16, steep));
+      // the town's ground under the pines (render/buildings.js yards, the canopy rule below): the forest floor's own detail, needles and
+      // cones and grit, not a flat brown (the photo's dark green on the south shore's low ground)
+      let ph0 = ph.rgb; let phGr = smoothstep(1.1, 1.18, ph0.g / max(0.5 * (ph0.r + ph0.b), 1e-4)); let phG = phGr * (1.0 - smoothstep(0.06, 0.12, phL));
+      let canopy0 = phG * lowFlat * max(step(${SOUTH_BOX[0].toFixed(1)}, p.x) * step(p.x, ${SOUTH_BOX[1].toFixed(1)}) * step(${SOUTH_BOX[2].toFixed(1)}, p.z) * step(p.z, ${SOUTH_BOX[3].toFixed(1)}), tcTown) * top;
+      var wts = array<f32, 6>(max(cliffS, bare * slabs * 0.9 * (1.0 - lowFlat)), (bare * (1.0 - slabs * (1.0 - lowFlat)) + brush * 0.6 + 0.05) * (1.0 - canopy0), max(fshare * (1.0 - cliff), canopy0 * 1.2), max(beach, bank * (1.0 - phGr)), brush * openFlat * 0.8 * (1.0 - canopy0) * (1.0 - 0.7 * phGr * lowFlat), snow * 2.0);
+      det = detailAt(p, n, fp, dist, wts);
+    }
     let grainK = pow(det.grain, vec3f(det.w * (1.0 - 0.7 * twPaved)));
     A *= grainK;   // (the ground's grain faint on paving)
     n = normalize(n + vec3f(det.n.x, 0.0, -det.n.y) * (0.9 * det.w * (1.0 - smoothstep(150.0, 350.0, dist)) * (1.0 - 0.75 * lowFlat)));   // sand and lawn: soft, no grazing glint
@@ -1788,9 +1793,12 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   function bakeInto(k) { const tm = bake(k, grids[k], tex[k]); mtex[k]?.destroy(); mtex[k] = tm; }
 
   // pipelines (built with every other at load)
-  const mDraw = reg.shader('terrain', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, meadow, stand, ground }));
-  reg.add('terrain', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mDraw, entryPoint: 'vs' }, fragment: { module: mDraw, entryPoint: 'fs', targets: [hdrTarget] },
-    primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
+  const drawSource = TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, meadow, stand, ground });
+  const mDraw = reg.shader('terrain', drawSource);
+  const dayDesc = { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] }), vertex: { module: mDraw, entryPoint: 'vs' }, fragment: { module: mDraw, entryPoint: 'fs', targets: [hdrTarget] },
+    primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } };
+  reg.add('terrain', dayDesc);
+  addDaylight(reg, 'terrain-day', dayDesc, drawSource);
   if (under) {   // phase 2a: the bed from under the water (a module of its own; the deferred 'under' group)
     const prevU = reg.group?.('under');
     const mU = reg.shader('terrain-under', TERRAIN_DRAW_WGSL(frameStruct, { granite, bedBoulders, rock, meadow, stand, ground }) + TERRAIN_UNDER_WGSL());
@@ -2002,7 +2010,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     draw(pass, c) {
       const n = selector.count; if (!n) return;
       pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
-      pass.setPipeline(reg.get(underPipe(reg, 'terrain'))); pass.setIndexBuffer(ibuf, 'uint16'); pass.drawIndexed(idx.length, n); c.calls++; c.triangles += n * quads * 2;
+      pass.setPipeline(reg.get(!UNDER_STATE.split && !UNDER_STATE.on && dayFrame(U) && reg.has?.('terrain-day') ? 'terrain-day' : underPipe(reg, 'terrain'))); pass.setIndexBuffer(ibuf, 'uint16'); pass.drawIndexed(idx.length, n); c.calls++; c.triangles += n * quads * 2;
     },
     // the GPU's heights at the probe points vs the CPU twin (call when the stream is done; one dispatch, one read)
     async runProbe() {

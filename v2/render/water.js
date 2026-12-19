@@ -36,6 +36,7 @@ import { SURF, SURF_WGSL, SURF_FNS_WGSL, SURF_BITS, SURF_ALL, SURF_DEFAULT, FOAM
 import { createSurface, WIN, WINDOW_FLOATS, OFFSETS, COARSE_OFFSETS, COARSE_N, COARSE_C, DAMP } from '../sim/surface.js';
 import { createSeaField, SEA_FIELD_WGSL, FIELD_BYTES, SWELL_FEEL, SWELL_TAPS } from '../sim/seaField.js';   // #21, #25: the shallows' calm and the sea across the lake
 import { SPUME_WGSL, SPUME } from './spume.js';
+import { addDayWater, dayWater } from './waterDay.js';
 import { AIR_WATER_WGSL } from './waterAir.js';   // the lake from above: the wind's slicks and lanes, the body and the glint seen from above (eye height only)
 import { createFarWake, FAR_WAKE_WGSL } from './farWake.js';   // the boats' long wakes from above
 import { mistWgsl } from './mist.js';   // storm round 2: the spray mist off the crests in a strong wind and the storm
@@ -378,6 +379,12 @@ fn w2Back(t: vec4f) -> vec4f {
 }
 `;
 // lace: the broken lace by the player's hull (render/boat/hullRim.js heroLace; src/core/features.js heroLace: off on a phone)
+// Keep cascade indices constant through texture sampling and gain selection.
+// Each block still contributes in the original order, including the rotated slope layer.
+function cascades(count, body) {
+  return Array.from({ length: count }, (_, i) => `{ const c = ${i}u;${body}  }`).join('\n  ');
+}
+
 export const WATER_DRAW_WGSL = (fs, wake = null, lite = false, shore = null, detail = false, seaSt = seaState(), lace = true) => `diagnostic(off, derivative_uniformity);
 ${detail && !lite ? WATER2_WGSL : ''}
 const STORM_BODY_V1 = ${STORM_WATER.bodyV1.toFixed(1)}; const STORM_FOAM = ${STORM_WATER.foam.toFixed(2)};   // #18: the body's sky light under the storm's dark (STORM_WATER)
@@ -565,12 +572,12 @@ const S0 = ${(GRID.a * (Math.exp(GRID.b) - 1)).toFixed(9)};
     dmp = seaDamp(-gd, ${lite ? '-gd' : 'seaFeel(x0, z0, -gd, cell)'}); gn = seaGainsShare(x0, z0, dmp, &shr);   // the phone's lite water: the point's depth (its frame time first)
   }
   let w = warpOf(x0, z0);
-  for (var c = 0u; c < CPU_C; c++) {   // the displacement cascades (the 2.1 m layer moves millimetres: slopes only)
+  ${cascades(CPU_CASCADES, `   // the displacement cascades (the 2.1 m layer moves millimetres: slopes only)
     let L = F.water[c];
     var xz = vec2f(x0, z0); if (c > 0u) { xz += w; }
     let lod = log2(max(cell / (L / 256.0), 1.0));
     p += textureSampleLevel(tDisp, sRep, xz / L, i32(c), lod).xyz * gn[c];
-  }
+`)}
   // #56 M3: the shore (render/shore.js): over the bed the trains' displacement (faded where a cell outgrows the wave: the
   // fragment's slopes carry it there); over the sand the swash's film, the vertex lifted onto the beach so the film and the
   // wet sand draw over it (eps over the ground for the depth test, growing with the cell)
@@ -614,6 +621,7 @@ const S0 = ${(GRID.a * (Math.exp(GRID.b) - 1)).toFixed(9)};
     let d0 = -gd;
     if (d0 > 0.0 && d0 < DEEP1 && k > 3.0) {
       clear = 1.0;
+      // A const table here crashes the Metal compiler in the underwater vertex program.
       var dd = array<f32, 6>(0.0625, 0.125, 0.25, 0.5, 0.75, 1.0);
       for (var j = 0; j < 6; j++) { let dj = DEEP1 * dd[j]; let q = vec2f(x0, z0) + dirH * min(dj * k, 4000.0);
         let g = terrainHeight(q.x, q.y); clear *= smoothstep(-6.0, 0.0, -(g + dj));
@@ -706,14 +714,14 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let on = SU.hs.w > 0.5;   // #56 M1 (water.m1 = false: the water before)
   // the displacement tiles first: the folds (the foam) and, #56 M1, the long waves' height here (v1's eta, the MTF's and the crest's)
   var eta = 0.0;
-  for (var c = 0u; c < CPU_C; c++) {
+  ${cascades(CPU_CASCADES, `
     let L = F.water[c];
     var xz = v.uv0; if (c > 0u) { xz += w; }
     let d4 = textureSample(tDisp, sRep, xz / L, i32(c));
     let jc = mix(1.0, d4.w, select(v.damp.y, v.damp.x, c == 0u));   // v1: the folds fade with the depth's calm
     jac = min(jac, jc); if (c < 2u) { jacL = min(jacL, jc); }
     eta += d4.y * gn[c];
-  }
+`)}
   let hsLoc = length(SU.hs.xyz * gn.xyz);   // the sea's Hs here (each tile's at the boat × its gain here)
   let mtf = select(1.0, mtfMod(eta, hsLoc), suOn(${SURF_BITS.mtf}u));   // #56 M1 (v1's MTF): the short waves pile on the long waves' crests
   // #56 M1: v1's slope gain on the 85 and 12 m tiles where the pixel resolves their waves (SURF.boostReach): by the footprint's
@@ -723,7 +731,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   // waterDetail (features.js waterDetail): each cascade's slope gain from an aperiodic noise, filtered by the footprint (W2.far: the
   // lake's mean where a pixel spans its cells); vg on the slopes, vg2 on the second moments
   ${detail && !lite ? `let vgK = smoothstep(${W2_F(W2.far[0])}, ${W2_F(W2.far[1])}, fp); let vg = mix(v.vg, W2_G, vgK); let vg2 = mix(v.vg * v.vg, W2_G2, vgK);` : ''}
-  for (var c = 0u; c < C; c++) {
+  ${cascades(C, `
     let L = F.water[c];
     var xz = v.uv0; if (c > 0u) { xz += w; }
     ${detail && !lite ? `if (c == 3u) { xz = W2_ROT * xz + vec2f(0.37, 1.13); }   // waterDetail: the 2.1 m layer turned off the other tiles' lattice
@@ -738,7 +746,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     let gk = g0 * select(select(1.0, bst.y, c == 2u), bst.x, c == 1u);
     let gm = select(g0, gk, suOn(${SURF_BITS.boostMirror}u));   // the mirror's mean ray: the gain too only with its own bit
     sl += s4.xy * gk; slC += m4.xy * gm; vr += max(m4.zw - m4.xy * m4.xy, vec2f(0.0)) * gk * gk;
-  }
+`)}
   let st = stormSlope(v.uv0, fp);   // M5e: the rain's rings (near), its hiss and the outflow's band (roughness)
   sl += st.xy;
   // wake: the Kelvin crests bend the normal, the mirror's ray with it (v1's); from above the far wakes (render/farWake.js) draw the V
@@ -1344,7 +1352,8 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   let foamWind = { speedMs: 0, travelRad: 0 };
 
   const mEv = reg.shader('water-evolve', EVOLVE_WGSL(frameStruct)), mFft = reg.shader('water-fft', FFT_WGSL), mAs = reg.shader('water-assemble', ASSEMBLE_WGSL(frameStruct, dt.toFixed(8), m1 ? SURF.foamRec : SEA.foamRecovery));
-  const mMip = reg.shader('water-mip', MIP_WGSL), mDraw = reg.shader('water', WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail, seaSt, lace));
+  const source = WATER_DRAW_WGSL(frameStruct, wake, false, shore, detail, seaSt, lace);
+  const mMip = reg.shader('water-mip', MIP_WGSL), mDraw = reg.shader('water', source);
   const mLite = reg.shader('water-lite', WATER_DRAW_WGSL(frameStruct, wake, true, shore, false, seaSt, lace));   // perf(v2) phone: the lite water (built at load with the rest)
   const pl = (...layouts) => device.createPipelineLayout({ bindGroupLayouts: layouts });
   reg.add('water-evolve', { layout: pl(frameBGL, bglEvolve), compute: { module: mEv, entryPoint: 'main' } });
@@ -1360,8 +1369,10 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
   // frame; until then the draw keeps the built one (liteFirst: the start level draws the lite water)
   for (const [name, m] of [['water', mDraw], ['water-lite', mLite]]) {
     const prev = name === (liteFirst ? 'water' : 'water-lite') ? reg.group?.('water-alt') : null;
-    reg.add(name, { layout: drawLayout, vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', targets: [{ ...hdrTarget, blend }] },
-      primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
+    const desc = { layout: drawLayout, vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', targets: [{ ...hdrTarget, blend }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } };
+    reg.add(name, desc);
+    if (name === 'water' && sky.highDeck !== undefined && !liteFirst) addDayWater(reg, desc, source);
     if (prev != null) reg.group(prev);
   }
   // phase 2a: the surface from below, the same vertex stage, the water's own text with fsUnder appended (a module of its own)
@@ -1556,7 +1567,14 @@ export function createWater({ liteFirst = false, device, reg, graph, frameBGL, f
     },
     draw(pass, c, terrainBG) {
       pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bgDrawP[foamMap ? foamMap.parity : 0][look.aniso === 8 ? 0 : 1]); pass.setBindGroup(3, terrainBG);
-      pass.setPipeline(reg.get(UNDER_STATE.on && reg.has?.('water-under') ? 'water-under' : (look.lite ? reg.has?.('water-lite') !== false : reg.has?.('water') === false) ? 'water-lite' : 'water'));   // perf(v2) iOS pipelines: the built variant until the other is in   // phase 2a: the surface from below while the eye is under
+      const lite = look.lite ? reg.has?.('water-lite') !== false : reg.has?.('water') === false;
+      let name = UNDER_STATE.on && reg.has?.('water-under') ? 'water-under' : lite ? 'water-lite' : 'water';
+      if (name === 'water' && sky.highDeck !== undefined && !liteFirst && !UNDER_STATE.split) {
+        const key = dayWater(U, surfU[3], sky.highDeck, night.stats.band, shore?.stats.on, wake);
+        if (reg.has(key)) name = key;
+      }
+      this.variant = name;
+      pass.setPipeline(reg.get(name));
       if (look.grid === 'coarse') { pass.setIndexBuffer(ibufCoarse, 'uint32'); pass.drawIndexed(coarseIdx.length); c.triangles += coarseIdx.length / 3; }
       else { pass.setIndexBuffer(ibuf, 'uint32'); pass.drawIndexed(idx.length); c.triangles += quads * 2; }
       c.calls++;
