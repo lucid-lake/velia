@@ -23,7 +23,8 @@
 //   dc.menu → viewSwitch's clockMenu ({ rows, current, pick, moon }: moon the page's Moon pick ({ rows, current, pick }) or null)   dc.step(dt) each real frame in every mode (the fade)
 //   dc.update(dt) each real Sail frame (the night-sky line)      dc.switching: a pick's fade is under way
 // Pure apart from what it is handed (no DOM): the tests drive it with a fake clock and a fake veil.
-import { timeMenu } from '../../src/ui/timeMenu.js';
+import { minuteOfDay } from '../../src/ui/shipClock.js';
+import { timeMenu, hourJump } from '../../src/ui/timeMenu.js';
 import { LINES } from '../../src/fireworks/evening.js';
 import { feature } from '../../src/core/features.js';
 
@@ -76,21 +77,42 @@ export function createDayClock({ clock, fireworks = false, show = () => null, st
   // a feature's row shows only where the feature is on (src/core/features.js: no Fireworks on a phone; owner, 2026-11-19), read through
   // the registry, never a device check; the picks of an off feature's row do nothing
   const rows = menu0.rows.filter((r) => r.id !== 'fireworks' || on('fireworks'));
-  const menu = { ...menu0, rows, pick(id) {
-    if (!rows.some((r) => r.id === id)) return null;
+  function jump(apply) {
     if (!fading()) {   // an instant cut (a fade under way ends here: its target dropped, the veil off at once)
       if (fade) { if (fade.phase === 'out') cutNow(fade.h); veil?.(0, 0); fade = null; }
-      return menu0.pick(id);
+      return apply();
     }
     held = { h: null };
     let out, h = null;
-    try { out = menu0.pick(id); } finally { h = held.h; held = null; }
+    try { out = apply(); } finally { h = held.h; held = null; }
     if (h != null) {
       if (fade?.phase === 'out') fade.h = h;   // a second pick in the fade-out: the new target, the same dark
       else { fade = { phase: 'out', s: 0, h, lift: false }; veil(1, FADE.outS); }   // a pick in the fade-in: dark again from where it is
     }
     return out;
-  }, moon };
+  }
+  const menu = {
+    ...menu0, rows, moon,
+    pick(id) { return rows.some((r) => r.id === id) ? jump(() => menu0.pick(id)) : null; },
+    // Keep the selected time visible through fade-out. Repeated adjustments
+    // build on the pending target, with just one clock cut when dark.
+    pendingMinute() { return fade?.phase === 'out' ? minuteOfDay(fade.h) : null; },
+    pickMinute(minute) {
+      if (!Number.isInteger(minute) || minute < 0 || minute >= 1440) return null;
+      if (minute === menu.pendingMinute()) return null;
+      // Opposite taps in one fade can return to the current minute.
+      // Cancel the pending jump instead of advancing a full day.
+      if (minute === minuteOfDay(clock.hour)) {
+        if (fade?.phase === 'out') { fade = null; veil(0, FADE.inS); }
+        return null;
+      }
+      return jump(() => {
+        const now = menuClock.hourAt(clock.t);
+        menuClock.setHour(hourJump(now, minute / 60), clock.t);
+        return 'time';
+      });
+    },
+  };
   const sky = starsCue();
   const lines = [];
   return {

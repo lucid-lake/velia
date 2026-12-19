@@ -159,6 +159,9 @@ try {
     check(c1?.word === 'Chase' && c1.icon && c1.chevron && c1.pop === 'menu' && c1.view === 'follow', `the camera button: Chase on screen, a camera icon and a chevron, a menu under it (${JSON.stringify(c1)})`);
     await click(page, '.xt[data-x=views]');
     const rows = await menuRows();
+    const ticks = await page.locator('.lk-timepick:not([hidden]) button').evaluateAll((buttons) =>
+      buttons.filter((b) => getComputedStyle(b, '::after').borderBottomStyle === 'solid').map((b) => b.dataset.id));
+    check(ticks.join() === 'follow', `the current camera has the only check mark (${ticks})`);
     check(rows.map((r) => r.w).join('|') === 'Chase|Helm|Action' && rows.filter((r) => r.on).map((r) => r.w).join() === 'Chase', `the menu: Chase · Helm · Action, Chase lit (${JSON.stringify(rows)})`);
     await page.locator('.lk-timepick:not([hidden]) button[data-id=action]').click(); await page.waitForTimeout(1500);
     const c2 = await camBtn();
@@ -200,6 +203,11 @@ try {
         const rb = q('button.rb[role=radio][aria-checked=true]'), mk = q('.mk[aria-checked=true]');
         return { bg: c(rb, 'backgroundColor'), fg: c(rb, 'color'), dot: mk && getComputedStyle(mk, '::before').backgroundColor, cnt: document.querySelectorAll('.lk-cond:not([hidden]) .md.on').length }; });
       check(st.bg === 'rgb(239, 230, 210)' && st.fg === 'rgb(28, 35, 64)', `the sheet's chosen round button is cream with a navy icon (${st.bg} / ${st.fg})`);
+      const weather = await page.locator('.lk-cond:not([hidden]) .wx[aria-checked=true] .rb').evaluate((n) => {
+        const { backgroundColor, color } = getComputedStyle(n);
+        return { backgroundColor, color };
+      });
+      check(weather.backgroundColor === st.bg && weather.color === st.fg, 'selected weather keeps the same icon contrast as the moon');
       check(!st.dot || st.dot === 'rgb(239, 230, 210)', `the chosen time mark's dot is cream (${st.dot})`);
       check(!/247, 192/.test(JSON.stringify(st)), 'no amber in the in-game sheet\'s chosen state');
     }
@@ -213,16 +221,24 @@ try {
     await page.waitForFunction(() => !window.__velia.m4.ui.dayClock.switching, null, { timeout: 10000, polling: 'raf' }); await frames(page, 2);   // the pick's short fade (owner, 2026-11-18)
     const h1 = await page.evaluate(() => window.__velia.clock.hour);
     check(sw && h1 >= 22.5 && h1 < 22.7 && h1 !== h0, `Time: Night jumps the clock to 22:30 under a short fade (${h0.toFixed(2)} → ${h1.toFixed(2)}; fading ${sw})`);
-    // the sun drags along its arc and lands on the nearest mark (from Night, let go near 13:00: Midday)
+    // Scrub off the presets. Only release cuts the clock.
     {
       const g = await page.evaluate(() => { const a = document.querySelector('.lk-cond:not([hidden]) .arc').getBoundingClientRect(); return { l: a.left, t: a.top, w: a.width }; });
       const xAt = (h) => g.l + 6 + (g.w - 12) * h / 24;
       await page.mouse.move(xAt(22.5), g.t + 50); await page.mouse.down(); await page.mouse.move(xAt(17), g.t + 30, { steps: 4 }); await page.mouse.move(xAt(13.6), g.t + 20, { steps: 4 });
-      const mid = await page.evaluate(() => document.querySelector('.lk-cond:not([hidden]) .arc .md.on')?.getAttribute('cx'));
+      const mid = await page.evaluate(() => document.querySelector('.lk-cond:not([hidden]) .tnow').textContent);
+      check(/^13:(30|35|40)$/.test(mid) && await page.evaluate(() => window.__velia.clock.hour > 22),
+        `Time: preview ${mid} leaves the running clock alone`);
       await page.mouse.up(); await frames(page, 2);
       await page.waitForFunction(() => !window.__velia.m4.ui.dayClock.switching, null, { timeout: 10000, polling: 'raf' }); await frames(page, 2);
       const h2 = await page.evaluate(() => window.__velia.clock.hour % 24);
-      check(!!mid && h2 >= 13 && h2 < 13.2, `Time: the sun dragged from Night lands on Midday (${h2.toFixed(2)}; the lit mark followed the drag at x ${mid})`);
+      const [hh, mm] = mid.split(':').map(Number);
+      check(Math.abs(h2 * 60 - (hh * 60 + mm)) < 2, `Time: release keeps ${mid} instead of snapping to Midday (${h2.toFixed(3)})`);
+      const plus = page.locator('.lk-cond:not([hidden]) [data-step="1"]');
+      await plus.click();
+      await page.waitForFunction(() => !window.__velia.m4.ui.dayClock.switching);
+      const h3 = await page.evaluate(() => window.__velia.clock.hour % 24);
+      check(Math.abs((h3 - h2) * 60 - 5) < 2, `Time: plus moves five minutes (${h2} → ${h3})`);
     }
     const m0 = await page.evaluate(() => { const p = window.__velia.music?.player; return p ? { paused: !!p.paused, id: p.songId ?? 0 } : null; });
     if (m0) {
@@ -361,6 +377,16 @@ try {
     const onPhone = phone && !tablet;
     check(onPhone ? !fwPick.btn && !/fireworks/i.test(fwPick.text) && fwPick.hours === 'Dawn|Midday|Golden|Night' : fwPick.btn,
       `${at}: ${onPhone ? 'a phone has no Fireworks pick and no ✳ on the Conditions sheet, the four cuts stay' : 'desktop and a tablet keep the ✳ Fireworks pick'} (${fwPick.hours})`);
+    const minus = page.locator('.lk-cond:not([hidden]) [data-step="-1"]');
+    const target = await minus.boundingBox();
+    check(target.width >= 32 && target.height >= 30, `${at}: time adjustment hit area ${target.width} × ${target.height}`);
+    if (onPhone) {
+      const before = await page.evaluate(() => window.__velia.clock.hour);
+      await minus.tap();
+      await page.waitForFunction(() => !window.__velia.m4.ui.dayClock.switching);
+      const after = await page.evaluate(() => window.__velia.clock.hour);
+      check(Math.abs((before - after) * 60 - 5) < 2, `${at}: minus taps back five minutes`);
+    }
     if (tablet) check(await weatherHits(page), `${at}: weather targets at centre and edges on touch`);
     if (mode === 'sail' && w === 1280 && h === 720) {
       check(await weatherHits(page), `${at}: weather targets at centre and edges`);

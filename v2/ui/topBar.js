@@ -17,7 +17,7 @@
 // note only while music plays; no caret: the whole pill is the button) and opens one sheet in the same order, drawn as the chart is
 // (navy paper, cream ink, hairlines; the drawings are ui/chart/condChart.js, shared with the home card's conditions plate):
 // Time of day (the engraved sun arc: its four marks Dawn · Midday · Golden · Night, the fireworks' starburst at the show's hour, the moon
-// pair Tonight's moon · Full moon at the night end; the sun drags and lands on the nearest mark), Weather (three engraved symbols),
+// pair Tonight's moon · Full moon at the night end; drag anywhere in five-minute steps), Weather (three engraved symbols),
 // Wind (the rose with the wind's arrow, four Beaufort feathers), Sound (mute, play / pause, next as round buttons, the volume on a
 // hairline; Cruise's VHF a round button with a pip). Each header shows its value on the right. Every control calls the same api the old
 // buttons called.
@@ -29,10 +29,12 @@
 import { WEATHER_ICONS, WIND_LEVELS } from '../../src/ui/viewSwitch.js';
 import { MODE_NAMES } from '../../src/modes/rows.js';
 import { grpHtml, paintGrp, pickMenu, barCloser } from './barPick.js';
-import { skyHtml, weatherHtml, windHtml, drawSky, drawRose, sunDrag, iconSvg, COND_CSS } from './chart/condChart.js';
+import { skyHtml, weatherHtml, windHtml, drawSky, drawRose, iconSvg, COND_CSS } from './chart/condChart.js';
 import { ICONS } from '../../src/ui/toolDock.js';
 import { sharedTips } from '../../src/ui/tips.js';
-import { shipClock } from '../../src/ui/shipClock.js';
+import { TOP_BAR_FINISH } from './topBarFinish.js';
+import { bindTimeArc, STEP_MIN } from './timeScrub.js';
+import { minuteOfDay, shipClock } from '../../src/ui/shipClock.js';
 import { setTouchLine, setHintLine } from '../../src/ui/controlsHint.js';
 import { SHOW_START_HOUR } from '../../src/features/timeRows.js';
 import { pageFocus } from '../../src/ui/focusStack.js';
@@ -73,17 +75,16 @@ const CSS = `
 :root[data-screen~=portrait]:where([data-screen~=compact]).lk-cpanel .lk-cv{top:var(--lk-dial-t,var(--lk-cap-top,66px))}
 :root[data-screen~=portrait]:where([data-screen~=compact]).lk-cpanel .lk-hint{top:calc(var(--lk-circ-b,calc(var(--lk-cap-top,66px) + 114px)) + 8px)}   /* the skipper's line under them (180 px with no inset, as before) */
 .lk-view.nb.sheet{z-index:var(--lk-z-page,12)}   /* the open sheet sits over the phone's trim and dock buttons */
-.lk-view.nb .xt[data-x=cond]{gap:.45em;padding:0 .8em;background:rgb(255 255 255 / .08);box-shadow:inset 0 0 0 var(--lk-line) rgb(255 255 255 / .22)}
-.lk-view.nb .xt[data-x=cond]:hover,.lk-view.nb .xt[data-x=cond][aria-expanded=true]{background:rgb(255 255 255 / .16)}
+.lk-view.nb .xt[data-x=cond]{gap:.45em;padding:0 .8em}
 .lk-view.nb .xt[data-x=cond] .ct{font-weight:inherit;font-variant-numeric:tabular-nums}
 .lk-view.nb .xt[data-x=cond] .w{font-variant-numeric:tabular-nums;opacity:.9;min-width:4.6em}
 .lk-view.nb .xt[data-x=cond] .ns{display:inline-flex;align-items:center;gap:.45em;opacity:.9}
 .lk-view.nb .xt[data-x=cond] .ns[hidden]{display:none}
 .lk-view.nb .xt[data-x=cond] .nt{width:round(1.05em,1px);height:round(1.05em,1px)}
 .lk-view.nb .xt[data-x=mode][hidden],.lk-view.nb .xt[data-x=craft][hidden],.lk-view.nb .dv[hidden]{display:none!important}
-/* the grouped controls (the camera ▾, the activity, the sub-mode, the craft: ui/barPick.js): one rounded track led by a glyph, the current
-   pick on a cream pill, a ▾; a press opens its menu (a radiogroup pill, .pill.cam, takes the same track with a sliding thumb) */
-.lk-view.nb .pill.cam,.lk-view.nb .xt.grp{position:relative;display:inline-flex;align-items:center;gap:0;padding:3px 3px 3px 0;border-radius:999px;background:rgb(255 255 255 / .07);box-shadow:inset 0 0 0 var(--lk-line,1px) rgb(255 255 255 / .28)}
+/* the grouped controls (the camera ▾, the activity, the sub-mode, the craft: ui/barPick.js): a glyph, the current
+   pick and a chevron; a press opens its menu (a radiogroup pill, .pill.cam, takes the same track with a sliding thumb) */
+.lk-view.nb .pill.cam{position:relative;display:inline-flex;align-items:center;gap:0;padding:3px 3px 3px 0;border-radius:999px;background:rgb(255 255 255 / .07);box-shadow:inset 0 0 0 var(--lk-line,1px) rgb(255 255 255 / .28)}
 .lk-view.nb .pill.cam .ci,.lk-view.nb .xt.grp .ci{display:inline-flex;align-items:center;padding:0 .45em 0 .7em;opacity:.8}
 .lk-view.nb .pill.cam .ci svg,.lk-view.nb .xt.grp .ci svg{width:1.05em;height:1.05em;fill:none;stroke:currentColor;stroke-width:1.7px;stroke-linecap:round;stroke-linejoin:round}
 .lk-view.nb .pill.cam .thumb{position:absolute;top:3px;bottom:3px;left:0;width:0;border-radius:999px;background:var(--lk-chrome-ink);transition:transform .18s cubic-bezier(.2,0,0,1),width .18s cubic-bezier(.2,0,0,1);pointer-events:none}
@@ -93,16 +94,22 @@ const CSS = `
 .lk-view.nb .pill.cam .seg:not(.on):hover{opacity:1}
 .lk-view.nb .pill.cam .seg.on{color:var(--lk-chrome-bg)}
 .lk-view.nb .xt.grp > svg{display:none}
-.lk-view.nb .xt.grp .w{display:inline-flex;align-items:center;height:calc(100% - 0px);padding:0 .8em;border-radius:999px;background:var(--lk-chrome-ink);color:var(--lk-chrome-bg)}
-.lk-view.nb .xt.grp .cv{margin:0 .3em 0 .35em;opacity:.75;font-size:.8em}
+.lk-view.nb .xt.grp{display:inline-flex;align-items:center;gap:0;padding:0}
+.lk-view.nb .xt.grp .w{padding:0 .38em 0 .1em}
 @media (prefers-reduced-motion:reduce){.lk-view.nb .pill.cam .thumb{transition:none}}
 /* the sheet: navy under the pill, the top bar's own colour, flush to its right edge; four strips in the pill's order (sky → water → ear), parted
    by hairlines (the strips' own look: condChart.js COND_CSS) */
 .lk-cond{position:absolute;top:calc(100% + .5em);z-index:8;box-sizing:border-box;width:min(328px,calc(100vw - 16px));max-height:calc(100dvh - var(--lk-edge-gap,12px) - 56px);
   overflow:auto;padding:12px 16px 14px;border-radius:14px;pointer-events:auto;text-align:left;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}
 /* the navy paper and cream ink only in game: the home card's plate is also .lk-cond.cc and stays sand */
-.lk-view .lk-cond{--cc-ink:239 230 210;--cc-paper:28 35 64;--cc-state:239 230 210;--cc-on-state:28 35 64;background:rgb(var(--cc-paper));border:1px solid rgb(var(--cc-ink) / .28);box-shadow:0 6px 24px rgb(8 12 28 / .55)}
+.lk-view .lk-cond{--cc-ink:239 230 210;--cc-paper:28 35 64;--cc-state:239 230 210;--cc-on-state:28 35 64;background-color:rgb(var(--cc-paper))}
 .lk-cond[hidden]{display:none}
+:is(#lk-load,.lk-view) .lk-cond.cc .time-step{display:flex;align-items:center;gap:2px;margin:-7px 0;flex:none;letter-spacing:normal}
+:is(#lk-load,.lk-view) .lk-cond.cc .time-step button{width:36px;height:32px;display:grid;place-items:center;font:18px/1 var(--lk-ui);border-radius:6px}
+:is(#lk-load,.lk-view) .lk-cond.cc .time-step button:is(:hover,:active){background:rgb(var(--ink) / .15)}
+:is(#lk-load,.lk-view) .lk-cond.cc .time-step .tnow{opacity:1;font-variant-numeric:tabular-nums}
+.lk-view .lk-cond .arc:active{cursor:grabbing}
+@media(max-height:520px) and (max-width:740px){:is(#lk-load,.lk-view) .lk-cond.cc [data-s=time] h3{gap:2px;flex-wrap:wrap}}
 /* The chart sizes its own touch targets. The slim bar's absolute hit extension would span the entire
    sheet on static buttons, letting Next song intercept Storm. The VHF indicator below owns its own dot. */
 .lk-view .lk-cond button::after{content:none;inset:auto;transform:none}
@@ -152,7 +159,7 @@ const wxRows0 = (weather) => (weather?.rows ?? []).length;
 export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null, date = () => null, wind = () => null, windPick = null, weather = null,
   clockMenu = null, music = () => null, radio = null, sound = null, photo = null, craft = null, doc = globalThis.document } = {}) {   // craft: { now() → id | null, list() → [[id, word, icon paths]], go(id) } | null: the flown craft's menu   // sound: { muted, toggle } | null: the sheet's sound on/off (M went); photo: { go } | null: Photo after Full
   const el = vs.el, lay = el.querySelector('.lay.full');
-  if (!doc.getElementById('lk-topbar-css')) { const st = doc.createElement('style'); st.id = 'lk-topbar-css'; st.textContent = CSS + COND_CSS; doc.head.appendChild(st); }
+  if (!doc.getElementById('lk-topbar-css')) { const st = doc.createElement('style'); st.id = 'lk-topbar-css'; st.textContent = CSS + COND_CSS + TOP_BAR_FINISH; doc.head.appendChild(st); }
   el.classList.add('nb'); el.dataset.bar = 'new';
   // the touch lines that named v1's bar ("Tap Wind, top bar", "Tap the chart, top right") say where this bar has them (audit 2026-11-15)
   setTouchLine('wind', 'Want a different breeze? Tap the weather and time, top bar');
@@ -250,7 +257,11 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   const ATTR = { time: 'data-t', moon: 'data-m', weather: 'data-w', wind: 'data-l' }, attr = (k, id) => `${ATTR[k]}="${id}"`;
   const rb = (cls, label, icon, extra = '') => `<button type="button" class="rb ${cls}" ${extra} aria-label="${label}">${iconSvg(icon)}</button>`;
   sheet.innerHTML = `
-    <section data-s="time"><h3><span>Time of day</span> <b class="tnow"></b></h3>${skyHtml({ times: hourRows, attr, fireworks: fw, moon: moonRows })}</section>
+    <section data-s="time"><h3><span>Time of day</span> <span class="time-step">
+      <button type="button" data-step="-1" aria-label="5 minutes earlier">−</button>
+      <b class="tnow"></b>
+      <button type="button" data-step="1" aria-label="5 minutes later">+</button>
+    </span></h3>${skyHtml({ times: hourRows, attr, fireworks: fw, moon: moonRows })}</section>
     ${wxRows.length ? `<section data-s="weather"><h3><span>Weather</span> <b class="xnow"></b></h3>${weatherHtml(wxRows, attr)}</section>` : ''}
     <section data-s="wind"><h3><span>Wind</span> <b class="wnow"></b></h3>${windHtml(WIND_LEVELS, attr)}</section>
     <section data-s="sound"><h3><span>Sound</span> <b class="snow"></b></h3>
@@ -285,11 +296,28 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   $('.vhf')?.addEventListener('click', (e) => { e.stopPropagation(); radio?.toggle?.(); paint(true); });
   $('.mt')?.addEventListener('click', (e) => { e.stopPropagation(); sound?.toggle?.(); paint(true); });
 
-  // the sky: drawn when the sheet opens or the time moves (condChart.js drawSky); the sun drags to the nearest mark, the fireworks' burst
-  // among them (a press on the burst is the show's pick, as its label is: the sheet closes on it)
-  const markIds = () => hourRows.map((r) => r.id);
-  const skyState = () => ({ hour: hour?.(), chosen: clockMenu?.current?.() ?? null, show: clockMenu?.current?.() === 'fireworks', fw: fw?.hour ?? null });
-  const offDrag = sunDrag(skyEl, { ids: markIds, state: skyState, pick: (id) => { clockMenu?.pick?.(id); if (id === 'fireworks') close(); else paint(true); } });
+  let previewMinute = null;
+  const selectedMinute = () => previewMinute ?? clockMenu?.pendingMinute?.() ?? null;
+  function commitMinute(minute) {
+    previewMinute = null;
+    clockMenu?.pickMinute?.(minute);
+    paint(true);
+  }
+  const arc = bindTimeArc(skyEl.querySelector('.arc'), {
+    fireworks: fw,
+    preview(minute) {
+      if (previewMinute === minute) return;
+      previewMinute = minute;
+      paint(true);
+    },
+    commit: commitMinute,
+    show() { clockMenu.pick('fireworks'); close(); },
+  });
+  for (const b of $$('[data-step]')) b.addEventListener('click', () => {
+    arc.cancel();
+    const minute = selectedMinute() ?? minuteOfDay(hour());
+    commitMinute((minute + Number(b.dataset.step) * STEP_MIN + 1440) % 1440);
+  });
   const rose = $('.rose');
 
   // ---- painting: the pill each frame (text only on a change), the sheet while open ----
@@ -313,14 +341,16 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
     if (sheet.hidden) return;
     const lv = windPick?.level?.() ?? null, tnow = clockMenu?.current?.() ?? null;
     const mnow = clockMenu?.moon?.current?.() ?? null;
-    const sk = `${k}|${lv}|${tnow}|${mnow}|${m?.title}|${radio?.on?.()}|${Math.round(w?.fromDeg ?? 0)}|${skyEl.clientWidth}`;
+    const selected = selectedMinute();
+    const sk = `${selected}|${k}|${lv}|${tnow}|${mnow}|${m?.title}|${radio?.on?.()}|${Math.round(w?.fromDeg ?? 0)}|${skyEl.clientWidth}`;
     if (sk === sheetKey && !force) return;
     sheetKey = sk;
-    $('.tnow').textContent = cw.time;
-    for (const b of $$('[data-t]')) { const on = b.dataset.t === tnow; b.classList.toggle('on', on); if (b !== fwBtn) b.setAttribute('aria-checked', String(on)); }
+    $('.tnow').textContent = selected == null ? cw.time : shipClock({ hour: selected / 60 }).time;
+    for (const b of $$('[data-t]')) { const on = selected == null && b.dataset.t === tnow; b.classList.toggle('on', on); if (b !== fwBtn) b.setAttribute('aria-checked', String(on)); }
     for (const b of $$('[data-m]')) { const on = b.dataset.m === mnow; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
-    if (fwBtn) { const show = tnow === 'fireworks'; fwBtn.classList.toggle('on', show); fwBtn.textContent = show ? 'Fireworks now' : fw.label; }
-    drawSky(skyEl, skyState());
+    if (fwBtn) { const show = selected == null && tnow === 'fireworks'; fwBtn.classList.toggle('on', show); fwBtn.textContent = show ? 'Fireworks now' : fw.label; }
+    drawSky(skyEl, { hour: selected == null ? hr : selected / 60, instrument: true, chosen: selected == null ? tnow : null,
+      show: selected == null && tnow === 'fireworks', fw: fw?.hour ?? null });
     $('.wnow').textContent = cw.wind ? `${cw.wind.replace(/ (\w+)$/, ' from $1')}` : '';
     drawRose(rose, { fromDeg: w?.fromDeg, kn: w?.kn });
     for (const b of $$('[data-l]')) { const on = +b.dataset.l === lv; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
@@ -345,6 +375,7 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
   }
   function close({ refocus = false } = {}) {
     if (sheet.hidden) return;
+    arc.cancel();
     sheet.hidden = true; condBtn.setAttribute('aria-expanded', 'false'); el.classList.remove('sheet');
     if (refocus) condBtn.focus();
   }
@@ -377,7 +408,7 @@ export function mountTopBar(vs, { mode = 'sail', swap = null, hour = () => null,
       if (el.classList.contains('off')) { close(); modeM.close(); craftM?.close(); }
       acc += dt; if (acc >= 0.25 || !sheet.hidden) { acc = 0; paint(); }   // the pill's words four times a second (the minute and the knots)
     },
-    dispose() { offSheet(); offDrag(); offCloser(); modeM.dispose(); craftM?.dispose(); sheet.remove(); park.remove(); tips.forget?.(modeBtn); if (craftBtn) tips.forget?.(craftBtn); tips.forget?.(condBtn); if (photoBtn) tips.forget?.(photoBtn); },
+    dispose() { offSheet(); arc.dispose(); offCloser(); modeM.dispose(); craftM?.dispose(); sheet.remove(); park.remove(); tips.forget?.(modeBtn); if (craftBtn) tips.forget?.(craftBtn); tips.forget?.(condBtn); if (photoBtn) tips.forget?.(photoBtn); },
   };
   vs.update = (dt) => { update0(dt); bar.update(dt); };
   vs.topBar = bar;
