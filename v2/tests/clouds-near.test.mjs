@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cloudHistoryCut, NEAR, handWeight, nearSize, rayBudget, phaseTexel, jitter, phaseFn, octaves, lightTaps, sunOd, wispEdge, immersion, nearStep, airStep, veilCut, insideGlow, scudLift, insideTaps, noiseShift } from '../sim/cloudsNear.js';
 import { KEY, phase as keyPhase, fillParams, PARAM_FLOATS, DECK } from '../sim/clouds.js';
-import { createCloudsNear, MARCH_WGSL } from '../render/cloudsNear.js';
+import { createCloudsNear, MARCH_WGSL, updateCloudLayers } from '../render/cloudsNear.js';
 import { KEY_WGSL, CLOUD_SHARED_WGSL } from '../render/clouds.js';
 import { createPipelineRegistry } from '../engine/pipelines.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
@@ -312,4 +312,18 @@ test('detached banks render without thermals and leave the far sky to the key', 
   }
   assert.equal(near.frame({ ...a, storm: { on: 1 } }), NEAR.handM);
   assert.equal(near.stats.banks, 1);
+});
+
+test('free flight admits banks, courses retain only the original cloud layers', () => {
+  const { near, clouds } = nearOn();
+  const opts = {
+    airPlayer: { view: () => ({ view: 'eye' }) }, airSky: { n: 0 }, weather: { on: 0 }, clock: { t: 0, cuts: 0 },
+    eye: [600, 680, -500], drift: [0, 0], seed: 1, coverNow: DECK.coverage, sunElevDeg: 30,
+  };
+  const sky = { ...clouds, update({ near }) { assert.equal(near, 0); } };
+  assert.equal(updateCloudLayers(sky, near, opts), 'eye');
+  assert.equal(near.stats.banks, 1);
+  opts.airPlayer.inCourse = true;
+  updateCloudLayers(sky, near, opts);
+  assert.equal(near.stats.banks, 0);
 });

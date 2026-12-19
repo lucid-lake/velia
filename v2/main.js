@@ -40,7 +40,7 @@ import { resolveStart, listBirthplaces, birthPose, createBirthplaces, BIRTH, pic
 import { DEFAULT_WIND_LEVEL } from '../src/sim/wind.js';
 import { HEAD, FULLSCREEN, TONEMAP, TONEMAP_MODES, tonemapMode } from './render/shaders.js';
 import { createPost, BLOOM, DITHER_LSB, bloomGain } from './render/bloom.js';   // the post chain (2026-11-18): the bloom's own pass, the composite's dither
-import { createSky, SUN, nightFloor } from './render/sky.js';
+import { createSky, SUN } from './render/sky.js';
 import { createWater, LOOP } from './render/water.js';
 import { laneDrift } from './render/spume.js';   // the wind lanes' and the foam streaks' drift, integrated each frame
 import { createShore, shoreFile, shoreCap } from './render/shore.js';   // #56 M3: the breakers, the swash, the spray (Ultra-Water's shore, MIT); shoreFile: the start level's bake
@@ -52,7 +52,7 @@ import { createCaustics } from './render/caustics.js';
 import { createBoat } from './render/boat.js';
 import { createForest } from './render/forest.js';
 import { createClouds } from './render/clouds.js';
-import { createCloudsNear } from './render/cloudsNear.js';
+import { createCloudsNear, updateCloudLayers } from './render/cloudsNear.js';
 import { createPageSky } from './sim/gliderSky.js';   // the Weather menu and the glider sky
 import { createTerrainShadow } from './render/shadow.js';   // M5c: the terrain's sun shadow
 import { createGround } from './render/ground.js';          // M5c: the ground photo tiles and the detail set
@@ -1593,12 +1593,9 @@ async function boot() {
     const lookNow = wlook.update({ cover: deckCover.value, on: storm.weather.on, dark: storm.weather.dark, rain: storm.weather.rain, gold: storm.weather.gold, t: clock.t, cut: clock.cuts });   // the weather's look, eased
     water.setWind(seaNow(windStorm));   // v1's sea at the boat (spectrum.js): the tables rebuilt only when the wind moves, re-weighted by the fetch
     coverNow = coverAt();
-    const airView = airSky && airPlayer.view?.()?.view;
-    const nearM = cloudsNear?.frame({
-      layer: L.nearclouds, air: airSky, seed: P.seed, cover: airPlayer?.inCourse ? undefined : coverNow,
-      clouds, storm: storm.weather, hand: flags.nearhand, eye, viewProj, drift: weatherWind.drift, cut: clock.cuts, view: airView,
-    }) ?? 0;
-    clouds.update({ wind: windNow, t: clock.t, eye, night: nightFloor(sunNow.elevDeg), weather: storm.weather, deck: { coverage: coverNow, day: deckCover.value }, drift: weatherWind.drift, sunElevDeg: sunNow.elevDeg, cut: clock.cuts + (clock.gliding ? 0.5 : 0), air: airSky, near: nearM });   // a time cut re-bakes
+    const airView = updateCloudLayers(clouds, cloudsNear, {
+      airPlayer, airSky, layer: L.nearclouds, seed: P.seed, coverNow, day: deckCover.value, wind: windNow, weather: storm.weather,
+      hand: flags.nearhand, eye, viewProj, drift: weatherWind.drift, clock, sunElevDeg: sunNow.elevDeg });
     // the readback window sits on the boat (its float reads it); without one, on the eye as M2
     const g = B ? water.centreFor(B.state.x, B.state.z, clock.t) : water.centreFor(eye[0], eye[2], clock.t);
     underFill();   // phase 2a: the eye's depth under the drawn surface at the lens (play as Tessie only; 0 otherwise)
