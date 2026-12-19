@@ -36,10 +36,29 @@ export const AIR_SCENES = Object.freeze({
 });
 export const AIR_CRAFT = Object.freeze({ aheadM: 30, underDeg: 8 });   // the craft in the view: 30 m ahead, 8° under the view's axis
 
-export const airQuery = (id) => { const s = AIR_SCENES[id]; return s ? `airscene=${id}&birth=${s.birth}&hour=${s.hour}&weather=fair&wind=2&wlook=clear&seed=1` : null; };
+// A scenic circuit, separate from the nine straight benchmark paths.
+const MINDEN = Object.freeze({ birth: 'zephyr-cove', hour: 8.2, at: Object.freeze([30248, -5050]),
+  headingDeg: 326, aglM: 290, pitchDeg: 14.9, speedMs: 26, fovDeg: 48, craft: 'sailplane' });
+export const airScene = (id) => id === 'minden' ? MINDEN : Object.hasOwn(AIR_SCENES, id) ? AIR_SCENES[id] : null;
+export const airQuery = (id) => { const s = airScene(id); return s ? `airscene=${id}&birth=${s.birth}&hour=${s.hour}&weather=fair&wind=2&wlook=clear&seed=1` : null; };
 
 const DEG = Math.PI / 180;
+// Hold the camera off the port quarter as the sailplane turns left.
+function circuit(s, t, groundAt) {
+  const h = s.headingDeg * DEG, p = s.pitchDeg * DEG, bank = -0.24, run = 20;
+  const rate = 9.81 * Math.tan(bank) / s.speedMs, radius = s.speedMs / rate;
+  const start = h - 0.92, heading = start + rate * t, view = h + rate * t;
+  const back = s.aglM / Math.tan(p) - run;
+  const x = s.at[0] - Math.sin(h) * back + radius * (Math.cos(start) - Math.cos(heading));
+  const z = s.at[1] + Math.cos(h) * back + radius * (Math.sin(start) - Math.sin(heading));
+  const y = groundAt(...s.at) + s.aglM, fx = Math.sin(view), fz = -Math.cos(view);
+  const eye = [x - fx * run, y, z - fz * run];
+  const target = [eye[0] + fx * Math.cos(p) * 100, y - Math.sin(p) * 100, eye[2] + fz * Math.cos(p) * 100];
+  return { eye, target, craft: { x, y: y - run * Math.tan(p + 5.6 * DEG), z, heading, bank } };
+}
+
 export function airPose(s, t, groundAt) {
+  if (s === MINDEN) return circuit(s, t, groundAt);
   const h = s.headingDeg * DEG, fx = Math.sin(h), fz = -Math.cos(h), p = s.pitchDeg * DEG;
   let eye, y;
   if (s.from) { y = s.from[1] + (s.climbMs ?? 0) * t; eye = [s.from[0] + fx * s.speedMs * t, y, s.from[2] + fz * s.speedMs * t]; }   // a path from a start (climbing)
