@@ -159,6 +159,9 @@ try {
     check(c1?.word === 'Chase' && c1.icon && c1.chevron && c1.pop === 'menu' && c1.view === 'follow', `the camera button: Chase on screen, a camera icon and a chevron, a menu under it (${JSON.stringify(c1)})`);
     await click(page, '.xt[data-x=views]');
     const rows = await menuRows();
+    const ticks = await page.locator('.lk-timepick:not([hidden]) button').evaluateAll((buttons) =>
+      buttons.filter((b) => getComputedStyle(b, '::after').borderBottomStyle === 'solid').map((b) => b.dataset.id));
+    check(ticks.join() === 'follow', `the current camera has the only check mark (${ticks})`);
     check(rows.map((r) => r.w).join('|') === 'Chase|Helm|Action' && rows.filter((r) => r.on).map((r) => r.w).join() === 'Chase', `the menu: Chase · Helm · Action, Chase lit (${JSON.stringify(rows)})`);
     await page.locator('.lk-timepick:not([hidden]) button[data-id=action]').click(); await page.waitForTimeout(1500);
     const c2 = await camBtn();
@@ -200,6 +203,11 @@ try {
         const rb = q('button.rb[role=radio][aria-checked=true]'), mk = q('.mk[aria-checked=true]');
         return { bg: c(rb, 'backgroundColor'), fg: c(rb, 'color'), dot: mk && getComputedStyle(mk, '::before').backgroundColor, cnt: document.querySelectorAll('.lk-cond:not([hidden]) .md.on').length }; });
       check(st.bg === 'rgb(239, 230, 210)' && st.fg === 'rgb(28, 35, 64)', `the sheet's chosen round button is cream with a navy icon (${st.bg} / ${st.fg})`);
+      const weather = await page.locator('.lk-cond:not([hidden]) .wx[aria-checked=true] .rb').evaluate((n) => {
+        const { backgroundColor, color } = getComputedStyle(n);
+        return { backgroundColor, color };
+      });
+      check(weather.backgroundColor === st.bg && weather.color === st.fg, 'selected weather keeps the same icon contrast as the moon');
       check(!st.dot || st.dot === 'rgb(239, 230, 210)', `the chosen time mark's dot is cream (${st.dot})`);
       check(!/247, 192/.test(JSON.stringify(st)), 'no amber in the in-game sheet\'s chosen state');
     }

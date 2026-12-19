@@ -1,6 +1,6 @@
 // The top bar's grouped pick control, the camera ▾'s look for every bar control that picks one of a few: a glyph, the current pick on a
-// cream pill, a ▾, in one bordered navy group (the CSS: ui/topBar.js, class grp); a press opens the bar's menu under it (the camera
-// menu's own .lk-timepick rows from src/ui/viewSwitch.js: an icon and a word each, the current row lit amber), a row picks and closes it.
+// navy rail with a chevron (ui/topBarFinish.js, class grp); a press opens the bar's menu under it (the camera
+// menu's own .lk-timepick rows from src/ui/viewSwitch.js: an icon and a word each, a check on the current row), a row picks and closes it.
 // Used by the activity (ui/activityWheel.js mountActivityButton), the sub-mode and the craft (ui/topBar.js).
 //   grpHtml({ x, icon, word, label }) → the button's markup
 //   paintGrp(btn, { icon, word, label })   the button repainted (only what changed)

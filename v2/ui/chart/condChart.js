@@ -120,7 +120,7 @@ const ROSE = '<circle cx="38" cy="40" r="25" fill="none" stroke="currentColor" s
 // ---- the drawings ----
 // the sky: the horizon, the hours, the arc, the sun now, the fireworks' burst, the marks under their hours; the names spread so none
 // touch. hour: the clock now; chosen: the lit pick's id; show: the fireworks play; fw: the show's hour or null
-export function drawSky(el, { hour = null, chosen = null, show = false, fw = null } = {}) {
+export function drawSky(el, { hour = null, chosen = null, show = false, fw = null, instrument = false } = {}) {
   const svg = el.querySelector('.arc'), mks = el.querySelector('.mks');
   const w = Math.round(el.clientWidth || 288), S = SKY, P = (h) => arcPoint(h, w, S);
   svg.setAttribute('viewBox', `0 0 ${w} ${S.h}`); svg.setAttribute('width', String(w)); svg.setAttribute('height', String(S.h));
@@ -140,6 +140,9 @@ export function drawSky(el, { hour = null, chosen = null, show = false, fw = nul
   }
   if (Number.isFinite(hour) && !show) {
     const p = P(hour), lit = !!chosen && Math.abs(((hour - (MARK_HOURS[chosen] ?? -99)) % 24 + 24) % 24) < 0.05;
+    if (instrument && p.up) {
+      html += `<path class="guide" d="M${f1(p.x)} ${f1(p.y)}V${S.hz}"/><circle class="halo" cx="${f1(p.x)}" cy="${f1(p.y)}" r="8"/>`;
+    }
     html += p.up ? `<circle class="sun${lit ? ' on' : ''}" cx="${f1(p.x)}" cy="${f1(p.y)}" r="4.6"/>`
       : `<path class="mo" transform="translate(${f1(p.x - 6)} ${S.hz - 17}) scale(.6)" d="${MOON_ICONS.phase.match(/d="([^"]+)"/)[1]}"/>`;
   }
