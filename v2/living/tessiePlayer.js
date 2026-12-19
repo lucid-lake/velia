@@ -54,6 +54,7 @@
 // 13+: the Halcyon's skipper is never lured (he flees at the first ring). The boats at anchor are targets (anchored(): knocked down
 // at anchor, 'anchored' → the bounty's 'still'), a Regatta rival is one whenever a race's source lists it (rivals(): entries with knock(side); none yet),
 // the paddle-wheeler's splash scores; a set completed says its legend line once on the skipper's line
+import { biteImpact } from './biteImpact.js';
 import { createTessiePlay, LINES as PLAY_LINES, PLAY } from '../sim/tessiePlay.js';
 import { hitRule, createTessieHits, hullDist } from '../sim/tessieHits.js';
 import { PADDLE } from '../sim/paddleWheeler.js';
@@ -1173,7 +1174,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       slowK = breachSlowK(C.state.lunge, { off: slowOff });
       const hh = cardUp() ? {} : hands();
       if (focus.on) { focus.input({ keys: [...held], stick: Math.hypot(touchIn.x, touchIn.y) > 0.25, press: !!((hh.bite && !has('Space')) || hh.dash || touchIn.up || touchIn.down), pinned: !!pinned }, clock); if (focus.on) focus.track(wreckPos(focus.id, list), clock); }
-      C.step(dt * slowK, hh, { target: tg, lock: lk, track: breachFx ? breachTrack(list) : undefined, face: focus.face });
+      C.step(dt * slowK, hh, { target: tg, lock: lk, hulls: list, track: breachFx ? breachTrack(list) : undefined, face: focus.face });
       plugin.playK = slowK = breachSlowK(C.state.lunge, { off: slowOff });
       if (bounty) watchStrike(nose0, hidden0);
       for (const e of C.events) {
@@ -1184,7 +1185,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
           log.lastContact = { x: +e.x.toFixed(1), z: +e.z.toFixed(1), kind: e.kind, locked: !!e.locked, hit: r.hit?.id ?? null, d: r.d ?? null, at: +clock.toFixed(1) };
           const km = (e.kind === 'dash' ? C.skills.state('dash')?.bite : null) ?? e.knock ?? 1;   // the RPG: the Dash's rank 4 bites × 1.25 (no rank set: the bite's own)
           const ok = r.hit ? knock(r, km, e) : false; if (ok) log.hits++;
-          if (ok) soundKnocks.push({ hit: true, boat: r.hit.kind, x: e.x, z: e.z, where: e.where, mult: km });   // the knock's sound (v2/audio/tessieMix.js): the hull's material, the creak, the sails
+          if (ok) soundKnocks.push(biteImpact(C, r.hit, e, clock, km, wave, log.lastContact));
           C.result(ok);
         } else if (e.type === 'launch') {   // phase 5: the Breach launches: the eye eases back and up (the knockdown's)
           pullUntil = clock + 5; if (breachFx) breachFx.launch = e.why; if (log.leap) log.leap.launch = { why: e.why, at: +clock.toFixed(1) };

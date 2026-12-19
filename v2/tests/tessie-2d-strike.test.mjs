@@ -230,7 +230,9 @@ test('no gap, never through: a locked rail bite on a real hull (the sim\'s proxy
   const b = { id: 'b', kind: 'sail', x: boat.x, z: boat.z, heading: 0, u: 0, L: 8.5, B: 3 };
   let gapMin = Infinity, gapMax = -Infinity, hit = null;
   step(1.3, (t) => ({ move: [0, 1], bite: t < 0.01 }), () => ({ target: { ...b, d: 3 }, lock: lockOf(b) }), () => {
-    for (const e of C.events) if (e.type === 'contact') { hit = createTessieHits().contact(e, [b], 0).hit != null; C.result(hit); }
+    for (const e of C.events) if (e.type === 'contact') { hit = createTessieHits().contact(e, [b], 0).hit != null;
+      if (hit) assert.equal(C.grip(b, e, 0).id, b.id);
+      C.result(hit); }
     if (C.state.phase === 'follow' && C.state.bite?.t > 0.65) { const s = sim.state.spine, g = hullDist(s[0], s[2], b); gapMin = Math.min(gapMin, g); gapMax = Math.max(gapMax, g); }
   });
   assert.equal(hit, true, 'the bite lands');
