@@ -782,11 +782,14 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
       const task = rest ? st.task : null, tu = task ? (st.t - task.t0) / task.dur : 0, tk = task ? smooth(0, 0.12, tu) * (1 - smooth(0.88, 1, tu)) * smooth(0, 0.5, st.t - st.arrived) : 0;   // (a task met on arrival eases in)
       const coil = task?.k === 'coil' ? tk : 0;
       const idle = rest ? st.mind.idle : null, act = idle?.act, au = idle?.u ?? 0, ak = act ? Math.sin(Math.PI * clamp(au, 0, 1)) : 0;
+      // Settle into the seat over planted feet as the forward palm takes
+      // weight. Leave the handholds and foot placement of a crossing alone.
+      const brace = keep ? st.mind.brace * (1 - hold) * (1 - rm) : 0;
       const shiftUp = act === 'shift' ? 0.035 * ak : 0;
       // (a change of seat in a long sit, 'lean': hiking, up out of it a moment; else forward, her forearms toward her knees)
       const lean = act === 'lean' ? smooth(0, 0.7, au * idle.dur) * (1 - smooth(idle.dur - 0.8, idle.dur, au * idle.dur)) : 0, hk0 = hk;
       hk = hk0 * (1 - 0.45 * lean);
-      P.hip[0] = s * (K.hipX + 0.12 * hk - K.lullX * lull + 0.07 * pull); P.hip[1] = D.seat + K.hipY + 0.04 * hk - 0.03 * pull + shiftUp; P.hip[2] = z;
+      P.hip[0] = s * (K.hipX + 0.12 * hk - K.lullX * lull + 0.07 * pull); P.hip[1] = D.seat + K.hipY + 0.04 * hk - 0.03 * pull + shiftUp - 0.018 * brace; P.hip[2] = z;
       P.a = railA(s); P.fa = P.a;
       footPair(P.feet, s * (K.footX + 0.1 * hk - 0.07 * lull), z, P.fa, sc, K.footDz);
       if (rm > 0) {   // (up on the coaming beside him, CREW_ROOM: the roll counts her there; turned toward the bow as she rises)
@@ -801,7 +804,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
       }
       const ws = shift(st.t, 5.9, 0.7);
       // the lean: back over the coaming as deep as the hike, forward over a coil in her lap
-      P.wa = s * ((K.backDeg + K.hikeLeanDeg * hk) * DEG * (1 - pull) + 0.03 * ws) + s * 0.12 * pull; P.wf = 0.05 * ws + 0.32 * pull + 0.22 * coil + 0.24 * lean * (1 - smooth(0.15, 0.4, hk0));
+      P.wa = s * ((K.backDeg + K.hikeLeanDeg * hk) * DEG * (1 - pull) + 0.03 * ws) + s * 0.12 * pull; P.wf = 0.05 * ws + 0.09 * brace + 0.32 * pull + 0.22 * coil + 0.24 * lean * (1 - smooth(0.15, 0.4, hk0));
       // the hands. The aft hand: the working sheet's tail (picked up off the sole, held in front of her lap, travelling the sheet's run),
       // else on its thigh. The forward hand: on the coaming top in the hike, a point at a gust or a boat, a brace on a wave, on the
       // line hand over hand while the sheet comes in fast, the cap; else on its thigh. Holding on: both on the coaming
@@ -828,13 +831,12 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
           if (coil > 0) { const c = 2 * Math.PI * 1.1 * (st.t - st.task.t0); for (let i = 0; i < 3; i++) hand[i] = lerp(hand[i], [holdPt[0] - fw[0] * 0.05 + 0.1 * Math.cos(c) * fw[0], holdPt[1] + 0.08 + 0.12 * Math.sin(c), z + 0.1][i], coil); P.rest[h] *= 1 - coil; }
         } else {
           // the forward hand's jobs, in order of what wins
-          const hike = hk, pt = M.point.k, br = M.brace, assist = tl.held > 0.9 && Math.abs(tl.rate) > C.tail.assist ? 1 : 0;
+          const br = M.brace, pt = M.point.k * (1 - br), assist = tl.held > 0.9 && Math.abs(tl.rate) > C.tail.assist ? 1 : 0;
           const g = gripFwd;
           let k = 0;
           const to = (q, w) => { if (w <= 0) return; for (let i = 0; i < 3; i++) hand[i] = lerp(hand[i], q[i], w); k = Math.max(k, w); };
           if (act === 'cap') { const eye = [P.hip[0] + fw[0] * 0.12, P.hip[1] + 0.86, z - 0.02]; to(eye, smooth(0, 0.3, au) * (1 - smooth(0.7, 1, au))); setPalm(P, h, 0, -0.2, -1); }
           if (assist) { const ph = (st.t * 1.4) % 1, a = 0.28 - 0.18 * smooth(0, 0.7, ph); to([holdPt[0] + td[0] * a, holdPt[1] + td[1] * a + 0.04 * (ph > 0.7 ? 1 : 0), holdPt[2] + td[2] * a], 1); }
-          to(g, br);   // (hiking, the tail in her aft hand, the forward hand stays on its thigh: she sits out on her legs)
           if (pt > 0) {
             // the arm out straight toward it from the forward shoulder; a gust behind her (upwind, over the coaming) is pointed at past
             // her forward shoulder along the rail (no arm reaches behind the back), her chest turned toward it (crew(): the gaze)
@@ -844,6 +846,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
             setPole(P, h, 0.5, -0.6, -0.3); setPalm(P, h, 0, -1, 0);
           }
           if (coil > 0) { const c = 2 * Math.PI * 1.1 * (st.t - st.task.t0) + Math.PI; to([holdPt[0] + 0.1 * Math.cos(c) * fw[0], holdPt[1] + 0.06 + 0.1 * Math.sin(c), z - 0.08], coil); }
+          to(g, br);   // a brace supersedes a point or a pull
           P.rest[h] = 1 - k;
           if (k > 0 && pt <= 0) setPole(P, h, 0.55 + 0.25 * k, -0.75 + 0.25 * k, -0.2 - 0.3 * k);
         }

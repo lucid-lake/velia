@@ -136,3 +136,19 @@ test('the lazy jacks meet the main only at the mast', () => {
   }
   assert.deepEqual(bad, []);
 });
+
+test('working sheets straighten under load on either tack and sag on release', () => {
+  for (const side of [-1, 1]) {
+    for (const name of ['mainsheet-0', 'jibsheet-working']) {
+      function dip(fill) {
+        const lines = lineSet({ boomAngle: side * 0.9, jibAngle: side * 0.5, mainFill: fill, jibFill: fill });
+        const p = lines.find(l => l.name === name).points;
+        const n = name === 'jibsheet-working' ? (p.length - 1) / 2 : p.length - 1;
+        const i = Math.floor(n / 2);
+        return p[0][1] + (p[n][1] - p[0][1]) * i / n - p[i][1];
+      }
+      assert.ok(dip(0) > dip(0.5) && dip(0.5) > dip(1), name);
+      assert.ok(dip(1) < 0.03, name);
+    }
+  }
+});

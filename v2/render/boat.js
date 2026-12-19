@@ -582,7 +582,13 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   } else if (!isGk) {
     uvStrip = max(band(chordHere - sx, ${CLOTH_UV.leech}), band(h, ${CLOTH_UV.foot}));   // the furling jib's UV strip on the leech and foot
   }
-  let layers = seam * 0.35 + tapes + max(max(tack, clew), head) * 2.0 + pockets + reefBand;
+  // Staggered reinforcement plies. Resolve the cut edges only when the cloth
+  // covers enough pixels. Keep the original average weight at a distance.
+  let detail = select(1.0 - smoothstep(0.025, 0.085, fw), 0.0, isGk);
+  let corner = max(max(tack, clew), head);
+  let radius = min(min(length(vec2f(sx, h)) / 0.65, length(vec2f(chordFoot - sx, h)) / 0.75), abs(hoist - h) / 0.475);
+  let plies = band(radius, 0.46) + band(radius, 0.74) + band(radius, 1.04);
+  let layers = seam * 0.35 + tapes + mix(corner * 2.0, plies, detail) + pockets + reefBand;
   let across = 0.92 + smoothstep(0.0, 0.45, v.uv.x) * 0.08 - smoothstep(0.8, 1.0, v.uv.x) * 0.04;
   // the cloth's colour: cream Dacron; the gennaker's nylon navy with a cream head and one brass stripe between
   var base = CREAM;
@@ -592,13 +598,17 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   // pixel) and soft crinkles (0.2–0.5 m), the flutter's slope along the chord; on the face's side (faceDirection)
   let fd = select(-1.0, 1.0, ff);
   let n0 = normalize(v.n);
-  let nc = n0 + (n0 - normalize(v.fn_)) * CAMBER;
+  // Follow the same lower and upper fill as the flutter. Under tension
+  // the belly reads in a longer highlight and small wrinkles pull smooth.
+  let tension = detail * saturate(1.0 - mix(M.p.z, M.p.w, smoothstep(0.3, 0.75, v.uv.y)));
+  let nc = n0 + (n0 - normalize(v.fn_)) * (CAMBER + tension * 0.22);
   let tU = normalize(v.tu); let tV = normalize(cross(nc, tU));
   let fine = 1.0 - smoothstep(0.0006, 0.0016, fw);
   let wx = sin(sx * ${(2 * Math.PI / 0.0016).toFixed(3)}); let wy = sin(h * ${(2 * Math.PI / 0.0016).toFixed(3)});
   let crx = sin(sx * 13.1 + sin(h * 4.3) * 2.0) * sin(h * 9.7 + sx * 2.1);
   let cry = sin(h * 15.7 + sin(sx * 5.9) * 1.7) * sin(sx * 7.3 - h * 1.3);
-  let tl = tU * (wx * fine * 0.06 + crx * 0.035) + tV * (wy * fine * 0.06 + cry * 0.035);
+  let wrinkle = 0.035 - 0.019 * tension;
+  let tl = tU * (wx * fine * 0.06 + crx * wrinkle) + tV * (wy * fine * 0.06 + cry * wrinkle);
   let n = normalize(nc + tl - tU * v.slope) * fd;
   let s = normalize(F.sun.xyz);
   let nl = max(dot(n, s), 0.0);
@@ -627,7 +637,9 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   // The far face of thin cloth also transmits diffuse light. Keep the
   // warm return in the shade and let reinforcement layers block it.
   let bounce = groundReturn(leeFill(s.y, nl * sh));
-  let transmission = tau * pow(0.45, layers) * (1.0 - uvStrip);
+  // Single cloth just inside the leech tape catches the backlight.
+  let edgeLight = detail * (1.0 - smoothstep(0.0, 0.145, chordHere - sx - select(0.16, 0.045, isMain))) * (1.0 - tapes);
+  let transmission = tau * pow(0.45, layers) * (1.0 - uvStrip) * (1.0 + 0.35 * edgeLight * back);
   col += (eSun * back + bounce) * transmission * base / PI;
   col += alb * bounce * (0.5 - 0.5 * n.y) / PI;
   col += thru / PI * base;
@@ -675,7 +687,7 @@ fn clothCol(v: V, ff: bool) -> vec4f {
     col = a2 / PI * (eSun * sh * nl + eSky + navLightAt(v.world, n));   // fix(v2) boat night light: her own lights on the print too
     col += ggxSpec(n, V, s, cr, F0) * eSun * sh + moonSpecAt(n, V, cr, F0);
     col += skyMirror(R) * fres * (1.0 - 0.7 * cr);
-    col += eSun / PI * ct * pow(0.45, layers) * (1.0 - uvStrip) * back * cc * fl;
+    col += eSun / PI * ct * pow(0.45, layers) * (1.0 - uvStrip) * back * (1.0 + 0.35 * edgeLight * back) * cc * fl;
     col += (1.0 - day) * ct * pow(0.45, layers) * (1.0 - uvStrip) * nightLightAt(-ncam) / PI * cc * fl;   // the night light through the printed cloth (thru's, by its cloth)
   }
   if (M.q.w > 0.5) { let m = M.q.w; if (m < 1.5) { return vec4f(vec3f(nl), 1.0); } if (m < 2.5) { return vec4f(vec3f(back), 1.0); } if (m < 3.5) { return vec4f(eSun * 0.1, 1.0); } if (m < 4.5) { return vec4f(vec3f(layers / 3.0), 1.0); } return vec4f(vec3f(sh), 1.0); }   // ?boatdebug=1..5: nl, back, the sun, the layers, the shadow
