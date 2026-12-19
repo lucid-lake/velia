@@ -49,7 +49,8 @@ async function rig({ flat = false, state = sailingWell(), storage = store(), bus
 }
 
 test('the table: MUST, TIP and CHAT kinds; a kind not in the table is chatter', () => {
-  for (const k of ['sea.shoal', 'sea.aground', 'sea.anchorDeep', 'sea.moorFar', 'knock.warn', 'storm.front', 'refuse.plan', 'refuse.mark', 'refuse.pilot', 'race.wrongSide', 'race.ocs', 'race.penalty', 'officer.rc_wrong']) assert.equal(classOf(k), MUST, k);
+  assert.equal(classOf('storm.front'), MUST);
+  for (const k of ['sea.shoal', 'sea.aground', 'sea.anchorDeep', 'sea.moorFar', 'knock.warn', 'refuse.plan', 'refuse.mark', 'refuse.pilot', 'race.wrongSide', 'race.ocs', 'race.penalty', 'officer.rc_wrong']) assert.equal(classOf(k), MUST, k);
   for (const k of ['first', 'hint.pull', 'hint.ease', 'hint.irons', 'tip.helm', 'tip.plan', 'tip.logbook', 'sea.motorKeys', 'cruise.look']) assert.equal(classOf(k), TIP, k);
   for (const k of ['status', 'reply', 'hint.steer', 'hint.groove', 'sea.engineOffSails', 'sea.helm', 'sea.floating', 'tessie.mark', 'cruise.stars', 'race.finish', 'moment.place', 'chat', undefined, null, 'whatever'])
     assert.equal(classOf(k), CHAT, String(k));

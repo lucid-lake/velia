@@ -1098,10 +1098,7 @@ async function boot() {
   let moonShareNow = 0;   // M5e: the moon's share of its full light this frame (the exposure comes down under it)
   let stormDarkNow = 0;   // fix(v2) frame look: the storm's dark this frame (the exposure never under M2's adaptation in a storm: sim/exposure.js stormExposure)
   const expNow = () => stormExposure(frameExposure(P.exposure, sunNow, fwd, moonShareNow), P.exposure, sunNow.elevDeg, moonShareNow, stormDarkNow);
-  // --- M5e plug-in: the storm (v2/sim/storm.js on src/sim/weather/stormSim.js): the arc on the scene clock, the outflow on
-  // this wind field, the strikes; v1's URL rows start it (?weather=storm&stormt=…), ?storms=natural lets one come; the top
-  // bar's Weather menu (Clear | Fair | Storm) eases the deck's coverage and starts or sends away the storm; the thunder on
-  // the page's sound (v2/engine/audio.js: made in the first gesture; a capture is silent) ---
+  // One scene-clock storm shared by the weather menu, scheduled passages and scripted events.
   const storm = !stormSim ? createStormOff() : stormSim.createStorm({ windField, seed: P.seed, now: () => clock.t, eye: () => eye, sunDir: () => sunNow, sunElev: () => sunNow.elevDeg, exposure: expNow, deck: clouds.deck });
   const bowNow = () => (rainbowOn ? storm.weather.bowAmt : 0);
   // the one wind for the weather (sim/weatherWind.js): read once a frame at the eye, after the storm's step; the rain's lean, the
@@ -1281,7 +1278,7 @@ async function boot() {
     if (reloading) return; reloading = true;   // once a press
     let wind = null; try { wind = windField.level ?? null; } catch { /* none */ }
     let as = null; try { as = m4.ui?.services?.get?.('vesselPick')?.get?.() ?? null; } catch { /* none */ }   // the panel's activity (Tessie or the glider rides the reload)
-    try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: gliderSky.carry(), wind, as })); } catch { /* no session storage: the saved pick alone (the new load's card) */ }
+    try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: gliderSky.carry(), wind, as })); } catch { /* saved pick only */ }
     hook.levelReload = pick;
     try { const d = m4.ui?.services?.get?.('liveChart')?.peekDest?.(); if (d) sessionStorage.setItem(DEST_KEY, JSON.stringify(d)); } catch { /* no session storage: the start alone */ }   // the map's pending destination (ui/chart/mapScreen.js reads it)
     // a URL's ?birth= would win over the saved pick on the new load: it goes; site data blocked (the head's store in memory, which
@@ -1312,8 +1309,12 @@ async function boot() {
   cruiseBirth = () => { const p = birthplaces && birthAt && birthAt.source !== 'first' ? birthplaces.pose(birthplaces.current ?? birthAt.id) : null; return p?.berth ? null : p; };   // Cruise never motors: the harbour's slip is Sail's
   hook.birthplaces = birthplaces;
   // the UI's view of the service: at the entrance a far pick is the start the card names and lights (current), though she has not moved
+  function saveModeEntry(mode) {
+    const weather = isRace(mode) ? null : gliderSky.carry();
+    try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode, hour: clock?.hour ?? null, weather })); return true; } catch { return false; }
+  }
   const farMove = farMoveOf({ waters: CURRENT_WATERS, levelKey, birthplaces, cruiseId: CRUISE.id, blocked: () => !!regatta?.on || (kdGame && kdGame.state !== 'sailing'), mode: () => modes.current, reload: reloadForPick,   // in play: another level's start reloads into it
-    enter: (mode) => { try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode, hour: clock?.hour ?? null, weather: gliderSky.carry() })); return true; } catch { return false; } } });   // Cruise's entry for the new load (terrain/region.js farMoveOf)
+    enter: saveModeEntry });
   const bpUi = birthplaces ? new Proxy(birthplaces, { get: (t, k) => (k === 'current' ? (farPick ?? t.current)
     : k === 'moveTo' ? (id, opts) => { const st = m4.front?.home?.state, far = st === 'home' || st === 'company' ? null : farMove(id); return far ? Promise.resolve(far) : t.moveTo(id, opts); } : t[k]) }) : null;
   if (birthplaces) {
@@ -1374,7 +1375,7 @@ async function boot() {
   function handOff(id) {
     const st = m4.front?.home?.state;
     if (!farPick || P.headless || isRace(id) || !modeOk(id) || (st !== 'home' && st !== 'company')) return false;
-    if (id === CRUISE.id) { try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode: id, hour: clock?.hour ?? null, weather: gliderSky.carry() })); } catch { return false; } }
+    if (id === CRUISE.id && !saveModeEntry(id)) return false;
     reloadForPick(farPick, id === CRUISE.id ? null : id);
     return true;
   }
@@ -1382,7 +1383,7 @@ async function boot() {
     const st = m4.front?.home?.state;
     const lvl = P.headless ? null : modeLevel(id);
     if (modeOk(id) && (st === 'home' || st === 'company') && lvl && lvl !== levelKey && !pendingEnter) {   // once a load: never a reload loop; a mode the device does not play never reloads
-      try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode: id, hour: clock?.hour ?? null, weather: isRace(id) ? null : gliderSky.carry() })); } catch { return t.go(id, opts); }   // no session storage: as before
+      if (!saveModeEntry(id)) return t.go(id, opts);
       hook.levelReload = `mode:${id}`; location.reload(); return true;
     }
     return t.go(id, opts);
