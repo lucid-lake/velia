@@ -728,9 +728,19 @@
     html:root #lk-load .lk-card{--navy:#1c2340;--navy2:#2c3a6a;--paper:#e4dac6;--ink3:28 35 64;--pan:228 218 198;--tint:204 194 176;--onink:#efe6d2;--sail:#fffaf0;--brass:#7f5a14;
       --lk-cream:28 35 64;--lk-amber:247 192 96;--lk-ink:rgb(28 35 64 / .96);--lk-ink-soft:rgb(28 35 64 / .86);--lk-ink-faint:rgb(28 35 64 / .82);--lk-rest:rgb(28 35 64 / .78);--lk-hair:rgb(28 35 64 / .5);
       --lk-glass:rgb(228 218 198 / .9);--lk-glass-dense:rgb(228 218 198 / .96);--lk-glass-edge:rgb(28 35 64 / .3);--lk-shade:60 48 28;background:#e4dac6;color:#1c2340}
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card{background:#e4dac6;border-right:1px solid rgb(28 35 64 / .6);box-shadow:4px 0 18px rgb(28 35 64 / .28)}
-    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card::before,html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card::after{filter:invert(1);mix-blend-mode:darken}   /* the art's cream lines in navy, its navy paper gone */
-    html:root[data-f-phone-card=on] #lk-load .lk-card{background:#e4dac6}
+    /* The chart cover. One masthead for both layouts, scoped away from the inner pages. */
+    html:root #lk-load:not([data-pg]) .lk-card{--mast:86px;--gilt:#dec38d;--ivory:#f4eedf;
+      background:linear-gradient(115deg,#233750,#101c30) 0 0 / 100% var(--mast) no-repeat,
+        linear-gradient(to bottom,var(--gilt) calc(var(--mast) + 1px),transparent calc(var(--mast) + 1px)),
+        linear-gradient(110deg,#f4eedf,#e9dfcb)}
+    html:root #lk-load:not([data-pg]) .lk-card .lk-word{color:var(--ivory)}
+    html:root #lk-load:not([data-pg]) .lk-card .lk-hero{color:var(--gilt)}
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card{border-right:1px solid rgb(28 35 64 / .48);box-shadow:4px 0 18px rgb(28 35 64 / .25)}
+    html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card::after{filter:invert(1);mix-blend-mode:darken}
+    html:root[data-f-phone-card=on] #lk-load:not([data-pg]) .lk-card{--mast:60px}
+    html:root #lk-load:not([data-pg]) .lk-card :is(.lk-pmore,.lk-x){background:#233750;border-color:rgb(244 238 223 / .45);color:var(--ivory)}
+    html:root #lk-load:not([data-pg]) .lk-card :is(.lk-pmore,.lk-x):is(:hover,:focus-visible,[aria-expanded=true]){background:#354c67;border-color:var(--gilt);outline-color:var(--ivory)}
+    html:root #lk-load:not([data-pg]) .lk-card .lk-go,html:root[data-f-phone-card=on] #lk-load:not([data-pg]) .lk-card .lk-pick[data-mode=sail]{box-shadow:inset 0 1px rgb(255 255 255 / .45),inset 0 0 0 1px rgb(99 63 9 / .32),0 2px 4px rgb(28 35 64 / .1)}
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go{background:rgb(247 192 96)!important;color:#1c2340!important}   /* the go word (Set sail, Dive in, Resume …): primary */
     html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:hover,html:root:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-kbd]:not([data-pg]) .lk-card .lk-links .lk-link.lk-go:focus-visible{background:rgb(236 174 66)!important}   /* data-kbd sits on #lk-load (panelPlan.js), so its navy focus fill is beaten here, not left navy with navy ink */
     html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[data-mode=sail],html:root[data-f-phone-card=on] #lk-load .lk-card .lk-pick[data-mode=sail][aria-checked=true]{background:rgb(247 192 96);color:#1c2340;border:1px solid rgb(28 35 64 / .55)}   /* the phone's SAIL: primary */
@@ -904,7 +914,7 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load[data-pg] .lk-livec
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]){--lk-panel:300px}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load{--lk-panel:300px}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card{--cw:var(--lk-panel);--F:calc(var(--lk-panel) / 23.5);left:0;top:0;bottom:0;width:var(--lk-panel);height:auto;min-height:0;display:flex;flex-direction:column;border-radius:0;transform:none;z-index:3;
-  background:rgb(var(--pan));border-right:1px solid rgb(var(--ink3) / .34);box-shadow:6px 0 28px rgb(var(--lk-shade) / .4);animation:lk-panelin .4s cubic-bezier(.2,0,0,1) both}
+  border-right:1px solid rgb(var(--ink3) / .34);box-shadow:6px 0 28px rgb(var(--lk-shade) / .4);animation:lk-panelin .4s cubic-bezier(.2,0,0,1) both}
 @keyframes lk-panelin{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg])[data-state=menu] .lk-card{animation:none;transform:translateX(-24px);transition:opacity .4s var(--lk-ease),transform .4s cubic-bezier(.2,0,0,1)}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg])[data-state=menu][data-on] .lk-card{transform:none}
@@ -1017,7 +1027,7 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go{contain:inline-size}   /* the spanning go button and foot add no width to the four columns */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link:not(.lk-go){justify-self:start}
 html:not([data-map-card=box],[data-f-phone-card=on])[data-lk-theme=night] #lk-load:not([data-pg])[data-state=menu] .lk-card{filter:brightness(.86)!important}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go{display:inline-flex!important;grid-column:1 / -1;order:-1;height:48px;min-height:48px;margin:0 0 20px!important;padding:0 1em!important;border:0!important;border-radius:999px!important;background:var(--navy)!important;color:var(--paper)!important;opacity:1!important;
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go{display:inline-flex!important;grid-column:1 / -1;order:-1;height:48px;min-height:48px;margin:0 0 9px!important;padding:0 1em!important;border:0!important;border-radius:9px!important;background:var(--navy)!important;color:var(--paper)!important;opacity:1!important;
   font:500 max(1.05em,16px)/1 var(--lk-ui)!important;letter-spacing:.2em!important;text-transform:uppercase;text-shadow:none}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go::before{content:none!important}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link.lk-go{outline:none!important}
@@ -1050,9 +1060,9 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .cs{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:22px minmax(0,1fr) auto;
   align-items:center;column-gap:10px;
   flex:none;height:42px;padding:0 6px 0 0;cursor:pointer;border-radius:6px;color:rgb(28 35 64 / .82)}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .cs + .cs::before{content:'';position:absolute;left:32px;right:0;top:0;height:1px;background:rgb(28 35 64 / .16)}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .cs + .cs::before{content:'';position:absolute;left:32px;right:0;top:0;height:1px;background:rgb(28 35 64 / .11)}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .cs:hover{color:rgb(28 35 64);background:rgb(var(--ink3) / .1)}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .cs[aria-checked=true]{color:rgb(28 35 64);background:rgb(var(--lk-amber) / .24)}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .cs[aria-checked=true]{color:rgb(28 35 64);background:rgb(255 251 240 / .82);box-shadow:inset 0 0 0 1px rgb(141 100 37 / .48)}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .cs[aria-checked=true]::before,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .cs[aria-checked=true] + .cs::before{content:none}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .cl .cs:focus-visible{outline:2px solid var(--navy);outline-offset:-2px}
 html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:not([data-pg]) .lk-ledger .cl .cs{height:46px}
@@ -1079,9 +1089,9 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .sl .st,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .sl .sfx{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:22px minmax(0,1fr);
   align-items:center;column-gap:10px;flex:none;height:42px;padding:0 6px 0 0;border-radius:6px;color:rgb(28 35 64 / .82)}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .sl .st{cursor:pointer}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .sl .st + .st::before{content:'';position:absolute;left:32px;right:0;top:0;height:1px;background:rgb(28 35 64 / .16)}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .sl .st + .st::before{content:'';position:absolute;left:32px;right:0;top:0;height:1px;background:rgb(28 35 64 / .11)}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .sl .st:hover{color:rgb(28 35 64);background:rgb(var(--ink3) / .1)}
-html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .sl .st[aria-checked=true]{color:rgb(28 35 64);background:rgb(var(--lk-amber) / .24)}
+html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .sl .st[aria-checked=true]{color:rgb(28 35 64);background:rgb(255 251 240 / .82);box-shadow:inset 0 0 0 1px rgb(141 100 37 / .48)}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .sl .st[aria-checked=true]::before,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .sl .st[aria-checked=true] + .st::before{content:none}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .sl .st[aria-checked=true] .pn path:first-child{fill:#F7C060}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .sl .st:focus-visible{outline:2px solid var(--navy);outline-offset:-2px}
@@ -1094,7 +1104,7 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr[data-lr=cond]{order:7}
 /* one row: equal columns, a hairline between them (never through a cartouche), each its cartouche over its name */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:stretch;gap:0;
-  margin-top:8px;padding:0 0 6px;min-height:0;border-top:0;cursor:default}
+  margin-top:22px;padding:0 0 8px;min-height:0;border-top:0;cursor:default}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs:hover{background:none}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-ledger .lr.vs .vb{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:7px;height:74px;min-width:0;cursor:pointer;color:rgb(28 35 64 / .82);text-align:center;border-radius:6px}
@@ -1163,7 +1173,7 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
    small borderless icon over its word, the chosen cell amber; a caret on its top edge under the chosen activity's column ties it to it */
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan .v.picks,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap.craft > .crs{display:flex!important;align-items:stretch!important;gap:0;
   box-sizing:border-box;width:100%!important;max-width:100%;height:50px!important;margin:0!important;padding:0!important;
-  border:1px solid rgb(28 35 64 / .5)!important;border-radius:12px!important;background:none!important;overflow:hidden}
+  border:1px solid rgb(28 35 64 / .5)!important;border-radius:8px!important;background:rgb(255 255 255 / .18)!important;overflow:hidden}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan .lk-pick,html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-sheet .lk-row.plan > .tcap .lk-craft{all:unset;flex:1 1 0;min-width:0;box-sizing:border-box;
   display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:auto!important;min-height:0!important;
   margin:0!important;padding:0 2px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;
@@ -1206,7 +1216,7 @@ html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk
 #lk-load[data-help] .pg[data-page=keys] .tabs{gap:.1em}#lk-load[data-help] .pg[data-page=keys] .tabs .tab{padding:0 .5em;letter-spacing:.02em}   /* the Keys page's tabs where Tessie and the glider are playable: they keep clear of the page's title */
 html:not([data-map-card=box],[data-f-phone-card=on])[data-hand=touch] #lk-load:not([data-pg]) .lk-ledger .lr{min-height:44px}
 html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card{container:lk-panel / inline-size}
-@container lk-panel (max-width:320px){html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link:not(.lk-go){font-size:14px!important;letter-spacing:.02em!important}}   /* the narrowest panel (300 px): the four extras keep one row with air round the ticks */
+@container lk-panel (max-width:320px){html:not([data-map-card=box],[data-f-phone-card=on]) #lk-load:not([data-pg]) .lk-card .lk-links .lk-link:not(.lk-go){font-size:14px!important;text-transform:none;letter-spacing:.02em!important}}   /* the narrowest panel (300 px): the four extras keep one row with air round the ticks */
 @media (prefers-reduced-motion:reduce){#lk-load .lk-cond{animation:none}}
 #lk-load .lk-cond.cc .grp{display:flex;flex-direction:column;gap:2px}
 :is(#lk-load,.lk-view) .cc{--ink:var(--cc-ink,28 35 64);--paper:var(--cc-paper,228 218 198);

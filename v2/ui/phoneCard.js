@@ -35,10 +35,7 @@ ${P}[data-build=wait] .lk-card .lk-pick[data-mode=sail]{opacity:.62}
 ${P} .lk-card .lk-pick{text-shadow:none}
 ${P} .lk-card .lk-pick[data-mode=sail]{text-shadow:none}
 ${P} .lk-card .lk-pick:active{filter:brightness(.92)}
-/* one chart on the card (owner, 2026-11-19: "it seems we have two layers of chart"): with the live map (data-pc-live, set when the card
-   mounts, before the map's module loads) the card is plain navy: the N3 engraving (its coast, the rose's rays, the fleur-de-lis), the card's light and
-   its neatlines stay off from the first frame, so no engraved coast shows first and then goes under the map; ?livechart=0 keeps them */
-${P}[data-pc-live] .lk-card{background:rgb(var(--pan))}
+/* The shell paints the masthead and paper. Suppress the engraved coast beneath the live chart. */
 ${P}[data-pc-live] .lk-card::before,${P}[data-pc-live] .lk-card::after{display:none}
 /* until the live map's module is in, the mini chart's box is the map's empty frame (same place, same hairline), so the map fills it */
 ${P}[data-pc-live] .lk-card .lk-bp{bottom:12px!important;border:1px solid rgb(var(--lk-cream) / .28);border-radius:12px;box-sizing:border-box}
@@ -58,13 +55,13 @@ ${P} .lk-card .lk-pmore{all:unset;box-sizing:border-box;position:absolute;z-inde
 ${P}[data-state=menu] .lk-card .lk-pmore{right:66px}
 ${P} .lk-card .lk-pmore[aria-expanded=true]{border-color:var(--navy)}
 ${P}[data-state=menu]:not([data-pg]) .lk-card .lk-x{top:8px;right:10px}
-${P} .lk-card .lk-links{display:none;position:absolute;z-index:6;left:auto;right:10px;top:62px;bottom:auto;width:min(480px,calc(100% - 28px));max-height:calc(100% - 76px);overflow:auto;box-sizing:border-box;grid-template-columns:1fr 1fr;grid-auto-rows:min-content;gap:2px 8px;padding:6px;
-  border:1px solid var(--hair);border-radius:16px;background:rgb(var(--pan) / .985);box-shadow:0 8px 24px rgb(0 0 0 / .35)}
+${P} .lk-card .lk-links{display:none;position:absolute;z-index:6;left:auto;right:16px;top:68px;bottom:auto;width:min(480px,calc(100% - 28px));max-height:calc(100% - 76px);overflow:auto;box-sizing:border-box;grid-template-columns:1fr 1fr;grid-auto-rows:min-content;gap:2px 8px;padding:6px;
+  border:1px solid rgb(var(--ink3) / .24);border-radius:10px;background:var(--ivory);box-shadow:0 6px 20px rgb(16 28 48 / .24)}
 ${P}[data-pmore] .lk-card .lk-links{display:grid;opacity:1;animation:none}
-${P} .lk-card .lk-link{height:44px;min-height:44px;justify-content:flex-start;padding:0 14px;border:0;background:none;font-size:16px;letter-spacing:.06em;text-align:left}
+${P} .lk-card .lk-link{height:44px;min-height:44px;justify-content:flex-start;padding:0 14px;border:0;background:none;font-size:16px;letter-spacing:.03em;text-transform:none;text-align:left}
 ${P} .lk-card .lk-link + .lk-link{padding-left:14px;border-left:0}
 ${P} .lk-card .lk-links > .lk-link{grid-column:1}
-${P} .lk-card .lk-foot{grid-column:2;grid-row:1 / span 5;display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0 0 0 8px;background:none;border-top:0;border-left:1px solid var(--hair);border-radius:0}
+${P} .lk-card .lk-foot{grid-column:2;grid-row:1 / span 5;display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0 0 0 8px;background:none;border-top:0;border-left:1px solid rgb(var(--ink3) / .2);border-radius:0}
 ${P} .lk-card .lk-sup{height:44px;min-height:44px;border:0;border-radius:8px;padding:0 14px;background:none;justify-self:stretch}
 ${P} .lk-card .lk-news{height:44px;min-height:44px;justify-content:flex-start;justify-self:stretch;grid-area:auto;margin:0;padding:0 14px;text-align:left}
 ${P} .lk-card .lk-supl,${P} .lk-card .lk-ver{display:none}
@@ -78,7 +75,7 @@ ${P} .lk-card .lk-livechart :is(.lkc-ctl,.lkc-lsw,.lkc-tg){gap:4px;margin:0}${P}
 ${P} .lk-card .lk-livechart .lkc-hint{display:none}   /* "Pinch to zoom" crossed the north arrow and the scale; the controls say it */
 ${P} .lk-card .lk-row.plan{right:16px;bottom:16px;width:var(--lk-rc);padding:0}
 ${P} .lk-card .lk-row .v.picks{gap:8px}
-${P} .lk-card .lk-pick[data-mode=sail],${P} .lk-card .lk-pick[data-mode=sail][aria-checked=true]{height:48px;min-height:48px;border:0;border-radius:24px;background:var(--navy);color:var(--paper);font:500 16px/1 var(--lk-ui);letter-spacing:.2em;text-transform:uppercase}
+${P} .lk-card .lk-pick[data-mode=sail],${P} .lk-card .lk-pick[data-mode=sail][aria-checked=true]{height:48px;min-height:48px;border:0;border-radius:9px;background:var(--navy);color:var(--paper);font:500 16px/1 var(--lk-ui);letter-spacing:.2em;text-transform:uppercase}
 ${P} .lk-card .lk-pdemo{position:absolute;right:16px;bottom:76px;width:var(--lk-rc);margin:0;font:italic 400 15px/1.3 var(--lk-ui);letter-spacing:.01em;color:var(--navy);opacity:.8;text-align:center}
 ${P} .lk-card .lk-pick:focus-visible{outline:none}
 ${P}[data-kbd] .lk-card .lk-pick:focus-visible{outline:2px solid var(--navy);outline-offset:3px}
