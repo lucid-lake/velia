@@ -299,3 +299,17 @@ test('near history follows a gentle bank and drops a look-back, teleport or wind
   assert.equal(cut(0, 200, 0), true);
   assert.equal(cut(0, 0, 25), true);
 });
+
+test('detached banks render without thermals and leave the far sky to the key', () => {
+  const { near, clouds } = nearOn();
+  const a = { layer: true, air: { n: 0 }, clouds, storm: { on: 0 }, eye: [600, 680, -500],
+    viewProj: new Float32Array(16), seed: 1, drift: [0, 0], cover: DECK.coverage };
+  assert.equal(near.frame(a), 0);
+  assert.equal(near.stats.banks, 1);
+  for (const patch of [{ air: null }, { cover: undefined }, { layer: false }, { clouds: { on: false } }]) {
+    near.frame({ ...a, ...patch });
+    assert.equal(near.stats.banks, 0);
+  }
+  assert.equal(near.frame({ ...a, storm: { on: 1 } }), NEAR.handM);
+  assert.equal(near.stats.banks, 1);
+});
