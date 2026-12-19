@@ -199,20 +199,15 @@ const VIEW_TELL_MS = 250;   // the loading card hears the first view's live coun
 addEventListener('error', (e) => { errors.push(`page error: ${e.message ?? e.error ?? e}${e.filename ? ` (${String(e.filename).split('/').pop()}:${e.lineno})` : ''}`); });
 addEventListener('unhandledrejection', (e) => { errors.push(`unhandled: ${e.reason?.message ?? e.reason}`); });
 
-// perf(v2) phone round 2: the display's refresh measured while the page loads (light frames: nothing drawn yet), so a
-// GPU-bound first minute whose frames each miss a vsync (33.3 ms intervals on a 60 Hz phone) is not read as a 30 Hz display
+// Measure idle refresh during loading so GPU-bound 60 Hz phones are not mistaken for 30 Hz displays.
 const idleDts = [];
 let idleStop = false;
 { let last = null; const step = (t) => { if (last != null) idleDts.push(t - last); last = t; if (!idleStop && idleDts.length < 240) requestAnimationFrame(step); }; requestAnimationFrame(step); }
 
 async function boot() {
   const flags = parseV2Flags(location.search);
-  // Test clock only. Under the loading still there is no scene submission to
-  // pace advance(). Give the browser a display frame for CSS and async work.
-  const driver = useDisplay(createFrameDriver({ test: flags.testclock === true, settle: async () => {
-    await graph.settle();
-    if (activities.covering && player.as !== 'glider' && !document.hidden) await new Promise(requestAnimationFrame);
-  } }));
+  const driver = useDisplay(createFrameDriver({ test: flags.testclock === true, settle: () => graph.settle(),
+    needsPaint: () => activities.covering && player.as !== 'glider' && !document.hidden }));
   features.configure({ headless: flags.headless != null, flags });   // the registry reads the page's flags (its aliases) and knows a capture
   // fix(v2) frame look: v1's camera (AgX, v1's noon LUT and sky polariser, v1's day exposure);
   // v1's ?grade=0 | lut | sky (src/core/grade.js gradeMode) drops the LUT, the polariser or both
