@@ -28,8 +28,8 @@ export const BOAT_VIEW_FLAT = Object.freeze({ ...BOAT_VIEW });
 // horizon 0.75 px at 720p with each long swell's surge (v2/tests/follow-steady.test.mjs), and the eye at 2.7 m is low already
 // distMin 0.85: the wheel may bring her a little closer than the default (owner, 2026-12-01: "zoom in little bit"), the eye still clear astern of her transom
 export const BOAT_VIEW_CLOSE = Object.freeze({ ...BOAT_VIEW, dist: 1.15, distMin: 0.85, pitch: 7 * DEG, pitchMin: 2 * DEG, speedPull: 0, tiltDeg: 0, speedDropK: 0 });
-// the flat controls' close pose (a phone): the desk's close pose
-export const BOAT_VIEW_FLAT_CLOSE = Object.freeze({ ...BOAT_VIEW_CLOSE });
+// Leave water either side of the stern and more horizon above the sails on short screens.
+export const BOAT_VIEW_FLAT_CLOSE = Object.freeze({ ...BOAT_VIEW_CLOSE, dist: 3.05, pitch: 8 * DEG, tiltDeg: 7 });
 // The Boat camera (owner, 2026-11-27: "camera view use new view as default but give me a toggle to switch back if needed"): Close
 // (BOAT_VIEW_CLOSE) by default, Far (BOAT_VIEW, the view before) by ?boatcam=far.
 // The URL wins for the start of a page; a Setup change applies at once. Sail's Boat view and Regatta's chase (the same follow camera:

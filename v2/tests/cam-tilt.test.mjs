@@ -253,3 +253,10 @@ test('the marina view holds its view: a pick that is only a little better (under
   const n = marinaStep(held, pick, dt, scene), n2 = marinaStep(n, pick, dt, scene);
   assert.ok(Math.abs(n.goal.az - pick.az) < 1e-9 && Math.abs(n2.az - held.az) > 0, 'a failing view re-picks at once and starts to move');
 });
+
+test('phone chase leaves sky and wake around the boat without using the far view', () => {
+  const pose = boatViewPose('close', true);
+  const F = frame(tiltPose(settled(pose).p, pose.tiltDeg), [0, 0, 0]);
+  assert.ok(pose.dist > BOAT_VIEW_CLOSE.dist && pose.dist < BOAT_VIEW_FLAT.dist);
+  assert.ok(F.mast > 0.15 && F.stern < 0.88 && F.stern - F.mast > 0.45, JSON.stringify(F));
+});

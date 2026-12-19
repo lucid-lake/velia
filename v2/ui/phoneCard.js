@@ -3,12 +3,13 @@
 //   left, the chart   the mini chart fills the left 58 %: five big pins (44 px or more), the lit one with the sloop on it, a plain line
 //                     under them says the place and why (tap, no hover); the voyage line over it
 //   right, the thumb  Sail, the filled one, in the bottom corner (48 px); the phone is a demo of the sailing, so it has no Cruise or
-//                     Regatta pill: above Sail one quiet line says the full game is on a computer (DEMO_LINE)
+//                     Regatta pill: above Sail a postcard opens the desktop preview
 //   the ⋯ menu        Chart, Log, Photobook, Controls, Setup, Support Velia, GitHub, About in one list (top right), nothing else on the card
 //   the edges         safe areas at both sides (a notch), nothing under 44 px, the text 15 px and up
 // First visit: one tap (Sail). Pick a place: two taps (a pin, Sail). In play: a pin (shows it), "Sail from here" (moves her).
 // The desktop card and the loading shell are untouched: every rule is under :root[data-f-phone-card=on].
 //   const pc = mountPhoneCard(root, { liveChart }); pc.dispose()   liveChart: the live map takes the left box (not ?livechart=0)
+import { desktopInvitation, DESKTOP_CSS } from './phoneDesktop.js';
 const P = ':root[data-f-phone-card=on] #lk-load';
 const PHONE_CSS = `${P}{--lk-rc:clamp(148px,20%,172px)}
 ${P} .lk-card{--btn:48px;--pill:24px;left:max(env(safe-area-inset-left,0px),10px);right:max(env(safe-area-inset-right,0px),10px);top:max(env(safe-area-inset-top,0px),8px);bottom:max(env(safe-area-inset-bottom,0px),8px);
@@ -76,7 +77,7 @@ ${P} .lk-card .lk-livechart .lkc-hint{display:none}   /* "Pinch to zoom" crossed
 ${P} .lk-card .lk-row.plan{right:16px;bottom:16px;width:var(--lk-rc);padding:0}
 ${P} .lk-card .lk-row .v.picks{gap:8px}
 ${P} .lk-card .lk-pick[data-mode=sail],${P} .lk-card .lk-pick[data-mode=sail][aria-checked=true]{height:48px;min-height:48px;border:0;border-radius:9px;background:var(--navy);color:var(--paper);font:500 16px/1 var(--lk-ui);letter-spacing:.2em;text-transform:uppercase}
-${P} .lk-card .lk-pdemo{position:absolute;right:16px;bottom:76px;width:var(--lk-rc);margin:0;font:italic 400 15px/1.3 var(--lk-ui);letter-spacing:.01em;color:var(--navy);opacity:.8;text-align:center}
+${DESKTOP_CSS}
 ${P} .lk-card .lk-pick:focus-visible{outline:none}
 ${P}[data-kbd] .lk-card .lk-pick:focus-visible{outline:2px solid var(--navy);outline-offset:3px}
 ${P} .lk-card .lk-pmore{top:10px;right:16px;width:44px;height:44px;background:var(--lk-glass-dense,var(--back));border:1px solid var(--lk-glass-edge,var(--hair))}
@@ -106,9 +107,6 @@ ${P} .lk-card .lk-hero .hs2{display:flex;align-items:center;height:44px;font-siz
 ${P} .lk-card .lk-sum [data-v=waters],${P} .lk-card .lk-sum [data-v=waters] + .dot{display:none}
 @media (prefers-reduced-motion:reduce){${P}[data-state=home] .lk-card{animation:none}}`;
 
-// the invitation to the desktop, on every visit (the phone is a demo of the game)
-const DEMO_LINE = 'A demo. The full game is on a computer.';
-
 export function mountPhoneCard(root, { doc = globalThis.document, liveChart = false } = {}) {
   const card = root?.querySelector?.('.lk-card');
   if (!card || card.querySelector('.lk-pmore')) return null;
@@ -124,8 +122,7 @@ export function mountPhoneCard(root, { doc = globalThis.document, liveChart = fa
   const b = doc.createElement('button'); b.type = 'button'; b.className = 'lk-pmore'; b.setAttribute('aria-label', 'More'); b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-haspopup', 'true');
   b.innerHTML = '<span aria-hidden="true">⋯</span>';
   card.appendChild(b);
-  const demo = doc.createElement('p'); demo.className = 'lk-pdemo'; demo.textContent = DEMO_LINE;
-  card.appendChild(demo);
+  const disposeInvitation = desktopInvitation(card, root);
   const set = (on) => { if (on) root.dataset.pmore = ''; else delete root.dataset.pmore; b.setAttribute('aria-expanded', String(!!on)); };
   b.addEventListener('click', (e) => { e.stopPropagation(); set(!root.hasAttribute('data-pmore')); });
   // a link or a mode closes the list; so does a press anywhere else on the card
@@ -133,5 +130,5 @@ export function mountPhoneCard(root, { doc = globalThis.document, liveChart = fa
   root.addEventListener('click', onClick, true);
   const mo = doc.defaultView?.MutationObserver ? new doc.defaultView.MutationObserver(() => { if (root.dataset.state !== 'home' && root.dataset.state !== 'menu') set(false); }) : null;
   mo?.observe(root, { attributes: true, attributeFilter: ['data-state', 'data-pg'] });
-  return { button: b, set, dispose() { mo?.disconnect(); root.removeEventListener('click', onClick, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); set(false); card.classList.remove('pc'); delete root.dataset.pcLive; b.remove(); demo.remove(); if (sail && sailWord != null) sail.textContent = sailWord; } };
+  return { button: b, set, dispose() { mo?.disconnect(); root.removeEventListener('click', onClick, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); set(false); card.classList.remove('pc'); delete root.dataset.pcLive; b.remove(); disposeInvitation(); if (sail && sailWord != null) sail.textContent = sailWord; } };
 }

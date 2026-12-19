@@ -1,5 +1,5 @@
 // The loading page's words and hold (v2/ui/loadWords.js; owner, 2026-11-21): the hold lifts only when the
-// card's layout is there and every line of a phone's advice has had its turn; the advice's words fit a sideways phone; a phone gets it by
+// card's layout is there without waiting for phone advice; the advice's words fit a sideways phone; a phone gets it by
 // the profile. On a phone the advice lines take the stage caption's own place, in turns, and no stage caption shows there (never a
 // plate over the bar); a desktop keeps its captions.
 // No lake fact under the stage caption (2026-11-24): the facts are the chart's (v2/tests/chart-fact.test.mjs).
@@ -8,14 +8,11 @@ import assert from 'node:assert/strict';
 import { holdDone, adviceLines, installLoadWords, ADVICE, ADVICE_MIN_MS, FADE_MS, HOLD_MAX_MS, HOLD_LINE } from '../ui/loadWords.js';
 import { installDom, shellBody } from '../../tests/helpers/dom-card.mjs';
 
-test('the hold: lifts once the map card is set (or none will come), never before every advice line stood ADVICE_MIN_MS, always by HOLD_MAX_MS', () => {
+test('the hold: lifts once the map card is set (or none will come), always by HOLD_MAX_MS', () => {
   assert.equal(holdDone({ mapSet: false, homeAt: 0, now: 1000 }), false, 'no layout yet: the old card stays hidden');
   assert.equal(holdDone({ mapSet: true, homeAt: 0, now: 1000 }), true, 'the panel or the phone card is there');
   assert.equal(holdDone({ mapSet: false, waitMap: false, homeAt: 0, now: 0 }), true, '?livechart=0: no map comes, no hold');
-  assert.equal(holdDone({ mapSet: true, adviceAt: 0, lines: 2, now: 2 * ADVICE_MIN_MS - 1, homeAt: 0 }), false, 'a fast phone load: the second line gets its turn too');
-  assert.equal(holdDone({ mapSet: true, adviceAt: 0, lines: 2, now: 2 * ADVICE_MIN_MS, homeAt: 0 }), true);
-  assert.equal(holdDone({ mapSet: true, adviceAt: 0, lines: 1, now: ADVICE_MIN_MS, homeAt: 0 }), true, 'the Home Screen app: one line');
-    assert.equal(holdDone({ mapSet: false, adviceAt: 0, lines: 2, homeAt: 100, now: 100 + HOLD_MAX_MS }), true, 'a map that never comes never keeps the card away');
+  assert.equal(holdDone({ mapSet: false, homeAt: 100, now: 100 + HOLD_MAX_MS }), true, 'a missing map cannot block entry');
 });
 
 test('the words: the advice names the Home Screen and a computer (the app: the computer alone), each line 60 characters or fewer', () => {
@@ -91,18 +88,19 @@ test('a stage caption on a phone waits in data-cap while the advice stands, and 
   s.w.dispose();
 });
 
-test('the hold on a fast phone load: the card waits until both lines had their turn; the hold line never takes the slot', async (t) => {
+test('a ready phone card never waits for the advice rotation', async (t) => {
   const s = shell(t, { reducedMotion: true });
-  s.to(1000); s.root.dataset.state = 'home'; document.documentElement.dataset.mapCard = '1';
+  s.to(1000); s.root.dataset.state = 'home';
   await Promise.resolve(); s.w.check();
-  assert.equal(s.w.state().held, true, 'the map is there, the second line not yet');
-  assert.equal(s.text(), ADVICE.tab[0], 'no hold line on a phone');
-  s.to(ADVICE_MIN_MS + 1); assert.equal(s.text(), ADVICE.tab[1]);
-  assert.equal(s.w.state().held, true);
-  s.to(2 * ADVICE_MIN_MS + 60);
-  assert.equal(s.w.state().held, false, 'lifted once both lines stood their time'); assert.equal(s.w.why, 'ready');
-  s.to(2 * ADVICE_MIN_MS + 1000);
-  assert.equal(s.w.state().done, true); assert.equal(s.say.dataset.lent, undefined, 'disposed: the slot given back');
+  assert.equal(s.w.state().held, true, 'hide the old layout until the map is ready');
+  assert.equal(s.text(), ADVICE.tab[0]);
+  document.documentElement.dataset.mapCard = '1';
+  s.w.check();
+  assert.equal(s.w.state().held, false);
+  assert.equal(s.w.why, 'ready');
+  s.to(2000);
+  assert.equal(s.w.state().done, true);
+  assert.equal(s.say.dataset.lent, undefined);
   delete document.documentElement.dataset.mapCard;
 });
 
