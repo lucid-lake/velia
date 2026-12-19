@@ -10,7 +10,7 @@ export const fabrics = [
   [0.77,0.73,0.62], [0.67,0.092,0.045], [0.024,0.25,0.29],
   [0.93,0.51,0.072], [0.13,0.24,0.38], [0.27,0.065,0.14],
 ];
-export function tourVisitors(B) {
+export function tourVisitors(B, range = {}) {
   function visitor(x, y, z, yaw, size, shirt, skin, hair, hat, lean, helm = false, standing = false) {
     const c = Math.cos(yaw)*size, s = Math.sin(yaw)*size;
     const p = (a,b,d) => {
@@ -48,11 +48,11 @@ export function tourVisitors(B) {
         limb(knee,foot,.066,.037,10);
         limb(foot,p(a*.115,-.791,a*.06-.158),.062,.047,6);
       } else {
-      const hip=p(a*.075,.069,0), knee=p(a*.122,.044,-.395);
-      const ankle=p(a*.11,helm?-.565:-.365,-.41);
-      limb(hip,knee,.103,.073,5);
-      limb(knee,ankle,.063,.032,skin);
-      limb(ankle,p(a*.11,helm?-.61:-.39,-.55),.051,.043,6);
+        const hip=p(a*.075,.069,0), knee=p(a*.122,.044,-.395);
+        const ankle=p(a*.11,helm?-.565:-.365,-.41);
+        limb(hip,knee,.103,.073,5);
+        limb(knee,ankle,.063,.032,skin);
+        limb(ankle,p(a*.11,helm?-.61:-.39,-.55),.051,.043,6);
       }
       const shoulder=p(a*.166,.435,-lean), elbow=p(a*.219,.212,-lean-(helm ? .215:.126));
       const cuff=shoulder.map((v,i)=>v*0.4+elbow[i]*0.6);
@@ -68,15 +68,18 @@ export function tourVisitors(B) {
       limb(p(a*.008,.694,-f-.106),p(a*.084,.697,-f-.084),.024,.021,5);
     }
   }
+  // The close rig replaces only this prefix. All other guests and
+  // the high-detail hull stay contiguous for a single draw.
   visitor(1.18,1.33,-3.365,0,1,6,0,3,5,.084,true);
+  visitor(-.38,1.454,2.065,0,1,9,1,3,6,.203,false,true);
+  visitor(.34,1.454,2.065,0,1,8,0,4,null,.173,false,true);
+  range.rigCount = B.v.length / 7;
   for (const [side,z,turn,scale,shirt,skin,hair,hat,lean] of [
     [-1,-3.36,.37,1,8,1,3,6,.02],[-1,-2.46,-.41,.92,6,2,4,null,.09],
     [1,-1.07,0,1,7,0,3,null,.19],[-1,.42,0,.95,9,2,4,10,.17],
     [1,1.87,.34,.91,8,2,3,6,.04],[1,2.69,-.46,1.04,10,1,3,9,.07],
     [-1,3.22,-.12,.98,11,0,4,null,.03],
   ]) visitor(side*1.36,1.06,z,side*Math.PI/2+turn,scale,shirt,skin,hair,hat,lean);
-  visitor(-.38,1.454,2.065,0,1,9,1,3,6,.203,false,true);
-  visitor(.34,1.454,2.065,0,1,8,0,4,null,.173,false,true);
   // Two at the port bow, clear of the gate and the helm. One looking aft.
   standingGuest(B, clothes, -.86, .62, -5.04, -.16, 1.03, 2, 'cabin');
   standingGuest(B, clothes, -1.39, .62, -4.61, -.78, .95, 1, 'cabin');

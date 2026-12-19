@@ -485,9 +485,9 @@ function buildSpot() {
 // every mesh, one vertex set: { data, runs: { name: { first, count } } }
 export function buildTourMeshes() {
   const range = {};
-  const parts = { visitors: tourVisitors(builder()), hi: buildPontoon({ lod: 'high' }), well: buildWell(), lo: buildPontoon({ lod: 'low' }), glass: buildPontoonGlass(), shell: buildKayakShell(), frame: buildKayakFrame({ range }), framePaddle: buildKayakFrame({ paddle: true }), spot: buildSpot() };
+  const parts = { visitors: tourVisitors(builder(), range), hi: buildPontoon({ lod: 'high' }), well: buildWell(), lo: buildPontoon({ lod: 'low' }), glass: buildPontoonGlass(), shell: buildKayakShell(), frame: buildKayakFrame({ range }), framePaddle: buildKayakFrame({ paddle: true }), spot: buildSpot() };
   const total = Object.values(parts).reduce((n, a) => n + a.length, 0), data = new Float32Array(total), runs = {};
   let o = 0;
   for (const [k, a] of Object.entries(parts)) { data.set(a, o); runs[k] = { first: o / VF, count: a.length / VF }; o += a.length; }
-  return { data, runs, soloCount: range.soloCount };
+  return { data, runs, rigCount: range.rigCount, soloCount: range.soloCount };
 }

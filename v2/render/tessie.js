@@ -384,7 +384,8 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   let freck = step(0.93, hash3(fc)) * (1.0 - smoothstep(0.18, 0.34, length(fq))) * fineK * (0.4 + 0.6 * side);
   alb = mix(alb, SKIN_FRECK, freck * 0.8);
   // the scutes: worn keratin on their crests, a shade greyer and lighter; dark crevices between them
-  alb = mix(alb, alb * 0.55 + vec3f(0.035, 0.034, 0.030), smoothstep(0.35, 0.95, sc) * 0.7);
+  let wear = smoothstep(0.31, 0.93, sc) * (0.48 + 0.33 * blot);
+  alb = mix(alb, vec3f(0.18, 0.154, 0.108), wear);
   alb = alb * mix(1.0, 0.75, (1.0 - smoothstep(0.0, 0.05, sc)) * step(0.001, scuteH(rp + vec3f(0.06, 0.0, 0.0)) + scuteH(rp - vec3f(0.06, 0.0, 0.0))));
   // the throat and belly: pale and warm, the edge mottled (a crocodile's countershading)
   let belly = 1.0 - smoothstep(-0.55, -0.15, nr.y + 0.25 * (vnoise3(rp * 2.3) - 0.5));
@@ -576,7 +577,9 @@ const UB_RIM = ${UNDER_BODY.rim.toFixed(3)}; const UB_FWD = ${UNDER_BODY.fwd.toF
 @fragment fn fsUnder(v: BV, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let nW = normalize(select(-v.n, v.n, ff));
   let d = max(-v.world.y, 0.0);
-  let M = material(v, nW, select(1.0, exp(-UM_IMG * distance(v.world, F.cam.xyz) * 1.5), d > 0.0));
+  // The medium already removes contrast through umFog. Only soften the
+  // high frequencies here, so the ridges and blotches survive the dive.
+  let M = material(v, nW, select(1.0, exp(-UM_IMG * distance(v.world, F.cam.xyz) * 0.38), d > 0.0));
   let s = normalize(F.sun.xyz);
   if (d <= 0.0) { return vec4f(shade(v.world, M), 1.0); }   // over the water: behind the surface (its window)
   // 2c (she read as a near-silhouette): the light of the window above her caught on her back and round her edges (the
@@ -600,8 +603,10 @@ const UB_RIM = ${UNDER_BODY.rim.toFixed(3)}; const UB_FWD = ${UNDER_BODY.fwd.toF
   // Use their perturbed normals and the irradiance at her actual depth.
   let reflected = reflect(-V,M.n);
   let window = smoothstep(0.48,0.86,reflected.y);
-  let glint = umEd(d) / PI * window * (0.042 + 0.12*pow(1.0-ndv,3.0)) * umKeep();
-  let lit = umLit(M.alb * UB_ALB, M.n, d, shadowAt(v.world, max(dot(nW, s), 0.0)) * caust) + rim + sheen + glint;
+  let grazing = pow(1.0-ndv,3.0);
+  let glint = umEd(d) / PI * window * (0.042 + 0.12*grazing) * umKeep();
+  let visibility = shadowAt(v.world, max(dot(nW, s), 0.0));
+  let lit = umLit(M.alb * UB_ALB, M.n, d, visibility * caust) + rim + sheen + glint;
   return vec4f(umFog(lit, v.world), 1.0);
 }`;
 

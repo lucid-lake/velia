@@ -305,6 +305,14 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
   let col = v.c;
   let nF = normalize(select(-v.n, v.n, ff));
   sunVis = 1.0;   // every paddler sees the whole sun (the hang glider's pilot's twin swaps this line: render/gliderPilot.js)
+  if (INS[I + 3u].z < -0.5) {
+    let sun = normalize(F.sun.xyz);
+    let ray = INS[I].xyz*sun.x + INS[I+1u].xyz*sun.y + INS[I+2u].xyz*sun.z;
+    let hit = v.lp + ray * ((INS[I+3u].w - v.lp.y) / max(0.01, ray.y));
+    let roof = INS[I+12u].xyz;
+    let gap = max(abs(hit.x)-roof.x, max(roof.y-hit.z, hit.z-roof.z));
+    sunVis *= smoothstep(-0.04, 0.04, gap);
+  }
   var nS = nF;   // the shading normal (the sailing kit creases it)
   var alb = vec3f(0.5); var rough = 0.6; var metal = 0.0; var sheen = 0.0; var fabric = 0.0; var skinK = 0.0;
   switch (v.cls) {

@@ -55,7 +55,7 @@ export function createTourBoatPlugin({ device, reg, frameBGL, frameStruct, sky, 
       // the wake map follows her while she is within WAKE_M of the eye (the water reads it only there)
       const near = T.active && self.on && self.wakeOn && Math.hypot(T.boat.x - eye[0], T.boat.z - eye[2]) < WAKE_M;
       if (VW) VW.update(near ? T.emitters() : null, { x: T.boat.x, z: T.boat.z, fx: Math.sin(T.boat.heading), fz: -Math.cos(T.boat.heading) }, simT);
-      R.update(T, { mapWake: !!VW, eye, heightAt: (x, z) => water.heightAt(x, z), sunElevDeg, sun, depthAt: (x, z) => -terrain.field.height(x, z), focalPx, clips, lite, on: self.on });
+      R.update(T, { simT, mapWake: !!VW, eye, heightAt: (x, z) => water.heightAt(x, z), sunElevDeg, sun, depthAt: (x, z) => -terrain.field.height(x, z), focalPx, clips, lite, on: self.on });
       const b = T.boat;
       if (R.stats.pontoon === 'high' && eye[1] > 0 && R.stats.distM < PONTOON.length) {
         terrain.setViewingWell?.(b.x + b.ox, b.z + b.oz, b.heading, PONTOON.glass.halfW, PONTOON.glass.z[1]);

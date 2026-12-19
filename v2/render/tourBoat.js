@@ -1,3 +1,5 @@
+import { createFigureRig } from './figureRig.js';
+import { cabinPose, cabinPoses } from './tourCabin.js';
 import { fabrics } from './tourVisitors.js';
 // The glass boat's drawing (v2/sim/tourBoat.js, v2/render/tourBoatMesh.js): "Velia Travel" and her clear kayaks.
 // Two pipelines from one shader, declared at load in the boat effects' group (render/kayaks.js's lighting: its COMMON):
@@ -33,7 +35,7 @@ import { WARP_WGSL, IMAGE_SCATTER } from './bed.js';
 import { underPipe } from './underState.js';
 import { createBoatContact, CONTACT_LOOKS } from './boatContact.js';
 
-const MAX_FIGURES = 4;                 // the paddlers drawn at full detail (the fleet's MAX_FULL)
+const MAX_FIGURES = 4 + 3;   // four paddlers, skipper and two visitors at the well
 const MAX_INST = 1 + 5 + 160;          // the pontoon, the kayaks, the spots
 const FIGURE_PX = 14;                  // a kayak this long on screen or more carries its paddlers (px)
 const KAYAK_DRAW_M = 900, SPOT_DRAW_M = 1200, MIRROR_M = 450;   // m: her mirror in the water drawn within MIRROR_M of the eye
@@ -661,6 +663,8 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
   let figPal = null, figIns = null, figInsU = null, figPalBuf = null, figInsBuf = null, figBG = null, figBGL = null;
   const figs = [];   // this frame's: { part, inst, detail }
   const tmpRows = new Float32Array(12);
+  const cabin = cabinPoses();
+  let cabinRig = null, cabinClips = null, aboard = 0;
   const ensureFigs = (share) => {
     if (figBG && figBGL === share.skinBGL) return true;
     figPal = new Float32Array(MAX_FIGURES * SLOTS * 12); figIns = new Float32Array(MAX_FIGURES * IREC * 4); figInsU = new Uint32Array(figIns.buffer);
@@ -670,7 +674,7 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     figBG = device.createBindGroup({ layout: share.skinBGL, entries: [{ binding: 0, resource: { buffer: figPalBuf } }, { binding: 1, resource: { buffer: figInsBuf } }, ...shRes, { binding: 5, resource: { buffer: share.afloat } }] });
     return true;
   };
-  const stats = { pontoon: null, kayaks: 0, figures: 0, spots: 0, calls: 0, triangles: 0, solidTris: 0, clearTris: 0, pipe: null, well: null };   // pipe, well: the pontoon's and its viewing well's pipelines last drawn (the twin while the eye is under; well null at the low model)
+  const stats = { pontoon: null, kayaks: 0, figures: 0, aboard: 0, spots: 0, calls: 0, triangles: 0, solidTris: 0, clearTris: 0, pipe: null, well: null };   // pipe, well: the pontoon's and its viewing well's pipelines last drawn (the twin while the eye is under; well null at the low model)
   let occupied = false;
   let nSolid = 0, nKayak = 0, nEmpty = 0, nSolo = 0, nSpot = 0, hiLod = true, shown = false;
   const put = (i, rows, p0, p1) => { const o = i * REC * 4; inst.set(rows, o); inst[o + 12] = p0[0]; inst[o + 13] = p0[1]; inst[o + 14] = p0[2]; inst[o + 15] = p0[3]; inst[o + 16] = p1[0]; inst[o + 17] = p1[1]; inst[o + 18] = p1[2]; inst[o + 19] = p1[3]; };
@@ -681,8 +685,9 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
   // glow from below is carried in the paddler's colours: each garment and the skin lean toward the LED's hue by the night's level
   const lit = (c, led, k) => { if (!(k > 0)) return c; const o = {}; for (const key of Object.keys(c)) { const v = c[key], l = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; o[key] = [v[0] + (led[0] * (l + 0.05) * 1.6 - v[0]) * k, v[1] + (led[1] * (l + 0.05) * 1.6 - v[1]) * k, v[2] + (led[2] * (l + 0.05) * 1.6 - v[2]) * k]; } return o; };
 
-  function update(T, { eye, heightAt, sunElevDeg = 90, sun = [0, 1, 0], depthAt = () => 10, focalPx = 1000, clips = null, lite = false, on = true, mapWake = false }) {
+  function update(T, { simT = 0, eye, heightAt, sunElevDeg = 90, sun = [0, 1, 0], depthAt = () => 10, focalPx = 1000, clips = null, lite = false, on = true, mapWake = false }) {
     nSolid = nKayak = nEmpty = nSolo = nSpot = 0; figs.length = 0; shown = false;
+    aboard = stats.aboard = 0;
     CT?.commit(0);
     if (!T || !on || !T.active) { stats.pontoon = null; stats.kayaks = stats.figures = stats.spots = 0; return; }
     const b = T.boat, bx = b.x + b.ox, bz = b.z + b.oz, d = Math.hypot(bx - eye[0], bz - eye[2]);
@@ -697,6 +702,30 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     poseRows({ x: bx, y: (yb + ys + yS + yP) / 4, z: bz, yaw: -b.heading, pitch: Math.atan2(yb - ys, 2 * L2) * 0.5, roll: Math.atan2(yS - yP, 2 * B2) * 0.5 - (b.heel ?? 0) }, tmpRows);   // heel: Tessie's knock (+ starboard down)
     P0[0] = 0; P0[1] = night; P0[2] = 0; P0[3] = Math.max(0, depthAt(bx, bz)); P1[0] = P1[1] = P1[2] = P1[3] = 0;   // p0.w: the lake's depth under her (m: the bed seen through her well's glass)
     put(0, tmpRows, P0, P1); nSolid = 1;
+    const skin = kayakRender?.share;
+    if (hiLod && occupied && d < 35 && clips && skin && kayakRender.json && ensureFigs(skin)) {
+      if (cabinClips !== clips) {
+        cabinRig = createFigureRig(kayakRender.json, clips);
+        cabinClips = clips;
+      }
+      for (const person of cabin) {
+        const { look } = person, base = aboard * SLOTS;
+        const targets = cabinPose(person, aboard, simT, cabinRig.scale(look.sex));
+        cabinRig.pose(look.sex, targets, figPal, base * 12);
+        person.colours ??= skin.colours({ colour: 'yellow', look });
+        skin.writeInst(aboard, tmpRows, base, -1, person.colours, null, figIns, figInsU);
+        // Negative clip mode marks a passenger under a roof. The paddle
+        // is folded away, leaving its blade colour available for the bounds.
+        const offset = aboard * IREC * 4;
+        figIns[offset + 14] = -1;
+        figIns[offset + 15] = PONTOON.roofY;
+        figIns[offset + 48] = PONTOON.roofHalfW;
+        figIns[offset + 49] = PONTOON.roofZ[0];
+        figIns[offset + 50] = PONTOON.roofZ[1];
+        figs.push({ part: look.sex, detail: d < 14 });
+        aboard++;
+      }
+    }
     if (CT) {   // her two logs on the water she rides (their waterline from the nose cone's foot to the tail's cap)
       const zc = (LOGS.z[0] + LOGS.z[1]) / 2, y = (yb + ys + yS + yP) / 4;
       Object.assign(ctRec, { y, heading: b.heading, halfL: (LOGS.z[1] - LOGS.z[0]) / 2, halfB: LOGS.halfB, v: b.v ?? 0 });
@@ -776,7 +805,7 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     nSpot = si - slot;
     device.queue.writeBuffer(ibuf, 0, inst, 0, si * REC * 4);
     if (figs.length) { device.queue.writeBuffer(figPalBuf, 0, figPal, 0, figs.length * SLOTS * 12); device.queue.writeBuffer(figInsBuf, 0, figIns, 0, figs.length * IREC * 4); }
-    stats.pontoon = hiLod ? 'high' : 'low'; stats.kayaks = nKayak; stats.figures = figs.length; stats.spots = nSpot; stats.distM = Math.round(d);
+    stats.pontoon = hiLod ? 'high' : 'low'; stats.kayaks = nKayak; stats.figures = figs.length - aboard; stats.aboard = aboard; stats.spots = nSpot; stats.distM = Math.round(d);
   }
   const R = mesh.runs;
   function drawSolid(pass, c, { figures = true } = {}) {
@@ -784,11 +813,11 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     let calls = 0, tris = 0;
     const pontoonPipe = underPipe(reg, 'tour-solid');   // under the water: the pontoon's twin; her kayaks' frames keep the solid
     pass.setPipeline(reg.get(pontoonPipe)); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
-    // The visitor range immediately precedes the detailed hull.
     const run = hiLod ? R.hi : R.lo;
     const riders = figures && occupied && hiLod && pontoonPipe === 'tour-solid';
-    const count = run.count + (riders ? R.visitors.count : 0);
-    pass.draw(count, 1, riders ? R.visitors.first : run.first, 0);
+    const skip = aboard ? mesh.rigCount : 0;
+    const count = run.count + (riders ? R.visitors.count - skip : 0);
+    pass.draw(count, 1, riders ? R.visitors.first + skip : run.first, 0);
     calls++; tris += count / 3;
     // the high model's viewing well: on the twin under the water; over it, what shows through the deck's opening (no water inside it)
     stats.well = hiLod ? (pontoonPipe === 'tour-solid' ? 'tour-well' : pontoonPipe) : null;
@@ -803,7 +832,17 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     const share = kayakRender?.share;
     if (figures && figs.length && share) {
       pass.setPipeline(reg.get('kayak-skin')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, figBG); pass.setVertexBuffer(0, share.vb); pass.setIndexBuffer(share.ib, 'uint16');
-      for (let i = 0; i < figs.length; i++) { const p = share.parts[figs[i].part], cnt = figs[i].detail ? p.indexCount : p.coreIndexCount ?? p.indexCount; pass.drawIndexed(cnt, 1, p.firstIndex, p.firstVertex, i); calls++; tris += cnt / 3; }
+      // Adjacent people with the same mesh share a draw. Each instance
+      // still reads its own palette, clothing and hull transform.
+      for (let i = pontoonPipe === 'tour-solid' ? 0 : aboard; i < figs.length;) {
+        const { part, detail } = figs[i], p = share.parts[part];
+        const cnt = detail ? p.indexCount : p.coreIndexCount ?? p.indexCount;
+        let end = i + 1;
+        while (end < figs.length && figs[end].part === part && figs[end].detail === detail) end++;
+        pass.drawIndexed(cnt, end - i, p.firstIndex, p.firstVertex, i);
+        calls++; tris += (end - i) * cnt / 3;
+        i = end;
+      }
     }
     c.calls += calls; c.triangles += tris; stats.solidTris = tris; stats.calls = calls;
   }
@@ -824,7 +863,7 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     const share = kayakRender?.share;
     if (mirrorKayaks && figs.length && share && reg.has?.('kayak-skin-mirror')) {
       pass.setPipeline(reg.get('kayak-skin-mirror')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, figBG); pass.setVertexBuffer(0, share.vb); pass.setIndexBuffer(share.ib, 'uint16');
-      for (let i = 0; i < figs.length; i++) { const p = share.parts[figs[i].part], cnt = p.coreIndexCount ?? p.indexCount; pass.drawIndexed(cnt, 1, p.firstIndex, p.firstVertex, i); c.calls++; c.triangles += cnt / 3; }
+      for (let i = aboard; i < figs.length; i++) { const p = share.parts[figs[i].part], cnt = p.coreIndexCount ?? p.indexCount; pass.drawIndexed(cnt, 1, p.firstIndex, p.firstVertex, i); c.calls++; c.triangles += cnt / 3; }
     }
     stats.mirror = (stats.mirror ?? 0) + 1;
   }
