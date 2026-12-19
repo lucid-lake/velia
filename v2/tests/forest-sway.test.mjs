@@ -8,7 +8,8 @@ import { SWAY, swayAt, treePhase, treeSeed } from '../forest/sway.js';
 import { createWindTex, WIND_TEX, WIND_EXTENT } from '../sim/windTex.js';
 import { WindField } from '../../src/sim/wind.js';
 import { CURRENT_WATERS } from '../../src/sim/waters/current.js';
-import { CARD_DRAW_WGSL, CULL_WGSL, CARD_VERTS } from '../render/forest.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
+import { NEAR_DRAW_WGSL, CARD_DRAW_WGSL, CULL_WGSL, CARD_VERTS } from '../render/forest.js';
 import { wgslStruct } from '../engine/uniforms.js';
 import { lintWgsl } from '../engine/wgsl-lint.js';
 
@@ -100,4 +101,22 @@ test('the card shader carries the sway: a strip of rows, the wind read, valid WG
   assert.ok(SWAY.rows >= 2);
   for (const n of [1, 4]) assert.deepEqual(lintWgsl(CARD_DRAW_WGSL(wgslStruct(), n, 128, 256)), []);
   assert.deepEqual(lintWgsl(CULL_WGSL), []);
+});
+
+test('near boughs bend progressively outwards, anchored at the stem and quiet through the card handover', () => {
+  const src = NEAR_DRAW_WGSL(wgslStruct(), 1, [{ v0: 0 }]);
+  const read = (rr, t, nearWeight = 1, spd = 10) => {
+    const env = { spd, rr, nearWeight, U: { sway: { x: 1 } }, F: { cam: { w: t } }, ph: 0, a: { mat: { w: 2, x: 4 } }, hash11: () => 0.5 };
+    return wgslScope(src, 'let rr = length(ofs.xz)').lets(['motion', 'localT', 'bp0', 'bob', 'shv'], env);
+  };
+  for (const r of [read(0, 1), read(4, 1, 0), read(4, 1, 1, 0)]) {
+    assert.equal(Math.abs(r.bob) + Math.abs(r.shv), 0);
+  }
+  assert.equal(read(4, 1, 1, 32).motion, 16);
+  const inner = read(1, 1), outer = read(4, 1);
+  assert.ok(inner.localT - outer.localT > 0.25 && inner.localT - outer.localT < 0.5);
+  const later = read(4, 1 + inner.localT - outer.localT);
+  assert.ok(Math.abs(inner.bob * 4 - later.bob) < 1e-6);
+  assert.ok(Math.abs(inner.shv - later.shv) < 1e-6);
+  assert.ok(read(4, 1, 1 / 255).motion < 0.001);
 });

@@ -1114,7 +1114,7 @@ fn env(t: f32) -> f32 { return sqrt(max(0.0, 5.07 * t * (1.0 - t) * (1.0 - 0.45 
 export const NEAR_LIGHT = Object.freeze({ steps: 8, step: 0.035, k: 7.0, floor: 0.08, aoMix: 0.7, twig: 0.55, grain: 0.25, bough: [0.62, 0.62, 0.7], dead: [0.75, 0.85, 1.05], dens: { pine: 0.55, brush: 0.7, fir: 1.0, cedar: 1.0, snag: 0.1, shrub: 0.6, aspen: 0.5 } });
 // the near tree's wind (forest/sway.js's trunk bend, the card's, so mesh and card lean as one; then each bough's own bob,
 // out along it, and the tufts' shiver): m per (m/s × m out from the stem)
-export const NEAR_WIND = Object.freeze({ bough: 0.0035, boughW: 2.1, tuft: 0.0012, tuftW: 5.3 });
+export const NEAR_WIND = Object.freeze({ bough: 0.0035, boughW: 2.1, lagSPerM: 0.11, tuft: 0.0012, tuftW: 5.3 });
 export const NEAR_DRAW_WGSL = (frameStruct, msaa, ranges, V = VARIETY) => `${DRAW_HEAD(frameStruct, '@group(2) @binding(1) var<storage, read> nstart: array<u32>;\n@group(2) @binding(2) var tTuft: texture_2d<f32>;\n@group(2) @binding(3) var sTuft: sampler;\n@group(2) @binding(9) var tBranch: texture_2d<f32>;', V)}
 ${TREE_CUT_WGSL}
 ${TREE_SURF_WGSL}
@@ -1155,16 +1155,21 @@ struct NV {
   let anc = select(vec2f(0.0), vec2f(aw - ${f(ANCHOR.q)} * aqz, aqz) / ${f(ANCHOR.half)} - 1.0, anchored);
   let pxz = select(sxz, min(sxz, ${f(NEAR_PART.widen)} * h), anchored);
   let ofs = rotY(vec3f(anc.x * sxz + (a.pos.x - anc.x) * pxz, a.pos.y * h, anc.y * sxz + (a.pos.z - anc.y) * pxz), cy, sy);
+  let nearWeight = f32(p >> 24u) / 255.0;
   // the wind: the trunk's bend (the card's), then the boughs' bob and the tufts' shiver
   var sw = vec3f(0.0);
   if (U.sway.x > 0.0) {
     let wv = windLocal(rec.xy).xy; let spd = length(wv); let ph = hash01(seed ^ SWAY_SALT) * 6.2831853;
     let tb = treeSway(wv, F.cam.w, ph, a.pos.y, h, U.sway.x); sw = vec3f(tb.x, 0.0, tb.y);
     if (a.mat.w >= 0.0 && spd > 1e-3) {
-      let rr = length(a.pos.xz) * sxz;   // m out from the stem
+      // A wave travels out from the stem. Use the actual widths of the anchored limbs.
+      // Fade the detail into the common trunk bend at the card handover.
+      let rr = length(ofs.xz);
+      let motion = min(spd, 16.0) * U.sway.x * smoothstep(0.0, 1.0, nearWeight);
+      let localT = F.cam.w - min(rr, 6.0) * ${f(NEAR_WIND.lagSPerM)};
       let bp0 = hash11(a.mat.w * 0.731 + ph) * 6.2831853;
-      let bob = sin(F.cam.w * (${f(NEAR_WIND.boughW)} + 0.8 * hash11(a.mat.w + 3.1)) + bp0) * spd * ${f(NEAR_WIND.bough)} * rr * U.sway.x;
-      let shv = select(0.0, sin(F.cam.w * ${f(NEAR_WIND.tuftW)} + a.tx.x * 9.0 + bp0) * spd * ${f(NEAR_WIND.tuft)} * U.sway.x, a.mat.x > 3.5 && a.mat.x < 4.5);
+      let bob = sin(localT * (${f(NEAR_WIND.boughW)} + 0.8 * hash11(a.mat.w + 3.1)) + bp0) * motion * ${f(NEAR_WIND.bough)} * rr;
+      let shv = select(0.0, sin(localT * ${f(NEAR_WIND.tuftW)} + bp0) * motion * ${f(NEAR_WIND.tuft)} * min(rr, 1.0), a.mat.x > 3.5 && a.mat.x < 4.5);
       sw += vec3f(wv.x / spd * (0.4 * bob + shv), bob + shv, wv.y / spd * (0.4 * bob + shv));
     }
   }
@@ -1180,7 +1185,7 @@ struct NV {
   let hk = clamp((hash01(seed ^ 0x68e31da4u) - 0.5) * 2.0 - select(0.25, 0.6, dl == 3u), -1.0, 1.0);
   let grade = U.air.x * max(U.air.z, ${f(ABOVE.side)});   // (the cards' grade from above, their own olive: one tone with the card)
   o.hue = vec4f((vec3f(1.0) + 0.04 * hk * vec3f(0.6, 0.15, -1.0)) * (0.88 + 0.24 * hash01(seed ^ 0x51ed27u)) * mix(vec3f(1.0), topTone(seed), grade) * standK(rec.xy, distance(F.cam.xyz, vec3f(rec.x, rec.z, rec.y)))${V.crownVar > 0 ? ' * crownK(seed, dl, rec.xy)' : ''}, 0.5 * h * (1.0 - S.cb));   // × the view from above's grade (the cards'), the stand's tone (forest/variety.js: the far canopy's too), a region's crown colour
-  o.misc = vec4f(0.9 + 0.2 * hash01(seed ^ 0x9e3779b9u), meshShare(f32(p >> 24u) / 255.0), S.rho * sxz, f32(layer));
+  o.misc = vec4f(0.9 + 0.2 * hash01(seed ^ 0x9e3779b9u), meshShare(nearWeight), S.rho * sxz, f32(layer));
   o.cam = vec3f(anc.x + (cw.x - anc.x * sxz) / pxz, cw.y / h, anc.y + (cw.z - anc.y * sxz) / pxz);   // (the eye in the part's own unit frame)
   // per vertex (smooth over a tree's sheets): the needles' facets and tone (the bake's rule) and the crown toward the sun
   let pm = a.pos * MODEL_H[layer]; let qf = pm * select(1.9, 9.0, layer == 6u);
