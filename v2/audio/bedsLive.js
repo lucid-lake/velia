@@ -22,14 +22,23 @@ export function createBedsLive({ audio, settings = null, seed = 1, base = 'audio
   let firstRes = null; const firstIn = new Promise((r) => { firstRes = r; });   // the boat's and the lap's files in (feat/audio-defer: the music waits for them)
   const visible = () => !doc || doc.visibilityState !== 'hidden';
   const soundOn = () => (settings ? settings.get('sound') !== false : true);
-  audio.ready.then(({ ctx: c, master }) => {
+  // Only deck recordings and attached engine/anchor voices use this input.
+  // The airframe shares the effects switch but needs its own unmuted path.
+  let deck = null;
+  audio.onAway?.(away => {
+    if (deck) deck.gain.setTargetAtTime(away ? 0 : 1, ctx.currentTime, 0.03);
+    if (away) rec?.fadeShore();
+  });
+  audio.ready.then(({ ctx: c, master, wind = master }) => {
     ctx = c;
     // the material and the graph after the first frame, in the gesture's task (≈ 1.3 M noise samples at 48 kHz: tens of ms once)
-    beds = createBeds(c, { destination: master });
-    rec = createRecorded(c, { effects: beds.inputs.effects, ambience: beds.inputs.ambience, base, seed, fetchFn, groove, waveHit, speedFeel, rain });
+    beds = createBeds(c, { destination: wind });
+    deck = new GainNode(c, { gain: audio.away ? 0 : 1 });
+    deck.connect(beds.inputs.effects);
+    rec = createRecorded(c, { effects: deck, ambience: beds.inputs.ambience, base, seed, fetchFn, groove, waveHit, speedFeel, rain });
     beds.sound(soundOn()); beds.effects(true);
     beds.fade(visible() ? 1 : 0, c.currentTime, 0.5 / 3);   // up over ≈ 0.5 s
-    for (const fn of attached) fn({ ctx: c, effects: beds.inputs.effects });
+    for (const fn of attached) fn({ ctx: c, effects: deck });
     rec.ready.then(firstRes, firstRes);
   });
   settings?.on?.((k, v) => { if (k === 'sound') beds?.sound(v !== false); });
@@ -45,7 +54,7 @@ export function createBedsLive({ audio, settings = null, seed = 1, base = 'audio
     // #14: fn({ ctx, effects }) once the beds are built (at once if they are): v1's engine sound joins the boat's bus (v1: audio.attach on 'effects')
     // the speed feel's sound on or off in place (the A/B; ?speedfeel=0 starts it off)
     setSpeedFeel(v) { speedFeel = !!v; if (rec) rec.feel.on = speedFeel; return speedFeel; },
-    attach(fn) { attached.push(fn); if (beds) fn({ ctx, effects: beds.inputs.effects }); },
+    attach(fn) { attached.push(fn); if (beds) fn({ ctx, effects: deck }); },
     update(input) {
       if (!beds || ctx.state !== 'running') return null;
       const t0 = now();
@@ -53,7 +62,7 @@ export function createBedsLive({ audio, settings = null, seed = 1, base = 'audio
       const dp = Number.isFinite(inp?.dip) ? Math.max(0, Math.min(1, inp.dip)) : 1;
       if (Math.abs(dp - dipNow) > 0.01 || (dp === 1 && dipNow !== 1)) { dipNow = dp; if (visible()) beds.fade(dipNow, ctx.currentTime, 0.15); }
       last = mix.stepWind(inp);
-      mix.withBoat(last, rec.update(inp, last, ctx.currentTime));
+      mix.withBoat(last, rec.update(inp, last, ctx.currentTime, !audio.away));
       beds.update(last, ctx.currentTime);
       const d = now() - t0;
       ms.n++; ms.sum += d; ms.max = Math.max(ms.max, d);

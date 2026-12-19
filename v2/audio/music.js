@@ -81,12 +81,15 @@ export function createMusic({ audio, settings = null, seed = 1, musicSeed = seed
   const bedsOwn = () => owner === null;
 
   // ---- the context: the buses, built once in the gesture's task (v1's start(), after its own context)
-  audio.ready.then(({ ctx: c, master: m }) => {
+  audio.ready.then(({ ctx: c, master: m, lake = m }) => {
     ctx = c; master = m;
     master.gain.setValueAtTime(muted ? 0 : MASTER, ctx.currentTime);
     duckNode = new GainNode(ctx, { gain: duckDb === 0 ? 1 : 10 ** (duckDb / 20) }); duckNode.connect(master);
-    for (const k of Object.keys(busOn)) { buses[k] = new GainNode(ctx, { gain: busOn[k] ? BUS_LEVELS[k] * (k === 'music' ? musicVol : 1) : 0 }); buses[k].connect(k === 'music' ? duckNode : master); }
-    buses.voice = new GainNode(ctx, { gain: 1 }); buses.voice.connect(master);
+    for (const k of Object.keys(busOn)) {
+      buses[k] = new GainNode(ctx, { gain: busOn[k] ? BUS_LEVELS[k] * (k === 'music' ? musicVol : 1) : 0 });
+      buses[k].connect(k === 'music' ? duckNode : lake);
+    }
+    buses.voice = new GainNode(ctx, { gain: 1 }); buses.voice.connect(lake);
     for (const [fn, bus] of attached) fn({ ctx, master: busFor(bus) });
     for (const f of follows) f.set(muted);
     const c0 = shuffling() ? null : sched.playing(lastT);

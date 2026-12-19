@@ -27,6 +27,21 @@ import { audioDoor } from './audioDoor.js';
 export function createAudio({ live = true, gain = 0.8, target = globalThis, Ctx = globalThis.AudioContext ?? globalThis.webkitAudioContext, pool = undefined, door = audioDoor(), nav = globalThis.navigator, doc = globalThis.document } = {}) {
   const inView = () => !doc || doc.visibilityState !== 'hidden';
   let ctx = null, master = null, resolve = null;
+  // The lake falls quiet as soon as Launch covers the scene. The wind bus
+  // returns with the pilot's ear. Music, thunder and aircraft stay on master.
+  let lake = null, wind = null, covered = false, away = false;
+  const listeners = new Set();
+  function setFlight(flying, covering) {
+    const next = !!(flying || covering);
+    if (covered !== !!covering) {
+      covered = !!covering;
+      if (wind) wind.gain.setTargetAtTime(covered ? 0 : 1, ctx.currentTime, 0.03);
+    }
+    if (away === next) return;
+    away = next;
+    if (lake) lake.gain.setTargetAtTime(away ? 0 : 1, ctx.currentTime, 0.03);
+    for (const fn of listeners) fn(away);
+  }
   const ready = new Promise((r) => { resolve = r; });
   const state = { started: false, state: 'none', early: null };
   const met = live && door ? door.adopt() : null;   // the door's context and elements (made in a gesture during the load)
@@ -59,12 +74,14 @@ export function createAudio({ live = true, gain = 0.8, target = globalThis, Ctx 
       ctx = pre ?? new Ctx(); pre = null;
       master = new GainNode(ctx, { gain });
       master.connect(ctx.destination);
+      lake = new GainNode(ctx, { gain: away ? 0 : 1 }); lake.connect(master);
+      wind = new GainNode(ctx, { gain: covered ? 0 : 1 }); wind.connect(master);
       state.started = true; state.state = ctx.state;
       // a context the browser or the system holds while the page is in view (iOS's 'interrupted', a 'suspended' the page did not ask
       // for: an output device change) is resumed at once where the browser lets it, else by the next key, click or tap (unlock); the
       // page's own suspend comes only with the page hidden (bedsLive.js), and stays
       ctx.addEventListener?.('statechange', () => { state.state = ctx.state; if (ctx.state === 'interrupted' || (ctx.state === 'suspended' && inView())) ctx.resume().catch(() => {}); });
-      const done = () => { state.state = ctx.state; resolve({ ctx, master }); };
+      const done = () => { state.state = ctx.state; resolve({ ctx, master, lake, wind }); };
       if (ctx.state === 'running') done(); else ctx.resume().then(done, done);
     } catch { ctx = null; master = null; }
   }
@@ -86,7 +103,9 @@ export function createAudio({ live = true, gain = 0.8, target = globalThis, Ctx 
   }
   tryStart();
   return {
-    ready, state,
+    ready, state, setFlight,
+    get away() { return away; },
+    onAway(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     get ctx() { return ctx; }, get master() { return master; },
     get running() { return !!ctx && ctx.state === 'running'; },
     get pool() { return elements; },

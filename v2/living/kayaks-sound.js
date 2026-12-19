@@ -11,7 +11,7 @@ export const splashGain = (d, S = SPLASH_SOUND) => Math.min(1, 1 / (0.3 + d / S.
 
 export function createKayakSound({ audio, fetchFn = (u) => fetch(u) } = {}) {
   let ctx = null, out = null, buf = null, loading = null;
-  audio?.ready?.then(({ ctx: c, master }) => { ctx = c; out = new GainNode(c, { gain: SPLASH_SOUND.gain }); out.connect(master); });
+  audio?.ready?.then(({ ctx: c, master, lake = master }) => { ctx = c; out = new GainNode(c, { gain: SPLASH_SOUND.gain }); out.connect(lake); });
   const load = () => (loading ??= decodeFile(ctx, fetchFn, SPLASH_SOUND.url).then((b) => { buf = b; return b; }).catch(() => { loading = null; return null; }));
   function start(e, cam) {
     if (!ctx || !buf || ctx.state === 'closed') return false;

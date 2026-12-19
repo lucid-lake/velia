@@ -129,9 +129,9 @@ export function radioAudio(audio, bus = VHF_BUS) {
   return {
     S,
     attach(fn) {
-      audio?.ready?.then?.(({ ctx, master }) => {
+      audio?.ready?.then?.(({ ctx, master, lake = master }) => {
         const g = new GainNode(ctx, { gain: 0 });
-        g.connect(master);
+        g.connect(lake);
         g.gain.setTargetAtTime(bus.gain, ctx.currentTime, bus.inS);
         S.node = g; S.ctx = ctx;
         fn({ ctx, master: g });
@@ -217,7 +217,7 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
 
   // ---- the VHF ----
   const prefs = () => settings ?? services?.get?.('settings') ?? null;
-  const isOn = () => true;   // the radio speaks by itself whenever it is needed (owner, 2026-11-27): no player switch; a saved 'vhf' off from an old save is ignored
+  const isOn = () => !audio?.away;   // Automatic on the lake, quiet from launch until return.
   const bus = radioAudio(audio);
   let radio = null;
   const ensureRadio = () => (radio ??= isOn() ? makeRadio({ audio: bus, base }) : null);
@@ -243,6 +243,7 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
   const setOn = () => { ensureRadio(); return isOn(); };   // kept for the API: the radio is always on
   const toggle = () => setOn(!isOn());
   function listen() {
+    if (!isOn()) return false;
     used = true;
     if (radio?.state.playing || job) { stopRadio(); job = null; channel = '16'; return false; }   // a second press turns it back to 16
     if (!ensureRadio()) return false;
@@ -259,9 +260,8 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
   const lcd = createLcd();
   const onAir = () => (hmCall && radio?.state.plan?.items[0]?.id === hmCall.tokens[0].id ? hmCall.text : fc?.text ?? '');
   function update(dt) {
+    if (!isOn()) return;
     rt += dt;
-    const on = isOn();
-    if (!on) { if (radio?.state.playing || job) { stopRadio(); job = null; channel = '16'; } lcd.step(channel, radio?.state ?? null, onAir(), dt); return; }
     ensureRadio();
     // the forecast by itself, once, a little after the start (never in a capture or a first visit's stage)
     if (auto && live && used && !autoFc && !flags.fv && rt > AUTO_FORECAST_S && !job && !radio.state.playing && flags.headless !== '1' && flags.hm !== false) { autoFc = true; listen(); }
@@ -343,7 +343,12 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
     canvas?.addEventListener?.('wheel', onWheel, { passive: false }); addEventListener('contextmenu', onMenu);
   }
   ensureRadio();   // on: the radio (its clip table, 3.4 kB) as this chunk comes, after the first frame; the sprite on its first play
-  const offSettings = null;   // a stored 'vhf' never acts (the radio is always on)
+  // Cancel pending forecasts and in-progress calls even if sailing ticks
+  // pause behind the loading screen. Never resume a stale call mid-sentence.
+  const offFlight = audio?.onAway?.((away) => {
+    if (!away) return;
+    stopRadio(); job = null; channel = '16'; shownFor = 0;
+  });
 
   const api = {
     bino, view, hud, camera, takeLook, update, listen, isOn, setOn, toggle, setLatch, newStart,
@@ -357,7 +362,13 @@ export function createCaptain({ B, windField, terrain, settings = null, audio = 
     get hmDone() { return hm.done; }, hmAsk: (id) => hm.ask(id), get hmCall() { return hmCall; }, get bus() { return bus.S.node; },
     get lcd() { return lcd.out; },   // #35: the VHF set's LCD ({ view: { big, tag, line }, n }), read by render/boat.js
     row() { return { latched, k: +last.k.toFixed(3), on: isOn(), channel, playing: !!radio?.state.playing, chatter: !!radio?.state.chatter, token: radio?.state.token ?? -1, at: +(radio?.state.at ?? 0).toFixed(2), forecast: fc?.text ?? null, hm: hm.done }; },
-    dispose() { binoLayer?.remove(); removeEventListener?.('keydown', onKey); removeEventListener?.('mousemove', onMove); canvas?.removeEventListener?.('pointerdown', onDown); canvas?.removeEventListener?.('pointerup', onUp); canvas?.removeEventListener?.('pointermove', onPointerMove); canvas?.removeEventListener?.('pointercancel', onUp); canvas?.removeEventListener?.('wheel', onWheel); removeEventListener?.('contextmenu', onMenu); offSettings?.(); view?.dispose(); hud?.dispose(); radio?.stop(); },
+    dispose() {
+      binoLayer?.remove(); removeEventListener?.('keydown', onKey); removeEventListener?.('mousemove', onMove);
+      canvas?.removeEventListener?.('pointerdown', onDown); canvas?.removeEventListener?.('pointerup', onUp);
+      canvas?.removeEventListener?.('pointermove', onPointerMove); canvas?.removeEventListener?.('pointercancel', onUp);
+      canvas?.removeEventListener?.('wheel', onWheel); removeEventListener?.('contextmenu', onMenu);
+      offFlight?.(); view?.dispose(); hud?.dispose(); radio?.stop();
+    },
   };
   services?.provide?.('captainTools', api);   // v1's service name: the logbook's sight finds, the panel's lit states
   return api;

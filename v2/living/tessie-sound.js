@@ -260,7 +260,7 @@ export function createTessieSound({ audio, seed = 1 } = {}) {
   let ctx = null, out = null;
   const last = {};
   // her own door under the page's master (the sound switch and M mute the master) and under Setup's effects switch
-  audio?.ready?.then(({ ctx: c, master }) => { ctx = c; out = new GainNode(c, { gain: TSOUND.gain }); out.connect(master); });
+  audio?.ready?.then(({ ctx: c, master, lake = master }) => { ctx = c; out = new GainNode(c, { gain: TSOUND.gain }); out.connect(lake); });
   const stats = { played: 0, skipped: 0, drone: 0 };
   let dr = null, quietS = 0, lastLevel = 0, under = null, L = null, bubbleAcc = 0, creakAt = 0;
   const tracker = createCueTracker(), br = mulberry32(seed * 7919 + 13);

@@ -11,7 +11,7 @@ const engineGain = (d, S = TOUR_SOUND) => (d >= S.farM ? 0 : Math.min(1, 1 / (0.
 
 export function createTourSound({ audio } = {}) {
   let ctx = null, out = null, o1 = null, o2 = null, lp = null, churn = null, chG = null, engG = null, started = false;
-  audio?.ready?.then(({ ctx: c, master }) => { ctx = c; out = new GainNode(c, { gain: 0 }); out.connect(master); });
+  audio?.ready?.then(({ ctx: c, master, lake = master }) => { ctx = c; out = new GainNode(c, { gain: 0 }); out.connect(lake); });
   function start() {
     started = true;
     lp = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 260, Q: 0.7 });

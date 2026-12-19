@@ -79,11 +79,28 @@ export function createRecorded(ctx, { effects, ambience, base = 'audio/', seed =
   return {
     ready,
     loop,   // loop(k): load one lake loop now (first use does it by itself); resolves with its gain, or null
-    update(inp, mix, at = ctx.currentTime) {
+    // The loading veil can pause updates. Fade the previous lake mix now,
+    // so the returning flight wind cannot bring back the last wave at altitude.
+    fadeShore() {
+      for (const k of ['lake_lap', 'birds_dawn', 'loon']) {
+        const a = amb[k];
+        if (a) set(a, 'v', a.gain.gain, 0, ctx.currentTime, 0.03);
+      }
+    },
+    update(inp, mix, at = ctx.currentTime, sailing = true) {
       for (const k in LAZY) if (!ambLoads[k] && (mix.gains?.[LAZY[k]] ?? 0) > 0) loop(k);
       const s = inp.state ?? {};
-      const bm = boat?.update(inp.t ?? 0, { ...s, pitch: inp.pitch ?? s.pitch ?? 0, seaRough: mix.rough ?? 0, heelDrawn: inp.heelDrawn ?? s.heel ?? 0, kdRoll: inp.kdRoll ?? 0, kdT: inp.t ?? 0 }, { camDist: inp.camDist ?? 20, extra: inp.gustEvents ?? undefined, rushMul: inp.rushMul ?? undefined, adjust }, at);   // audit W4: the gust's snap and rush (v1's opts); the speed feel's re-weighting
-      sfx?.update(inp.wallT ?? inp.t ?? 0, { pull: inp.pull ?? 0, sheet: inp.sheet ?? null, rudder: inp.rudder ?? 0, steer: inp.steer ?? 0, sog: s.sog ?? 0, load: Math.hypot(s.drive ?? 0, s.side ?? 0) / 2000 }, at);
+      let bm;
+      if (sailing) {
+        bm = boat?.update(inp.t ?? 0, {
+          ...s, pitch: inp.pitch ?? s.pitch ?? 0, seaRough: mix.rough ?? 0, heelDrawn: inp.heelDrawn ?? s.heel ?? 0,
+          kdRoll: inp.kdRoll ?? 0, kdT: inp.t ?? 0,
+        }, { camDist: inp.camDist ?? 20, extra: inp.gustEvents ?? undefined, rushMul: inp.rushMul ?? undefined, adjust }, at);
+        sfx?.update(inp.wallT ?? inp.t ?? 0, {
+          pull: inp.pull ?? 0, sheet: inp.sheet ?? null, rudder: inp.rudder ?? 0, steer: inp.steer ?? 0,
+          sog: s.sog ?? 0, load: Math.hypot(s.drive ?? 0, s.side ?? 0) / 2000,
+        }, at);
+      }
       if (amb.lake_lap) { set(amb.lake_lap, 'v', amb.lake_lap.gain.gain, mix.gains.lap, at, 0.4); set(amb.lake_lap, 'f', amb.lake_lap.filter.frequency, mix.hz.lap, at, 0.4); }
       if (amb.rain_water) set(amb.rain_water, 'v', amb.rain_water.gain.gain, mix.gains.rain, at, 0.4);
       if (amb.birds_dawn) set(amb.birds_dawn, 'v', amb.birds_dawn.gain.gain, mix.gains.birds ?? 0, at, 0.4);   // S1a: v1's chorus (src/audio.js mixAt)

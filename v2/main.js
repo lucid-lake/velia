@@ -47,6 +47,7 @@ import { createShore, shoreFile, shoreCap } from './render/shore.js';   // #56 M
 import { createTerrain } from './render/terrain.js';
 import { UNDER_STATE } from './render/underState.js';   // play as Tessie, phase 2a: the eye under the water
 import { createUnderBack, LENS } from './render/underBack.js';
+import { stepBubbles } from './living/bubbleStep.js';
 import { createUnderLight, createBubblePool, createBubbleEmitter, shaftStrength } from './render/underLight.js';   // phase 2b: the shafts, the specks, the bubbles
 import { createCaustics } from './render/caustics.js';
 import { createBoat } from './render/boat.js';
@@ -1772,26 +1773,9 @@ async function boot() {
   let simMs = 0, simMsMax = 0, filmOn = false;   // the boat's CPU: the physics ticks, the float, the hands (per frame); filmOn: v1's film contract (the harness)
   // the sim's part of a frame: `n` fixed clock steps → the boat steps that much sim time with this frame's hands, then the camera
   let lastDt = 1 / 60;   // fireworks: the frame's real dt (the sound's scheduler)
-  // the living lake's own clock: real time on a live page (v1: the kayaks paddle on the wall clock, owner 2026-11-09, and the
-  // birds fly on the scene's time, which Sail's 2 × never scales: src/modes/daysail/index.js, src/core/world.js); a capture's
-  // is the scene clock (it ignores the game speed)
+  // The living lake runs in real time, independent of Sail speed. Captures use scene time.
   let livingT = clock.t;
   const livingNow = () => (P.headless ? clock.t : livingT);
-  // phase 2b: the bubbles' sources this step: her run, a sharp turn, a fast dive, the breach and its fall (as you play
-  // her), the motoring boats' and the glass boat's propellers near the eye; all of them rise and go at the surface
-  function bubbleStep(dt) {
-    const her = player.bubbles(dt), on = !!her;   // the played thing's sources (Tessie: living/lakePlugins.js TESSIE)
-    let src = { dt, eye };
-    if (her) src = { ...src, ...her };
-    if (underNow.depth > -2 || on) {   // the propellers only while the eye is near or under the water
-      const props = [];
-      const BL = plug('busy'); if (BL?.active) for (const b of BL.liveBoats) if (b.motoring && (b.phys.state.u ?? 0) > 0.5) props.push({ x: b.phys.state.x, z: b.phys.state.z, heading: b.phys.state.heading, back: 4 });
-      const T = plug('tour')?.sim, g = T?.active ? T.boat : null; if (g && Number.isFinite(g.x) && (g.v ?? 0) > 0.3) props.push({ x: g.x, z: g.z, heading: g.heading, back: 6 });
-      src.props = props;
-    }
-    bubbleSrc.step(src);
-    bubbles.step(dt, () => underNow.h - 0.05);
-  }
   function simFrame(n, dt) {
     lastDt = dt;
     if (dt > 0) livingT += dt;   // the living lake: real time
@@ -1823,18 +1807,21 @@ async function boot() {
     if (kdt > 0) plugins.run('sim.tessie', kdt);   // Tessie: the living clock too (her director holds her during a race)
     activities.step(); actButton?.update();   // the menu card's activity pick; the held T's wheel; the bar's activity button
     if (kdt > 0) player.step(kdt);   // the played seam: the played thing's hands, the hits, the swap's pill, its HUD
-    if (kdt > 0 && bubbles) bubbleStep(kdt);   // phase 2b: her bubbles and the propellers', on the sim's clock
+    if (kdt > 0 && bubbles) stepBubbles(kdt, eye, player, plug, underNow, bubbleSrc, bubbles);   // phase 2b: her bubbles and the propellers', on the sim's clock
     simMs = performance.now() - t; simMsMax = Math.max(simMsMax, simMs);
+  }
+  function pumpUploads() {
+    if (terrain.queued) { const tu = performance.now(); terrain.pump(); stream.uploadMsMax = Math.max(stream.uploadMsMax, performance.now() - tu); if (!terrain.queued) water.seaField.invalidate(); }   // #25: the full grids are in: the sea field's land mask again
+    else if (boatR?.models.queued) { const tu = performance.now(); boatR.models.pump(); stream.uploadMsMax = Math.max(stream.uploadMsMax, performance.now() - tu); if (!boatR.models.queued) stream.modelsMs = performance.now() - t0; }   // M3b: a slice of the boat's models (after the terrain's, never in the same frame)
+    else if (forest?.queued) { const tu = performance.now(); forest.pump(); stream.uploadMsMax = Math.max(stream.uploadMsMax, performance.now() - tu); }   // M5b: after the terrain's slices
+    else if (ground.queued && reg.ready('ground')) { const tu = performance.now(); ground.pump(); stream.uploadMsMax = Math.max(stream.uploadMsMax, performance.now() - tu); }   // M5c: the photo tiles and the detail set, after the forest's
   }
   function drawFrame() {
     const t = performance.now();
     readPG();   // perf(v2) iOS pipelines: which deferred groups draw this frame
     const switched = msaaSwitch(t);
     if (!switched && sizer.sizeNow(scale)) graph.resize(canvas.width, canvas.height);   // #31: a due MSAA switch remakes the targets at the backing's size
-    if (terrain.queued) { const tu = performance.now(); terrain.pump(); stream.uploadMsMax = Math.max(stream.uploadMsMax, performance.now() - tu); if (!terrain.queued) water.seaField.invalidate(); }   // #25: the full grids are in: the sea field's land mask again
-    else if (boatR?.models.queued) { const tu = performance.now(); boatR.models.pump(); stream.uploadMsMax = Math.max(stream.uploadMsMax, performance.now() - tu); if (!boatR.models.queued) stream.modelsMs = performance.now() - t0; }   // M3b: a slice of the boat's models (after the terrain's, never in the same frame)
-    else if (forest?.queued) { const tu = performance.now(); forest.pump(); stream.uploadMsMax = Math.max(stream.uploadMsMax, performance.now() - tu); }   // M5b: after the terrain's slices
-    else if (ground.queued && reg.ready('ground')) { const tu = performance.now(); ground.pump(); stream.uploadMsMax = Math.max(stream.uploadMsMax, performance.now() - tu); }   // M5c: the photo tiles and the detail set, after the forest's
+    pumpUploads();
     fill();
     graph.render({ clock });
     m4.afterFrame(canvas);   // the logbook: a find's picture, grabbed in the render's own task (ui/logbook.js)
@@ -2166,6 +2153,17 @@ async function boot() {
   const frame = (ts) => {
     if (pacer && !pacer.due(ts ?? performance.now())) return false;   // perf(v2) phone 30 fps: an even 33.3 ms (the sim reads the real time between drawn frames); false: a skipped callback, neutral to the guard's count
     const now = driver.now(), dtMs = now - prev, dt = Math.min(0.25, dtMs / 1000); prev = now;
+    const flying = player.as === 'glider', covering = activities.covering;
+    audio.setFlight(flying, covering);
+    // Keep the last lake frame under the loading still. Only advance the switch,
+    // uploads and glider readiness. Retry and cancellation use this same switch.
+    if (covering && !flying) {
+      activities.step();
+      player.get('glider')?.step(dt);
+      pumpUploads();
+      if (pipesDefer) pipesTick();
+      return;
+    }
     if (MS.dtNext) { MS.dtNext = false; MS.switches.at(-1).dtMs = +dtMs.toFixed(2); }   // #31: the switch frame's interval
     if (stream.active && hook.frames > 2) { stream.frames++; stream.worstFrameMs = Math.max(stream.worstFrameMs, dtMs); }
     const n = clock.advance(dt * modes.speed());   // Regatta: real time (v1)   // v1's game speed: the sim, the wind, the water and the scene clock at 2 × real time (Cruise: 1 ×)

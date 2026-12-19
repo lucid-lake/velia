@@ -18,7 +18,7 @@ export function nearestVoice(boats, eye, S = POWER_SOUND) {
 
 export function createPowerSound({ audio } = {}) {
   let ctx = null, out = null, o1 = null, o2 = null, lp = null, hiss = null, hp = null, hG = null, started = false;
-  audio?.ready?.then(({ ctx: c, master }) => { ctx = c; out = new GainNode(c, { gain: 0 }); out.connect(master); });
+  audio?.ready?.then(({ ctx: c, master, lake = master }) => { ctx = c; out = new GainNode(c, { gain: 0 }); out.connect(lake); });
   function start() {
     started = true;
     lp = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 300, Q: 0.8 });
