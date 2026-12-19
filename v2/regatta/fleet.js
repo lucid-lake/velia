@@ -15,6 +15,7 @@
 //     on a beat, the rival tacks onto the player's tack a moment after she tacks (quicker with skill) and holds it, so she sits between
 //     the player and the mark; never inside COVER.markM of the mark, never past her layline (there she sails for the mark).
 //   coverCall({ me, opp, mark, twd, alpha, aheadM, skill, t, st }) → null | { side, why: 'tack' | 'hold' }   r.cover = true turns it on
+import { KN } from '../../src/sim/boat.js';
 import { Rival } from '../../src/sim/race/rival.js';
 import { polarTargets } from '../../src/sim/ai/skipper.js';
 import { atFault } from '../../src/sim/race/rules.js';
@@ -269,4 +270,18 @@ export class FleetRival extends Rival {
   }
   // before the skipper's tick: the right of way over the boats round it (windFrom: the wind here, rad)
   lookOut(s, prestart = false, windFrom = this.windFrom) { this.keepClear = giveWay(s, this.traffic, windFrom, ROW, prestart); return this.keepClear; }
+}
+
+// One watch cue for the same meeting that steers the fleet. Use instantaneous
+// radial speed, not distance / time to closest approach on a crossing course.
+export function trafficCue(me, others, windFrom, prestart) {
+  const risk = giveWay(me, others, windFrom, ROW, prestart);
+  if (!risk || risk.tCpa > 8) return null;
+  const b = risk.other, dx = b.x - me.x, dz = b.z - me.z;
+  const toward = s => (dx * Math.sin(s.heading) - dz * Math.cos(s.heading)) * (s.u ?? 0);
+  const closing = (toward(me) - toward(b)) / Math.max(0.01, Math.hypot(dx, dz));
+  if (closing < 0.1) return null;
+  const bearing = dx * Math.cos(me.heading) + dz * Math.sin(me.heading);
+  const where = Math.abs(bearing) < 1 ? 'In line' : bearing > 0 ? 'Right' : 'Left';
+  return where + ' · ' + (risk.standOn ? 'Close' : 'Give way') + ' · ' + (closing / KN).toFixed(1) + ' kn closing';
 }

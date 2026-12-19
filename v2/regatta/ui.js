@@ -207,6 +207,7 @@ export function watchLines(o) {
   if (o.clock < 0 || o.status === 'behind') {
     const t = o.line.timeS != null && o.line.timeS < 600 ? ` · ${Math.round(o.line.timeS)} s away` : '';
     out.l1 = `Line ${Math.max(0, Math.round(o.line.distM))} m${t}`;
+    if (o.traffic) { out.l1 = o.traffic; out.l1amber = true; }
     // a pursuit (step C): her own start, so many seconds after the gun (slotIn: the seconds left to it)
     if (o.slotIn != null && o.slotIn > 0.5) { out.l2 = `Your start in ${Math.ceil(o.slotIn)} s`; out.l2amber = true; return out; }
     // While the start helper deliberately slows down, a steady-speed ETA would
@@ -214,6 +215,11 @@ export function watchLines(o) {
     if (o.clock < 0 && o.holding) {
       out.l1 = `Line ${Math.max(0, Math.round(o.line.distM))} m`;
       out.l2 = 'Helper holding back';
+      return out;
+    }
+    if (o.line.outside) {
+      out.l2 = o.line.outside === 'pin' ? 'Outside pin · aim toward committee' : 'Outside committee · aim toward pin';
+      out.l2amber = true;
       return out;
     }
     if (o.clock < 0 && o.line.burnS != null) {
@@ -230,7 +236,10 @@ export function watchLines(o) {
   // racing (owner 2026-11-16, one voice per fact): line 1 the leg, the mark and the side (marks.js legLine: "Leg 1 of 3 · Mark 1 · round to
   // port"); the metres live on the mark's tag. The tack countdown takes priority over leg speed
   if (o.next) { out.l1 = o.next.text ?? ''; out.l2 = ''; }
-  if (o.layline) {
+  if (o.traffic) {
+    out.l2 = o.traffic;
+    out.l2amber = true;
+  } else if (o.layline) {
     const eta = o.sog > 0.3 ? Math.ceil(o.layline.m / o.sog) : null;
     const distance = `${Math.round(o.layline.m)} m`;
     out.l2 = eta && eta < 100 ? `Tack line ${eta} s${o.compact ? '' : ' · ' + distance}` : `Tack line in ${distance}`;

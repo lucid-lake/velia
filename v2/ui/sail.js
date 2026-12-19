@@ -814,7 +814,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     const crew = !!sea && (sea.crewHands || sea.crewEngine), crewHeld = a.phase === 'held' && !sea?.holdSaid;
     if (hints && station?.form === 'cockpit') { const h = hints.step(); hintCue = h.cue; if (h.say) seaUi?.say(h.say); } else hintCue = { sails: false, engine: false };   // the control hints: the desktop cockpit's switches only
     const line = status.step({ furl: s.furl ?? 0, furlWant: furlWantNow(), engine: crew ? 'off' : eng?.state, lever: crew ? 0 : eng?.lever ?? 0, anchor: { phase: crewHeld ? 'down' : a.phase, depth: a.depth },
-      tackle: sea?.tackle?.mode ?? 'free', bino: !!T && (!!T.latched || T.k > 0.5), radio: T?.channel, reef: s.reef ?? 0, reefing: s.reefing ?? 0, view: views.view, viewWord: `${VIEW_WORDS[views.view] ?? 'Chase'} view` }, t);
+      tackle: sea?.tackle?.mode ?? 'free', bino: !!T && (!!T.latched || T.k > 0.5), radio: T?.channel, reef: s.reef ?? 0, reefing: s.reefing ?? 0, heel: s.heel, view: views.view, viewWord: `${VIEW_WORDS[views.view] ?? 'Chase'} view` }, t);
     // the crew's own work on the same line: "Rounding up to anchor" while they stop her (said again each second, over the sails'
     // and the lever's lines), and the skipper's "Anchor's holding." in place of v1's "Anchor holding"
     if (sea?.stopping) { if (t - crewSaidAt >= 1) { crewSaidAt = t; const said = `${sea.stopping.line ?? SEA_NOTES.rounding.speak.replace(/\.$/, '')}…`; viewSwitch?.say?.(said, { kind: 'sea.rounding' }); statusNow = { text: said, at: t }; } return; }   // the crew's own words for this stop (the depth, the chain, the breeze: v2/sim/seaCrew.js)
