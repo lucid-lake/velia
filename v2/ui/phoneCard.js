@@ -122,7 +122,7 @@ export function mountPhoneCard(root, { doc = globalThis.document, liveChart = fa
   const b = doc.createElement('button'); b.type = 'button'; b.className = 'lk-pmore'; b.setAttribute('aria-label', 'More'); b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-haspopup', 'true');
   b.innerHTML = '<span aria-hidden="true">⋯</span>';
   card.appendChild(b);
-  const disposeInvitation = desktopInvitation(card, root);
+  const disposeInvitation = desktopInvitation(card, root, doc);
   const set = (on) => { if (on) root.dataset.pmore = ''; else delete root.dataset.pmore; b.setAttribute('aria-expanded', String(!!on)); };
   b.addEventListener('click', (e) => { e.stopPropagation(); set(!root.hasAttribute('data-pmore')); });
   // a link or a mode closes the list; so does a press anywhere else on the card
@@ -130,5 +130,17 @@ export function mountPhoneCard(root, { doc = globalThis.document, liveChart = fa
   root.addEventListener('click', onClick, true);
   const mo = doc.defaultView?.MutationObserver ? new doc.defaultView.MutationObserver(() => { if (root.dataset.state !== 'home' && root.dataset.state !== 'menu') set(false); }) : null;
   mo?.observe(root, { attributes: true, attributeFilter: ['data-state', 'data-pg'] });
-  return { button: b, set, dispose() { mo?.disconnect(); root.removeEventListener('click', onClick, true); doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPtr, true); set(false); card.classList.remove('pc'); delete root.dataset.pcLive; b.remove(); disposeInvitation(); if (sail && sailWord != null) sail.textContent = sailWord; } };
+  function dispose() {
+    mo?.disconnect();
+    root.removeEventListener('click', onClick, true);
+    doc.removeEventListener('keydown', onKey, true);
+    doc.removeEventListener('pointerdown', onPtr, true);
+    set(false);
+    card.classList.remove('pc');
+    delete root.dataset.pcLive;
+    b.remove();
+    disposeInvitation();
+    if (sail && sailWord != null) sail.textContent = sailWord;
+  }
+  return { button: b, set, dispose };
 }
