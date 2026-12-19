@@ -19,6 +19,8 @@ export function createCanvasSizer(canvas, { dprCap = 2, maxPx = 3.4e6, fixed = n
   }) : null;
   ro?.observe(canvas);
   return {
+    // Match clientHeight rounding without asking the browser for layout during frame encoding.
+    get cssHeight() { return ro ? Math.round(cssH) : canvas.clientHeight; },
     get css() { return [cssW, cssH]; },
     get caps() { return { dprCap, maxPx }; },
     // the phone pass: a quality level's caps, live (the next sizeNow applies them; the frame graph resizes on its true)

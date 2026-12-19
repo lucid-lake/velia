@@ -1,7 +1,7 @@
 // Canvas sizing (v2/engine/canvas.js backingSize) and the matrices (v2/engine/math.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backingSize } from '../engine/canvas.js';
+import { backingSize, createCanvasSizer } from '../engine/canvas.js';
 import { mat4, perspective, lookDir, multiply, invert, forwardOf } from '../engine/math.js';
 
 test('backing size: DPR capped, scale applied, then the pixel budget', () => {
@@ -42,4 +42,27 @@ test('forwardOf: yaw 0 is north (−z), pitch raises y; a singular matrix has no
   const n = forwardOf([0, 0, 0], 0, 0); assert.ok(Math.abs(n[2] + 1) < 1e-9 && Math.abs(n[0]) < 1e-9);
   const u = forwardOf([0, 0, 0], 0, 30); assert.ok(Math.abs(u[1] - 0.5) < 1e-9);
   assert.equal(invert(mat4(), new Float32Array(16)), null);
+});
+
+test('drawing reads the observed CSS height without forcing another canvas layout', () => {
+  const saved = globalThis.ResizeObserver;
+  let resize, reads = 0;
+  globalThis.ResizeObserver = class {
+    constructor(fn) { resize = fn; }
+    observe() {}
+    disconnect() {}
+  };
+  try {
+    const canvas = { clientWidth: 1280, get clientHeight() { reads++; return 720; } };
+    const sizer = createCanvasSizer(canvas, { pixelRatio: 2 });
+    assert.equal(sizer.cssHeight, 720);
+    resize([{ contentRect: { width: 320, height: 616.75 } }]);
+    sizer.sizeNow(0.75);
+    assert.equal(sizer.cssHeight, 617);
+    assert.equal(reads, 1);
+    sizer.stop();
+  } finally {
+    if (saved === undefined) delete globalThis.ResizeObserver;
+    else globalThis.ResizeObserver = saved;
+  }
 });

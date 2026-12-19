@@ -1573,7 +1573,7 @@ async function boot() {
     underStops = want > underStops ? Math.min(want, underStops + r) : Math.max(want, underStops - 2 * r);   // eased both ways
     return underStops > 0 ? 2 ** underStops : 1;
   }
-  const F = { eye: null, focal: 0, race: false, dt: 0, view };   // the plug-ins' fills: this frame's eye, focal length (px), race, frame time (s; the boats' crossfades), view matrix
+  const F = { eye: null, focal: 0, race: false, dt: 0, view, viewProj, cssHeight: 0 };   // the plug-ins' fills: this frame's eye, focal length (px), race, frame time (s; the boats' crossfades), view matrix
   function fill() {
     const w = canvas.width, h = canvas.height;
     if (B) B.follow.lead = isPortrait(w, h) ? FOLLOW.leadPortrait : m4.phoneCockpit() ? FOLLOW.leadPhoneCockpit : FOLLOW.lead;   // an upright phone: the boat higher, clear of the hands; M4: a phone sideways with the cockpit, above the coaming (deck.js)
@@ -1608,9 +1608,10 @@ async function boot() {
     dock.frame();   // docked: stopped in a free berth (sim/berthMark.js createDockRule)
     if (anchorFx && sea) { anchorFx.step(lastDt, anchorEvents, sea.anchorAt); anchorFx.fill(0.5 * h / Math.tan(0.5 * fovDeg * DEG)); }
     if (anchorGear && PG.boatfx && B) anchorGear.update(B.pose, sea, { eye, t: clock.t });   // before the boat: the glb's anchor hidden, the line's far part only
+    F.cssHeight = sizer.cssHeight || h;
     F.eye = eye; F.focal = 0.5 * h / Math.tan(0.5 * fovDeg * DEG); F.dt = lastDt; F.race = !!regatta?.on; F.sun = sunNow;
     raceProps?.fillCraft(eye, F.focal); plugins.run('fill.boats', F);   // the lake's boats on the rival slots (no race on), then the glass boat's records (nothing in a race but Glass Boat Chase)
-    if (boatR) boatR.update(B.pose, { gustPunch: gust?.on && !filmOn && !cruise?.on ? gustNow?.punch ?? 0 : 0, t: clock.t, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), sun: [sunNow.x, sunNow.y, sunNow.z], debug: flags.boatdebug, eye, instant: P.headless, vhf: m4.captain?.lcd ?? null, pxScale: h / (canvas.clientHeight || h), viewH: canvas.clientHeight || h, kd: B.kdFx.state.mix > 0 && kdLook ? B.kdFx.state : null });   // K2: the knockdown's look (null upright)   // #35: the VHF set's LCD (ui/captain.js)
+    if (boatR) boatR.update(B.pose, { gustPunch: gust?.on && !filmOn && !cruise?.on ? gustNow?.punch ?? 0 : 0, t: clock.t, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), sun: [sunNow.x, sunNow.y, sunNow.z], debug: flags.boatdebug, eye, instant: P.headless, vhf: m4.captain?.lcd ?? null, pxScale: h / F.cssHeight, viewH: F.cssHeight, kd: B.kdFx.state.mix > 0 && kdLook ? B.kdFx.state : null });   // K2: the knockdown's look (null upright)   // #35: the VHF set's LCD (ui/captain.js)
     terrain.select(eye, viewProj);          // the CDLOD node quadrants for this camera (one writeBuffer of their records)
     shore?.update({ eye, viewProj, wind: seaAt.wind });   // #56 M3: on only with a shore tile in view; the frame's waves, the spray's near tiles
     forest?.update(eye, viewProj, F.focal, { dt: lastDt, snap: P.headless, sun: sunNow, fwd, air: player.as === 'glider' });
@@ -1656,7 +1657,7 @@ async function boot() {
       navTgNow = tg;
       navSailTg = sailing && tg ? { x: tg.x, z: tg.z, key: tg.key, name: (own === chartTg ? chartTg?.name : null) ?? null } : null;   // the pilot head's AUTO target (ui/autopilot.js)
       const snap = beacon.sim.update(tg, B ? B.state : { x: eye[0], z: eye[2] }, lastDt), wy = snap.visible ? water.heightAt(snap.x, snap.z) : 0;
-      beaconFx.frame({ snap, y: Number.isFinite(wy) ? wy : 0, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), pxScale: h / Math.max(1, canvas.clientHeight || h), t: clock.t, nightK: lv.k, haze: storm.weather.on > 0.5 ? Math.max(storm.weather.rain ?? 0, storm.weather.haze ?? 0) : 0 });
+      beaconFx.frame({ snap, y: Number.isFinite(wy) ? wy : 0, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), pxScale: h / Math.max(1, F.cssHeight), t: clock.t, nightK: lv.k, haze: storm.weather.on > 0.5 ? Math.max(storm.weather.rain ?? 0, storm.weather.haze ?? 0) : 0 });
       if (snap.phase === 'done' && snap.kind === 'sail') beacon.mark?.clear();   // Sail's mark reached: gone (a new double-tap sets the next)
     }
     U.begin();

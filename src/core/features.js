@@ -572,7 +572,7 @@ const attrKey = (n) => `f${n[0].toUpperCase()}${n.slice(1)}`;   // the dataset k
 
 export function createFeatures({ profile = pageProfile, doc = globalThis.document, policies = POLICIES } = {}) {
   let ctx = null;
-  const fixed = new Map(), mounts = {};
+  const fixed = new Map(), published = new Map(), mounts = {};
   const pageCtx = () => { let s = ''; try { s = globalThis.location?.search ?? ''; } catch { /* none */ } const f = toFlags(s); return { headless: f.headless != null, flags: f }; };
   const context = () => (ctx ??= pageCtx());
   const decide = (name) => {
@@ -584,13 +584,23 @@ export function createFeatures({ profile = pageProfile, doc = globalThis.documen
   };
   const publish = () => {
     const H = doc?.documentElement; if (!H?.dataset) return;
-    for (const n of Object.keys(policies)) { if (policies[n].fixed && !fixed.has(n)) continue; const t = decide(n), k = attrKey(n); if (H.dataset[k] !== t) H.dataset[k] = t; }
+    for (const n of Object.keys(policies)) {
+      if (policies[n].fixed && !fixed.has(n)) continue;
+      const t = decide(n), k = attrKey(n);
+      if (H.dataset[k] !== t) H.dataset[k] = t;
+      published.set(n, t);
+    }
   };
   profile.on?.('change', () => publish());
   profile.on?.('publish', () => publish());
   const api = {
-    configure(c = {}) { ctx = { ...pageCtx(), ...c }; fixed.clear(); publish(); return api; },
-    feature(name) { const known = fixed.has(name), tier = decide(name); if (!known) publish(); return { name, tier, on: tier === 'on', fixed: !!policies[name].fixed }; },
+    configure(c = {}) { ctx = { ...pageCtx(), ...c }; fixed.clear(); published.clear(); publish(); return api; },
+    feature(name) {
+      // Live reads still evaluate their own policy. Only a first or changed tier needs a registry-wide refresh.
+      const tier = decide(name);
+      if (published.get(name) !== tier) publish();
+      return { name, tier, on: tier === 'on', fixed: !!policies[name].fixed };
+    },
     mounted(name, on) { if (mounts[name] === !!on) return; mounts[name] = !!on; publish(); },
     state() { return Object.keys(policies).map((n) => ({ name: n, tier: decide(n), fixed: !!policies[n].fixed, axes: policies[n].axes })); },
     lines() { return api.state().map((s) => `${s.name} ${s.tier}${s.fixed ? '' : ' (live)'}`); },
