@@ -40,6 +40,18 @@ import { RateTable, dayClockSchedule, DAY_CLOCK, DEFAULT_TIMERATE } from '../../
 export const SAIL_CLOCK = Object.freeze({ ...DAY_CLOCK, nightMult: 1 });
 export const sailSchedule = (base = DEFAULT_TIMERATE) => dayClockSchedule({ base, clock: SAIL_CLOCK });
 
+// About one lake minute per real second at departure. Rejoin the ordinary
+// daylight curve smoothly as the afternoon gives way to low sun.
+const REJOIN_HOUR = 18.85;
+function afternoonSchedule() {
+  const normal = sailSchedule();
+  return hour => {
+    if (hour < 16 || hour >= REJOIN_HOUR) return normal(hour);
+    const u = Math.max(0, (hour - 18) / (REJOIN_HOUR - 18));
+    return normal(hour) * (3 - 2 * u * u * (3 - 2 * u));
+  };
+}
+
 const wrap24 = (h) => ((h % 24) + 24) % 24;
 const MAX_SEGMENTS = 512;   // older segments are dropped (the wind's advection asks back ≈ a minute; a lapse adds ≈ 1 a frame)
 
@@ -51,7 +63,12 @@ export function createSimClock({ step = 1 / 120, maxSteps = 10, t0 = 0, hour0 = 
   const own = (tt, h) => (table ? { t: tt, h, table } : { t: tt, h, rate: rate0 });
   const seg = [own(0, hour0)];
   const cutFns = new Set();
-  const segAt = (tt) => { for (let i = seg.length - 1; i > 0; i--) if (tt >= seg[i].t) return seg[i]; return seg[0]; };
+  const segAt = (tt) => {
+    let i = seg.length - 1;
+    while (i > 0 && tt < seg[i].t) i--;
+    const s = seg[i];
+    return s.after && tt >= s.after.t ? s.after : s;
+  };
   const push = (s) => { seg.push(s); if (seg.length > MAX_SEGMENTS) seg.splice(0, seg.length - MAX_SEGMENTS); };
   const run = (s, dt) => (s.table ? s.table.hourAfter(s.h, dt) : s.h + (dt * s.rate) / 3600);
   const hourUnwrappedAt = (tt) => {
@@ -59,6 +76,11 @@ export function createSimClock({ step = 1 / 120, maxSteps = 10, t0 = 0, hour0 = 
     if (!s.glide) return run(s, tt - s.t);
     const u = (tt - s.t) / s.glide.secs;
     return u < 1 ? s.glide.from + (s.h - s.glide.from) * u * u * (3 - 2 * u) : run(s, tt - s.t - s.glide.secs);
+  };
+  // A time selection hands pacing back to the regular schedule, even during the hold.
+  const forCut = (at) => {
+    const s = segAt(at);
+    return s.opening ? { table } : s;
   };
   const hourAt = (tt) => wrap24(hourUnwrappedAt(tt));
   const rateAt = (tt) => { const s = segAt(tt); return s.table ? s.table.rateAt(s.glide && tt - s.t < s.glide.secs ? s.h : hourUnwrappedAt(tt)) : s.rate; };   // a glide reports the pace it lands on
@@ -76,9 +98,21 @@ export function createSimClock({ step = 1 / 120, maxSteps = 10, t0 = 0, hour0 = 
     get gliding() { const s = segAt(t); return !!s.glide && t - s.t < s.glide.secs; },   // a glide's hour is running to its landing
     get table() { return table; },
     hourAt, hourUnwrappedAt, rateAt,
+    // Prepare before the click. A mode change or time pick replaces the hold and owns departure.
+    holdAfternoon() {
+      if (!table || hour0 < 16 || hour0 > 17) return () => {};
+      const intro = new RateTable(afternoonSchedule());
+      const hold = { t, h: hourUnwrappedAt(t), rate: 0, opening: true };
+      push(hold);
+      return () => {
+        if (segAt(t) !== hold) return;
+        const end = t + intro.simAt(REJOIN_HOUR) - intro.simAt(hold.h);
+        push({ t, h: hold.h, table: intro, opening: true, after: own(end, REJOIN_HOUR) });
+      };
+    },
     setHour(h, at = t) {
       if (!Number.isFinite(h)) return;
-      const from = hourUnwrappedAt(at), s = segAt(at);
+      const from = hourUnwrappedAt(at), s = forCut(at);
       push(s.table ? { t: at, h, table: s.table } : { t: at, h, rate: s.rate });
       cuts++;
       for (const fn of cutFns) { try { fn({ from, to: h, t: at }); } catch (e) { console.error(e); } }
@@ -86,7 +120,7 @@ export function createSimClock({ step = 1 / 120, maxSteps = 10, t0 = 0, hour0 = 
     glide(h, secs = 1, at = t) {
       if (!Number.isFinite(h)) return;
       if (!(secs > 0)) { this.setHour(h, at); return; }
-      const from = hourUnwrappedAt(at), s = segAt(at);
+      const from = hourUnwrappedAt(at), s = forCut(at);
       push({ ...(s.table ? { table: s.table } : { rate: s.rate }), t: at, h, glide: { from, secs } });
       cuts++;
       for (const fn of cutFns) { try { fn({ from, to: h, t: at, secs }); } catch (e) { console.error(e); } }

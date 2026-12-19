@@ -216,3 +216,4 @@ export function createStorm({ windField, seed = 1, now = () => 0, eye = () => [0
     },
   };
 }
+export { createPassingStorm } from './passingStorm.js';

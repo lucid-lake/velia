@@ -53,7 +53,7 @@ import { createBoat } from './render/boat.js';
 import { createForest } from './render/forest.js';
 import { createClouds } from './render/clouds.js';
 import { createCloudsNear } from './render/cloudsNear.js';
-import { skyMenu } from './sim/gliderSky.js';   // the Weather menu and the glider sky
+import { createPageSky } from './sim/gliderSky.js';   // the Weather menu and the glider sky
 import { createTerrainShadow } from './render/shadow.js';   // M5c: the terrain's sun shadow
 import { createGround } from './render/ground.js';          // M5c: the ground photo tiles and the detail set
 import { createRocks, BED_REGION } from './render/rocks.js';
@@ -215,7 +215,8 @@ async function boot() {
   let diagStage = 'starting';   // perf(v2) phone: the panel's loading line
   const loadStage = (step) => { diagStage = step; window.__veliaLoading?.stage?.(stageOf(step)); };   // v1's loading bar and captions (v2/ui/loading.js)
   // --- end front door ---
-  let P = sceneParams(flags);
+  const birthSeed = visitSeed(flags);
+  let P = sceneParams(flags, { returning: pageSettings().get('welcomed'), visit: birthSeed });
   const canvas = document.getElementById('c');
   if (P.headless) document.body.classList.add('headless');   // the dev label hidden in captures (the goldens hold the scene, not the label)
   // --- the phone pass: the diag panel first (it shows a failed start too), then the device, then the quality level ---
@@ -275,7 +276,6 @@ async function boot() {
   const bootId = pendingEnter ? pendingEnter.mode : bootMode(flags, modeOk);   // the reload's mode wins over the URL's ?mode= (the player's press, moments ago)   // the mode the URL opens in (engine/modes.js: ?mode= or an alias; else Sail)
   const cruiseBoot = bootId === CRUISE.id;
   if (cruiseBoot && (flags.hour == null || flags.hour === '')) P = Object.freeze({ ...P, hour: Number.isFinite(pendingEnter?.hour) ? pendingEnter.hour : CRUISE_HOUR });
-  // --- end Cruise ---
   if (pendingPick && !cruiseBoot && !isRace(bootId) && (flags.hour == null || flags.hour === '') && Number.isFinite(pendingPick.hour)) P = Object.freeze({ ...P, hour: pendingPick.hour });   // the card's hour, kept across the start's reload
   const raceBoot = isRace(bootId);   // Regatta: ?mode=regatta opens the page in the race's box at v1's 15:00 unless ?hour names one
   if (raceBoot && (flags.hour == null || flags.hour === '')) P = Object.freeze({ ...P, hour: RACE.hour });
@@ -320,7 +320,7 @@ async function boot() {
   // The show's window: a Sail start with no chosen place (a first visit) takes the show's own start in the bay (showStart below), so it
   // loads the bay's level; a saved pick or ?birth= wins over the show. A page opened in Cruise starts at the player's own pick, else at
   // Cruise's own start in the bay (cruiseBirth below: never a first visit's row, never a slip), so only that pick moves its level
-  const levelBirth0 = resolveStart({ flags, settings: pageSettings(), waters: CURRENT_WATERS, seed: visitSeed(flags) });
+  const levelBirth0 = resolveStart({ flags, settings: pageSettings(), waters: CURRENT_WATERS, seed: birthSeed });
   const levelBerth = !!levelBirth0 && !!listBirthplaces(CURRENT_WATERS).find((r) => r.id === levelBirth0.id)?.berth;
   const showTakes = !cruiseBoot && !raceBoot && flags.birth == null && (!levelBirth0 || levelBirth0.source === 'first') && feature('fireworks').on && showOn(flags, isHighlightDay(CURRENT_WATERS)) && inShowScene(P.hour, flags.fwt != null);
   const levelBirth = cruiseBoot && levelBirth0 && (levelBirth0.source === 'first' || levelBerth) ? null : levelBirth0;
@@ -329,13 +329,14 @@ async function boot() {
   regionP?.catch(() => {});
   // --- the scene's shared state ---
   const sun = createSun();
-  // the day clock (engine/clock.js, engine/flags.js clockParams): v1's Sail schedule on a live page with no ?hour (18:45, slow golden
-  // hours, no quick night in Sail (engine/clock.js sailSchedule): DEFAULT_TIMERATE game s per sim s by day, 1 game hour per 3 real minutes at the 2 × game speed); a constant
-  // rate under ?timerate (or ?clock=flat) and a headless film's ?filmrate; ?hour sets the start (v1); frozen in every capture,
-  // ?timerate=0 and a ?filmui=1 film with ?hour
+  // Pace only a new free outing. A carried time, a capture and a mode with its own clock keep their schedules.
+  const afternoon = P.opening && !cruiseBoot && !raceBoot && !pendingPick && !pendingEnter;
   const clock = createSimClock({ step: 1 / 120, t0: P.t0, hour0: P.hour, timerate: P.timerate, maxSteps: Math.ceil(10 * P.speed),   // the stall cap in real time at v1's game speed
     schedule: P.clockMode === 'day' ? (cruiseBoot ? cruiseSchedule(flags) : sailSchedule())
       : cruiseBoot && P.clockMode === 'rate' && (flags.timerate == null || flags.timerate === '') ? cruiseSchedule(flags) : null });   // Cruise: v1's own day clock (base 20 at 1 ×; ?clock=flat its quick night)
+  if (afternoon && window.__veliaLoading?.waitsForEntry) {
+    const depart = clock.holdAfternoon(); addEventListener('lakeshore:entered', depart, { once: true });
+  }
   hook.clock = clock;   // the page's clock for the harness and the tools (its API: engine/clock.js)
   const U = createFrameUniforms();
   const ubuf = device.createBuffer({ label: 'frame-uniforms', size: U.layout.stride * (U.slots + 1), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });   // + 1: play as Tessie's split, the other side's copy of the block (its eye on that side of the surface)
@@ -861,7 +862,6 @@ async function boot() {
   // a first visit (tied up in its slip), else on a reach off the live wind (below, once the field exists); ?start= / ?heading= alone pin today's pose (the
   // goldens, the page tests). Cruise and Regatta keep their own starts (Cruise takes a chosen pick: cruiseBirth below)
   let cruiseBirth = () => null;   // set with the birthplaces' service (below)
-  const birthSeed = visitSeed(flags);
   const birthAt = resolveStart({ flags, settings: pageSettings(), waters: CURRENT_WATERS, seed: birthSeed });
   const birthRow = birthAt ? listBirthplaces(CURRENT_WATERS).find((r) => r.id === birthAt.id) : null;
   const sailBirth = !!birthRow && !cruiseBoot && !raceBoot;
@@ -1098,10 +1098,7 @@ async function boot() {
   let moonShareNow = 0;   // M5e: the moon's share of its full light this frame (the exposure comes down under it)
   let stormDarkNow = 0;   // fix(v2) frame look: the storm's dark this frame (the exposure never under M2's adaptation in a storm: sim/exposure.js stormExposure)
   const expNow = () => stormExposure(frameExposure(P.exposure, sunNow, fwd, moonShareNow), P.exposure, sunNow.elevDeg, moonShareNow, stormDarkNow);
-  // --- M5e plug-in: the storm (v2/sim/storm.js on src/sim/weather/stormSim.js): the arc on the scene clock, the outflow on
-  // this wind field, the strikes; v1's URL rows start it (?weather=storm&stormt=…), ?storms=natural lets one come; the top
-  // bar's Weather menu (Clear | Fair | Storm) eases the deck's coverage and starts or sends away the storm; the thunder on
-  // the page's sound (v2/engine/audio.js: made in the first gesture; a capture is silent) ---
+  // One scene-clock storm shared by the weather menu, scheduled passages and scripted events.
   const storm = !stormSim ? createStormOff() : stormSim.createStorm({ windField, seed: P.seed, now: () => clock.t, eye: () => eye, sunDir: () => sunNow, sunElev: () => sunNow.elevDeg, exposure: expNow, deck: clouds.deck });
   const bowNow = () => (rainbowOn ? storm.weather.bowAmt : 0);
   // the one wind for the weather (sim/weatherWind.js): read once a frame at the eye, after the storm's step; the rain's lean, the
@@ -1111,18 +1108,12 @@ async function boot() {
   const lensWater = createLensWater(), lensRec = { amount: 0, gx: 0, gy: 1, wet: 0 }, sprayRig = feature('lensSpray').on ? createSprayLens() : null;   // sprayRig: the Action camera's spray drops (sim/actionCam.js)
   const lensPolicy = feature('lensRain').on && stormOn && flags.lensrain;   // ?lensrain=0: a dry lens (stills);   //: no storm, no rain on the lens (a phone)
   const lensMotion = createLensMotion(), camVel = lensMotion.velocity;
-  storm.begin({ natural: flags.storms === 'natural' });
-  const stormUrl = stormSim ? stormSim.stormFromParams(flags) : null;   // a phone: ?weather=storm is skipped
-  if (stormUrl) storm.start({ s0: stormUrl.s0, rate: stormUrl.rate, ref: stormUrl.ref, t0: clock.t });
-  const deckCover = { value: clouds.deck.coverage };
-  const gliderSky = skyMenu({ storm: stormSim ? storm : null, deck: deckCover, sky: cloudMode !== 'off' && flags.clouds !== false, wave: feature('playGlider').on, start: { flag: flags.weather, card: pendingPick?.weather, explicit: flags.cloudcov != null && Number.isFinite(flags.cloudcov), storm: !!stormUrl } }), wx = gliderSky.menu;   // a phone: no Storm row; V2_WEATHER: Clear is cloudless (sim/clouds.js); start: Clear (startSky); wave: a Wave row where the glider flies
-  if (pendingPick?.weather === 'storm' && wx.rows.some((r) => r.id === 'storm')) wx.pick('storm');   // the card's Storm, kept across the start's reload (the others: startSky)
-  // the storm's place: a Storm picked from the Weather menu builds where she is, in a bay or on the open lake; she is never moved. Its
-  // sea stays real there (fetch-limited: a bay's short fetch gives a small sea; sim/stormSea.js)
-  // the clear night (owner, 2026-11-18: "Maybe at night we don't need clouds?"; sim/night.js nightCover): under Clear and Fair the deck
-  // thins away from the sunset to the sun's -5 deg, the show's sky is clear; a storm, Cloudy and a URL's ?cloudcov keep theirs. coverNow:
-  // the deck drawn this frame (the night-sky line reads it too)
-  const coverExplicit = flags.cloudcov != null && Number.isFinite(flags.cloudcov);
+  const { gliderSky, wx, deckCover, coverExplicit, passing } = createPageSky({
+    stormSim, storm, flags, card: pendingPick?.weather ?? pendingEnter?.weather, coverage: clouds.deck.coverage,
+    sky: cloudMode !== 'off' && flags.clouds !== false, wave: feature('playGlider').on,
+    seed: birthSeed, storage, live: P.clockMode !== 'frozen',
+  });
+  const forecast = (line) => m4.ui?.hint?.flash?.(line, { secs: 5, kind: 'storm.front' });
   let coverNow = deckCover.value;
   const coverAt = () => nightCover({ cover: deckCover.value, sunElevDeg: sunNow.elevDeg, sky: wx.current(), storm: !!storm.running, show: plugins.first('show.t') != null, explicit: coverExplicit });
   lmStart('audio');
@@ -1287,7 +1278,7 @@ async function boot() {
     if (reloading) return; reloading = true;   // once a press
     let wind = null; try { wind = windField.level ?? null; } catch { /* none */ }
     let as = null; try { as = m4.ui?.services?.get?.('vesselPick')?.get?.() ?? null; } catch { /* none */ }   // the panel's activity (Tessie or the glider rides the reload)
-    try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: gliderSky?.saved() ?? null, wind, as })); } catch { /* no session storage: the saved pick alone (the new load's card) */ }
+    try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ pick, go, hour: clock?.hour ?? null, weather: gliderSky.carry(), wind, as })); } catch { /* saved pick only */ }
     hook.levelReload = pick;
     try { const d = m4.ui?.services?.get?.('liveChart')?.peekDest?.(); if (d) sessionStorage.setItem(DEST_KEY, JSON.stringify(d)); } catch { /* no session storage: the start alone */ }   // the map's pending destination (ui/chart/mapScreen.js reads it)
     // a URL's ?birth= would win over the saved pick on the new load: it goes; site data blocked (the head's store in memory, which
@@ -1318,8 +1309,12 @@ async function boot() {
   cruiseBirth = () => { const p = birthplaces && birthAt && birthAt.source !== 'first' ? birthplaces.pose(birthplaces.current ?? birthAt.id) : null; return p?.berth ? null : p; };   // Cruise never motors: the harbour's slip is Sail's
   hook.birthplaces = birthplaces;
   // the UI's view of the service: at the entrance a far pick is the start the card names and lights (current), though she has not moved
+  function saveModeEntry(mode) {
+    const weather = isRace(mode) ? null : gliderSky.carry();
+    try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode, hour: clock?.hour ?? null, weather })); return true; } catch { return false; }
+  }
   const farMove = farMoveOf({ waters: CURRENT_WATERS, levelKey, birthplaces, cruiseId: CRUISE.id, blocked: () => !!regatta?.on || (kdGame && kdGame.state !== 'sailing'), mode: () => modes.current, reload: reloadForPick,   // in play: another level's start reloads into it
-    enter: (mode) => { try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode, hour: clock?.hour ?? null })); return true; } catch { return false; } } });   // Cruise's entry for the new load (terrain/region.js farMoveOf)
+    enter: saveModeEntry });
   const bpUi = birthplaces ? new Proxy(birthplaces, { get: (t, k) => (k === 'current' ? (farPick ?? t.current)
     : k === 'moveTo' ? (id, opts) => { const st = m4.front?.home?.state, far = st === 'home' || st === 'company' ? null : farMove(id); return far ? Promise.resolve(far) : t.moveTo(id, opts); } : t[k]) }) : null;
   if (birthplaces) {
@@ -1380,7 +1375,7 @@ async function boot() {
   function handOff(id) {
     const st = m4.front?.home?.state;
     if (!farPick || P.headless || isRace(id) || !modeOk(id) || (st !== 'home' && st !== 'company')) return false;
-    if (id === CRUISE.id) { try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode: id, hour: clock?.hour ?? null })); } catch { return false; } }
+    if (id === CRUISE.id && !saveModeEntry(id)) return false;
     reloadForPick(farPick, id === CRUISE.id ? null : id);
     return true;
   }
@@ -1388,7 +1383,7 @@ async function boot() {
     const st = m4.front?.home?.state;
     const lvl = P.headless ? null : modeLevel(id);
     if (modeOk(id) && (st === 'home' || st === 'company') && lvl && lvl !== levelKey && !pendingEnter) {   // once a load: never a reload loop; a mode the device does not play never reloads
-      try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ mode: id, hour: clock?.hour ?? null })); } catch { return t.go(id, opts); }   // no session storage: as before
+      if (!saveModeEntry(id)) return t.go(id, opts);
       hook.levelReload = `mode:${id}`; location.reload(); return true;
     }
     return t.go(id, opts);
@@ -2174,6 +2169,12 @@ async function boot() {
     if (MS.dtNext) { MS.dtNext = false; MS.switches.at(-1).dtMs = +dtMs.toFixed(2); }   // #31: the switch frame's interval
     if (stream.active && hook.frames > 2) { stream.frames++; stream.worstFrameMs = Math.max(stream.worstFrameMs, dtMs); }
     const n = clock.advance(dt * modes.speed());   // Regatta: real time (v1)   // v1's game speed: the sim, the wind, the water and the scene clock at 2 × real time (Cruise: 1 ×)
+    if (passing) {
+      const card = cardNow(), free = player.as === 'glider' || cruise?.on || !sea?.berthed;
+      passing(dt, clock.hour, free && !document.hidden && (!card || card === 'gone') && !filmOn && player.as !== 'tessie'
+        && !arrival.playing && !intro.active && !birthCam.active && !birthplaces?.moving && !sailOut?.running,
+        regatta?.on || plug('glider')?.play?.inCourse || plugins.first('show.t') != null, forecast);
+    }
     simFrame(n, dt); sailClock.tick(dt);
     graph.setTag(sweep?.running ? sweep.next(now) : 0);   // perf(v2) phone round 2: the sweep's case and state ride this frame's timestamps
     if (document.documentElement.hasAttribute('data-lake-paused')) return;   // a phone's menu map is opaque over the lake: the lake sleeps under it, the sim runs on (ui/chart/mapScreen.js)
@@ -2225,7 +2226,7 @@ async function boot() {
   // comes back at the same pick (or in the same mode) and hour
   const saveResume = () => saveResumeKeys(sessionStorage, { pickKey: PICK_KEY, enterKey: ENTER_KEY, mode: modes.current,
     whole: modes.current === CRUISE.id || isRace(modes.current), hour: clock?.hour ?? null, pick: birthplaces?.current,
-    weather: () => wx?.current?.() ?? null, wind: () => windField.level ?? null });
+    weather: gliderSky.carry, wind: () => windField.level ?? null });
 
   frames = guardFrames({ frame, schedule: driver.schedule, errors, onFail: (why, kind) => {
     try { audio.gain = 0; music?.setMuted?.(true); } catch { /* no sound */ }   // the page's sound and the music's own elements

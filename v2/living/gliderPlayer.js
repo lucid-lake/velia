@@ -1026,6 +1026,7 @@ export function createGliderPlayer(ctx) {
     get crafts() { return CRAFTS.filter(([id]) => POLARS[id]).map(([id, word]) => [id, word, CRAFT_MARKS[id]]); },
     get craftId() { return S.active ? polar.id : null; },
     // the top bar's Conditions while a course is flown: its own steady wind { kn, fromDeg } (the air the craft flies in), else null
+    get inCourse() { return S.active && !!S.course; },
     get courseWind() { return S.active && S.course ? { kn: S.course.air.ms / 0.514444, fromDeg: S.course.air.fromDeg } : null; },
     // the craft id, saved as the card's pick: in a course that allows it, the course again from its start in it (as the menu card's
     // pick); else free flight: aloft, flown on from here (inPlace, in the lake's air); on the ground or in the water, a fresh Launch

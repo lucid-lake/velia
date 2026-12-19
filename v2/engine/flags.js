@@ -177,12 +177,12 @@ export function liveChartOn(search = '', hasShell = false) {
 }
 
 // The scene parameters a frame needs, typed and defaulted (the URL contract: "URL contract").
-//   hour: local clock time at the lake, 0–24 (default: v1's Sail start, 18:45); the sail camera yaw/pitch/fov in degrees;
+//   hour: local clock time at the lake, 0–24 (live Sail starts in the afternoon, captures keep 18:45); the sail camera yaw/pitch/fov in degrees;
 //   exposure as v1's number (6 = the base; the tonemap uses exposure / 6 as its factor).
 // The day clock (v1's Sail: src/sail/options.js timeSchedule, timeRate; src/core/index.js), clockMode:
 //   'day'     a live page with no ?timerate: v1's day clock (slow golden hours, a quick night) at its base rate,
 //             DEFAULT_TIMERATE game s per sim s (1 game hour per 3 real minutes at the 2 × game speed), from ?hour when given
-//             (v1's timeParams: ?mode=sail&hour=13 starts at 13:00 and runs; owner 2026-11-14, BACKLOG-v2 #36), else 18:45
+//             or 16:30 on a first visit. The opening afternoon eases into this schedule (clock.js).
 //   'rate'    ?timerate= on a live page, or ?clock=flat: a constant rate (v1: an explicit rate has no schedule)
 //   'film'    a headless film's ?filmrate= (constant)
 //   'frozen'  every capture (?headless), ?timerate=0, and a ?filmui=1 film with ?hour (the goldens' live hud frames keep
@@ -194,11 +194,15 @@ export function clockParams(f) {
   if (f.filmui === true && f.hour != null && f.hour !== '') return { clockMode: 'frozen', timerate: 0 };
   return { clockMode: f.clock === 'flat' ? 'rate' : 'day', timerate: DEFAULT_TIMERATE };
 }
-export function sceneParams(f) {
+export function sceneParams(f, { returning = false, visit = 0 } = {}) {
   const n = (v, d) => { const x = parseFloat(v); return Number.isFinite(x) ? x : d; };
-  const hour = ((n(f.hour, parseFloat(SAIL_HOUR)) % 24) + 24) % 24;
+  // Draw one minute from the visit seed. An explicit hour and scripted views always win.
+  const scripted = f.headless != null || f.filmui || f.golden || f.testclock || f.airscene;
+  const afternoon = returning ? 16 + (visit % 61) / 60 : 16.5;
+  const hour = ((n(f.hour, scripted ? parseFloat(SAIL_HOUR) : afternoon) % 24) + 24) % 24;
+  const opening = !scripted && (f.hour == null || f.hour === '') && f.timerate == null && f.clock !== 'flat';
   return Object.freeze({
-    hour, seed: Math.trunc(n(f.seed, 1)), cam: f.cam ?? 'A',
+    hour, opening, seed: Math.trunc(n(f.seed, 1)), cam: f.cam ?? 'A',
     headless: f.headless != null,
     exposure: Number.isFinite(f.exposure) ? f.exposure : 6,
     t0: Number.isFinite(f.t) ? f.t : 0,
