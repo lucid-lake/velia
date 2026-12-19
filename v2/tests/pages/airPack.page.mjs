@@ -11,6 +11,7 @@
 //            less the towns' mask; air mode left drops the land-use map (render/towns.js dropLand): the base mask streams back, is
 //            bound, and the joined buffer goes a second later, so one mask buffer is live again within a few seconds
 //   the air drape (render/ground.js loadDrape): bound in flight; back on the boat its records off and its array freed
+//   node tools/dist-smoke.mjs dist-v2 --air runs the timing section against hashed assets with production cache headers.
 //   a 50 Mbit/s line (20 ms latency, no cache): the first pick to the glider ready under a lifted veil within AIR_PACK.firstS
 //            (a budget: strict only), then the air drape whole on the same line (its time logged); a reload (the browser's cache) and a
 //            pick again within AIR_PACK.cachedS (a budget)
@@ -78,7 +79,8 @@ const pickOnCard = async (t) => { await t.page.click('#lk-load .lk-ledger [data-
 try {
   const has = (end) => PACK.some((f) => f.endsWith(end));
   check(PACK.length > 20 && has('living/gliderPlayer.js') && has('render/glider.js'), `the pack in source: ${PACK.length} files, the player and the wing among them`);
-  {
+  const built = process.argv.includes('--built');
+  if (!built) {
     const fetched = [];
     const t = await bootDesk({ settings: { ...SEEN, glider: 'hang', gliderBests: { 'narrows:hang': 72.1 } } });   // a gold won on The Narrows
     t.page.on('request', (r) => fetched.push(r.url()));
@@ -159,12 +161,12 @@ try {
     check(back.masks === 1, `one towns' mask buffer live back on the boat, the base mask's (${back.masks})`);
     check(t.errors.length === 0, `no page errors (${t.errors[0] ?? 'none'})`);
     await t.close();
-  }
-  {
+  } else {
     // a 50 Mbit/s line, no cache: the first pick; then a reload with the cache and a pick again
     const line = (s) => s.send('Network.emulateNetworkConditions', { offline: false, latency: 20, downloadThroughput: (AIR_PACK.lineMbps * 1e6) / 8, uploadThroughput: 10e6 / 8 });
     const t = await bootDesk({ cdp: async (s) => { await s.send('Network.enable'); } });
     const time = async (what) => {
+      await t.page.evaluate(() => { performance.clearResourceTimings(); performance.setResourceTimingBufferSize(2000); });
       const t0 = Date.now();
       await pickOnCard(t);
       await t.until(() => {
@@ -173,17 +175,30 @@ try {
       }, null, { what, within: 60, timeout: 120000, step: 1 / 30, alsoWall: true });
       return Date.now() - t0;
     };
-    await t.cdp.send('Network.setCacheDisabled', { cacheDisabled: true }); await line(t.cdp);
+    // This context is fresh. Disabling the cache also prevents the first
+    // download from populating it. Verify actual bytes on both launches.
+    const transfers = () => t.page.evaluate(() => performance.getEntriesByType('resource')
+      .filter(r => /\/assets\/(gliderPlay|sailplane|hang|para|pilot-kit|launch)-.*\.(js|glb|bin)$/.test(r.name))
+      .map(r => ({ name: r.name, size: r.transferSize, body: r.encodedBodySize })));
+    await line(t.cdp);
     const first = await time('the first pick on a 50 Mbit/s line');
     h.budget(first, AIR_PACK.firstS * 1000, `the air pack's first load on a ${AIR_PACK.lineMbps} Mbit/s line, the pick to the glider ready`);
     // the air drape streams in after the glider is ready (the base ground shows until a tile lands): the windows round the eye whole on the same line
     await t.until(() => window.__velia.ground.stats.drape?.loadMs != null && !window.__velia.ground.queued, null, { what: 'the air drape landed', within: 120, timeout: 180000, step: 1 / 30, alsoWall: true });
     const dl = await t.eval(() => window.__velia.ground.stats.drape, null, 'the drape on the slow line');
     check(dl.tiles === dl.tilesTotal && dl.tiles > 0, `the air drape's windows whole on a ${AIR_PACK.lineMbps} Mbit/s line: ${dl.tiles} tiles, ${(dl.bytes / MB).toFixed(2)} MB in ${(dl.loadMs / 1000).toFixed(1)} s from the entry`);
-    await t.cdp.send('Network.setCacheDisabled', { cacheDisabled: false });
+    const cold = await transfers();
+    const expected = ['gliderPlay', 'sailplane', 'hang', 'para', 'pilot-kit', 'launch'];
+    check(expected.every(id => cold.some(r => r.name.includes('/assets/' + id + '-'))) && cold.every(r => r.size > 0), 'cold flight downloaded the chunk and models');
+    // Only throttle the measured picks. The large lake reload is outside them.
+    await t.cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     await t.reload();
+    await line(t.cdp);
     const cached = await time('a pick again from the cache');
-    h.budget(cached, AIR_PACK.cachedS * 1000, 'the air pack from the browser\'s cache, the pick to the glider ready');
+    const warm = await transfers();
+    const reused = cold.length > 0 && warm.every(w => w.size === 0) && cold.every(c => warm.some(w => c.name === w.name && w.size === 0 && w.body > 0));
+    check(reused, `repeat launch served all ${cold.length} flight assets from the browser cache`);
+    if (reused) h.budget(cached, AIR_PACK.cachedS * 1000, 'the air pack from the browser\'s cache, the pick to the glider ready');
     check(t.errors.length === 0, `no page errors on the slow line (${t.errors[0] ?? 'none'})`);
     await t.close();
   }

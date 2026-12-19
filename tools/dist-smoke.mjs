@@ -3,8 +3,10 @@
 // fails on any page error, console error, failed request or HTTP status of 400 or more from the same origin, then stops.
 // The page tests and goldens run on the Vite dev server; this is the one check that boots the scrubbed, chunked production files.
 //   node tools/dist-smoke.mjs [dir]            # dir relative to the repo root or absolute (default dist-v2)
+//   --air after the directory also measures cold and cached flight launches.
 //   LAKESHORE_CHROME=<path>                     # Chrome to use (default the macOS app); LAKESHORE_PORT=<n>: a fixed port
 // The server answers only files under dir: no fallback to index.html, so a missing chunk is a 404, not an HTML page as JS.
+import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { resolve, extname, sep } from 'node:path';
@@ -27,7 +29,7 @@ const server = createServer((req, res) => {
   if (path.endsWith('/')) path += 'index.html';
   const file = resolve(DIR, '.' + path);
   if (!(file === DIR || file.startsWith(DIR + sep)) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404).end('not found'); return; }
-  res.writeHead(200, { 'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+  res.writeHead(200, { 'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-store' });
   createReadStream(file).pipe(res);
 });
 const port = await portOf();
@@ -58,6 +60,16 @@ try {
   }
   if (!ready && !problems.length) problems.push(`hook not ready after ${READY_MS / 1000} s`);
   if (!problems.length) await page.waitForTimeout(1000);   // a second of live frames: late chunk loads and frame errors show here
+  if (!problems.length && process.argv.includes('--air')) {
+    await browser.close();
+    browser = null;
+    const status = await new Promise((ok, reject) => {
+      const child = spawn(process.execPath, ['v2/tests/pages/airPack.page.mjs', '--base', BASE, '--built'], { cwd: ROOT, stdio: 'inherit' });
+      child.once('error', reject);
+      child.once('exit', ok);
+    });
+    if (status !== 0) problems.push('flight launch benchmark failed');
+  }
 } catch (e) {
   problems.push(`run error: ${String(e.message ?? e).split('\n')[0]}`);
 } finally {

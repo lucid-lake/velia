@@ -11,6 +11,12 @@ Air mode (the glider) is allowed its own load, behind a loading screen, in excha
   tries again after 0.5, 1.5 and 4 s when the line drops (a chunk error); any other error is final. `tools/air-pack.mjs` reads a build's
   chunk graph and sums the pack's files: the target 12 MB, the ceiling 25 MB (the gate's `air-pack` lane fails over it). On the first
   build: 5 files, 0.40 MB raw, 0.12 MB brotli.
+- **Launch timing** runs on the production bundle. Run `npm run build:v2` followed by
+  `LAKESHORE_STRICT=1 node tools/dist-smoke.mjs dist-v2 --air` on a quiet GPU. The first launch uses a fresh
+  browser context with caching enabled. Both launches use the same 50 Mbit/s link and end when the veil lifts.
+  The repeat must show zero transferred bytes for the flight chunk and models. Vite development reloads can
+  revalidate every module, so they only cover behavior and recovery. The release gate and merges selecting
+  `airPack.page` run both checks.
 - **The air drape** (the aerial photo, `terrain.md`) is not in the pack: it streams after the glider is ready and never holds a
   frame. Its whole set is about 80 MB on disk (the ceiling `DRAPE.bytes`), but a flight fetches only the tiles its windows hold:
   the basin's 20 m tier first (24 tiles), then the windows round the eye ring by ring, the rest as the flight goes. On the GPU the
