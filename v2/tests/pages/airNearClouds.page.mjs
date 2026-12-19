@@ -46,7 +46,7 @@ async function capture(label, extra = '', off = false) {
     const cloud = [c.id, c.x, c.z, c.rM];
     const pose = { x: c.x, y: 1300, z: c.z + 4300, heading: 0, speed: 14 };
     s.x = pose.x; s.z = pose.z;
-    const pin = 24;
+    const pin = 36;   // Allow the full launch and Fair transition before all four views settle.
     if (clock.t > pin) throw new Error(`launch passed ${pin} s pin at ${clock.t}`);
     for (let i = 0; clock.t < pin - 1e-6; i++) {
       if (i > 900) throw new Error(`clock stalled at ${clock.t} before ${pin} s pin`);

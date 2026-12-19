@@ -428,7 +428,8 @@ export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruc
     entry(5, C, { sampler: {} }), entry(6, C, store('rgba16float')), entry(7, C, store('r32float'))] });
   const bglDepth = (n) => device.createBindGroupLayout({ label: `cloud-near-depth@${n}x`, entries: [entry(0, C, tex('depth', n > 1)), entry(1, C, { buffer: { type: 'uniform' } }), entry(2, C, store('r32float'))] });
   const bglComp = (n) => device.createBindGroupLayout({ label: `cloud-near-comp@${n}x`, entries: [
-    entry(0, FR, { buffer: { type: 'uniform' } }), entry(1, FR, tex('unfilterable-float')), entry(2, FR, tex('unfilterable-float')), entry(3, FR, tex('unfilterable-float')), entry(4, FR, tex('depth', n > 1)),
+    entry(0, FR, { buffer: { type: 'uniform' } }), entry(1, FR, tex('unfilterable-float')), entry(2, FR, tex('unfilterable-float')),
+    entry(3, FR, tex('unfilterable-float')), entry(4, FR, tex('depth', n > 1)),
     entry(5, FR, { texture: { viewDimension: '3d' } }), entry(6, FR, { sampler: {} })] });
   const layouts = new Map(counts.map((n) => [n, { depth: bglDepth(n), comp: bglComp(n) }]));
   const pl = (...b) => device.createPipelineLayout({ bindGroupLayouts: b });
