@@ -67,6 +67,7 @@ import { BREACH_PLAY, biteBeats, biteDur, BITE2 } from './tessie.js';
 import { createSkills, SKILLS } from './tessieSkills.js';
 import { HITS, hullDist } from './tessieHits.js';
 import { BREACH, ARC_S, ARC_FALL_S } from './tessieBreach.js';
+import { gripAt, gripPoint } from './tessieGrip.js';
 import { fitOf, railAt } from './tessieFit.js';   // the strike fitted to the boat: its freeboard and heel, the jaw, the neck   // the RPG's Breach (phase 5): the run, the climb, the 1.6 s arc
 
 const ROW = (o) => Object.freeze(o);
@@ -319,6 +320,19 @@ export function createTessiePlay({ sim, depthAt = () => 30, K = PLAY, skills = n
     releaseBreach() { const L = st.lunge; if (!L || L.kind !== 'skill' || L.phase !== 'run') return false; L.release = true; return true; },
     // the page's verdict on the last 'contact' (a bite) or 'fall' (a breach): a hit says so (and the follow-through grips); a miss says
     // "Next time…" (one shake) unless nothing was aimed at; the cooldown runs from now (2.5 s after a hit, 0.8 s after a miss)
+    // Called only after the hit test and the hull have accepted the strike.
+    grip(b, e, time) {
+      const B = st.bite;
+      if (!B || B.judged || !B.contacted || B.grip || e.kind === 'rising') return null;
+      const where = e.targetId === b.id ? e.where : null;
+      const point = contactPoint({ ...b, heel: 0 }, e.x, e.z, e.kind, CONTACT, where);
+      B.grip = gripAt(b, point, nose(), time);
+      B.target = boatOf(b);
+      B.aim = gripPoint(B.grip, b);
+      B.where = B.aim[3];
+      sim.biteAim(...B.aim.slice(0, 3));
+      return B.grip;
+    },
     result(hit) {
       const B = st.bite && st.bite.contacted && !st.bite.judged ? st.bite : null;
       const L = !B && st.lunge && (st.lunge.fell || st.lunge.contacted) && !st.lunge.judged ? st.lunge : null;
@@ -330,7 +344,7 @@ export function createTessiePlay({ sim, depthAt = () => 30, K = PLAY, skills = n
       if ((L && L.free && !hit) || (B && !B.target && !hit)) return;   // a breach for its own sake or a snap at nothing: no verdict
       ev('verdict', { hit: !!hit });   // no line (the UI audit's decision B): the knock itself says it
     },
-    step(dt, hands = {}, { target = null, lock = null, track, face = null } = {}) {   // face: { x, z } the boat she just wrecked (the page's, a few seconds): with no way held she turns to it, her head first
+    step(dt, hands = {}, { target = null, lock = null, track, hulls, face = null } = {}) {   // face: { x, z } the boat she just wrecked (the page's, a few seconds): with no way held she turns to it, her head first
       events.length = 0;
       if (!st.on || !(dt > 0)) return st;
       const n = nose(); if (!n) return st;
@@ -465,8 +479,9 @@ export function createTessiePlay({ sim, depthAt = () => 30, K = PLAY, skills = n
         if (B.kind === 'rail' && B.target && !B.released && B.t + dt > t1 && !inReach && (B.held ?? 0) < K.holdMaxS) { const w = B.t + dt - (t1 - 1e-6); B.held = (B.held ?? 0) + w; sim.biteHold(w); B.t = t1 - 1e-6; }
         else { if (B.t >= t1) B.released = true; B.t += dt; }
         if (B.target) {
-          B.target = refresh(B.target, locked, target, dt);
-          const h = head(), a = contactPoint(B.target, h.x, h.z, B.kind, CONTACT, B.where ?? null);
+          const held = B.grip && hulls?.find(b => b.id === B.grip.id);
+          B.target = held ? boatOf(held) : refresh(B.target, locked, target, dt);
+          const h = head(), a = B.grip ? gripPoint(B.grip, B.target) : contactPoint(B.target, h.x, h.z, B.kind, CONTACT, B.where ?? null);
           sim.biteAim(a[0], a[1], a[2]); B.where = a[3]; B.aim = a;
         }
         const bb = biteBeats(B.kind, B.t, B.hit);

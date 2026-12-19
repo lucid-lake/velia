@@ -659,7 +659,7 @@ export function mountHud({ root, doc = globalThis.document, skills = [], onSlot 
     // each frame: t (s), skill states by id, the sonar's input (her, the boats, the corners' and the locked ids, seen(b, d)), hidden
     // ping (the RPG's Sonar, while its marks last): { rangeM, marks: [{ a }] (a: rad clockwise from her heading), at, until (s, her
     // clock), has(id) (the boat is marked) }: the dial rescales to its range and draws the marked boats (pingBlips)
-    paint({ t = 0, states = {}, her = null, boats = [], targetId = null, lockId = null, seen = () => false, hidden = false, ping = null, curious = () => false } = {}) {
+    paint({ t = 0, swapAge = Infinity, states = {}, her = null, boats = [], targetId = null, lockId = null, seen = () => false, hidden = false, ping = null, curious = () => false } = {}) {
       for (const s of row.querySelectorAll('.tp-slot.sk')) {
         // the RPG: a locked slot keeps the empty slot's look (its glyph at 25 %); an unlocked skill with no state yet reads ready;
         // a free trial running or cooling shows its ring as an unlocked one would
@@ -682,7 +682,10 @@ export function mountHud({ root, doc = globalThis.document, skills = [], onSlot 
       g.innerHTML = pinged ? '' : sonarBlips(her, boats, { targetId, lockId, seen }).map((b) => {
         const [x, y] = framePt(mf, 66 + b.u * R, 66 - b.v * R), r = (b.rot / DEG + (mf?.rot ?? 0)).toFixed(0), tg = b.target ? ' data-t=""' : '';
         const G = blipGlyph(b.kind), at = `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${r})`;
-        const shape = `<path class="bl${G.hollow ? ' o' : ''}"${tg} data-shape="${G.shape}" d="${blipPath(G.shape)}" transform="${at} scale(${G.s})"/>`;
+        // Keep the original boat identifiable during the handoff, within normal sonar range.
+        const home = b.kind === 'halcyon' && swapAge < 6 && !b.lock
+          ? ` style="stroke:rgb(var(--lk-amber,240 172 64));stroke-width:2.2"` : '';
+        const shape = `<path${home} class="bl${G.hollow ? ' o' : ''}"${tg} data-shape="${G.shape}" d="${blipPath(G.shape)}" transform="${at} scale(${G.s})"/>`;
         const tick = b.seen ? `<path d="M0 7v3" stroke-width="1.2" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${r})" style="stroke:rgb(var(--lk-cream) / .8)"/>` : '';
         const ring = b.lock ? `<circle class="lk" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${G.shape === 'ring' ? 11 : 7}"/>` : '';
         const q = curious(b.id) ? `<text class="pq" x="${(x + 7).toFixed(1)}" y="${(y - 5).toFixed(1)}">?</text>` : '';   // skills v2's Lure: a curious boat's "?"

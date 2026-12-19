@@ -1,7 +1,7 @@
 // The menu card's Glider page on the real page (v2/ui/chart/panelPlan.js, the tiles' markup v2/ui/chart/panelPlates.js coursesHtml):
-//   first    a first visit to the glider: Hang glider lit, then Sailplane, then Paraglider, each its icon over its name in equal columns; no flight switch; the
-//            courses as tiles (The Narrows, Pine skim, Tea time, Runway 18, then Free flight), The Narrows lit, each its kind and shore;
-//            no Start row (a course is its place); the go button reads Fly The Narrows; nothing scrolls sideways and the go button is on
+//   first    a first visit to the glider: Hang glider, Sailplane lit, then Paraglider, each its icon over its name in equal columns; no flight switch; the
+//            courses as tiles (The Narrows, Pine skim, Tea time, Runway 18, then Free flight), Free flight lit. Choosing The Narrows selects the hang glider,
+//            hides the Start row and the go button reads Fly The Narrows; nothing scrolls sideways and the go button is on
 //            screen at 1280 x 720
 //   place    a tile's pick selects its start (Runway 18: Off Ski Run, saved for the reload into South Lake; The Narrows: Off Fannette);
 //            Free flight shows the Start row under it and the go word Launch
@@ -42,11 +42,13 @@ try {
   await t.pause(1200);
   await glider(t);
   let G = await read(t);
-  check(G.crafts.join() === 'hang:true,sailplane:false,para:false' && G.flight === 0, `first visit: Hang glider lit, then Sailplane, Paraglider; no flight switch (${G.crafts.join()}; ${G.flight})`);
+  check(G.crafts.join() === 'hang:false,sailplane:true,para:false' && G.flight === 0, `first visit: Hang glider, Sailplane lit, Paraglider; no flight switch (${G.crafts.join()}; ${G.flight})`);
   const C = G.craftBoxes, amber = (f) => /^rgb\(24[0-9], 1[89][0-9], 9[0-9]\)$/.test(f);
   check(C.length === 3 && C.every((c) => c.icon && c.icon[1] + c.icon[3] <= c.name[1] + 1 && c.box[3] >= 44 && !c.cut) && C.every((c) => Math.abs(c.box[2] - C[0].box[2]) <= 1 && c.box[1] === C[0].box[1]),
     `the crafts: three equal columns, each its icon over its name, 44 px or more, no name cut (${JSON.stringify(C.map((c) => [c.box, c.icon]))})`);
-  check(amber(C[0].lit) && !amber(C[1].lit) && !amber(C[2].lit), `the chosen craft's cell amber, the others clear (${C.map((c) => c.lit).join(' | ')})`);
+  check(!amber(C[0].lit) && amber(C[1].lit) && !amber(C[2].lit), `the chosen craft's cell amber, the others clear (${C.map((c) => c.lit).join(' | ')})`);
+  check(lit(G) === 'free' && G.place, 'Sailplane starts in Free flight with the start picker');
+  await t.page.click('#lk-load .lk-ledger [data-cs=narrows]'); await t.pause(400); G = await read(t);
   check(G.tiles.map((r) => r[0]).join() === 'narrows,pine-skim,tea-time,runway-18,free' && lit(G) === 'narrows', `the courses up front, Free flight last, The Narrows lit (${JSON.stringify(G.tiles)})`);
   check(G.tiles[0][2] === 'Ring run · Emerald Bay' && G.tiles[3][2] === 'Spot landing · South Lake' && G.tiles[4][2] === 'Fly anywhere', `each tile its kind and shore (${G.tiles.map((r) => r[2]).join(' | ')})`);
   check(!G.place && /^Fly The Narrows$/i.test(G.go), `no Start row for a course; the go button reads ${G.go}`);
@@ -72,6 +74,7 @@ try {
   check(lit(G) === 'pine-skim' && G.focus === 'pine-skim', `↓ picks Pine skim and keeps the focus on it (${lit(G)}, ${G.focus})`);
   // a craft a course does not allow
   await t.page.click('#lk-load .lk-craft[data-craft=sailplane]'); await t.pause(300); G = await read(t);
+  check(lit(G) === 'free' && /^Launch$/i.test(G.go), 'choosing Sailplane exits an incompatible course');
   const nar = G.tiles.find((r) => r[0] === 'narrows'), pine = G.tiles.find((r) => r[0] === 'pine-skim');
   check(nar[3] && nar[2] === 'Hang glider, Paraglider' && pine[3] && pine[2] === 'Hang glider', `the Sailplane: The Narrows and Pine skim name the crafts that fly them (${JSON.stringify(nar)} ${JSON.stringify(pine)})`);
   // the last pick wins over the first visit's

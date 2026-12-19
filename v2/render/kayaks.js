@@ -18,6 +18,7 @@ import { SEEN } from './underwater.js';   // the mirrors' sway and wind (render/
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { boatLightWgsl, navLightWgsl, SHADOW_U_FLOATS } from './boat.js';
 import { outfitKayak } from './kayak/outfit.js';
+import { crewMaterial } from './boat/crewMaterial.js';
 import { parseKayakAsset, CLASSES } from './kayak/asset.js';
 import { createClips, poseRows } from '../sim/kayak-clip.js';
 import { mulRows, invRigid, blendRows } from '../sim/kayak-rigid.js';
@@ -434,6 +435,7 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
     case ${CLASSES.mid_paddle}u: { alb = vec3f(0.0168, 0.0319, 0.0685); rough = 0.5; }
     default: {}
   }
+${crewMaterial(CLASSES)}
   var lit = shadeM(v.world, nS, alb, rough, metal, sheen, fabric, skinK);
   // the last 2 cm under the waterline: into the water column's own colour (render/boat.js underwater)
   let d = max(-v.yl, 0.0); let T = exp(-WK * 2.4 * d) * 0.25;

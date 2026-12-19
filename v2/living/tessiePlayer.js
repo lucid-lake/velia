@@ -1,6 +1,4 @@
-// Play as Tessie on the page (owner, 2026-11-20, every default approved). Her chunk only
-// (living/tessiePlay.js, her activity row's chunk: engine/activities.js), made by the activity switch on her first pick where
-// feature('playTessie') is on: a phone never loads a line of it.
+// Tessie loads on first selection when playTessie is available. Phones skip this chunk.
 //   the swap      one state (as 'boat' | 'tessie', entered from the menu's activity pick, T (the activity switch: any time in play; the
 //                 glide down to her where she shows herself, else she is placed off the boat), or "Be Tessie" on her chart mark); the skipper sails the Halcyon away from her
 //   her hands     W S A D / arrows, Space or a left click on the water (the bite), T (back), C (first ↔ third person); the boat's keys do nothing
@@ -56,6 +54,7 @@
 // 13+: the Halcyon's skipper is never lured (he flees at the first ring). The boats at anchor are targets (anchored(): knocked down
 // at anchor, 'anchored' → the bounty's 'still'), a Regatta rival is one whenever a race's source lists it (rivals(): entries with knock(side); none yet),
 // the paddle-wheeler's splash scores; a set completed says its legend line once on the skipper's line
+import { biteImpact } from './biteImpact.js';
 import { createTessiePlay, LINES as PLAY_LINES, PLAY } from '../sim/tessiePlay.js';
 import { hitRule, createTessieHits, hullDist } from '../sim/tessieHits.js';
 import { PADDLE } from '../sim/paddleWheeler.js';
@@ -1175,7 +1174,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
       slowK = breachSlowK(C.state.lunge, { off: slowOff });
       const hh = cardUp() ? {} : hands();
       if (focus.on) { focus.input({ keys: [...held], stick: Math.hypot(touchIn.x, touchIn.y) > 0.25, press: !!((hh.bite && !has('Space')) || hh.dash || touchIn.up || touchIn.down), pinned: !!pinned }, clock); if (focus.on) focus.track(wreckPos(focus.id, list), clock); }
-      C.step(dt * slowK, hh, { target: tg, lock: lk, track: breachFx ? breachTrack(list) : undefined, face: focus.face });
+      C.step(dt * slowK, hh, { target: tg, lock: lk, hulls: list, track: breachFx ? breachTrack(list) : undefined, face: focus.face });
       plugin.playK = slowK = breachSlowK(C.state.lunge, { off: slowOff });
       if (bounty) watchStrike(nose0, hidden0);
       for (const e of C.events) {
@@ -1186,7 +1185,7 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
           log.lastContact = { x: +e.x.toFixed(1), z: +e.z.toFixed(1), kind: e.kind, locked: !!e.locked, hit: r.hit?.id ?? null, d: r.d ?? null, at: +clock.toFixed(1) };
           const km = (e.kind === 'dash' ? C.skills.state('dash')?.bite : null) ?? e.knock ?? 1;   // the RPG: the Dash's rank 4 bites × 1.25 (no rank set: the bite's own)
           const ok = r.hit ? knock(r, km, e) : false; if (ok) log.hits++;
-          if (ok) soundKnocks.push({ hit: true, boat: r.hit.kind, x: e.x, z: e.z, where: e.where, mult: km });   // the knock's sound (v2/audio/tessieMix.js): the hull's material, the creak, the sails
+          if (ok) soundKnocks.push(biteImpact(C, r.hit, e, clock, km, wave, log.lastContact));
           C.result(ok);
         } else if (e.type === 'launch') {   // phase 5: the Breach launches: the eye eases back and up (the knockdown's)
           pullUntil = clock + 5; if (breachFx) breachFx.launch = e.why; if (log.leap) log.leap.launch = { why: e.why, at: +clock.toFixed(1) };
@@ -1427,7 +1426,8 @@ export function createTessiePlayer({ plugin, B, depthAt = () => 30, busy = () =>
     if (R) { hudStates.sonar = R.state('sonar'); hudStates.lure = R.state('lure'); hudStates.pounce = R.state('pounce'); hudStates.nimble = nimbleState; nimbleState.on = !!st.tight && nimbleRank > 0; }
     // the ping's rim (10 Hz: the dial's own rate): a tick at each marked boat's bearing
     if (ping && n0 && (rimT < 0 || clock - rimT >= 0.1)) { rimT = clock; rimMarks(n0, list, (id) => marks.has(id), rimOut); pingArg.rangeM = ping.rangeM; pingArg.at = ping.at; pingArg.until = ping.until; }
-    hud?.paint({ t: clock, states: hudStates, her: n0, boats: list, targetId: tg?.id ?? null, lockId: lastLock?.id ?? null, seen: (b, d) => !!th && b.kind !== 'kayak' && d <= th.seeM, hidden: st.hidden, ping: ping ? pingArg : null, curious: lureLooking });
+    hud?.paint({ t: clock, swapAge: W.entry === 'swap' ? clock - entryT : Infinity, states: hudStates, her: n0, boats: list,
+      targetId: tg?.id ?? null, lockId: lastLock?.id ?? null, seen: (b, d) => !!th && b.kind !== 'kayak' && d <= th.seeM, hidden: st.hidden, ping: ping ? pingArg : null, curious: lureLooking });
     paintWorld(list);
     outT = tg && !tg.locked ? outT + dt : 0;
     if (outT > PLAYER.dashLineS && holdTip <= 0) tip('tip.tessie.dash', touch() ? PLAY_LINES.dashTouch : PLAY_LINES.dash);

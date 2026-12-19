@@ -26,13 +26,15 @@ export function senseCrew(world, out = { gust: null, boat: null, dock: null, jib
   if (!s) return out;
   const wf = world.windField, tws = s.trueWind?.speed ?? 0, t = B.t ?? 0;
   if (wf?.sample && tws > 1) {
-    const from = s.heading + (s.trueWind?.angle ?? 0), ux = Math.sin(from), uz = -Math.cos(from), px = -uz, pz = ux, v = Math.max(tws + (s.u ?? 0), 1);
+    const from = s.heading + (s.trueWind?.angle ?? 0), ux = Math.sin(from), uz = -Math.cos(from), px = -uz, pz = ux;
+    // Estimate closing speed along the wind. Running downwind delays arrival.
+    const v = tws + (s.u ?? 0) * Math.cos(s.trueWind?.angle ?? 0);
     let best = 1, bx = 0, bz = 0, bd = 0;
     for (const d of K.d) for (const o of K.off) {
       const x = s.x + ux * d + px * o, z = s.z + uz * d + pz * o, w = wf.sample(x, z, t), r = Math.hypot(w.vx ?? 0, w.vz ?? 0) / tws;
       if (r > best) { best = r; bx = x; bz = z; bd = d; }
     }
-    if (best > 1.02) out.gust = { x: bx, z: bz, ratio: best, inS: bd / v };
+    if (best > 1.02 && v > 0) out.gust = { x: bx, z: bz, ratio: best, inS: bd / v };
   }
   const list = world.boats?.() ?? [];
   if (list.length) {

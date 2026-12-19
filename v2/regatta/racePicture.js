@@ -4,6 +4,7 @@
 import { BOAT_LENGTH_M } from '../../src/sim/race/course.js';
 import { edgeMarker } from '../../src/sim/race/newbie.js';
 import { KN } from '../../src/sim/boat.js';
+import { trafficCue } from './fleet.js';
 import { laneGhost } from './helper.js';
 import { ZONE_M, laylines, nextTack, legSpeed, lineReadout, tackAngle } from './geometry.js';
 import { buildRaceLines, laylinesShown } from './lines.js';
@@ -85,6 +86,7 @@ export function installPicture(R) {
       pic.clock = r.clock; pic.ocs = !!v.ocs || v.status === 'ocs'; pic.leg = Math.min(v.leg, R.course.legs.length - 1);
       pic.start = r.clock < 0 || v.status === 'behind' || pic.ocs
         ? lineReadout(L, s, r.clock - (R.S.slots?.me ?? 0)) : null;
+      pic.traffic = R.trial || v.status === 'finished' ? null : trafficCue(s, lodPts, windFrom, r.clock < 0);
       pic.path = r.clock < 0 ? [s.x, s.z] : null;
       pic.boat[0] = s.x; pic.boat[1] = s.z; pic.march = R.realT; pic.thenLit = R.realT < R.thenUntil; pic.legLit = R.realT < R.legLitUntil; pic.compactScreen = !!R.ui?.compactScreen;
       pic.committeeYaw = windFrom;   // the committee boats' heading (put above): the line's end off her side (lines.js committeeEnd)
@@ -173,7 +175,7 @@ export function installPicture(R) {
     R.ui.line(cap ? { kind: 'coach', id: 'preview', text: cap.text, sub: cap.sub } : leanLine(raceLine(R.coach.line)));
     if (R.ui.pickerOpen && r.clock >= 0) R.ui.picker(false);   // the first race's picker goes at the gun
     // the watch: line 1 the leg (marks.js legLine); line 2's tack cue only while its line is on the water (lines.js laylinesShown)
-    if (full) R.ui.watch({ clock: r.clock, status: v.status, ocs: !!v.ocs || v.status === 'ocs', line: pic.start,
+    if (full) R.ui.watch({ clock: r.clock, status: v.status, ocs: !!v.ocs || v.status === 'ocs', line: pic.start, traffic: pic.traffic,
       slotIn: slotMe > 0 && v.status !== 'racing' && v.status !== 'finished' ? slotMe - r.clock : null, wind: { from: compass(windFrom / DEG), kn: Math.round(tws / KN) },
       legMs: v.status === 'racing' && !sit.inZone ? legSpeed(s, R.course.legs[v.leg]) : null,
       holding: R.S.helper && ['luff', 'hold'].includes(R.S.helperBrain?.state?.phase),

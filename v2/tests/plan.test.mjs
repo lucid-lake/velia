@@ -155,7 +155,7 @@ test('the course: Set course, WP 1 · 3 in the passage block, the leg advancing 
   plan.pick({ op: 'set' });
   assert.equal(plan.course.active, true); assert.equal(plan.course.leg, 0);
   assert.equal(passage.target.name, 'WP 1 · 3'); assert.deepEqual(passage.from, START);
-  assert.match(said.at(-1), /^Course set\. Waypoint 1 bears \d{3}°, \d\.\d nm\./);
+  assert.equal(said.at(-1), 'Course set. Follow the north bend.');
   assert.equal(cp.routes.at(-1).o.active, 0);
   // not yet there: nothing moves
   st.x = 300 - 60; st.z = -300; plan.update(1 / 60); assert.equal(plan.course.leg, 0);
@@ -163,7 +163,8 @@ test('the course: Set course, WP 1 · 3 in the passage block, the leg advancing 
   const w = plan.course.route;
   st.x = w[0].x + 25; st.z = w[0].z; plan.update(1 / 60);
   assert.equal(plan.course.leg, 1); assert.equal(passage.target.name, 'WP 2 · 3'); assert.deepEqual(passage.from, [w[0].x, w[0].z]);
-  assert.match(said.at(-1), /^Waypoint 1 astern\. Next bears \d{3}°/);
+  assert.equal(said.at(-1), 'Waypoint 1 astern. Follow the north bend.');
+  assert.equal(plan.planner.plan.legs[0].bend.dir, 'north');
   st.x = w[1].x; st.z = w[1].z + 30; plan.update(1 / 60);
   assert.equal(passage.target.name, 'WP 3 · 3');
   st.x = w[2].x - 10; st.z = w[2].z; plan.update(1 / 60);
@@ -239,4 +240,29 @@ test('a route point added in Sail tells the page (onAdd: NAV takes her there); a
   plan.pick({ op: 'set' });
   plan.pick({ op: 'add', index: 2, x: 30000, z: -12000, name: null });
   assert.equal(adds.length, 2, 'a move, Set course and a tap past the chart (Sail\'s mark answers for it) are not told here');
+});
+
+test('the same open leg loses its tack cue on a forecast change and in a calm', async () => {
+  const services = createServices(), st = boatAt(300, -300);
+  services.provide('player', { phys: { state: st } });
+  let weather = 'fair';
+  const plan = mountPlan({ services, cp: fakeCp(), chartP: v2Chart(), forecast: () => weather });
+  await plan.ready;
+  st.trueWind.angle = 30 * DEG;
+  plan.update(1);
+  plan.pick({ ...TAPS[1], index: 0 });
+  const leg = () => plan.planner.plan.legs[0];
+  assert.equal(leg().cue, 'Tack upwind');
+  weather = 'storm';
+  plan.update(0.1);
+  assert.equal(leg().minutes, null);
+  assert.equal(leg().cue, '');
+  st.trueWind.angle = 120 * DEG;
+  plan.update(0.1);
+  assert.ok(leg().minutes > 0);
+  assert.equal(leg().cue, '');
+  st.trueWind.speed = 0;
+  plan.update(0.1);
+  assert.equal(leg().minutes, null);
+  plan.dispose();
 });

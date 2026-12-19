@@ -5,7 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseKayakAsset } from '../render/kayak/asset.js';
+import { IREC, KIT } from '../render/kayaks.js';
+import { parseKayakAsset, CLASSES } from '../render/kayak/asset.js';
 import { createClips } from '../sim/kayak-clip.js';
 import { createBoatCrewRender } from '../render/boatCrew.js';
 import { navLightsInto, SHADOW_U_FLOATS } from '../render/boat.js';
@@ -19,11 +20,11 @@ const H = DEFAULT_DIMS.HULL, MAST = [0, H.mastStepY + DEFAULT_DIMS.RIG.mastTop +
 const I4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 function rig() {
-  const groups = [];
+  const groups = [], records = [];
   const device = {
     createBuffer: (d) => ({ ...d }),
     createBindGroup: (d) => { groups.push(d); return d; },
-    queue: { writeBuffer() {} },
+    queue: { writeBuffer(buffer, offset, data) { if (buffer.label === 'crew-instances') records.push(data.slice()); } },
   };
   const afloat = { label: 'afloat' };
   const share = { skinBGL: { label: 'skin' }, afloat, parts: {}, writeInst() {}, colours: () => ({}) };
@@ -32,7 +33,7 @@ function rig() {
   const R = createBoatCrewRender({ device, reg: {}, sky: {}, shadow, kayakRender });
   const frame = (lights) => ({ M: I4, heel: 0, pitch: 0, boom: 0.3, rudder: 0, heave: 0, u: 2, yawRate: 0, sheet: 0.6, jibSheet: 0.3, jibFill: 1, furl: 0, awa: 0.8, aws: 6, lights });
   const lightsOf = (g) => g.entries.find((e) => e.binding === 5)?.resource.buffer;
-  return { R, groups, afloat, frame, lightsOf, opt: { dt: 1 / 60, eye: [0, 3, 20], focal: 1000 } };
+  return { R, groups, afloat, frame, lightsOf, records, opt: { dt: 1 / 60, eye: [0, 3, 20], focal: 1000 } };
 }
 
 test('the crew bind their hull\'s Shadow record: the same lenses and deck light as the hull', () => {
@@ -62,4 +63,22 @@ test('the hull\'s record carries the deck light\'s share for a figure aboard; it
   assert.deepEqual([u[23], u[27], u[31]], [0, 0, 0], 'the sun 20 degrees up: no lens lit, so the crew\'s day light is unchanged');
   navLightsInto(u, I4, -10, false, H, MAST);
   assert.deepEqual([u[23], u[27], u[31]], [1, 1, 0], 'at night under sail: the bow and stern lenses, on the crew as on the hull');
+});
+
+test('each sailing kit carries its own eye centre above the paddle alpha range', () => {
+  const { R, records, frame, opt } = rig();
+  R.update(frame(null), opt);
+  const [data] = records;
+  for (const [i, name] of ['male', 'female'].entries()) {
+    const part = asset.json.parts.find(p => p.name === name);
+    const eyes = [];
+    for (let j = 0; j < part.vertexCount; j++) {
+      const v = asset.vertices.vertex(part.firstVertex + j);
+      if (v.cls === CLASSES.paddler_eyes) eyes.push(v.p[1]);
+    }
+    const base = i * IREC * 4;
+    assert.equal(data[base + 19], KIT.sailing);
+    assert.ok(data[base + 51] > 1.5);
+    assert.ok(Math.abs(data[base + 51] - (Math.min(...eyes) + Math.max(...eyes)) / 2) < 0.001);
+  }
 });

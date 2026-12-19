@@ -34,7 +34,7 @@ import { loadAirPack, groupBuilt, PACK } from '../airPack.js';
 import { createAirLoading } from '../../ui/airLoading.js';
 import { lakeVessels, createWakeTracks } from '../farWakes.js';
 import { AIR_WATER } from '../../render/waterAir.js';
-import { COURSES, medalOf } from '../../sim/flightCourses.js';
+import { COURSES, craftForCourse, medalOf } from '../../sim/flightCourses.js';
 import { COURSE_KINDS } from '../../ui/chart/panelPlates.js';
 import { bestKey } from '../../ui/gliderGame.js';
 
@@ -60,7 +60,7 @@ function makeRender(c, side) {
 function courseList(c) {
   const st = pageSettings(), pick = st.get('glider'), bests = st.get('gliderBests') ?? {};
   return COURSES.map((k) => {
-    const craft = k.crafts.includes(pick) ? pick : k.crafts[0];
+    const craft = craftForCourse(k, pick);
     return { name: k.name, kind: COURSE_KINDS[k.type], medal: medalOf(k, craft, bests[bestKey(k.id, craft)] ?? null), on: st.get('gliderCourse') === k.id };
   });
 }

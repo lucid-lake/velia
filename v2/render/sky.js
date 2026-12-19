@@ -853,6 +853,15 @@ fn landSpec(n: vec3f, V: vec3f, s: vec3f, eSun: vec3f, rough: f32) -> vec3f {
   let ab = landDfg(rough, nv);
   return eSun * Fs * (Vis * D) + skyIrrN(Rd) / PI * (0.04 * ab.x + ab.y);
 }
+// Approximate the return from sunlit granite and dry ground in the lee
+// of the ridge. Use horizontal solar irradiance, so twilight loses this
+// bounce with the sun. Keep the cool skylight as a separate source.
+fn leeFill(sunY: f32, visibility: f32) -> f32 {
+  return (1.0 - visibility) * (1.0 - F.storm.x) * smoothstep(0.01, 0.16, sunY) * (1.0 - smoothstep(0.33, 0.60, sunY));
+}
+fn groundReturn(fill: f32) -> vec3f {
+  return LIGHT.sun.rgb * vec3f(0.24, 0.18, 0.11) * fill;
+}
 fn landSky(n: vec3f, k: f32, desat: f32) -> vec3f {
   let lvl = LIGHT.sky.rgb * (0.5 + 0.5 * n.y);
   let e = (skyIrrN(n) + lvl) * k;

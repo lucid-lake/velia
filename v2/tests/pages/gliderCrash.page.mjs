@@ -9,7 +9,7 @@
 // Each case runs on the test clock (v2/tests/pages/lib/harness.mjs): the times above are test time, gated always; the wall time of each
 // is reported with budget() (gated only --strict).
 // Run by `npm run test:pages:v2 -- gliderCrash` (LAKESHORE_BASE set), or node v2/tests/pages/gliderCrash.page.mjs --base http://127.0.0.1:<port>
-import { harness } from './lib/harness.mjs';
+import { harness, SEEN } from './lib/harness.mjs';
 
 const h = await harness();
 const { check } = h;
@@ -24,7 +24,7 @@ const G = (t) => t.eval(() => window.__velia.played.get('glider').stats(), null,
 const helpShown = (t) => t.eval(() => !!document.getElementById('lk-help')?.checkVisibility(), null, 'the keys panel');
 // the home card, Glider on its ledger, Go: aloft at Zephyr Cove with the forest's trees read
 async function open({ reduced = false } = {}) {
-  const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, init: [[PAD]],
+  const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, settings: { ...SEEN, glider: 'hang' }, init: [[PAD]],
     context: { reducedMotion: reduced ? 'reduce' : 'no-preference' }, ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
   await t.pause(1200);
   await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);

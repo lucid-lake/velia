@@ -3,7 +3,9 @@
 // keeps a pinch from flickering, the pill's totals; and the Chart dial's next-leg row (v2/ui/dialsV2.js poiRow).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ROUTE_UI, routeLegs, legText, layoutLegLabels, clusterStops, clusterZoom, routeTotals, totalsText } from '../ui/chart/routeLabels.js';
+import { pickLeg, refreshLegCard, ROUTE_UI, routeLegs, legText, layoutLegLabels, clusterStops, clusterZoom, routeTotals, totalsText } from '../ui/chart/routeLabels.js';
+import { routeCue } from '../ui/chart/routeCue.js';
+import { legPlan, PLAN } from '../../src/ui/chartplotterData.js';
 import { poiRow } from '../ui/dialsV2.js';
 
 const W = 1280, H = 720;
@@ -166,4 +168,32 @@ test('the Chart dial while a route is sailed: the next leg only, its distance an
   const r = poiRow({ kind: 'mark', name: '', leg: 3, dM: 1389, brgDeg: 45.2 }, false);
   assert.equal(r.label, 'Leg 3'); assert.equal(r.dText, '0.75'); assert.equal(r.bText, ' 045°T');
   assert.equal(poiRow({ kind: 'mark', name: '', dM: 1389, brgDeg: 45 }, false).bText, '', 'a plain mark: no bearing without PRO');
+});
+
+test('same endpoints, clear water versus a shoal: one cue, distance along the safe line, active leg offset', () => {
+  const target = RT.pts[0], wind = { twsKn: 12, windFrom: Math.PI / 2 };
+  const clear = legPlan(BOAT, target, wind);
+  const bend = legPlan(BOAT, target, { ...wind, path: (a, b) => [a, [500, -500], b], depthAt: () => 2 });
+  assert.equal(routeCue(clear, PLAN.shoalM), 'Tack upwind');
+  const cue = routeCue(bend, PLAN.shoalM);
+  assert.equal(cue, 'Pass north of shallows');
+  const rt = { active: true, leg: 1, pts: [BOAT, target], paths: [null, bend.path], legs: [{ ...bend, cue }] };
+  const [leg] = routeLegs(rt, BOAT);
+  assert.equal(legText(leg).card, `0.54 nm direct · 0.76 nm via bend · Pass north of shallows · ~${Math.round(bend.minutes)} min`);
+  assert.equal(legText(leg).short, cue);
+  assert.equal(totalsText(routeTotals(rt, BOAT)), '0.76 nm');
+  assert.equal(routeCue({ ...bend, bend: { depth: -1, dir: 'east' } }, PLAN.shoalM), 'Pass east of land');
+  assert.equal(routeCue({ ...clear, gate: true }, PLAN.shoalM), '5 mph gate');
+});
+
+test('a bend can be picked on the route but not on the unsafe shortcut, and stale leg details clear', () => {
+  const legs = routeLegs({ ...RT, paths: [[[0, 0], [400, 180], [1000, 0]]] }, BOAT);
+  const v = { toPx: view(1) };
+  assert.equal(pickLeg(legs, null, v, W / 2 + 400, H / 2 + 180, 12), legs[0]);
+  assert.equal(pickLeg(legs, null, v, W / 2 + 400, H / 2, 12), undefined);
+  const row = { index: 0, legPrefix: '' }, card = {};
+  refreshLegCard(row, card, legs);
+  assert.equal(card.textContent, legText(legs[0]).card);
+  refreshLegCard(row, card, []);
+  assert.equal(card.textContent, '');
 });

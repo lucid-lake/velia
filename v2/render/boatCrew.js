@@ -12,6 +12,7 @@
 //   R.draw(pass, c)                               in the scene pass, opaque, before the water
 import { SLOTS, IREC, KIT } from './kayaks.js';
 import { createFigureRig } from './figureRig.js';
+import { CREW_EYE_Y } from './boat/crewMaterial.js';
 import { createBoatCrew, crewShown, CREW_NEAR } from './boat/crew.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
 import { linear } from '../sim/kayaks.js';
@@ -96,6 +97,7 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
       share.writeInst(i, rows, i * SLOTS, -1, share.colours({ colour: 'yellow', look: lk }), null, ins, insU);
       const o = i * IREC * 4, cut = CREW_LOOKS[WHO[i]].cut;
       ins[o + 19] = KIT.sailing;   // the sailing kit (kayaks.js KIT): the sun shirt's sleeves, the shorts or trousers over the figure's bare limbs
+      ins[o + 51] = CREW_EYE_Y[lk.sex];
       ins[o + 23] = cut.shirtHem; ins[o + 27] = cut.cuff; ins[o + 31] = cut.hem; ins[o + 35] = cut.knee; ins[o + 39] = cut.elbow;   // INS[5..9].w: the kit's cut
       const tl = CREW_LOOKS[WHO[i]].kit.tights;   // a base layer under the shorts: its colour in the spare INS[12] (no paddle on board), its hem in INS[10].w
       ins[o + 43] = tl ? cut.tights : 0; if (tl) { const c = linear(tl); ins[o + 48] = c[0]; ins[o + 49] = c[1]; ins[o + 50] = c[2]; }

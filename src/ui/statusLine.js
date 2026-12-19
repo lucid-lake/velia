@@ -61,8 +61,13 @@ export class StatusWatch {
     const down = (n.furlWant ?? 0) >= 0.5;
     let reply = false;
     if ((n.reef ?? 0) !== (p.reef ?? 0) && down) { lines.push(reefDownLine(p.reef ?? 0, n.reef ?? 0)); reply = true; if (this.busy === 'reef') this.busy = null; }
-    else if ((n.reef ?? 0) !== (p.reef ?? 0)) { lines.push((n.reef ?? 0) > (p.reef ?? 0) ? 'Reefing…' : 'Shaking out the reef…'); this.busy = 'reef'; this.busyAt = t; this.reefIn = (n.reef ?? 0) > (p.reef ?? 0); }
-    else if (this.busy === 'reef' && !reefMoving) { lines.push(n.reef ? (n.reef === 1 ? 'One reef in' : 'Two reefs in') : 'Reefs shaken out'); this.busy = null; }
+    else if ((n.reef ?? 0) !== (p.reef ?? 0)) { lines.push((n.reef ?? 0) > (p.reef ?? 0) ? 'Reefing…' : 'Shaking out the reef…'); this.busy = 'reef'; this.startHeel = Math.abs(p.heel); this.busyAt = t; this.reefIn = (n.reef ?? 0) > (p.reef ?? 0); }
+    else if (this.busy === 'reef' && !reefMoving) {
+      const label = n.reef ? (n.reef === 1 ? 'One reef in' : 'Two reefs in') : 'Reefs shaken out';
+      const before = Math.round(this.startHeel * 180 / Math.PI), now = Math.round(Math.abs(n.heel) * 180 / Math.PI);
+      lines.push(Number.isFinite(before + now) && before >= 15 ? label + ' · heel ' + before + '° → ' + now + '°' : label);
+      this.busy = null;
+    }
     if (n.view !== p.view && n.view) lines.push(n.viewWord ?? (n.view === 'helm' ? 'Helm view' : 'Boat view'));
     if (lines.length) { this.lastAt = t; this.kind = reply && REEF_DOWN_LINES.includes(lines[lines.length - 1]) ? 'reply' : 'status'; return lines[lines.length - 1]; }
     this.kind = 'status';

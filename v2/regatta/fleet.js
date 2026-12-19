@@ -15,6 +15,7 @@
 //     on a beat, the rival tacks onto the player's tack a moment after she tacks (quicker with skill) and holds it, so she sits between
 //     the player and the mark; never inside COVER.markM of the mark, never past her layline (there she sails for the mark).
 //   coverCall({ me, opp, mark, twd, alpha, aheadM, skill, t, st }) → null | { side, why: 'tack' | 'hold' }   r.cover = true turns it on
+import { KN } from '../../src/sim/boat.js';
 import { Rival } from '../../src/sim/race/rival.js';
 import { polarTargets } from '../../src/sim/ai/skipper.js';
 import { atFault } from '../../src/sim/race/rules.js';
@@ -58,7 +59,7 @@ export function cpa(a, b, ahead = ROW.aheadS) {
 // the boat `me` must keep clear of, if any, and the heading that does it (pure). others: [{ x, z, heading, u, id? }]
 // prestart: before the gun only port and starboard counts (rules.js judges no meeting before the gun; two boats on one tack in the box
 // are on parallel lanes)
-export function giveWay(me, others, windFrom, R = ROW, prestart = false) {
+export function giveWay(me, others, windFrom, R = ROW, prestart = false, eligible = null) {
   let best = null;
   for (const o of others) {
     if (o === me || Math.abs(o.x - me.x) > R.rangeM || Math.abs(o.z - me.z) > R.rangeM) continue;
@@ -73,6 +74,7 @@ export function giveWay(me, others, windFrom, R = ROW, prestart = false) {
     const standOn = !mine;
     if (standOn && !(c.t < R.standOnS && c.d < R.standOnM)) continue;   // the stand-on boat holds her course until the last moment
     if (best && c.t >= best.tCpa) continue;
+    if (eligible && !eligible(me, o)) continue;
     best = { other: o, rule: f.rule, tCpa: c.t, dCpa: c.d, standOn, heading: 0 };
   }
   if (!best) return null;
@@ -269,4 +271,23 @@ export class FleetRival extends Rival {
   }
   // before the skipper's tick: the right of way over the boats round it (windFrom: the wind here, rad)
   lookOut(s, prestart = false, windFrom = this.windFrom) { this.keepClear = giveWay(s, this.traffic, windFrom, ROW, prestart); return this.keepClear; }
+}
+
+// One watch cue for the same meeting that steers the fleet. Use instantaneous
+// radial speed, not distance / time to closest approach on a crossing course.
+function closure(me, b) {
+  const dx = b.x - me.x, dz = b.z - me.z;
+  const toward = s => (dx * Math.sin(s.heading) - dz * Math.cos(s.heading)) * (s.u ?? 0);
+  return (toward(me) - toward(b)) / Math.max(0.01, Math.hypot(dx, dz));
+}
+
+const closingIn = (me, b) => closure(me, b) >= 0.1;
+
+export function trafficCue(me, others, windFrom, prestart) {
+  const risk = giveWay(me, others, windFrom, ROW, prestart, closingIn);
+  if (!risk || risk.tCpa > 8) return null;
+  const b = risk.other, dx = b.x - me.x, dz = b.z - me.z, closing = closure(me, b);
+  const bearing = dx * Math.cos(me.heading) + dz * Math.sin(me.heading);
+  const where = Math.abs(bearing) < 1 ? 'In line' : bearing > 0 ? 'Right' : 'Left';
+  return where + ' · ' + (risk.standOn ? 'Close' : 'Give way') + ' · ' + (closing / KN).toFixed(1) + ' kn closing';
 }

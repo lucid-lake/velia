@@ -2,7 +2,7 @@
 //   desktop   Sail, Tessie, Glider in one row of three equal columns (cartouche over name, 44 px or more), no name cut; the chosen
 //             one's strip under the whole row: Sail's sub-modes, Tessie's caption (quieter ink, clear of the next rule), the glider's
 //             crafts (Hang glider, Sailplane, Paraglider) with its course list under them and above the start; a pick lights one
-//             column and reads its go word (Set sail, Dive in, Fly The Narrows: a first visit's course); the options read as the chosen
+//             column and reads its go word (Set sail, Dive in, Launch); the options read as the chosen
 //             activity's (one segmented row, a caret under its column) and the starts are those the activity and mode can use; the arrows, Home and End walk the columns and Enter or Space picks; the paint loop keeps aria-checked
 //             true to the pick; nothing on the card sits above its title with any column picked
 //   6 rows    three rows appended to the activity table (page.route on engine/activities.js: no card code): the legend folds into two
@@ -93,7 +93,7 @@ try {
     await page.click('#lk-load .lk-pick[data-mode=sail]'); await page.waitForTimeout(400);
     L = await read(page);
     check(!L.above.length, `Sail: nothing above the title (${L.above.join(', ')})`);
-    for (const [id, word, said, quiet] of [['tessie', 'Dive in', /^Swims in water 10\sm deep or more\.$/, true], ['glider', 'Fly The Narrows', /^Hang glider\s*Sailplane\s*Paraglider$/, false]]) {
+    for (const [id, word, said, quiet] of [['tessie', 'Dive in', /^Swims in water 10\sm deep or more\.$/, true], ['glider', 'Launch', /^Hang glider\s*Sailplane\s*Paraglider$/, false]]) {
       await page.click(`#lk-load .lk-ledger [data-vb=${id}]`); await page.waitForTimeout(400);
       L = await read(page);
       const r = L.rows.find((x) => x.id === id);
@@ -108,8 +108,8 @@ try {
       else check(O2.on && O2.notch === '83.33%', `glider: its crafts' row, the caret under Glider (${O2.notch})`);
       if (id === 'glider') {
         const C = await courses(page);
-        check(!!L.course && L.course.y >= L.cap.b - 1 && L.course.b <= L.go.y && L.place.h === 0 && C?.ids.join() === 'narrows,pine-skim,tea-time,runway-18,free' && !C.cut.length,
-          `glider: its course list under the crafts, the start row gone (a course is its place), Free flight last, no word cut (course ${JSON.stringify(L.course)}, ${JSON.stringify(C)})`);
+        check(!!L.course && L.course.y >= L.cap.b - 1 && L.course.b <= L.go.y && L.place.h > 0 && C?.ids.join() === 'narrows,pine-skim,tea-time,runway-18,free' && !C.cut.length,
+          `glider: its course list under the crafts, the start row visible in free flight, Free flight last, no word cut (course ${JSON.stringify(L.course)}, ${JSON.stringify(C)})`);
       } else check(!L.course && L.strip.h === strip0, `${id}: no course list; its strip as tall as Sail's (${L.strip.h}, ${strip0})`);
       check(L.go.word.toLowerCase() === word.toLowerCase() && (id === 'glider' ? L.go.y > L.course.b : L.go.b <= 720), `${id}: the go button reads ${word}, on screen (${L.go.word}, y ${L.go.y}; Sail's ${go0})`);
     }
@@ -119,7 +119,7 @@ try {
     check(L.focus === 'tessie' && L.rows.find((r) => r.id === 'halcyon').on, `→ moves to Tessie without picking (${L.focus})`);
     await page.keyboard.press('End'); L = await read(page); const atEnd = L.focus;
     await page.keyboard.press('Enter'); await page.waitForTimeout(300); L = await read(page);
-    check(atEnd === 'glider' && L.rows.find((r) => r.id === 'glider').on && /^Fly /i.test(L.go.word), `End: Glider; Enter picks it (${atEnd}, ${L.go.word})`);
+    check(atEnd === 'glider' && L.rows.find((r) => r.id === 'glider').on && /^Launch$/i.test(L.go.word), `End: Glider; Enter picks it (${atEnd}, ${L.go.word})`);
     await page.keyboard.press('Home'); await page.keyboard.press('Space'); await page.waitForTimeout(300); L = await read(page);
     check(L.focus === 'halcyon' && L.rows[0].on, `Home and Space: Sail picked again (${L.focus})`);
     await page.evaluate(() => document.querySelector('#lk-load .lk-ledger [data-vb=tessie]').setAttribute('aria-checked', 'true'));

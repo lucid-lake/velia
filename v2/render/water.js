@@ -23,7 +23,7 @@
 import { wgslStruct } from '../engine/uniforms.js';
 import { createReadbackRing } from '../engine/readback.js';
 import { ATMO_WGSL, SKY_READ, AP_READ } from './sky.js';
-import { TERRAIN_BIND, TERRAIN_HEIGHT, WATER_WGSL, REFLECT_READ, REFLECT } from './terrain.js';
+import { WATER_TERRAIN_BIND, TERRAIN_HEIGHT, WATER_WGSL, REFLECT_READ, REFLECT } from './terrain.js';
 import { AA_WGSL, MIRROR_TAPS } from './water-aa.js';
 import { SKY_CURVE_WGSL } from './grade.js';   // fix(v2) frame look: the mirror reflects v1's sky at grazing rays (SKY_MATCH, MIRROR_SKY)
 import { MIRROR_DECK } from '../sim/clouds.js';   // fix(v2) frame look: the deck in the mirror without the camera's gain
@@ -386,7 +386,7 @@ ${ATMO_WGSL}
 ${SKY_READ}
 ${SKY_CURVE_WGSL}
 ${AP_READ}
-${TERRAIN_BIND(3)}
+${WATER_TERRAIN_BIND(3)}
 ${TERRAIN_HEIGHT}
 @group(2) @binding(0) var tDisp: texture_2d_array<f32>;
 @group(2) @binding(1) var tSlope: texture_2d_array<f32>;
@@ -531,7 +531,7 @@ const DEEP0 = ${DEEP_M[0].toFixed(1)}; const DEEP1 = ${DEEP_M[1].toFixed(1)};   
 ${WATER_WGSL}
 ${HULL_RIM_WGSL()}
 ${HULL_BAND_WGSL()}
-struct WV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) uv0: vec2f${lite ? ', @location(2) ground: f32' : ''}, @location(3) gain: vec4f, @location(4) damp: vec2f, @location(5) hole: f32, @location(6) boost: vec2f, @location(7) shv: vec4f${detail && !lite ? ', @location(8) vg: vec4f' : ''} }   // #56 M3: shv.x the sea's Hs before the depth's calm where the shore field is (0 elsewhere)   // perf(v2) phone: the lite water's ground height per vertex; #56 M1: the 85 and 12 m tiles' slope gains (v1's BAY_SLOPE)
+struct WV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) uv0: vec2f${lite ? ', @location(2) ground: f32' : ''}, @location(3) gain: vec4f, @location(4) damp: vec2f, @location(5) hole: f32, @location(6) boost: vec2f, @location(7) shv: vec4f, @location(9) ridgeSun: f32${detail && !lite ? ', @location(8) vg: vec4f' : ''} }   // #56 M3: shv.x the sea's Hs before the depth's calm where the shore field is (0 elsewhere)   // perf(v2) phone: the lite water's ground height per vertex; #56 M1: the 85 and 12 m tiles' slope gains (v1's BAY_SLOPE)
 fn offsetOf(i: i32) -> f32 { return sign(f32(i)) * F.grid.z * (exp(F.grid.w * abs(f32(i))) - 1.0); }
 fn cellOf(i: i32) -> f32 { return F.grid.z * F.grid.w * exp(F.grid.w * abs(f32(i))); }
 ${WARP_WGSL}
@@ -592,6 +592,8 @@ const S0 = ${(GRID.a * (Math.exp(GRID.b) - 1)).toFixed(9)};
   }
   p.y += heroRim(p.xz);   // the water's rim against the player's hull and its dip under her (render/boat/hullRim.js; 0 away from her)
   var o: WV; o.pos = F.viewProj * vec4f(p, 1.0); o.world = p; o.uv0 = vec2f(x0, z0); o.shv = shv;
+  // The distant west crest can still occlude the last sun beyond the local depth map.
+  o.ridgeSun = waterSunVisibility(p) * crestLit(p, normalize(F.sun.xyz));
   // past the coarsest held grid the ground ends (the quadtree draws no node there) and no lake lies: the grid's vertex goes
   // behind the far plane, so the water neither draws nor writes depth there and the sky shows where the land ends
   if (terrainHeld(x0, z0) < 0.5) { o.pos.z = -o.pos.w; }
@@ -805,11 +807,14 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   if (hG.x < 2.2) {
     hullLight = hullSun(hG.x, dot(hG.yz, sunDir.xz), sunDir.y);
   }
-  let eSky = LIGHT.sky.rgb; let eSun = LIGHT.sun.rgb * hullLight;
+  // A ridge can hide the sun at the reflecting facet even when the camera
+  // is in sunlight. Preserve skylight, moon glitter and the reflected sky.
+  let direct = hullLight * v.ridgeSun;
+  let eSky = LIGHT.sky.rgb; let eSun = LIGHT.sun.rgb * direct;
   let eSkyB = eSky + vec3f(0.86, 0.92, 1.0) * dot(eSky, vec3f(0.2126, 0.7152, 0.0722)) * ((STORM_BODY_V1 - 1.0) * F.storm.x * F.storm.z);
   let s = sunDir;
   let rCam = Rg + F.sky.z;
-  let sunPerp = hullLight * F.sky.x * transAt(rCam, s.y) * step(0.0, raySphere(vec3f(0.0, rCam, 0.0), s, Rg) * -1.0) * F.storm.y;   // M5e: the cell's shade on the glint
+  let sunPerp = direct * F.sky.x * transAt(rCam, s.y) * step(0.0, raySphere(vec3f(0.0, rCam, 0.0), s, Rg) * -1.0) * F.storm.y;   // M5e: the cell's shade on the glint
   // the glint over a lobe never narrower than half the clean sea's for the wind (a glitter path stays broad from the
   // sub-pixel ripples), its light gathered into the sun's facets the pixel holds and each rolled off softly toward 4 × the sky's
   // luminance round the sun (rolled off as a mean, a broad low-sun path sat at the ceiling: one flat white sheet)
@@ -1218,7 +1223,7 @@ const UM_SUN0 = ${UNDER.sunTight.toFixed(1)}; const UM_SUN1 = ${UNDER.sunWide.to
   let capF = (1.0 - smoothstep(${FOAM.full}, ${FOAM.onset}, jac)) * smoothstep(${FOAM.windLo}.0, ${FOAM.windHi}.0, F.wind.x) * ${FOAM.cover};
   let wakeF = min(wakeFoamVisible(v.uv0, wk.foam, F.cam.w, smoothstep(0.01, 0.12, length(slC)), fp), 0.95);
   let foam = max(capF, wakeF);
-  col = mix(col, 0.98 * (LIGHT.sun.rgb + LIGHT.sky.rgb) * 0.5 / PI, foam * 0.85);
+  col = mix(col, 0.98 * (LIGHT.sun.rgb * v.ridgeSun + LIGHT.sky.rgb) * 0.5 / PI, foam * 0.85);
   return vec4f(umFog(col, v.world), 1.0);
 }`;
 

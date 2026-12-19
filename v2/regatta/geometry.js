@@ -45,13 +45,14 @@ export function lineReadout(line, pose, clock) {
   // Avoid huge, unstable numbers when parked or sailing almost parallel to the line.
   const timeS = Number.isFinite(t) && t < 600 && (t === 0 || distM / t >= 0.15) ? t : null;
   const burnS = clock < 0 && timeS != null ? -clock - timeS : null;
-  let crossingAt = null;
+  let crossingAt = null, outside = null;
   if (timeS > 0 && timeS <= 45) {
     const x = pose.x + speed * timeS * Math.sin(course), z = pose.z - speed * timeS * Math.cos(course);
     const at = along(line, x, z);
     if (at >= 0 && at <= 1) crossingAt = [x, z];
+    else outside = at < 0 ? 'pin' : 'committee';
   }
-  return { distM, timeS, burnS, crossingAt };
+  return { distM, timeS, burnS, crossingAt, outside };
 }
 
 // Along the course axis, as on the race ladder. Closing directly on an upwind buoy can

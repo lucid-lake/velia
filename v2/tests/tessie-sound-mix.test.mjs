@@ -3,7 +3,7 @@
 // are finite and calm) and the page's switches (the effects switch mutes her door).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TMIX, rushMix, gaitHz, worldLowpassHz, underK, ambienceMix, boatHums, nearestHull, surgeLevel, hullOf, createCueTracker } from '../audio/tessieMix.js';
+import { TMIX, rushMix, gaitHz, worldLowpassHz, underK, ambienceMix, sternWash, boatHums, nearestHull, surgeLevel, hullOf, createCueTracker } from '../audio/tessieMix.js';
 import { voice, createTessieSound } from '../living/tessie-sound.js';
 
 test('the rush follows speed: silent-ish at rest, rising with the square of her speed, louder and brighter on the dash, never past a calm ceiling', () => {
@@ -117,4 +117,17 @@ test('her sound obeys the master: a frame with her off builds nothing', async (t
   S.played({ on: true, speedK: 0.5, speed: 9, nose: 3, eyeDepth: 3, dt: 1 / 60, boats: [], her: { x: 0, z: 0, psi: 0 }, events: [], skill: { phase: 'active' } });
   assert.equal(S.stats.cues, 1, 'the one-shot fired once across two frames');
   assert.ok(S.stats.under < 800 && S.stats.under > 350, `the world's low-pass at 3 m (${S.stats.under} Hz)`);
+});
+
+test('a moving stern is audible without a motor, tracks the camera and fades with range and depth', () => {
+  const b = { kind: 'halcyon', x: 4, z: -4, heading: 0, L: 8, u: 3.5, motoring: false };
+  const cam = { x: 0, z: 0, yaw: 0 };
+  const near = sternWash([b], cam, 2);
+  assert.ok(near.pan > 0 && near.gain > 0 && near.gain < 0.2);
+  assert.ok(sternWash([b], { ...cam, yaw: Math.PI }, 2).pan < 0);
+  assert.ok(sternWash([b], cam, 10).gain < near.gain);
+  assert.ok(sternWash([{ ...b, u: 1 }], cam, 2).gain < near.gain);
+  for (const depth of [-1, 0, 25]) assert.equal(sternWash([b], cam, depth), null);
+  for (const change of [{ u: 0 }, { x: 30 }, { kind: 'kayak' }])
+    assert.equal(sternWash([{ ...b, ...change }], cam, 2), null);
 });

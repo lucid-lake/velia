@@ -48,7 +48,7 @@ try {
   {
     const { ctx, page, errors, tap } = await open();
     let s = await strip(page);
-    check(s.crafts.map((c) => `${c.id}:${c.on}`).join() === lit('hang'), `the hang glider lit on a first visit (${s.crafts.map((c) => `${c.id}:${c.on}`).join()})`);
+    check(s.crafts.map((c) => `${c.id}:${c.on}`).join() === lit('sailplane'), `the sailplane lit on a first visit (${s.crafts.map((c) => `${c.id}:${c.on}`).join()})`);
     // the option row (ui/chart/panelPlan.js): one segmented row under the activities' row, its caption's air (8 px) between them
     check(s.crafts.every((c) => Math.abs(c.y - s.crafts[0].y) <= 1 && c.y - s.row.b >= 0 && c.y - s.row.b <= 8 && c.h >= 36), `the crafts on one line right under the Glider row (${JSON.stringify(s.crafts)}, row ends ${s.row.b})`);
     check(Math.abs(s.crafts[0].x - s.edge.x) <= 4 && Math.abs(s.crafts.at(-1).r - s.edge.r) <= 4 && s.crafts.at(-1).r <= s.card.r && s.crafts.every((c) => c.lines === 1),

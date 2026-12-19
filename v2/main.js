@@ -470,7 +470,7 @@ async function boot() {
   // #56 M3: the shore field (render/shore.js): its buffer and the spray's pipeline now, the baked field after the first frame
   const shore = !feature('shoreField').on ? null : inGroup('shore', () => createShore({ device, reg, frameBGL, frameBG, U, frameStruct, sky, terrainBGL: terrain.hbgl, hdrTarget, msaa: P.msaa, depthFormat, file: shoreFile(levelKey), cap: shoreCap(levelKey) }));
   let shoreLoad = null;
-  const water = createWater({ gust: terrain.gust, liteFirst, device, reg, graph, frameBGL, frameBG, U, frameStruct, sky, night, terrainBGL: terrain.hbgl, reflectView: terrain.reflectView, hdrTarget, msaa: P.msaa, depthFormat, seed: 1337 + P.seed, dt: clock.dt, wake: wakeFx, asyncSea: !P.headless && flags.filmui !== true, groundAt: (x, z) => terrain.field.height(x, z), shoreMirror, shore, detail: feature('waterDetail').tier === 'on', under: underOn, lace: feature('heroLace').on });   // groundAt: the sea field's land mask and the CPU surface's depth; a live page builds its sea tables in a worker (a wind never stops a frame)
+  const water = createWater({ gust: terrain.gust, liteFirst, device, reg, graph, frameBGL, frameBG, U, frameStruct, sky, night, terrainBGL: terrain.waterBGL, reflectView: terrain.reflectView, hdrTarget, msaa: P.msaa, depthFormat, seed: 1337 + P.seed, dt: clock.dt, wake: wakeFx, asyncSea: !P.headless && flags.filmui !== true, groundAt: (x, z) => terrain.field.height(x, z), shoreMirror, shore, detail: feature('waterDetail').tier === 'on', under: underOn, lace: feature('heroLace').on });   // groundAt: the sea field's land mask and the CPU surface's depth; a live page builds its sea tables in a worker (a wind never stops a frame)
   const windBlend = createWindBlend({ device, reg, out: water.windTexture });   // fix(v2) shadow stepping: the wind texture's two newest fills cross-faded a frame (the gust patches drift, never step)
   const boatOn = flags.boat !== false;   // ?boat=0: the scene without it (the frame-time check)
   const boatR = boatOn ? createBoat({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat, errors, shadowSize: LEVELS[Q.level].boatShadow, mirrors: feature('boatMirrors').tier === 'all', waterAt: (x, z, o) => water.heightAt(x, z, o), under: underOn, gkGrid: feature('gennakerCloth').tier, boomDetail: feature('boomDetail').on, ropes: feature('deckRopes').tier, bagColour: flags.bag || undefined, genn: flags.genn || '', tellFloor: flags.tellfloor, lap: feature('heroLap').on }) : null;
@@ -688,7 +688,6 @@ async function boot() {
 
   // phase 2b (§ 3.8): the light under the water (the shafts at the full tier, the specks, the bubbles); nothing above it
   const underLight = underOn ? createUnderLight({ device, reg, frameBGL, sky, frameStruct, hdrTarget, msaa: P.msaa, depthFormat, hdrFormat: graph.hdrFormat, tier: underTier, caustics, tshadow, boatShadow: boatR?.shadowRead ?? null }) : null;
-  let specksEyeWas = null, specksVel = [0, 0, 0];   //: the eye's velocity for the specks' stretch
   const bubbles = underLight ? createBubblePool({ seed: 1 + P.seed }) : null, bubbleSrc = bubbles ? createBubbleEmitter(bubbles) : null;
   if (boatR) graph.addPass({ name: 'boat-shadow', kind: 'custom', encode(enc, ctx, c, ts) { return boatR.shadow(enc, c, ts); } });   // perf(v2) phone round 2: false when the map stands   // M3: the boat's own sun shadow, first
   graph.addPass({ name: 'terrain-shadow', kind: 'custom', encode(enc, ctx, c, ts) { return tshadow.encode(enc, c, ts, terrain.patch.index, terrain.patch.count); } });   // perf(v2) phone: false when the map stands (no pass)   // M5c: the terrain's depth from the sun
@@ -742,7 +741,7 @@ async function boot() {
     if (PG.boatfx) navAidsFx?.draw(pass, c);                               // channel markers: the buoys (opaque, before the water; nothing while none is near)
     if ((race || raceProps?.active || raceProps?.stats.lake) && PG.regatta) raceProps?.draw(pass, c); // Regatta: the committee boat, the pin, the marks, the computer boats (opaque, before the water); U15: Sail's practice marks
     plugins.run('scene.solid3', pass, c, S);                 // the glass boat: the pontoon, the kayaks' rims and seats, her paddlers (opaque, before the water)
-    if (L.water) water.draw(pass, c, terrain.heightsBindGroup);     // the surface, blended over the bed (premultiplied: its Fresnel share)
+    if (L.water) water.draw(pass, c, terrain.waterBindGroup);     // the surface, blended over the bed (premultiplied: its Fresnel share)
     if (L.water && L.towns && !regatta?.on && !uw) moored.drawContact(pass, c);   // the moored fleet's contact with the surface: the waterline's dark line, the low topsides in it, a ring of ripples
     if (L.water && !uw && PG.regatta) raceProps?.drawContact(pass, c);
     plugins.run('scene.water', pass, c, S);                  // birds: the low birds' soft shadows on the water; the glass boat's mirror in the surface (its Fresnel share: Tessie's way)
@@ -1615,7 +1614,7 @@ async function boot() {
     if (anchorGear && PG.boatfx && B) anchorGear.update(B.pose, sea, { eye, t: clock.t });   // before the boat: the glb's anchor hidden, the line's far part only
     F.eye = eye; F.focal = 0.5 * h / Math.tan(0.5 * fovDeg * DEG); F.dt = lastDt; F.race = !!regatta?.on; F.sun = sunNow;
     raceProps?.fillCraft(eye, F.focal); plugins.run('fill.boats', F);   // the lake's boats on the rival slots (no race on), then the glass boat's records (nothing in a race but Glass Boat Chase)
-    if (boatR) boatR.update(B.pose, { t: clock.t, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), sun: [sunNow.x, sunNow.y, sunNow.z], debug: flags.boatdebug, eye, instant: P.headless, vhf: m4.captain?.lcd ?? null, pxScale: h / (canvas.clientHeight || h), viewH: canvas.clientHeight || h, kd: B.kdFx.state.mix > 0 && kdLook ? B.kdFx.state : null });   // K2: the knockdown's look (null upright)   // #35: the VHF set's LCD (ui/captain.js)
+    if (boatR) boatR.update(B.pose, { gustPunch: gust?.on && !filmOn && !cruise?.on ? gustNow?.punch ?? 0 : 0, t: clock.t, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), sun: [sunNow.x, sunNow.y, sunNow.z], debug: flags.boatdebug, eye, instant: P.headless, vhf: m4.captain?.lcd ?? null, pxScale: h / (canvas.clientHeight || h), viewH: canvas.clientHeight || h, kd: B.kdFx.state.mix > 0 && kdLook ? B.kdFx.state : null });   // K2: the knockdown's look (null upright)   // #35: the VHF set's LCD (ui/captain.js)
     terrain.select(eye, viewProj);          // the CDLOD node quadrants for this camera (one writeBuffer of their records)
     shore?.update({ eye, viewProj, wind: seaAt.wind });   // #56 M3: on only with a shore tile in view; the frame's waves, the spray's near tiles
     forest?.update(eye, viewProj, F.focal, { dt: lastDt, snap: P.headless, sun: sunNow, fwd, air: player.as === 'glider' });
@@ -1710,13 +1709,9 @@ async function boot() {
     U.set4('underK', UNDER_STATE.on ? 1 : 0, underSplitOn ? 1 : 0, UNDER_STATE.on ? (underTier === 'full' ? 2 : 1) : 0, underNow.bed); U.set('hero', hook.heroContact?.f4 ?? [0, 0, 0, 0]);   // w: the water's depth at the eye (the bed's light back up)
     U.upload(device.queue, ubuf);
     if (underLight) {   // phase 2b: the shafts' strength (by day, less in chop, almost none in a storm, eased in under the surface), the sprites' camera, the bubbles
-      const uwOn = UNDER_STATE.on || underSplitOn;
-      const rx = fwd[1] * up[2] - fwd[2] * up[1], ry = fwd[2] * up[0] - fwd[0] * up[2], rz = fwd[0] * up[1] - fwd[1] * up[0], rl = Math.hypot(rx, ry, rz) || 1;
-      const R = [rx / rl, ry / rl, rz / rl], Up = [R[1] * fwd[2] - R[2] * fwd[1], R[2] * fwd[0] - R[0] * fwd[2], R[0] * fwd[1] - R[1] * fwd[0]];
-      //: the eye's velocity (the specks stream past it, stretched with her pace); a cut (over 40 m/s) reads as rest
-      const ldt = Math.max(1e-3, lastDt || 1 / 60), ev3 = specksEyeWas ? [(eye[0] - specksEyeWas[0]) / ldt, (eye[1] - specksEyeWas[1]) / ldt, (eye[2] - specksEyeWas[2]) / ldt] : [0, 0, 0];
-      specksVel = Math.hypot(...ev3) > 40 ? [0, 0, 0] : specksVel.map((v, i) => v + (ev3[i] - v) * Math.min(1, ldt / 0.15)); specksEyeWas = [eye[0], eye[1], eye[2]];
-      underLight.update({ on: uwOn, level: Q.level, right: R, up: Up, focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), bubbles, eyeVel: specksVel,
+      underLight.update({ on: UNDER_STATE.on || underSplitOn, level: Q.level, fwd, up, dt: lastDt,
+        focalPx: 0.5 * h / Math.tan(0.5 * fovDeg * DEG), bubbles,
+        eye, wakeTrack: player.as === 'tessie' && wakeFx?.stats.on ? wakeFx.track : null,
         strength: shaftStrength({ sunY: sunNow.y, wind: windStorm.speedMs, storm: storm.weather.on > 0.5 ? Math.max(0.5, storm.weather.dark ?? 0) : 0, eyeDepth: underNow.depth }) });
     }
     if (underSplitOn) {   // phase 2a: the split's copy of the block, its eye just on the other side of the surface (the twins' placement and light read it)
@@ -1817,6 +1812,8 @@ async function boot() {
     const kts = kdFrame(P.headless ? n * clock.dt : dt); leadK = kts;   // K3: the knockdown's slow (1 while she sails)
     sailOutFrame(n * clock.dt * kts);   // the harbour pilot: its lever and course for this frame, before the boat's step
     if (n > 0) {
+      const spray = wakeFx?.spray;
+      if (spray) spray.gain.gust = gust?.on && !filmOn && !cruise?.on ? gustNow?.spray ?? 0 : 0;
       if (filmOn) B.filmStep(n * clock.dt);
       else { if (regatta?.on) regatta.beforeStep(h, m4.ui?.station?.steer ?? m4.ui?.flat?.helm ?? null); if (!(cruise?.on && cruise.step(n * clock.dt, P.headless ? n * clock.dt : dt))) { B.step(n * clock.dt * kts, h, P.headless ? n * clock.dt : dt); kdGame?.sail(n * clock.dt * kts, B.state.sog); } if (regatta?.on) regatta.afterStep(); if (gust && !cruise?.on) gustNow = gust.update(n * clock.dt, B.state); }   // audit W4: the gust's onset on the sim's clock (v1: gustFx.update(dt × timeScale))   // Regatta: a steer (keys, strip, the cockpit wheel in the hand: R3) hands the helm back; the fleet and the rules to the boat's time   // the hands on the frame's real dt (v1: the sim at timeScale ×, the hands at dt); Cruise: its autopilot each tick
     }

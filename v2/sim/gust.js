@@ -4,7 +4,7 @@
 //   const g = createGust({ on, reduced, steady });
 //   each sim frame: const r = g.update(dt, B.state)   → { onset, punch, rushMul, spray, events, ratio } (the same record)
 //     r.events, r.rushMul → v1's boat audio (v2/audio/recorded.js: createBoatAudio's update opts extra / rushMul)
-//     r.spray: v1 computes it and never draws it (its ride's spray has no gust input); kept for parity, not drawn
+//     r.spray: the next bow contact samples this envelope (sim/spray.js)
 //   the follow camera: g.lean(dt, pose, B.state) sets pose.up (a reused array) to lean a share of the heel, lagging it
 import { GustWatch, CameraLean, gustSnapEvents, GUSTFX } from '../../src/gustFx.js';
 

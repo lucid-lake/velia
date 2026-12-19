@@ -831,7 +831,8 @@ fn treeColor(n0: vec3f, B: vec4f, rel: vec3f, wt: vec3f, world: vec3f, V: vec3f,
   // daylight compromise), so their red is taken down as the sun goes red (the low sun's light and its sky; no change under a white
   // noon sun); and in a closed stand the neighbours' crowns block a grazing sun below the line h - spacing·tan(elevation), so under
   // about 11 degrees the sun reaches less and less of the crowns but their tops (a warm rim on a dark green forest, never a red one)
-  let SUN = lowSunLand(sunAt(wt.y, s), s) * crestLit(wt, s) * cloudLandLight(wt, s);   // (the alpenglow and the west crest's shadow at sunset: sim/crestShade.js)
+  let crestSun = crestLit(wt, s);
+  let SUN = lowSunLand(sunAt(wt.y, s), s) * crestSun * cloudLandLight(wt, s);   // (the alpenglow and the west crest's shadow at sunset: sim/crestShade.js)
   let redK = saturate((SUN.r / max(SUN.g, 1e-4) - ${f(TREE_LIGHT.redLo)}) / ${f(TREE_LIGHT.redHi - TREE_LIGHT.redLo)});
   alb *= vec3f(1.0 - redK * mix(${f(TREE_LIGHT.redCut)}, ${f(TREE_LIGHT.redCut * 0.5)}, B.w), 1.0 - redK * ${f(TREE_LIGHT.redCut * 0.2)}, 1.0);
   let gap = ${f(TREE_LIGHT.spacing)} * (0.6 + 0.8 * fract(tint * 97.31 + hh0 * 3.7));   // this tree's gap to the next crown sunward (m)
@@ -848,8 +849,13 @@ fn treeColor(n0: vec3f, B: vec4f, rel: vec3f, wt: vec3f, world: vec3f, V: vec3f,
   let tip = smoothstep(0.45, 0.85, B.y) * thin * select(1.0, 0.0, layer == 6u);
   let sh = shT * stand;
   let low = airLow(U.air.x * thin, s.y);
+  // Diffuse light through the sides of the crown. The baked sky openness
+  // mostly sees overhead, which leaves low branches black in a ridge's lee.
+  let sideSky = leeFill(s.y, tsh * crestSun);
+  let skyFloor = mix(${f(TREE_LIGHT.skyFloor)}, 0.36, sideSky * thin);
   let E = SUN * (mix(1.0, ${f(TREE_LIGHT.sunSide)}, thin) * saturate((ndl + 0.45) / 1.45) * sh + back * back * rim * 2.5 * sh * thin + ${f(TREE_LIGHT.tips)} * tip * sh * saturate(ndl + 0.2)) * (1.0 + ${f(ABOVE.lift.sun)} * low)
-        + landSky(n, ${LAND_SKY.forest.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)}) * (${f(TREE_LIGHT.skyFloor)} + ${f(1 - TREE_LIGHT.skyFloor)} * B.y) * (1.0 + ${f(ABOVE.lift.sky)} * low)   // (the old bake's floor: the crown's deepest still sees a share of the sky)
+        + landSky(n, ${LAND_SKY.forest.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)}) * mix(skyFloor, 1.0, B.y) * (1.0 + ${f(ABOVE.lift.sky)} * low)   // (the old bake's floor: the crown's deepest still sees a share of the sky)
+        + groundReturn(sideSky) * (0.45 + 0.55 * B.y)
         + (nightLand() + farTreeNight(wt) * mix(0.25, ${f(TREE_LIGHT.farNight)}, thin)) * (0.37 + 0.18 * n.y);   // fix/night-trees: the far crowns' night lift, the needles' (bare stems and snags a quarter: no pale streaks); M5e: v1's night lift, half the ground's (the tree line stays a silhouette)
   // the light through the needles: seen against the sun, a spray's fringe is a warm green
   let trans = alb * ${v3(TREE_LIGHT.trans)} * SUN * (thin * sh * saturate(-ndl) * (0.35 + 0.65 * back));

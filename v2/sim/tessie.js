@@ -436,12 +436,24 @@ export function createTessie({ seed = 1, depthAt = () => 30, L = TESSIE.L, T = T
       if (bt && bc.aim && bc.meet > 0 && bt.phase !== 'windup' && bc.hit !== false) {
         const gx = bc.aim[0] - P[0], gz = bc.aim[2] - P[2], gap = Math.hypot(gx, gz);
         if (bc.meetAt == null && bt.phase === 'strike' && gap <= bc.meet) { bc.meetAt = kb; bc.meetS = Math.max(0.15, gap / 10); }   // at most about 10 m/s faster than her swim
+        // A late lock can land on the last strike step, after the approach
+        // test. Ease the remaining distance only after the real verdict.
+        if (bc.hit && bt.phase === 'follow' && bc.meetAt == null) {
+          bc.meetAt = bt.contactAt;
+          bc.meetS = Math.max(0.12, Math.min(0.28, gap / 12));
+        }
         if (bc.meetAt != null) {
           let w = smooth(bc.meetAt, bc.meetAt + bc.meetS, kb) * bt.unfold;
           // let go no faster than about 10 m/s of her body catching up with her swim (she swam on while her jaw held the rail)
           if (bc.wPrev != null && w < bc.wPrev) w = Math.max(w, bc.wPrev - Math.max(0, kb - bc.kbPrev) * 10 / Math.max(0.5, gap));
           bc.wPrev = w; bc.kbPrev = kb;
           for (let i = 0; i < N; i++) { P[i * 3] += gx * w; P[i * 3 + 2] += gz * w; }
+          if (bc.hit) {
+            // Lower the neck with the rail. Fade toward the shoulders so
+            // that a rolling boat cannot lift the tail clear of the lake.
+            const dy = clamp(bc.aim[1] + 0.1 - P[1], -1.4, 1.4) * w * smooth(0, 0.15, kb - bt.contactAt);
+            for (let i = 0; i < N && i * d < 5; i++) P[i * 3 + 1] += dy * (1 - smooth(0.5, 5, i * d));
+          }
           S.meetNow = w > 0.05;
         }
       }

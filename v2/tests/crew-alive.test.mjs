@@ -215,3 +215,38 @@ test('the crew\'s cost a frame: the choreography and the pose of both figures', 
   const us = (performance.now() - t0) / N * 1000;
   budget(us, 150, 'crew step + both poses a frame', 'µs');
 });
+
+test('the same patch takes longer to reach a boat running with the wind', () => {
+  const windField = { sample: (x, z) => ({ vx: 0, vz: Math.abs(z + 25) < 1 ? 7 : 5 }) };
+  const eta = (angle, u) => senseCrew({ B: { state: { x: 0, z: 0, heading: -angle, u, trueWind: { speed: 5, angle } } }, windField }).gust?.inS;
+  assert.ok(eta(0, 2) < eta(Math.PI / 2, 2));
+  assert.ok(eta(Math.PI / 2, 2) < eta(Math.PI, 2));
+  assert.equal(eta(Math.PI, 6), undefined);
+});
+
+test('the local puff firms both sailors with load, under either trim mode, and eases off', () => {
+  for (const hz of [15, 60]) for (const jibHand of [false, true]) {
+    const C = createBoatCrew();
+    const run = (s, gustPunch, extra = {}) => {
+      for (let i = 0; i < s * hz; i++) C.step(1 / hz, { heel: 15 * DEG, boom: 0.4, pitch: 0, rudder: 0, jibHand, jibSheet: 0.4, gustPunch, ...extra });
+    };
+    run(3, 0);
+    assert.equal(C.state.mind.brace, 0);
+    run(0.5, 0.9);
+    assert.ok(C.state.mind.brace > 0.9 && C.state.firm > 0.7);
+    run(3, 0);
+    assert.ok(C.state.mind.brace < 0.01 && C.state.firm < 0.08);
+    run(0.5, 0.9, { furl: 1 });
+    assert.ok(C.state.mind.brace < 0.01);
+  }
+});
+
+test('the trimmer lifts her chin to check the luff', () => {
+  const C = createBoatCrew();
+  let pitch = 0;
+  for (let i = 0; i < 180; i++) {
+    C.step(1 / 60, { heel: 8 * DEG, pitch: 0, boom: 0.3, rudder: 0, jibSheet: 0.4, jibFill: 0.1 });
+    pitch = pose(C).headPitch;
+  }
+  assert.ok(pitch > 0.2, String(pitch));
+});
