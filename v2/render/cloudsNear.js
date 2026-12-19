@@ -18,6 +18,8 @@ import { STORM_BASE_WGSL } from './stormBase.js';
 import { STORM_COLOUR_WGSL, ATMO_WGSL, TRANS_READ, NIGHT_SKY_WGSL } from './sky.js';
 import { CLOUD_STRUCT } from './cloud-read.js';
 import { CLOUD_SHARED_WGSL, NOISE_WGSL } from './clouds.js';
+import { BANK_LIMIT, cloudBanks } from '../sim/cloudBanks.js';
+import { BANK_WGSL } from './cloudBanks.js';
 import { cloudHistoryCut, NEAR, nearSize, phaseTexel, jitter, noiseShift, lightTaps, insideTaps } from '../sim/cloudsNear.js';
 
 const TEX = globalThis.GPUTextureUsage ?? { COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
@@ -27,8 +29,9 @@ const FINE = NEAR.fine, IN = NEAR.inside;
 
 // the grid's uniform: last frame's view-projection, a: the grid (qw, qh) and the frame (fw, fh), b: the texel drawn this frame (x, y),
 // the ray's offset, the texel's size in pixels s, c: 1 once a history exists, the frame's shift of the offsets' noise pattern (texels), zw: wind displacement since the preceding frame (m)
-const NEAR_STRUCT = `struct NearU { prevVP: mat4x4f, a: vec4f, b: vec4f, c: vec4f }`;
-const NEAR_FLOATS = 28;
+// banks.xy hold the local bank count and thermal march flag. centres are xyz plus opacity.
+const NEAR_STRUCT = `struct NearU { prevVP: mat4x4f, a: vec4f, b: vec4f, c: vec4f, banks: vec4f, centres: array<vec4f, ${BANK_LIMIT}> }`;
+const NEAR_FLOATS = 32 + BANK_LIMIT * 4;
 
 // the frame pixel p (its centre) to clip space, and the eye's ray through it (render/shaders.js viewDir: the far plane's point, f32-safe)
 const RAY_WGSL = `
@@ -365,12 +368,27 @@ ${STORM_BASE_WGSL}
   var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
   return vec4f(p[i], 0.0, 1.0);
 }
+${BANK_WGSL}
 const UP_R = ${NEAR.upsampleR};
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let px = vec2i(pos.xy);
   let z = textureLoad(tDepth, px, 0);
   let sd = select(${FAR_M}.0, distAt(pxNdc(pos.xy, NU.a.zw), z), z > 0.0);
-  let qp = pos.xy / NU.b.w - 0.5;
+  let dir = rayOf(pxNdc(pos.xy, NU.a.zw));
+  var cloud = vec4f(0.0,0.0,0.0,1.0);
+  if (NU.banks.y > 0.0) {
+    cloud = resolvedCloud(pos.xy, sd);
+  }
+  if (NU.banks.x > 0.0 && sd > 2.5) { cloud = throughBanks(dir, sd, cloud); }
+  // Light the visible cloud after temporal resolve so a flash leaves no trail.
+  let opacity = 1.0 - cloud.a;
+  if (F.storm.x > 0.5 && (F.rain.x > 0.03 || F.track.z > 0.0) && opacity > 0.001) {
+    return vec4f(rainBase(cloud.rgb / opacity, dir, stormFogColour()) * opacity, cloud.a);
+  }
+  return cloud;
+}
+fn resolvedCloud(pixel: vec2f, sd: f32) -> vec4f {
+  let qp = pixel / NU.b.w - 0.5;
   let qc = vec2i(round(qp)); let qd = vec2i(NU.a.xy);
   var col = vec4f(0.0); var wSum = 0.0;
   for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
@@ -385,14 +403,7 @@ const UP_R = ${NEAR.upsampleR};
     let vis = 1.0 - smoothstep(0.9, 1.0, textureLoad(tHistD, p, 0).r / max(sd, 1.0));
     col += vec4f(h.rgb * vis, 1.0 - vis * (1.0 - h.a)) * w; wSum += w;
   } }
-  let cloud = col / wSum;
-  // Light the visible cloud after temporal resolve so a flash leaves no trail.
-  let opacity = 1.0 - cloud.a;
-  if (F.storm.x > 0.5 && (F.rain.x > 0.03 || F.track.z > 0.0) && opacity > 0.001) {
-    let dir = rayOf(pxNdc(pos.xy, NU.a.zw));
-    return vec4f(rainBase(cloud.rgb / opacity, dir, stormFogColour()) * opacity, cloud.a);
-  }
-  return cloud;
+  return col / wSum;
 }`;
 
 export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruct, sky, clouds, graph, counts = [1] }) {
@@ -417,7 +428,9 @@ export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruc
     entry(5, C, { sampler: {} }), entry(6, C, store('rgba16float')), entry(7, C, store('r32float'))] });
   const bglDepth = (n) => device.createBindGroupLayout({ label: `cloud-near-depth@${n}x`, entries: [entry(0, C, tex('depth', n > 1)), entry(1, C, { buffer: { type: 'uniform' } }), entry(2, C, store('r32float'))] });
   const bglComp = (n) => device.createBindGroupLayout({ label: `cloud-near-comp@${n}x`, entries: [
-    entry(0, FR, { buffer: { type: 'uniform' } }), entry(1, FR, tex('unfilterable-float')), entry(2, FR, tex('unfilterable-float')), entry(3, FR, tex('unfilterable-float')), entry(4, FR, tex('depth', n > 1))] });
+    entry(0, FR, { buffer: { type: 'uniform' } }), entry(1, FR, tex('unfilterable-float')), entry(2, FR, tex('unfilterable-float')),
+    entry(3, FR, tex('unfilterable-float')), entry(4, FR, tex('depth', n > 1)),
+    entry(5, FR, { texture: { viewDimension: '3d' } }), entry(6, FR, { sampler: {} })] });
   const layouts = new Map(counts.map((n) => [n, { depth: bglDepth(n), comp: bglComp(n) }]));
   const pl = (...b) => device.createPipelineLayout({ bindGroupLayouts: b });
   reg.add('cloud-fine', { layout: pl(bglBake), compute: { module: reg.shader('cloud-fine', FINE_BAKE_WGSL), entryPoint: 'main' } });
@@ -439,7 +452,8 @@ export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruc
   const prevVP = new Float32Array(16);
   let lastDriftX = 0, lastDriftZ = 0, lastCut, lastView;
   const state = { active: false, frame: 0, haveHist: 0, lastEye: null, pending: false };
-  const stats = { on: false, grid: null, scale: 0, rays: 0, frames: 0, texBytes: 0, resets: 0, finePx: FINE.side ** 3 };
+  const centres = nu.subarray(32);
+  const stats = { banks: 0, on: false, grid: null, scale: 0, rays: 0, frames: 0, texBytes: 0, resets: 0, finePx: FINE.side ** 3 };
 
   function resize(t) {
     for (const o of own.splice(0)) o.destroy();
@@ -468,7 +482,8 @@ export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruc
     if (!L) return false;
     bgDepth = device.createBindGroup({ layout: L.depth, entries: [{ binding: 0, resource: t.depthView }, { binding: 1, resource: { buffer: nbuf } }, { binding: 2, resource: qd.createView() }] });
     bgComp = [0, 1].map((k) => device.createBindGroup({ layout: L.comp, entries: [{ binding: 0, resource: { buffer: nbuf } }, { binding: 1, resource: hist[k].createView() }, { binding: 2, resource: histD[k].createView() },
-      { binding: 3, resource: qd.createView() }, { binding: 4, resource: t.depthView }] }));
+      { binding: 3, resource: qd.createView() }, { binding: 4, resource: t.depthView },
+      { binding: 5, resource: fine.createView({ dimension: '3d' }) }, { binding: 6, resource: clouds.sRep }] }));
     depthFor = n;
     return true;
   }
@@ -490,10 +505,17 @@ export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruc
     get active() { return state.active; },
     // each frame, before the clouds' own update: whether the march runs (air mode, a cloud to draw, the layer on), its state updated; returns
     // the hand-over distance for the key (m; 0: the march is off and the key holds the whole ray). hand: ?nearhand= (0: NEAR.handM)
-    frame({ layer, air, clouds: key, storm, hand, eye, viewProj, drift, cut, view }) {
-      const on = layer !== false && !!air && key.on && ((air.n > 0 && (key.stats.air?.weight ?? 1) > 0.001) || storm.on > 0.5);
+    frame({ layer, air, seed, cover, clouds: key, storm, hand, eye, viewProj, drift, cut, view }) {
+      const enabled = layer !== false && !!air && key.on;
+      const count = enabled && cover != null ? cloudBanks(centres, { eye, seed, drift, cover }) : 0;
+      stats.banks = count;
+      nu[28] = count;
+      const march = enabled && ((air.n > 0 && (key.stats.air?.weight ?? 1) > 0.001) || storm.on > 0.5);
+      if (nu[29] !== Number(march)) state.haveHist = 0;
+      nu[29] = Number(march);
+      const on = march || count > 0;
       this.update({ on, eye, viewProj, drift, cut, view });
-      return on ? (hand > 0 ? hand : NEAR.handM) : 0;
+      return march ? (hand > 0 ? hand : NEAR.handM) : 0;
     },
     // each frame, before the passes: on (air mode, the policy, the layer, some cloud to draw), the eye and this frame's matrix. The frame's uniform is
     // written here; the matrix kept for the next frame's reprojection. A camera jump or an inactive frame drops the history
@@ -501,7 +523,7 @@ export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruc
       if (on && !baked && reg.ready('cloudsnear')) bakeFine();   // the finer tile, once, when its pipeline is built
       state.active = !!on && !!size && baked;
       stats.on = state.active;
-      if (!state.active) { state.haveHist = 0; state.lastEye = null; state.pending = false; return; }
+      if (!state.active) { stats.rays = 0; state.haveHist = 0; state.lastEye = null; state.pending = false; return; }
       const dx = (drift?.[0] ?? 0) - lastDriftX;
       const dz = (drift?.[1] ?? 0) - lastDriftZ;
       if (state.haveHist && (view !== lastView || cut !== lastCut || cloudHistoryCut(prevVP, viewProj, state.lastEye, eye, dx, dz))) {
@@ -522,7 +544,7 @@ export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruc
       nu[24] = state.haveHist ? 1 : 0; nu[25] = noiseShift(state.frame);
       device.queue.writeBuffer(nbuf, 0, nu);
       prevVP.set(viewProj);
-      stats.rays = Math.ceil(size.qw / 2) * Math.ceil(size.qh / 2);
+      stats.rays = nu[29] ? Math.ceil(size.qw / 2) * Math.ceil(size.qh / 2) : 0;
       stats.frames++;
       state.pending = true;
     },
@@ -531,18 +553,22 @@ export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruc
       if (!state.pending || !reg.ready('cloudsnear') || (depthFor !== graph.msaa && !bindDepth(targets))) return false;
       state.pending = false;
       const n = graph.msaa, k = flip, gx = Math.ceil(size.qw / 8), gy = Math.ceil(size.qh / 8);
-      const cp = enc.beginComputePass({ label: 'cloud-near', ...(ts ? { timestampWrites: { querySet: ts.querySet, beginningOfPassWriteIndex: ts.beginningOfPassWriteIndex } } : {}) });
-      cp.setBindGroup(0, frameBG, [frameOffset]);
-      cp.setPipeline(reg.get(`cloud-near-depth@${n}x`)); cp.setBindGroup(1, bgDepth); cp.dispatchWorkgroups(gx, gy);
-      cp.setPipeline(reg.get('cloud-near-march')); cp.setBindGroup(1, bgMarch); cp.dispatchWorkgroups(gx, gy);
-      cp.setPipeline(reg.get('cloud-near-resolve')); cp.setBindGroup(1, bgResolve[k]); cp.dispatchWorkgroups(gx, gy);
-      cp.end();
+      const march = nu[29] > 0;
+      if (march) {
+        const cp = enc.beginComputePass({ label: 'cloud-near', ...(ts ? { timestampWrites: { querySet: ts.querySet, beginningOfPassWriteIndex: ts.beginningOfPassWriteIndex } } : {}) });
+        cp.setBindGroup(0, frameBG, [frameOffset]);
+        cp.setPipeline(reg.get(`cloud-near-depth@${n}x`)); cp.setBindGroup(1, bgDepth); cp.dispatchWorkgroups(gx, gy);
+        cp.setPipeline(reg.get('cloud-near-march')); cp.setBindGroup(1, bgMarch); cp.dispatchWorkgroups(gx, gy);
+        cp.setPipeline(reg.get('cloud-near-resolve')); cp.setBindGroup(1, bgResolve[k]); cp.dispatchWorkgroups(gx, gy);
+        cp.end();
+        c.dispatches += 3;
+      }
       const rp = enc.beginRenderPass({ label: 'cloud-near-comp', colorAttachments: [{ view: targets.resolveView, loadOp: 'load', storeOp: 'store' }],
-        ...(ts ? { timestampWrites: { querySet: ts.querySet, endOfPassWriteIndex: ts.endOfPassWriteIndex } } : {}) });
+        ...(ts ? { timestampWrites: { querySet: ts.querySet, ...(!march && { beginningOfPassWriteIndex: ts.beginningOfPassWriteIndex }), endOfPassWriteIndex: ts.endOfPassWriteIndex } } : {}) });
       rp.setBindGroup(0, frameBG, [frameOffset]); rp.setPipeline(reg.get(`cloud-near-comp@${n}x`)); rp.setBindGroup(1, bgComp[1 - k]); rp.draw(3);
       rp.end();
-      c.dispatches += 3; c.calls += 1; c.triangles += 1;
-      flip = 1 - flip; state.frame++; state.haveHist = 1;
+      c.calls += 1; c.triangles += 1;
+      if (march) { flip = 1 - flip; state.frame++; state.haveHist = 1; }
       return true;
     },
   };
