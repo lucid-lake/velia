@@ -603,7 +603,17 @@ fn fairMist(p: vec3f) -> f32 {
   let ray = p - F.cam.xyz; let dist = max(length(ray), 1e-3);
   var dy = ray.y / dist; if (abs(dy) < 1e-3) { dy = 1e-3; }
   let integral = A / invB * exp(-invB * F.cam.y) * (1.0 - exp(-invB * dy * dist)) / dy;
-  return clamp(1.0 - exp(-integral), 0.0, 1.0);
+  // Only distant low terrain and its trees collect wisps. Fade with the
+  // endpoint elevation and the eye so a climb never reveals a flat sheet.
+  if (F.mist.y <= 0.0 || dist < 140.0 || p.y > 44.0 || F.cam.y > 210.0) {
+    return clamp(1.0 - exp(-integral), 0.0, 1.0);
+  }
+  let q = p.xz - F.mist.zw * 0.35;
+  let folds = sin(dot(q, vec2f(0.009, 0.013)) + sin(q.x * 0.021)) * 0.5
+            + sin(dot(q, vec2f(0.036, -0.023))) * 0.22;
+  let low = 1.0 - smoothstep(2.0, 28.0 + folds * 20.0, p.y);
+  let veil = F.mist.y * low * smoothstep(140.0, 850.0, dist) * (1.0 - smoothstep(25.0, 210.0, F.cam.y));
+  return clamp(1.0 - exp(-integral - veil * (0.18 + folds * 0.17)), 0.0, 1.0);
 }
 fn fairMistColour() -> vec3f {
   let e = normalize(F.sun.xyz).y;

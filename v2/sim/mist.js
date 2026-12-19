@@ -54,6 +54,14 @@ export function mistDrift(d, U, travelRad, dt, M = MIST) {
   return d;
 }
 
+// Sheltered air above the lake near sunrise. Separate from breaking-wave
+// spray. Fade with high wind, growing daylight and the storm's own haze.
+export function shoreMist(hour, elevDeg, speedMs, dark) {
+  if (hour >= 12) return 0;
+  return smooth(-5, 1, elevDeg) * (1 - smooth(4, 14, elevDeg))
+    * (1 - smooth(3, 10, speedMs)) * (1 - dark);
+}
+
 // the amount (the uniform's x): 0 off. rung: the quality level's row's mist (engine/quality.js LEVELS: 1, 1, 0.5, 0); reduced:
 // Reduced Motion; flag: ?spraymist (0 off, 1 on whatever the level)
 export function mistLevel({ rung = 1, reduced = false, flag = null } = {}) {

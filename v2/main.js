@@ -76,7 +76,7 @@ import { arriveOnEntry } from '../src/audio.js';   // music: the gesture that en
 import { setStreamMusic } from '../src/audioFormat.js';   // music: every piece streams (no decoded PCM)
 import { visitSeed } from '../src/visitSeed.js';   // music: a seed per visit for the pieces' order (v1's)
 import { createWeatherWind, steerFlow } from './sim/weatherWind.js';   // the one wind every weather effect reads (the rain, the clouds' drift, the gulls' calls, the storm's track)
-import { mistDrift, mistLevel, mistFlagOf } from './sim/mist.js';   // storm round 2: the spray mist's drift and level
+import { mistDrift, mistLevel, mistFlagOf, shoreMist } from './sim/mist.js';   // storm round 2: the spray mist's drift and level
 import { createWeatherLook, createLensWater, createLensMotion, fillLookRecord } from './sim/weatherLook.js';   // a look per weather; the lens's water
 import { createWeatherLookBuffer } from './render/weatherLook.js';
 import { createBoatSim, waterFor, START, FOLLOW, DESK_TRIM } from './sim/boat.js';
@@ -1704,7 +1704,9 @@ async function boot() {
     // storm round 2: the spray mist (sim/mist.js): its wisps ride half the wind at the eye under the outflow (integrated, so a change
     // of wind never slides them); the level's amount (the quality ladder's rung, none under Reduced Motion on a live page, ?mist)
     { const mdt = clock.t - mistD[2]; mistDrift(mistD, windStorm.speedMs, windStorm.travelRad, mdt > 0 && mdt <= 1 ? mdt : 0); mistD[2] = clock.t; }
-    U.set4('mist', mistLevel({ rung: LEVELS[Q.level]?.mist, reduced: !P.headless && reducedNow(), flag: mistFlag }), 0, mistD[0], mistD[1]);
+    U.set4('mist', mistLevel({ rung: LEVELS[Q.level]?.mist, reduced: !P.headless && reducedNow(), flag: mistFlag }),
+      motionAllowed && !UNDER_STATE.on ? LEVELS[Q.level].mist * shoreMist(clock.hour, sunNow.elevDeg, windStorm.speedMs, storm.weather.dark) : 0,
+      mistD[0], mistD[1]);
     U.set4('under', underNow.depth, underNow.h, underNow.sx, underNow.sz);   // phase 2a: the eye under the water (0 in the air: the frame's bytes as before)
     U.set4('underK', UNDER_STATE.on ? 1 : 0, underSplitOn ? 1 : 0, UNDER_STATE.on ? (underTier === 'full' ? 2 : 1) : 0, underNow.bed); U.set('hero', hook.heroContact?.f4 ?? [0, 0, 0, 0]);   // w: the water's depth at the eye (the bed's light back up)
     U.upload(device.queue, ubuf);

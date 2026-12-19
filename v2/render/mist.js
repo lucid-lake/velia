@@ -1,6 +1,6 @@
 // The spray mist's WGSL (v2/sim/mist.js: the numbers, the drift and the JS twin of its weight), folded into the water's
 // fragment (render/water.js fs: no new pass, no pipeline, no texture: the baked foam lace's coarse mips, one tap a layer).
-// Reads the frame's `mist` row: x the level's amount (0: off, every pixel skips it), y unused, zw the wisps' drift (m).
+// Reads the frame's `mist` row: x the level's amount (0: off, every pixel skips it), y reserved for the dawn shore, zw the wisps' drift (m).
 // mistCover(...) → the share of the pixel the mist covers (0..MIST.max); mistColour(...) the light it scatters.
 import { MIST } from '../sim/mist.js';
 import { FOAM_TEX } from './water-surface.js';   // the baked lace's size (its mips: the soft blobs)
