@@ -30,14 +30,14 @@ function at(l, q) {
   return [q.x + x1 * ch - z2 * sh, q.y + y2, q.z + x1 * sh + z2 * ch];
 }
 // whether world point w is inside the frame (fov vertical, 16:9), with a margin share of the half sizes
-function inFrame(o, w, margin = 0.95) {
+function inFrame(o, w, margin = 0.95, aspect = 16 / 9) {
   const f = [o.target[0] - o.pos[0], o.target[1] - o.pos[1], o.target[2] - o.pos[2]], fl = Math.hypot(...f); f[0] /= fl; f[1] /= fl; f[2] /= fl;
   const u = o.up, r = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]], rl = Math.hypot(...r);
   const uu = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const d = [w[0] - o.pos[0], w[1] - o.pos[1], w[2] - o.pos[2]], z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
   if (z <= 0) return false;
   const x = (d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / rl / z, y = (d[0] * uu[0] + d[1] * uu[1] + d[2] * uu[2]) / rl / z, ty = Math.tan(o.fov * DEG / 2);
-  return Math.abs(y) <= ty * margin && Math.abs(x) <= ty * (16 / 9) * margin;
+  return Math.abs(y) <= ty * margin && Math.abs(x) <= ty * aspect * margin;
 }
 // whether the ground leaves the line from a to b clear by air m (n samples)
 const clearLine = (ga, a, b, air = 0.5, n = 64) => { for (let i = 1; i < n; i++) { const t = i / n; if (ga(a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t) + air > a[1] + (b[1] - a[1]) * t) return false; } return true; };
@@ -279,4 +279,40 @@ test('sailplane gaze leads turns symmetrically, settles straight and yields to m
   assert.ok(Math.abs(glance(20, 1 / 60, null, true)) < 1e-8);
   cam.view('chase'); cam.view('eye');
   assert.ok(Math.abs(glance(0, 0)) < 1e-8);
+});
+
+test('seated sailplane glance follows the bank, stops at the shoulder and returns to the nose', () => {
+  const dir = o => o.target.map((x, i) => (x - o.pos[i]) / 10);
+  const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+  for (const side of [-1, 1]) {
+    const cam = createGliderCam(GCAM_SAIL);
+    cam.view('eye');
+    const p = flight(0, { bankDeg: 35 });
+    const forward = dir(cam.step(1 / 60, p, null, ENV));
+    const wing = cam.step(1 / 60, p, [-side * Math.PI / 2, 0], ENV);
+    const look = dir(wing);
+    assert.ok(side * look[0] > 0.7);
+    assert.ok(side * (look[1] - forward[1]) < -0.1, 'look down on the low side, up on the high side');
+    assert.ok(Math.abs(dot(look, wing.up)) < 1e-6);
+    const stop = dir(cam.step(1 / 60, p, [-side * 9, 0], ENV));
+    assert.ok(side * stop[0] > 0.7 && stop[2] < 0.22, 'cannot wrap into the headrest');
+    let centre;
+    for (let i = 0; i < 600; i++) centre = cam.step(1 / 60, p, null, ENV);
+    assert.ok(dot(dir(centre), forward) > 0.999);
+  }
+});
+
+test('sailplane side orbit retains the full span on both banks and narrow windows', () => {
+  for (const aspect of [16 / 9, 4 / 3, 0.65]) for (const bankDeg of [0, -30, 30, -45, 45]) {
+    const cam = createGliderCam(GCAM_SAIL);
+    cam.view('side');
+    for (let i = 0; i <= 600; i++) {
+      const pose = flight(0, { bankDeg, V: 0 });
+      const o = cam.step(0.1, pose, null, { aspect });
+      for (const side of [-1, 1]) {
+        const tip = at([side * 7.5, 0.58, 0], pose);
+        assert.ok(inFrame(o, tip, 0.94, aspect), 'aspect '+aspect+', bank '+bankDeg+', side '+side+', step '+i);
+      }
+    }
+  }
 });

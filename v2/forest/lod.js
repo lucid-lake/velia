@@ -119,12 +119,12 @@ export function keepAt(d, u, L, shrub = false, air = null) {
 // 8 km in two seconds of a descent). The cull and the terrain's floor ↔ canopy blend read the same weight.
 export const AIR_CARDS = Object.freeze({ fade: 140, far: 240 });
 // sin: the sine of the angle under the eye over which a tree is seen from above (0 to 1, smooth); side: a tree whose side still
-// stands in the view (its height across the line of sight over its distance, rad: 0.015 to 0.03, about 15 to 30 px at 1080p, so
-// the hand-over lands far off, a 20 m pine 700 to 1,300 m away)
+// stands in the view (its height across the line of sight over its distance, rad: 0.007 to 0.018, about 7 to 18 px at 1080p, so
+// the hand-over lands far off, a 20 m pine 1,100 to 2,850 m away)
 // stays a tree, so a stand beside and ahead of a low wing keeps its trees, unless it is seen from high above (top: the sine of
-// the angle, 0.5 to 0.8: straight down the photo is the stand whatever a crown's size); hRef: the tree the terrain
+// the angle, 0.44 to 0.76: straight down the photo is the stand whatever a crown's size); hRef: the tree the terrain
 // assumes at a point (it has no tree's own height: the stands' typical crown)
-export const AIR_VIEW = Object.freeze({ sin: Object.freeze([0.07, 0.2]), side: Object.freeze([0.015, 0.03]), top: Object.freeze([0.5, 0.8]), hRef: 18 });
+export const AIR_VIEW = Object.freeze({ sin: Object.freeze([0.07, 0.2]), side: Object.freeze([0.007, 0.018]), top: Object.freeze([0.44, 0.76]), hRef: 18 });
 // in air mode a tree the eye's move hands over (its view's angle, its distance, the thinning, the fill's edge) never appears or
 // goes at once: each tree's share eases toward its rule's over s seconds (the card's dissolve), and inside margin of its hash
 // either side of the rule's share its target stays where it was, so an edge the eye keeps crossing never flickers (render/forest.js

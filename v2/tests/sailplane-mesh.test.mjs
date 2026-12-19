@@ -79,18 +79,28 @@ test('the seated pilot: the posed figure stays inside the fuselage and under the
   const hr = jointAt('hand_r'); assert.ok(Math.hypot(hr[0] - SEAT.stick[0], hr[1] - SEAT.stick[1], hr[2] - SEAT.stick[2]) < 0.06, 'the right hand on the stick');
   for (const n of ['foot_l', 'foot_r']) { const f = jointAt(n); assert.ok(f[2] < CANOPY.panelZ, `${n} forward of the panel, at the pedals`); }
   const part = asset.json.parts.find((p) => p.name === sex);
-  let out = 0, headTop = -Infinity;
-  for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
-    const v = asset.vertices.vertex(i), p = [0, 0, 0];
-    let dom = 0; for (let q = 1; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
-    if (!B[v.j[dom]]) continue;   // not the figure's (another part's vertex)
-    for (let q = 0; q < 4; q++) { if (!v.w[q]) continue; const o = v.j[q] * 12; for (let r = 0; r < 3; r++) p[r] += v.w[q] * (pal[o + r * 4] * v.p[0] + pal[o + r * 4 + 1] * v.p[1] + pal[o + r * 4 + 2] * v.p[2] + pal[o + r * 4 + 3]); }
-    const b = bodyAt(p[2]), up = p[1] > b.yc, h = up ? b.top + bulgeAt(p[2]) : b.low;
-    if ((Math.abs(p[0]) / b.a) ** b.e + (Math.abs(p[1] - b.yc) / h) ** b.e > 1 || p[2] < CANOPY.z0 - 0.4 || p[2] > CANOPY.z1) out++;
-    headTop = Math.max(headTop, p[1]);
+  function envelope(clearance) {
+    let out = 0, headTop = -Infinity;
+    for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) {
+      const v = asset.vertices.vertex(i), p = [0, 0, 0];
+      let dom = 0; for (let q = 1; q < 4; q++) if (v.w[q] > v.w[dom]) dom = q;
+      if (!B[v.j[dom]]) continue;   // not the figure's (another part's vertex)
+      for (let q = 0; q < 4; q++) { if (!v.w[q]) continue; const o = v.j[q] * 12; for (let r = 0; r < 3; r++) p[r] += v.w[q] * (pal[o + r * 4] * v.p[0] + pal[o + r * 4 + 1] * v.p[1] + pal[o + r * 4 + 2] * v.p[2] + pal[o + r * 4 + 3]); }
+      const b = bodyAt(p[2]), up = p[1] > b.yc, h = up ? b.top + bulgeAt(p[2]) : b.low;
+      if ((Math.abs(p[0]) / (b.a - clearance)) ** b.e + (Math.abs(p[1] - b.yc) / h) ** b.e > 1 || p[2] < CANOPY.z0 - 0.4 || p[2] > CANOPY.z1) out++;
+      headTop = Math.max(headTop, p[1]);
+    }
+    return { out, headTop };
   }
+  const { out, headTop } = envelope(0);
   assert.ok(out < 5, `${out} of the figure's vertices outside the cockpit`);
   assert.ok(headTop > bodyAt(SEAT.head[2]).yc + bodyAt(SEAT.head[2]).top - 0.05, 'the head shows over the sill, under the glass');
+  // Check the whole skinned sleeve, including the reach before the grip.
+  // Reserve 12 mm inside the outer moulding for the liner.
+  for (let i = 0; i <= 40; i++) {
+    rig.pose(sex, sailTargets(null, i / 40), pal, 0);
+    assert.equal(envelope(0.012).out, 0, 'airbrake travel ' + i / 40);
+  }
 });
 
 test('the wheels: the main wheel\'s foot at the flight\'s footM, mostly inside the fuselage; the nose wheel clears the ground when level', () => {

@@ -14,7 +14,7 @@
 export const REPLAY = Object.freeze({ hz: 60, keepS: 3.4, preS: 1.0, postS: 1.4, cutPreS: 0.12, speed: 1 / 3, liveS: 0.6,
   dist: Object.freeze([26, 34, 46, 60]), up: Object.freeze([3, 7, 13, 22, 34]), back: 0.35, clearM: 3, losM: 0.6, losEndM: 5, losStepM: 1, skyM: 40,
   fov: 40, near: 0.3, aimTau: 0.25, frameK: 2.2, fovMin: 12 });
-const FIELDS = ['x', 'y', 'z', 'heading', 'pitch', 'bank', 'n', 'shift', 'V', 'vario', 'flutter', 'upright'];
+const FIELDS = ['x', 'y', 'z', 'heading', 'pitch', 'bank', 'n', 'shift', 'stickPitch', 'spoiler', 'V', 'vario', 'flutter', 'upright'];
 
 export function createPoseRing(R = REPLAY) {
   const n = Math.ceil(R.hz * R.keepS) + 2, rows = Array.from({ length: n }, () => ({ t: -Infinity, swing: { roll: 0, pitch: 0 }, brake: [0, 0], craft: 'hang' }));

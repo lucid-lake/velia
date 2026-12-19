@@ -1109,22 +1109,42 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       // Steep wooded slopes can have very little procedural tree cover.
       // Keep rock normals off the dark crowns already present in the drape.
       let exposed = smoothstep(0.035, 0.11, dot(A, vec3f(0.2126, 0.7152, 0.0722)));
-      let substrate = dw * exposed * max(rockFace * rockW, smoothstep(0.32, 0.68, steep) * smoothstep(375.0, 700.0, h)) * (1.0 - fshare) * smoothstep(180.0, 460.0, dist);
+      // Overlap the close rock fade. The air photo otherwise flattens
+      // the face between the last detailed stones and distant strata.
+      let ridge = smoothstep(26.0, 88.0, dist);
+      let substrate = dw * exposed * max(rockFace * rockW, smoothstep(0.32, 0.68, steep) * smoothstep(375.0, 700.0, h)) * (1.0 - fshare) * ridge;
       if (substrate > 0.0 && fp < 20.0) {
         let slab = vec3f(p.x + p.z * 0.32, p.y - p.x * 0.17, p.z - p.x * 0.32);
-        let joint = vnoise3(slab / vec3f(61.0, 21.0, 58.0));
+        // vnoise3 is signed. Keep both shoulders of a fracture balanced.
+        let joint = vnoise3(slab / vec3f(61.0, 21.0, 58.0)) * 0.5 + 0.5;
         let fissure = 1.0 - smoothstep(0.0, 0.1, abs(joint - 0.47));
-        let chip = vnoise3(slab / vec3f(14.0, 7.0, 16.0)) - 0.5;
+        var chip = 0.0;
+        if (fp < 5.5) {
+          chip = vnoise3(slab / vec3f(14.0, 7.0, 16.0)) * 0.5;
+        }
         let k = substrate * (1.0 - smoothstep(4.0, 20.0, fp));
         let band = chip * (1.0 - smoothstep(1.2, 5.5, fp));
+        // Inclined fracture lips give sun and shaded faces different relief.
+        let seam = (joint - 0.47) * fissure * 24.0 * (1.0 - smoothstep(0.45, 2.3, fp));
+        let lip = seam * vec3f(-0.09, 0.29, 0.07);
         A *= 1.0 + k * (0.074 - 0.44 * fissure + 0.46 * band);
-        n = normalize(n + k * vec3f(0.26 * band, 0.0, 0.3 * (joint - 0.5)));
+        n = normalize(n + k * (lip + vec3f(0.31 * band, 0.0, 0.35 * (joint - 0.5))));
       }
       // Break up uniform tree stands at the scale of groups of crowns.
       // Leave the gaps, snow, clearings and buildings carried by the photo.
       let trees = dw * fshare * smoothstep(0.0, 0.16, (2.0 * A.g - A.r - A.b) / max(0.02, A.r + A.g + A.b));
       let grove = vnoise(p.xz / 54.0) - 0.5;
       A *= mix(vec3f(1.0), vec3f(0.83, 0.93, 1.03) * (1.0 + grove * 0.32), trees);
+      // The steep-photo filter removes elongated treetop shadows. Recover
+      // short-scale variation on unpaved slopes in metres along the face.
+      let slopeCover = dw * smoothstep(0.38, 0.75, steep) * (1.0 - twPaved)
+                     * (1.0 - twRun) * smoothstep(12.0, 35.0, h) * (1.0 - smoothstep(1.1, 3.8, fp));
+      if (slopeCover > 0.0) {
+        let scree = vnoise3(p / vec3f(6.5, 4.0, 6.5));
+        let fleck = smoothstep(-0.34, 0.42, scree) - 0.5;
+        A *= 1.0 + slopeCover * fleck * 0.38;
+        n = normalize(n + slopeCover * fleck * vec3f(0.12, 0.21, -0.13));
+      }
       // Wet sand beside the water, then a narrow exposed mineral strand.
       // Broad sloping rock and forest retain the aerial photograph.
       let strand = dw * (1.0 - smoothstep(0.14, 0.55, steep)) * (1.0 - fshare) * (1.0 - smoothstep(0.4, 2.6, h));
@@ -1182,7 +1202,13 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // under the air drape the photo's crowns hold their own shade (DRAPE_LOOK)
     if (dw > 0.0) {
       let keep = mix(${DRAPE_LOOK.shade[0].toFixed(2)}, ${DRAPE_LOOK.shade[1].toFixed(2)}, 1.0 - smoothstep(0.2, 0.6, s.y));
-      floorSh = mix(floorSh, 1.0 - keep * (1.0 - floorSh), dw); skyK = mix(skyK, skyAO, dw);
+      // The orthophoto already includes overhead shade. At grazing views
+      // restore contact with the visible stems, using the resident crown
+      // grid and fade of the individual trees. No new texture reads.
+      let underTrees = cmS * smoothstep(0.08, 0.55, fshare) * (1.0 - airW);
+      let liveShade = mix(keep, max(keep, 0.57), underTrees);
+      floorSh = mix(floorSh, 1.0 - liveShade * (1.0 - floorSh), dw);
+      skyK = mix(skyK, skyAO, dw * (1.0 - 0.46 * underTrees));
     }
     // a draped face turned from the sun takes back only the share of the slope's shading that the build took out (DRAPE_RELIGHT)
     let nlD = mix(nl2, max(nl2, s.y * pow(nl2 / max(s.y, 1e-3), ${DRAPE_RELIGHT.slope.toFixed(2)})), dw);
@@ -1209,8 +1235,10 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       // nothing at a crown's scale is drawn at any height (airK: the terms below that are a crown's or a clump's, off)
       let airK = select(0.0, 1.0, (TU.cmap2.x > 0.5 || airW > 0.0) && TU.cmap3.w > 0.5);
       let above = max(smoothstep(0.14, 0.42, (F.cam.y - p.y) / max(dist, 1.0)) * smoothstep(2.0, 5.0, fp), airW) * fN;
-      if (fN < 0.999 || above > 0.001) {
-        let cg = canopyAt(p.xz); let inG = canopyIn(p.xz);
+      // The final canopy weight includes (1 - dw). A fully opaque
+      // aerial tile makes the entire distant-stand evaluation redundant.
+      if (dw < 1.0 && (fN < 0.999 || above > 0.001)) {
+        let cg = cgS; let inG = canopyIn(p.xz);
         // the cover seen from here: a slant view shows the crowns' sides, so a far slope reads denser than from above
         let sinA = max(abs(dot(normalize(F.cam.xyz - p), normalize(m.n.xyz))), 0.05);
         let slant = min(${CANOPY.look.view.k.toFixed(3)} * (1.0 + ${CANOPY.look.view.side.toFixed(3)} * sqrt(max(1.0 - sinA * sinA, 0.0)) / sinA), ${CANOPY.look.view.max.toFixed(3)});

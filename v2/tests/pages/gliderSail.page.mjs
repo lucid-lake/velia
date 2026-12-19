@@ -55,6 +55,8 @@ try {
     const s = await page.evaluate(() => { const V = window.__velia, g = V.stats().glider ?? null, at = g?.launch?.at;
       return { craft: g?.craftId, ridge: !!g?.launch?.ridge, at: at ? { y: at.y, ground: V.terrain.field.height(at.x, at.z) } : null, render: g?.render ? { craft: g.render.craft, lod: g.render.lod, pilot: g.render.pilot?.drawn, calls: g.render.calls, cockpit: g.render.cockpit } : null,
         face: [...document.querySelectorAll('#lk-fly .fd-air text.sl')].map((t) => +t.textContent), mark: document.querySelector('#lk-fly .fd-map .me path')?.getAttribute('d') ?? '' }; });
+    const actions = await page.locator('.lk-help dt[data-row="g-brake"]').allTextContents();
+    check(actions.length === 1 && actions[0].trim().toLowerCase() === 'airbrakes', `Space names the sailplane airbrakes (${actions})`);
     check(s.craft === 'sailplane', `Launch flies the sailplane (${s.craft})`);
     // released by the tow over the lake at 700 m, or along the ridge line low over the trees (sim/glider/ridgeLine.js), 60 m or more over the ground
     check((s.at?.y === 700 && s.at.ground < 0) || (s.ridge && s.at.y - Math.max(0, s.at.ground) >= 60), `from the tow's release over the lake at 700 m, or on the ridge line (${JSON.stringify(s.at)}, ridge ${s.ridge})`);

@@ -84,7 +84,7 @@ export const YAW_STRING = Object.freeze({ at: 0.12, len: 0.2, w: 0.0045, tipW: 0
 // the parts of the slot frame by their code (u): black satin (the stick, the levers, the bezels), the shell's gelcoat round the
 // opening (c: its depth from the opening's edge, m), the canopy's rubber seal, the yaw string's clear tape (c: its share across), the
 // cockpit's painted steel cross tube, a steel screw head
-export const FRAME_CODE = Object.freeze({ satin: 0, gelcoat: 1, seal: 2, tape: 3, tube: 4, screw: 5 });
+export const FRAME_CODE = Object.freeze({ satin: 0, gelcoat: 1, seal: 2, tape: 3, tube: 4, screw: 5, stick: 6, brakeArm: 7, sill: 8 });
 // the winglets (m): each rises from the wing's section at `from` (its span share) on a bend of bendM to h over it, canted out cantDeg
 // from upright, its chord down to tipChord and its leading edge swept back sweepM at the top
 export const WINGLET = Object.freeze({ from: 0.973, h: 0.42, bendM: 0.14, cantDeg: 12, tipChord: 0.2, sweepM: 0.22 });
@@ -98,7 +98,8 @@ export const DOOR = Object.freeze({ code: 30, gapM: 0.002, seamM: 0.004, openDeg
 // walls and the side glass show, as in the seat of a club sailplane
 // its round instruments (render/glider.js PANEL paints their faces): the vario low on the left, the airspeed high right of the middle,
 // the altimeter low on the right, each [x, y, radius] in the face's plane; each bezel a tube bezelR round standing bezelM proud
-export const PANEL_POD = Object.freeze({ half: 0.25, y0: -0.11, top: 0.145, e: 3, visorM: 0.035, lipH: 0.02, frontHalf: 0.22, dropM: 0.02, bezelR: 0.003, bezelM: 0.005,
+// North-up terrain display, in panel metres. Blender uses the same aperture as the shader.
+export const PANEL_POD = Object.freeze({ chart: Object.freeze({ x: -0.045, y: 0.062, halfW: 0.052, halfH: 0.041 }), half: 0.25, y0: -0.11, top: 0.145, e: 3, visorM: 0.035, lipH: 0.02, frontHalf: 0.22, dropM: 0.02, bezelR: 0.003, bezelM: 0.005,
   gauges: Object.freeze([[-0.17, -0.035, 0.04], [0.065, 0.045, 0.04], [0.16, -0.04, 0.036]].map(Object.freeze)) });
 // the tail: the fin (its root on the boom, its top under the stabiliser), the stabiliser on the fin's top; the rudder and elevator hinge
 // lines are the shader's (render/glider.js)
@@ -135,7 +136,7 @@ export function seatPt(along, behind, x = 0) {
 export const PEDALS = Object.freeze({ x: 0.085, y: -0.225, z: -2.13, w: 0.08, h: 0.11 });
 export const KNOB_CODE = Object.freeze({ airbrake: 0, release: 1, canopy: 2, trim: 3 });
 export const KNOBS = Object.freeze([
-  { code: 'airbrake', from: [-0.27, -0.18, -1.24], to: [-0.25, -0.12, -1.37], lever: 0.009, knob: [0.016, 0.04] },
+  { code: 'airbrake', from: [-0.27, -0.18, -1.24], to: [-0.22, -0.12, -1.37], lever: 0.009, knob: [0.016, 0.04] },
   { code: 'trim', from: [-0.27, -0.19, -1.50], to: [-0.25, -0.12, -1.54], lever: 0.006, knob: [0.012, 0.03] },
   { code: 'release', from: [0, -0.155, -1.79], to: [0, -0.155, -1.75], lever: 0.005, knob: [0.011, 0.02], tee: [0.032, 0.008] },
   { code: 'canopy', from: [0.285, -0.09, -1.02], to: [0.25, -0.085, -0.98], lever: 0.006, knob: [0.011, 0.025] },
@@ -229,13 +230,49 @@ fn cockpitSun(p: vec3f, s: vec3f) -> f32 {
   let aft = 1.0 - smoothstep(${w4(CANOPY.z1)} - w, ${w4(CANOPY.z1)} + w, q.z);
   return side * fore * aft * ${w4(COCKPIT_SUN.glass)};
 }`;
-export function sailTargets() {
+// Rotate around the floor joint. The same four coefficients drive the GLB
+// vertices and the pilot's hand. Positive pitch command pushes forward.
+export const STICK_BASE = Object.freeze([SEAT.stick[0], bodyAt(SEAT.stick[2]).yc - bodyAt(SEAT.stick[2]).low * 0.9, SEAT.stick[2] - 0.05]);
+export function stickRotation(out, roll, pitch) {
+  const a = 11 * DEG * Math.max(-1, Math.min(1, roll));
+  const b = 13 * DEG * Math.max(-1, Math.min(1, pitch));
+  out[0] = Math.cos(a); out[1] = Math.sin(a); out[2] = Math.cos(b); out[3] = Math.sin(b);
+}
+// Airbrake travel around the port pivot. The grip point and the shader
+// share the same angle, drawn spoiler value and axis.
+export const BRAKE_ARM = KNOBS.find(k => k.code === 'airbrake');
+export const BRAKE_TRAVEL = 32 * DEG;
+function brakeReach(spoiler) {
+  const k = Math.min(1, Math.max(0, spoiler / 0.33));
+  return k * k * (3 - 2 * k);
+}
+export function brakeHand(spoiler) {
+  const { from, to } = BRAKE_ARM;
+  const t = Math.max(0, Math.min(spoiler, 1)), angle = t * BRAKE_TRAVEL;
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const y = to[1] - from[1], z = to[2] - from[2];
+  const weight = brakeReach(t);
+  return [lerp(-0.15, to[0] + 0.022, weight),
+    lerp(-0.24, from[1] + c * y - s * z, weight),
+    lerp(-1.42, from[2] + s * y + c * z, weight)];
+}
+export function sailTargets(stick, spoiler = 0) {
   const lean = SEAT.leanDeg * DEG, H = SEAT.hip;
+  const grip = [SEAT.stick[0] + 0.01, SEAT.stick[1] - 0.02, SEAT.stick[2] + 0.02];
+  if (stick) {
+    const [c, s, u, v] = stick;
+    const x = grip[0] - STICK_BASE[0], y = grip[1] - STICK_BASE[1], z = grip[2] - STICK_BASE[2];
+    const up = y * u + z * v;
+    grip[0] = STICK_BASE[0] + x * c + up * s;
+    grip[1] = STICK_BASE[1] + up * c - x * s;
+    grip[2] = STICK_BASE[2] + z * u - y * v;
+  }
   return {
     hip: H.slice(), up: [0, Math.cos(lean), Math.sin(lean)], pelvisUp: [0, Math.cos(SEAT.pelvisDeg * DEG), Math.sin(SEAT.pelvisDeg * DEG)], across: [1, 0, 0],
-    // the left hand rests on the thigh by the airbrake lever, the right holds the stick between the knees
-    hands: [[-0.15, -0.24, -1.42], [SEAT.stick[0] + 0.01, SEAT.stick[1] - 0.02, SEAT.stick[2] + 0.02]],
-    elbowPole: [[-1, -0.6, 0.6], [1, -0.6, 0.6]], palm: [[0.4, -0.3, -1], [-0.6, 0, -0.6]],
+    // The left hand leaves the thigh to pull the brake.
+    hands: [brakeHand(spoiler), grip],
+    // Tuck the elbow toward the ribs as the wrist rises to clear the shell.
+    elbowPole: [[lerp(-1, -0.43, brakeReach(spoiler)), -0.6, 0.6], [1, -0.6, 0.6]], palm: [[0.4, -0.3, -1], [-0.6, 0, -0.6]],
     feet: [[-0.085, -0.235, -2.06], [0.085, -0.235, -2.06]],
     kneePole: [[-0.15, 1, -0.2], [0.15, 1, -0.2]], footFwds: [[-0.05, 0.5, -1], [0.05, 0.5, -1]], footTurn: 0.05,
     headLevel: SEAT.headLevel, headUp: [0, 1, 0.1], armReach: 1.0,

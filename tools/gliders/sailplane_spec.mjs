@@ -9,7 +9,7 @@
 //     (render/glider.js reads them: the wing's span and chord, the codes); a quad (i, j) faces cross(dv, du) (flip: the other way);
 //     mirror: also drawn mirrored to port (x and u negated); weld: its coincident points joined (a closed ring's seam); part: the moving
 //     part's name, its pivot and axis (the GLB node's origin and extras)
-import { WING, BODY, CANOPY, TAIL, WHEELS, SEAT, SEAT_BACK, COMPASS, KNOBS, KNOB_SHAPE, KNOB_CODE, PEDALS, SPOILER, WINGLET, DOOR, PANEL_POD, YAW_STRING, FRAME_CODE,
+import { STICK_BASE, WING, BODY, CANOPY, TAIL, WHEELS, SEAT, SEAT_BACK, COMPASS, KNOBS, KNOB_SHAPE, KNOB_CODE, PEDALS, SPOILER, WINGLET, DOOR, PANEL_POD, YAW_STRING, FRAME_CODE,
   wingAt, bodyAt, bulgeAt, podAt, seatPt } from '../../v2/render/sailplaneMesh.js';
 import { SLOT } from '../../v2/render/gliderMesh.js';
 import { SAIL_AIL, SAIL_GEAR } from '../../v2/render/glider.js';
@@ -150,7 +150,7 @@ export function sailplaneSpec() {
       // the pod's face: its outline where the shroud crosses the face's plane (from the right foot over the top to the left), its foot
       panel: (() => { const b = bodyAt(CANOPY.panelZ), jf = podJ(CANOPY.panelZ);
         return { z: CANOPY.panelZ, y0: PANEL_POD.y0, outline: Array.from({ length: 33 }, (_, k) => { const p = podAt(k / 32, jf); return [r5(p[0]), r5(p[1])]; }), w: r5(b.a * 0.9) }; })(),
-      stickFloor: r5(bodyAt(SEAT.stick[2]).yc - bodyAt(SEAT.stick[2]).low * 0.9), pedalFloor: r5(bodyAt(PEDALS.z).yc - bodyAt(PEDALS.z).low * 0.85),
+      stickFloor: r5(STICK_BASE[1]), pedalFloor: r5(bodyAt(PEDALS.z).yc - bodyAt(PEDALS.z).low * 0.85),
       compassBase: podAt(0.5, podJ(CANOPY.panelZ - COMPASS.back)).map(r5) },
     patches: airframe(),
     cockpit: inside('cockpit', 16, 14),
