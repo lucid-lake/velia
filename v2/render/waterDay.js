@@ -1,16 +1,19 @@
 // Cache the low and high altitude endpoints. Intermediate heights keep the general pipeline.
 // Match the uploaded floats, including debug switches and independent weather fades.
 import { AIR_WATER } from './waterAir.js';
-import { SURF_DEFAULT } from './water-surface.js';
+import { SURF_BITS, SURF_DEFAULT } from './water-surface.js';
 import { dayFrame, daySource, clearDeck, noon, noonSource } from './daylight.js';
 
 export function dayWater(U, bits, high, band, shore, wake) {
-  if (bits !== SURF_DEFAULT || band !== 0 || !dayFrame(U)) return 'water';
+  if (band !== 0 || !dayFrame(U)) return 'water';
   const f = U.view, o = U.layout.offsets;
   // highShare is zero either with no deck or when its directional weight is zero.
   if (!clearDeck(U, high)) return 'water';
   const y = f[o.cam + 1];
-  if (y <= AIR_WATER.eye[0]) return 'water-day';
+  // awEye is exactly zero at boat height with either setting. Use the same
+  // shader so toggling the inactive layer cannot change rounding.
+  if (y <= AIR_WATER.eye[0] && (bits === SURF_DEFAULT || bits === (SURF_DEFAULT & ~SURF_BITS.air))) return 'water-day';
+  if (bits !== SURF_DEFAULT) return 'water';
   if (y < AIR_WATER.eye[1] || shore || !Number.isFinite(y)) return 'water';
   if (noon(U) && (!wake || wake.simple)) return 'water-noon';
   return 'water-air';

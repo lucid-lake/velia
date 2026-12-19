@@ -38,7 +38,11 @@ test('water endpoints respect shore, cloud, starlight and surface controls', () 
   const [lo, hi] = AIR_WATER.eye;
   U.set4('cam', 0, lo, 0);
   assert.equal(pick(true), 'water-day');
+  const withoutAir = () => dayWater(U, SURF_DEFAULT & ~SURF_BITS.air, 0, 0, true);
+  assert.equal(withoutAir(), 'water-day');
+  assert.equal(dayWater(U, SURF_DEFAULT & ~SURF_BITS.foam, 0, 0, true), 'water');
   U.set4('cam', 0, lo + 0.01, 0);
+  assert.equal(withoutAir(), 'water');
   assert.equal(pick(), 'water');
   U.set4('cam', 0, hi - 0.01, 0);
   assert.equal(pick(), 'water');
