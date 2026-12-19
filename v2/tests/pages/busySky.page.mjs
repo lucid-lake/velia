@@ -31,7 +31,8 @@ try {
   for (const air of [true,false]) {
     const route = air ? '&birth=fannette&hour=15&wind=2' : '&birth=ski-run&hour=6.3&windspeed=1.5&winddir=235';
     for (const enabled of [false,true]) {
-      const t = await h.boot({viewport:[1280,720],query:q+route,person:true,settings:{...SEEN,launchRun:false,gliderCourse:''},
+      const t = await h.boot({viewport:[1280,720],query:q+route,person:true,// The 9.9 m sightline is for the hang glider in chase. gliderLaunchDefault checks the sailplane cockpit.
+        settings:{...SEEN,glider:'hang',launchRun:false,gliderCourse:''},
         ready:()=>document.getElementById('lk-load')?.dataset.state==='home'});
       const p=t.page;
       await t.pause(1000);
@@ -48,6 +49,13 @@ try {
         await p.evaluate(()=>window.__velia.played.get('glider').runNow());
       }
       await t.sailFor(6);
+      if (air) {
+        const lens = await p.evaluate(() => {
+          const { craftId, view } = window.__velia.played.get('glider').stats();
+          return [craftId, view].join('/');
+        });
+        h.check(lens === 'hang/chase', 'companion sightline uses hang/chase (' + lens + ')');
+      }
       if (enabled) await checkView(t, air ? 'glider' : 'sail');
       if (enabled && process.env.SKY_SHOTS) await p.screenshot({path:'renders/sky/'+(air?'hill-final':'boat-final')+'.png'});
       const sample=await p.evaluate(async()=>{

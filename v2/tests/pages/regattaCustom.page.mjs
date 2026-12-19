@@ -25,7 +25,8 @@ async function open(query, viewport, extra = {}, ctx = null) {
   if (!ctx) await c.addInitScript((s) => { try { if (!localStorage.getItem('lakeshore.settings.v1')) localStorage.setItem('lakeshore.settings.v1', JSON.stringify(s)); } catch { /* blocked */ } }, SEEN);
   await page.goto(`${BASE}/?${query}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.regatta?.r?.on && window.__velia.frames > 20, null, { timeout: 240000 });
-  await page.waitForTimeout(1200);
+  // The regatta can start underneath the loading card. Check the hit targets only once it exits.
+  await page.waitForFunction(() => ['out', 'gone'].includes(document.getElementById('lk-load')?.dataset.state), null, { timeout: 30000 });
   return { page, errors, ctx: c };
 }
 const st = (page) => page.evaluate(() => {

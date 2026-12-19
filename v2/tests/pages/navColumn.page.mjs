@@ -14,7 +14,12 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); i
 const SEEN = { _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true };
 const Q = 'mode=sail&hour=15&seed=1&noload=1&hud=full&arrival=0&pro=1&once=0&fv=1&hm=0&chatter=0&start=1200,-1050&heading=232&winddir=180&windspeed=7';
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
-const ready = (page) => page.waitForFunction(() => window.__velia?.ready && window.__velia.m4?.ui?.station?.shown && window.__velia.m4.ui.cockpitUp, null, { timeout: 240000 });
+// The station can appear before the chart and coach have mounted.
+const ready = (page) => page.waitForFunction(() => {
+  const ui = window.__velia?.m4?.ui;
+  return !!(window.__velia?.ready && ui?.station?.shown && ui.cockpitUp
+    && ui.captain?.bezel?.state && ui.chart?.bezel?.bezel?.state);
+}, null, { timeout: 240000 });
 const proBits = (page) => page.evaluate(() => { const b = window.__velia.m4.ui.captain.bezel.state, c = window.__velia.m4.ui.chart.bezel.bezel.state;
   return { coach: b.on, foot: b.foot.map((f) => f.k).join(), chart: c.on, ww: document.querySelector('.lk-cv .cg .ww')?.textContent ?? '' }; });
 try {

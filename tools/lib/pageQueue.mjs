@@ -21,7 +21,7 @@ export function pagePlan(names, args, strict = false, defaultJobs = '1') {
 // Concurrent GPU work changes their observations. Run them before the pool.
 const isolated = new Set([
   'airNearClouds', 'chartActivity', 'gliderReach', 'gliderStartRings',
-  'gliderVeil', 'keyHelp', 'loadingFeel', 'msaaLive',
+  'gliderVeil', 'keyHelp', 'loadingFeel', 'marinaIntro', 'msaaLive', 'perfHud',
 ].map(id => id + '.page.mjs'));
 
 export async function runQueue(files, jobs, run, times = new Map()) {
