@@ -245,3 +245,10 @@ test('the cull steps each tree\'s fade by the same rule (decide, evaluated again
     assert.ok(Math.abs(wg - js) < 1e-9, `from ${s0} toward ${tgt}: WGSL ${wg}, JS ${js}`);
   }
 });
+
+test('a nearby pine retains a silhouette crossing the slope before yielding to the overhead image', () => {
+  const reach = sine => airReach(FOREST.desktop, airViewK(sine * 700, 700, 22)).far;
+  assert.ok(reach(0.55) > 700);
+  assert.ok(reach(0.76) < 700);
+  assert.equal(airViewK(640, 700, 22), 1);
+});

@@ -49,7 +49,7 @@ export const SHORE = Object.freeze({ granite: Object.freeze([0.11, 0.10, 0.085])
 // band (cycles per bearing step, per radian down from the skyline, how far a stand's dark parts from its mean); hue: how much more of
 // the red and the blue than of the green the band takes (the conifers' colour, never a grey stain); aoMirror: the share of the mirror
 // left where the skin's occlusion is full (the wing's root, the canopy's lip: the craft hides the world there)
-export const COAT = Object.freeze({ f0: 0.22, pow: 2.0, rough: 0.06, hazeRough: 0.30, haze: 0.45, streak: Object.freeze([0.45, 0.07, 0.5]), level: 0.7, landDim: 0.45,
+export const COAT = Object.freeze({ f0: 0.2, pow: 2.0, rough: 0.105, hazeRough: 0.30, haze: 0.45, streak: Object.freeze([0.45, 0.07, 0.32]), level: 0.7, landDim: 0.31,
   up: Object.freeze([0.94, 1.0]), blur: 0.08, stands: Object.freeze([4, 14, 0.55]), hue: 0.5, aoMirror: 0.4 });
 // the skyline a gloss surface mirrors over the horizon (radians): the terrain's on HZ_N bearings (render/glider.js horizonRing) plus
 // base (the far ridges past the samples) and amp × a noise by the bearing (the line's peaks); soft: the line's half width;

@@ -272,16 +272,20 @@ export function createKeyHelp({ focus = null, facts = () => ({}), hidden = () =>
       if (!f.sailing) mom = { on: {}, since: {} };
       const m = helpModel(f.stack ?? focus?.stack?.() ?? [], { ...f, on: mom.on, feature: (n) => { try { return feature(n).on; } catch { return false; } } });
       const size = `${win.innerWidth ?? 0}x${win.innerHeight ?? 0}`;   // a resize places it again (the row pitch is px)
-      const key = `${m.ctx}|${f.pro ? 1 : 0}|${m.rows.map((r) => `${r.id}${r.lit ? '*' : ''}`).join(',')}|${size}|${fleetFoot()}`;
+      // All aircraft share g-brake, but the displayed action changes with the craft.
+      const key = `${m.ctx}|${f.pro ? 1 : 0}|${m.rows.map((r) => `${r.id}:${r.word}${r.lit ? '*' : ''}`).join(',')}|${size}|${fleetFoot()}`;
       if (key === last) return;
       for (const e of [el, tab]) e.classList.toggle('none', !m.rows.length);   // a card with no keys of its own: nothing to show
       const swap = last !== '' && last.split('|').slice(0, 3).join('|') !== key.split('|').slice(0, 3).join('|');
       last = key; ctx = m.ctx;
       place();
       const html = rowsHtml(m.rows);
+      // Cancel a pending fade even when a quick switch returns to the visible rows.
+      clearTimeout(swapT);
+      el.classList.remove('swap');
       if (dl.innerHTML === html) return;
       if (swap && panel === 'help' && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
-        el.classList.add('swap'); clearTimeout(swapT);
+        el.classList.add('swap');
         swapT = setTimeout(() => { dl.innerHTML = html; el.classList.remove('swap'); }, HELP.swapMs);
       } else dl.innerHTML = html;
     },

@@ -81,10 +81,10 @@ export const GCAM_PARA = Object.freeze({ ...GCAM,
 // the wingtip's camera sits on the left tip's top looking in along the wing at the cockpit (the classic glider shot)
 export const GCAM_SAIL = Object.freeze({ ...GCAM,
   chase: Object.freeze({ ...GCAM.chase, back: 22, backMax: 32, up: 3.2, pitchDeg: -6 }),
-  eye: Object.freeze({ ...GCAM.eye, at: Object.freeze([0, 0.16, -0.93]), pitchDeg: -6, fov: 60, near: 0.05, heaveCapM: 0, holdDeg: 2, leadS: 0.8, leadDeg: 8 }),
+  eye: Object.freeze({ ...GCAM.eye, at: Object.freeze([0, 0.16, -0.93]), pitchDeg: -6, fov: 60, near: 0.05, heaveCapM: 0, holdDeg: 2, shoulderDeg: 100, leadS: 0.8, leadDeg: 8 }),
   approach: Object.freeze({ ...GCAM.approach, back: 14, up: 2.0, pitchDeg: -3 }),
   tip: Object.freeze({ ...GCAM.tip, at: Object.freeze([-7.1, 0.95, 0.9]), look: Object.freeze([0, 0.15, -1.1]), fov: 50 }),
-  side: Object.freeze({ ...GCAM.side, dist: 24, up: 2, look: Object.freeze([0, 0.1, 0.4]) }),
+  side: Object.freeze({ ...GCAM.side, dist: 17.5, up: 4.6, fov: 40, bankBack: 12, minAspect: 1.28, look: Object.freeze([0, 0.1, 0.4]) }),
   // the wing as the rules read it: a slab round the 15 m wing (its dihedral lifts the tips 0.39 m), the root's chord to the tip's
   wing: Object.freeze({ slab: Object.freeze({ y: 0.2, halfY: 0.3, halfX: 7.5, z0: -0.7, z1: 0.9 }) }),
 });
@@ -257,8 +257,32 @@ export function createGliderCam(K = GCAM) {
       const lead = Math.min(E.leadDeg * DEG, Math.max(0, Math.abs(rate) - DEG) * E.leadS);
       S.glance += (Math.sign(rate) * lead - S.glance) * (1 - Math.exp(-dt / 0.32));
     } else S.glance = 0;
-    const [dx, dy, dz] = aim(pose.heading + S.lookYaw + S.glance, pitch + nod);
-    setUp(dx, dy, dz, roll);
+    // Preserve the forward camera and automatic turn lead through takeover.
+    // Ease toward the wing frame only for a deliberate sideways glance.
+    const pan = held && !env.reduced ? clamp((Math.abs(S.lookYaw) / DEG - 10) / 65, 0, 1) : 0;
+    if (pan > 0) {
+      // Yaw about the seated pilot's up axis. A horizon-relative pan
+      // looks above the low wing in a bank and into the tub on the high side.
+      const blend = pan * pan * (3 - 2 * pan);
+      // Split the pan into world and seat rotations. Composing the two
+      // keeps the axes orthogonal even when looking down in a steep bank.
+      const yaw = S.lookYaw * blend, elevation = (pitch + nod - seat.gamma) * blend;
+      const [fx, fy, fz] = aim(pose.heading + S.lookYaw - yaw, pitch + nod - elevation);
+      setUp(fx, fy, fz, lerp(roll, pose.bank, blend));
+      const [ux, uy, uz] = out.up;
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const tx = cy * fx + sy * (fy * uz - fz * uy);
+      const ty = cy * fy + sy * (fz * ux - fx * uz);
+      const tz = cy * fz + sy * (fx * uy - fy * ux);
+      const c = Math.cos(elevation), s = Math.sin(elevation);
+      out.target[0] = out.pos[0] + 10 * (c * tx + s * ux);
+      out.target[1] = out.pos[1] + 10 * (c * ty + s * uy);
+      out.target[2] = out.pos[2] + 10 * (c * tz + s * uz);
+      out.up[0] = c * ux - s * tx; out.up[1] = c * uy - s * ty; out.up[2] = c * uz - s * tz;
+    } else {
+      const [dx, dy, dz] = aim(pose.heading + S.lookYaw + S.glance, pitch + nod);
+      setUp(dx, dy, dz, roll);
+    }
     out.fov = E.fov; out.near = E.near;
   }
 
@@ -280,12 +304,20 @@ export function createGliderCam(K = GCAM) {
     const az = (env.reduced ? R.reducedAzDeg : R.azDeg[0] + (R.azDeg[1] - R.azDeg[0]) * (1 - Math.cos(2 * Math.PI * S.t / R.periodS)) / 2) * DEG + S.lookYaw;
     const fx = Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = Math.sin(yaw), ca = Math.cos(az), sa = Math.sin(az);
     tgt[0] = p.x + R.look[0] * rx - R.look[2] * fx; tgt[1] = p.y + R.look[1]; tgt[2] = p.z + R.look[0] * rz - R.look[2] * fz;
-    out.pos[0] = tgt[0] + R.dist * (fx * ca + rx * sa); out.pos[1] = tgt[1] + R.up; out.pos[2] = tgt[2] + R.dist * (fz * ca + rz * sa);
+    // A closer three-quarter view exposes the wing surface. Leave space for
+    // the far tip when the viewport gets narrower than a landscape tablet.
+    // Ease back as the near wing drops. Squared sine keeps small inputs
+    // from pumping the camera, and reduced motion uses a fixed framing.
+    const range = R.bankBack ? Math.max(
+      R.dist + R.bankBack * (env.reduced ? 0.5 : Math.sin(pose.bank) ** 2),
+      R.dist * R.minAspect / Math.max(0.5, env.aspect || 16 / 9),
+    ) : R.dist;
+    out.pos[0] = tgt[0] + range * (fx * ca + rx * sa); out.pos[1] = tgt[1] + R.up; out.pos[2] = tgt[2] + range * (fz * ca + rz * sa);
     // a hill between: in along the line to the craft at once, to the last clear eighth (never under minBack), out again over reachS
     let need = 1;
     if (env.groundAt) for (let i = 1; i <= 8; i++) {
       const t = i / 8, y = tgt[1] + (out.pos[1] - tgt[1]) * t;
-      if (surfaceAt(env, tgt[0] + (out.pos[0] - tgt[0]) * t, tgt[2] + (out.pos[2] - tgt[2]) * t) + 1 > y) { need = Math.max(Gd.minBack / R.dist, (i - 1) / 8); break; }
+      if (surfaceAt(env, tgt[0] + (out.pos[0] - tgt[0]) * t, tgt[2] + (out.pos[2] - tgt[2]) * t) + 1 > y) { need = Math.max(Gd.minBack / range, (i - 1) / 8); break; }
     }
     S.reach = need < S.reach ? need : Math.min(need, S.reach + dt / K.reachS);
     for (let i = 0; i < 3; i++) out.pos[i] = tgt[i] + (out.pos[i] - tgt[i]) * S.reach;
@@ -313,7 +345,10 @@ export function createGliderCam(K = GCAM) {
       p.heading = pose.heading + p.turn * d; p.bank = pose.bank; p.gamma = pose.gamma; p.pitch = pose.pitch; p.airspeed = pose.airspeed; p.vTrim = pose.vTrim; p.vTop = pose.vTop ?? 0;
       if (look && (look[0] || look[1])) {
         const lim = S.view === 'eye' ? [-E.look * DEG, E.look * DEG] : [-C.lookDown * DEG, C.lookUp * DEG];
-        S.lookYaw = wrap(S.lookYaw + (env.reduced ? 0 : S.glance) - look[0]); S.lookPitch = clamp(S.lookPitch - look[1], lim[0], lim[1]); S.lookAge = 0;
+        const yaw = S.lookYaw + (env.reduced ? 0 : S.glance) - look[0];
+        const limit = S.view === 'eye' && E.shoulderDeg ? E.shoulderDeg * DEG : 0;
+        S.lookYaw = limit ? clamp(yaw, -limit, limit) : wrap(yaw);
+        S.lookPitch = clamp(S.lookPitch - look[1], lim[0], lim[1]); S.lookAge = 0;
       } else S.lookAge += d;
       if (S.view === 'eye') pilot(d, p, env);
       else if (S.view === 'tip') tip(d, p, env);

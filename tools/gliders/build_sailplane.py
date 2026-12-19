@@ -287,10 +287,10 @@ def doors(P, which, nx, nz):
 
 def stick(P, seg, grip=True):
     st = C['SEAT']['stick']
-    tube(P, [st[0], C['stickFloor'], st[2] - 0.05], st, 0.012, seg, 'frame', cap0=True)
+    tube(P, [st[0], C['stickFloor'], st[2] - 0.05], st, 0.012, seg, 'frame', FRAME['stick'], cap0=True)
     if grip:
         g0, g1 = [st[0], st[1] - 0.06, st[2]], [st[0], st[1] + 0.05, st[2]]
-        lathe(P, g0, g1, 0.021, [[0, 0.75], [0.1, 0.95], [0.5, 1.0], [0.8, 0.98], [0.9, 0.85], [0.97, 0.5], [1, 0]], seg, 'frame', 0)
+        lathe(P, g0, g1, 0.021, [[0, 0.75], [0.1, 0.95], [0.5, 1.0], [0.8, 0.98], [0.9, 0.85], [0.97, 0.5], [1, 0]], seg, 'frame', FRAME['stick'])
 
 def panel_face(P):
     """The instrument pod's black face (slot panel): a fan from its foot's middle to its outline (the shroud's, in the face's plane),
@@ -307,6 +307,21 @@ def gauges(P, seg):
     for x, y, r in R['gauges']:
         o = [x, y, Pn['z'] + R['bezelM'] / 2]
         torus(P, o, [0, 0, 1], r + R['bezelR'], R['bezelR'], seg, 6, 'frame', 0.0)
+
+def chart_bezel(P):
+    """Chamfered, open bezel around the flush LCD. The inner lip returns to the face."""
+    d = C['PANEL_POD']['chart']
+    def rim(offset, depth):
+        w, h = d['halfW'] + offset, d['halfH'] + offset
+        c = 0.003
+        return [[d['x'] + x, d['y'] + y, C['panel']['z'] + depth] for x, y in
+                [(w-c,h), (-w+c,h), (-w,h-c), (-w,-h+c), (-w+c,-h), (w-c,-h), (w,-h+c), (w,h-c)]]
+    P.ring_loft([rim(.007, 0), rim(.007, .005), rim(.005, .008), rim(.002, .008), rim(0, .002), rim(0, 0)], 'frame')
+    # Two adjustment knobs below the airspeed dial.
+    for x in (0.036, 0.084):
+        p = [x, -0.061, C['panel']['z']]
+        tube(P, p, add(p, [0, 0, .005]), .014, 8, 'frame', FRAME['tube'], cap1=True)
+        tube(P, add(p, [0, 0, .005]), add(p, [0, 0, .022]), .011, 8, 'frame', FRAME['satin'], cap1=True, r1=.009)
 
 def compass(P, seg):
     """The compass on the visor's lip: the square black housing (u 2) round the sphere's window, its back against the lip, standing
@@ -356,19 +371,33 @@ def compass(P, seg):
 
 def knobs(P, seg):
     for k in C['KNOBS']:
-        tube(P, k['from'], k['to'], k['lever'], 6, 'frame')
+        code = FRAME['brakeArm'] if k['code'] == 'airbrake' else FRAME['satin']
+        tube(P, k['from'], k['to'], k['lever'], 6, 'frame', code)
+        if k['code'] in ('trim', 'airbrake'):
+            # Pivot bosses extend from the port liner to the lever centre.
+            tube(P, add(k['from'], [-.032, 0, 0]), add(k['from'], [.007, 0, 0]),
+                 .021, 8, 'frame', FRAME['tube'], cap1=True, r1=.016)
         d = norm(sub(k['to'], k['from'])); e = add(k['to'], mul(d, k['knob'][1]))
-        lathe(P, k['to'], e, k['knob'][0], C['KNOB_SHAPE'][k['code']], seg, 'knob', C['KNOB_CODE'][k['code']])
+        lathe(P, k['to'], e, k['knob'][0], C['KNOB_SHAPE'][k['code']], 8 if k['code'] in ('canopy', 'release') else seg, 'knob', C['KNOB_CODE'][k['code']])
         if k.get('tee'):   # the tow release's T: a bar across the knob's end (c 0.5: the grip's middle, its dye unrubbed)
             t = k['tee']; e1, e2 = frame_of([1, 0, 0]); code = C['KNOB_CODE'][k['code']]
             P.ring_loft([circle(add(e, [x, 0, 0]), e1, e2, t[1], seg) for x in (-t[0], t[0])], 'knob', lambda a, i: (code, 0.5), True, True)
+
+def sill_rails(P):
+    """A folded return tucked into the inner skin, clear of both canopy catches."""
+    for side in (-1, 1):
+        rings = []
+        for z, x in [(-1.74, .271), (-1.46, .282), (-1.09, .289)]:
+            profile = [(0, -.136), (.022, -.136), (.022, -.112), (.004, -.112), (0, -.116)]
+            rings.append([[side * (x + dx), y, z] for dx, y in profile[::side]])
+        P.ring_loft(rings, 'frame', lambda k, i: (FRAME['sill'], 0), True, True)
 
 def pedals(P):
     Pd = C['PEDALS']
     for sx in (-1, 1):
         x = sx * Pd['x']
         tube(P, [x, C['pedalFloor'], Pd['z'] + 0.04], [x, Pd['y'], Pd['z']], 0.008, 6, 'frame')
-        e2 = norm([0, 1, 0.3]); disc(P, [x, Pd['y'], Pd['z']], [1, 0, 0], e2, Pd['w'] / 2, Pd['h'] / 2, 16, 'fitting', ex=5)
+        e2 = norm([0, 1, 0.3]); disc(P, [x, Pd['y'], Pd['z']], [1, 0, 0], e2, Pd['w'] / 2, Pd['h'] / 2, 10, 'fitting', ex=5)
 
 GLASS_AT = {}
 def on_glass(glass):
@@ -464,9 +493,9 @@ def cockpit():
     for p in S['cockpit']:
         P = parts.setdefault(p['name'], Part())
         P.grid(p['pts'], p['uc'], p['slot'], p['flip'], p['mirror'])
-    Pn = Part(); panel_face(Pn); gauges(Pn, 24); parts['panel'] = Pn
+    Pn = Part(); panel_face(Pn); gauges(Pn, 22); chart_bezel(Pn); parts['panel'] = Pn
     K = Part(); compass(K, 20); parts['compass'] = K
-    H = Part(); knobs(H, 10); stick(H, 10); pedals(H); parts['hardware'] = H
+    H = Part(); knobs(H, 10); stick(H, 10); pedals(H); sill_rails(H); parts['hardware'] = H
     Ps = Part(); headrest_post(Ps, 8); parts['post'] = Ps
     Y = Part(); yaw_string(Y); parts['yaw'] = Y
     for name, P in sorted(parts.items()):

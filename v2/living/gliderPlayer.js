@@ -928,7 +928,7 @@ export function createGliderPlayer(ctx) {
     const pitch = drawnPitch();
     const rest = polar.id === 'sailplane' ? S.down * S.down * (3 - 2 * S.down) * PLAY.restDeg * DEG : 0;
     Object.assign(drawPose, { craft: polar.id, x: drawn.x, y: drawn.y, z: drawn.z, heading: drawn.heading, pitch, bank: drawn.bank + rest,
-      n, spanLift: sound.spanLift, shift: ctl.roll, V, vario: S.vario, t: tReal, flutter: smooth(14, 22, V), upright: S.upright, swing: drawnSwing, brake, wave: 0, wash: skim.wash, gear: S.gear,
+      n, spanLift: sound.spanLift, shift: ctl.roll, stickPitch: ctl.pitch, V, vario: S.vario, t: tReal, flutter: smooth(14, 22, V), upright: S.upright, swing: drawnSwing, brake, wave: 0, wash: skim.wash, gear: S.gear,
       spoiler: polar.id === 'sailplane' ? drawn.brake : 0,   // the sailplane's airbrakes out on Space
       run: S.run?.stride ?? 0, runPhase: S.run?.phase ?? 0, cable: cableNow() });   // the pilot's stride down a launch ramp (render/gliderPilot.js runTargets)
   }

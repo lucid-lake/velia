@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { GLIDER_WGSL, TUB, AIRBRAKE, CANOPY, SAIL_MIRROR, SAIL_AIL, SAIL_TAPE, PANEL, PLACARD, COMPASS_GLASS, SAIL_GLASS, POD_FOLD, POD_CLOTH } from '../render/glider.js';
 import { PILOT_LIGHT_WGSL, PARA_GLOW } from '../render/pilotLight.js';
 import { pilotSkinWgsl, GLOVE, SUIT, SEAT_ENV, SEAT_HARNESS, PILOT_LOOK, underGlove } from '../render/gliderPilot.js';
-import { COCKPIT_SUN_WGSL, COCKPIT_SUN, CANOPY as SAIL_CANOPY, PANEL_POD, bodyAt } from '../render/sailplaneMesh.js';
+import { COCKPIT_SUN_WGSL, COCKPIT_SUN, CANOPY as SAIL_CANOPY, PANEL_POD, bodyAt, chordAt } from '../render/sailplaneMesh.js';
 import { PANELS } from '../render/gliderMesh.js';
 import { wgslScope } from './helpers/wgslEval.mjs';
 
@@ -81,9 +81,31 @@ test('the sailplane\'s wing root mirrors the fuselage beside it: a ray from the 
   assert.equal(hit([4.0, 0.25, 0.3], [-0.98, 0.15, 0]), -1, 'past its reach: none');
 });
 
+function sailChord(a) {
+  const S = wgslScope(W, 'fn sailChord(');
+  S.lets(['brk', 'panel', 'tip'], { a });
+  return S.expr('return ');
+}
+
+test('both wing surfaces follow the model taper through the break and rounded tip', () => {
+  for (let i = 0; i <= 1000; i++) {
+    const a = i / 1000;
+    assert.ok(Math.abs(sailChord(a) - chordAt(a)) < 1e-6, 'span fraction ' + a);
+  }
+});
+
+test('a reflected ray at the panel plane or behind it cannot invert the edge filter', () => {
+  for (const z of [-1.85, -1.78, -1.33, -0.7]) for (const dz of [-1, -0.1, 0, 0.1, 1]) {
+    const S = wgslScope(W, 'fn fsGlass(');
+    const { distPanel, blur } = S.lets(['distPanel', 'blur'], { v: { lp: { z } }, ray: { z: dz } });
+    assert.ok(distPanel >= 0 && Number.isFinite(distPanel) && blur >= 0.006 && blur <= 0.055);
+    if (z <= SAIL_CANOPY.panelZ) assert.equal(distPanel, 0);
+  }
+});
+
 test('the ailerons turn on their hinge with the roll: the rising wing\'s trailing edge down, the falling wing\'s up, none inboard or ahead of the hinge', () => {
   const at = (x, c, roll) => { const S = wgslScope(W, 'let ca = abs(uc.y)'); const r = S.lets(['ca', 'ua', 'ail', 'dA'], { uc: { x, y: c }, GI: [0, 0, 0, { y: roll }], tan: Math.tan });
-    return { dA: r.dA, dy: S.expr('p.y += ', { uc: { x, y: c }, tan: Math.tan }) }; };
+    return { dA: r.dA, dy: S.expr('p.y += ', { uc: { x, y: c }, tan: Math.tan, sailChord }) }; };
   const right = at(0.75, 0.95, 1), left = at(-0.75, 0.95, 1);
   assert.ok(Math.abs(right.dA - SAIL_AIL.maxDeg * Math.PI / 180) < 1e-4 && right.dy > 0.01, `the right aileron up on a right roll: ${right.dy.toFixed(3)} m`);
   assert.ok(left.dA < 0 && left.dy < -0.01, 'the left one down');

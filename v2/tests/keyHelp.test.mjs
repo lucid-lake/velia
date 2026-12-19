@@ -410,3 +410,22 @@ test('the DOM: the glider\'s tips are full-width lines with no caps; a card with
   facts = { stack: ['base', 'glider'], played: 'glider' }; help.update();
   assert.ok(!help.el.classList.contains('none') && !help.tab.classList.contains('none'), 'back in flight');
 });
+
+test('Space follows the aircraft even when a second switch cancels the fade', async () => {
+  const facts = { stack: ['base', 'glider'], played: 'glider', craft: 'hang' };
+  const help = createKeyHelp({ doc: fakeDoc(), storage: memStore(), feature: () => ({ on: true }), facts: () => facts });
+  const settle = () => new Promise(resolve => setTimeout(resolve, HELP.swapMs + 10));
+  try {
+    help.frame();
+    const rows = () => help.el.firstChild.innerHTML;
+    assert.match(rows(), /drogue/);
+    facts.craft = 'sailplane'; help.frame();
+    await settle();
+    assert.match(rows(), /airbrakes/);
+    facts.craft = 'para'; help.frame();
+    facts.craft = 'sailplane'; help.frame();
+    await settle();
+    assert.match(rows(), /airbrakes/);
+    assert.equal(help.el.classList.contains('swap'), false);
+  } finally { help.dispose(); }
+});
