@@ -31,27 +31,65 @@ export function propData(bytes) {
   return out;
 }
 
+// Keep the flight-only mesh modules out of sailing's initial bundle. Slot
+// numbers follow gliderMesh.SLOT. The pilot wears the wing's team colours.
+const KIT = {
+  4: dye(.39,.43,.47), 6: dye(.24,.25,.28), 8: dye(.56,.23,.045),
+  9: dye(.92,.88,.76), 13: dye(.055,.09,.15), 15: dye(.015,.068,.11),
+  16: dye(.55,.52,.46), 27: dye(.82,.81,.75),
+};
+const CORD = dye(.09,.105,.13);
+// Render a pair of crossed strips on each real line segment. The player
+// draws these from a separate ribbon buffer, absent in the traffic pass.
+function rigging(out, k, lines, stride) {
+  for (let i = 0; i < lines.length; i += stride) {
+    const r = stride === 8 ? .0015 : lines[i+9] === 0 ? .0013 : .0008;
+    for (const axis of [0, 2]) {
+      for (const j of [0, 1, 2, 2, 1, 3]) {
+        const a = i + (j >> 1) * 4, dr = (j & 1) ? r : -r;
+        out[k++] = lines[a] + (axis === 0 ? dr : 0);
+        out[k++] = lines[a+1];
+        out[k++] = lines[a+2] + (axis === 2 ? dr : 0);
+        out[k++] = axis === 2 ? 1 : 0;
+        out[k++] = 0;
+        out[k++] = axis === 0 ? 1 : 0;
+        out[k++] = CORD;
+      }
+    }
+  }
+}
+
 // Reuse the already decoded Blender model. The two club wings have distinct tip
 // and stripe widths so the pilots stay identifiable when turning away.
-export function wingData({ data, runs }, id, blue) {
+export function wingData({ data, runs, lines, wires }, id, blue, near = false) {
   const span = id === 'sailplane' ? 7.5 : id === 'hang' ? 4.952 : 4.5;
-  const out = new Float32Array((runs.mid.count + (runs.glassMid?.count ?? 0)) * 7);
+  const parts = near ? [runs.near, runs.proxy, runs.glass] : [runs.mid, runs.glassMid];
+  const cord = near && (lines ?? wires), stride = lines ? 12 : 8;
+  const vertices = parts.reduce((n, run) => n + (run?.count ?? 0), 0);
+  const out = new Float32Array((vertices + (cord ? cord.length / stride * 12 : 0)) * 7);
+  const jacket = blue ? dye(.03,.35,.64) : dye(.89,.09,.02);
   let k = 0;
-  for (const run of [runs.mid, runs.glassMid]) if (run) {
+  for (const run of parts) if (run) {
     for (let i = run.first * 10; i < (run.first + run.count) * 10; i += 10) {
       const s = data[i+6], u = Math.abs(data[i]) / span;
       for (let j = 0; j < 6; j++) out[k++] = data[i+j];
-      let color = dye(.025,.037,.055);
+      let color = s === 10 ? jacket : KIT[s] ?? dye(.025,.037,.055);
       if (s <= 3 || s === 17 || s === 18 || (s >= 20 && s <= 22)) {
         color = dye(.92,.88,.76);
         if (blue && (u > .64 || (u > .31 && u < .41))) color = dye(.015,.29,.58);
         else if (blue && u > .57) color = dye(.01,.03,.11);
         else if (!blue && u > .70) color = dye(.84,.045,.018);
         else if (!blue && u > .63) color = dye(.95,.45,.07);
-      } else if (s === 23) color = dye(.065,.16,.23);
+      } else if (s === 23) {
+        // Opaque canopy at traffic distances. Grade the blue acrylic from
+        // its dark sill to the sky-facing crown using its local normal.
+        const sky = Math.max(0, data[i+4]);
+        color = dye(.018 + .13*sky, .046 + .23*sky, .072 + .32*sky);
+      }
       out[k++] = color;
     }
   }
+  if (cord) rigging(out, k, cord, stride);
   return out;
 }
 
@@ -157,7 +195,18 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
       if (!key || cache.has(key)) continue;
       const entry = { key, flight };
       try {
-        upload(entry, wingData(flight.mesh, flight.id, p.index));
+        const mid = wingData(flight.mesh, flight.id, p.index);
+        if (lite || !flight.mesh.runs.near) upload(entry, mid);
+        else {
+          // Both ranges live in one buffer. Crossing the LOD boundary during
+          // a pass costs no allocations, model fetches or extra draw calls.
+          const near = wingData(flight.mesh, flight.id, p.index, true);
+          const packed = new Float32Array(mid.length + near.length);
+          packed.set(mid); packed.set(near, mid.length);
+          upload(entry, packed);
+          entry.count = mid.length / 7;
+          entry.close = { vb: entry.vb, first: entry.count, count: near.length / 7 };
+        }
         cache.set(key, entry);
       } catch (error) {
         report(key, error);
@@ -212,10 +261,14 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
       sync(activity);
       if (!eye) return;
       if (flight) for (const p of flight.peers) {
-        if (!p.on || distance(eye, p.pose) >= (lite ? 900 : 1850)) continue;
+        if (!p.on) continue;
+        const range = distance(eye, p.pose);
+        if (range >= (lite ? 900 : 1850)) continue;
         const key = WING_KEYS[p.index];
         if (!key) { stats.dropped++; continue; }
-        add(inst, cache.get(key), p.pose);
+        const wing = cache.get(key);
+        if (wing?.close) wing.near = range < (wing.near ? 95 : 80);
+        add(inst, wing?.near ? wing.close : wing, p.pose);
       }
       if (sortie?.on) for (const part of ASSEMBLIES) assembly(eye, inst, part);
     },
@@ -223,7 +276,7 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
       for (let i = 0; i < list.length; i++) {
         const m = list[i];
         pass.setVertexBuffer(0, m.vb);
-        pass.draw(m.count, 1, 0, SKY_LAYOUT.tours + i);
+        pass.draw(m.count, 1, m.first ?? 0, SKY_LAYOUT.tours + i);
         c.calls++;
         c.triangles += m.count / 3;
       }
