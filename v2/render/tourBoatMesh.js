@@ -1,4 +1,5 @@
-// The glass boat's meshes (v2/sim/tourBoat.js): "Velia Travel", a 10.7 m clear-view tour pontoon, and its two-seat clear
+import { tourVisitors } from './tourVisitors.js';
+// The glass boat's meshes (v2/sim/tourBoat.js): "Velia Travel", a 12.2 m clear-view tour pontoon, and its two-seat clear
 // kayaks. Pure: plain arrays, no GPU (the tests and render/tourBoat.js build them once).
 // Detail round 2 (owner, 2026-11-18: "they look like toys … think about my past requirements for the other kayaks and the sailboat"):
 // real proportions and thin members (25 in logs, 2 in aluminium posts and rails, a 6 cm roof with a rolled edge), the enclosed sides of
@@ -17,14 +18,14 @@
 //   14 the green lens   15 teak (the swim platform)   16 white vinyl fenders   17 the kayak's LED strip   18 black cord (bungees, lines)
 //   19 the paddles' blades   20 clear polycarbonate (the kayaks' hulls)   21 the smoked side windows and the windscreen   22 the deck's
 //   glass viewing panel   23 navy canvas (the roof's valance, the helm chair's back)   24 the courtesy LED strips under the cap rail
-//   (cool white at night)   25 the viewing well's bottom glass (the cabin's light through it from below, the lake from above)   30 a spot on the water (a quad)
+//   (cool white at night)   25 the viewing well's bottom glass (the cabin's light through it from below, the lake from above)   26 life ring   30 a spot on the water (a quad)
 // Look round 3 (owner, 2026-11-25: "the glass boat and the pontoon", more appealing): the pontoon's navy canvas valance round the roof's
 // edge with its cream piping (a tour pontoon's canopy skirt), a helm chair, courtesy LED strips along the inside of the band under the cap
 // rail, a weld seam along each log's crown and a stainless keel guard under each nose; the clear kayak's second (inner) skin 5 mm in (two
 // Fresnel surfaces: the shell reads as a thickness, denser where it turns edge-on), its aluminium keel bar under the LED strip and three
 // cross ribs on the bilge (the frame a clear kayak shows through its floor), a bonded flange outside the rim
 export const SLOT = Object.freeze({ white: 0, band: 1, cream: 2, deck: 3, tube: 4, dark: 5, vinyl: 6, steel: 7, roofUnder: 8, rim: 9, seat: 10, cowl: 11, lensW: 12, lensR: 13, lensG: 14,
-  teak: 15, fender: 16, led: 17, cord: 18, blade: 19, clear: 20, window: 21, floor: 22, canvas: 23, courtesy: 24, well: 25, spot: 30 });
+  teak: 15, fender: 16, led: 17, cord: 18, blade: 19, clear: 20, window: 21, floor: 22, canvas: 23, courtesy: 24, well: 25, buoy: 26, spot: 30 });
 export const SKIN_T = 0.005;   // m: the clear kayak's polycarbonate, the inner skin this far in
 export const VALANCE = Object.freeze({ drop: 0.16, pipe: 0.018 });   // m: the roof's canvas skirt hangs this far; the cream piping's height at its foot
 export const VF = 7;
@@ -32,12 +33,12 @@ export const VF = 7;
 // the drawn design (a 35 ft hull, 10.7 × 3.7 m): every part is built in this frame, then scaled to her real size (SIZE, below)
 const BASE = Object.freeze({
   length: 10.7, beam: 3.7, deckY: 0.62, deckZ: Object.freeze([-5.0, 4.55]), tubeR: 0.32, tubeX: 1.12, tubeY: 0.04, chamfer: 0.55,
-  band: Object.freeze([0.24, 1.06]), winTop: 2.42, headerTop: 2.62, roofY: 2.62, roofT: 0.06, roofZ: Object.freeze([-4.55, 4.5]), roofHalfW: 1.95,
+  band: Object.freeze([0.51, 1.06]), winTop: 2.42, headerTop: 2.62, roofY: 2.62, roofT: 0.06, roofZ: Object.freeze([-4.55, 4.5]), roofHalfW: 1.95,
   posts: Object.freeze([-4.25, -2.85, -1.42, 0, 1.42, 2.85, 4.25]), postX: 1.81, postR: 0.026, railR: 0.019,
   glass: Object.freeze({ halfW: 0.6, z: Object.freeze([-1.2, 1.2]) }),
   wellY: -0.22,   // the viewing well's glass bottom under her waterline (the logs' bellies at -0.28)
   swim: Object.freeze({ z: Object.freeze([4.55, 5.3]), y: 0.36, x: Object.freeze([-1.75, -0.05]) }), outX: Object.freeze([0.42, 1.18]), outZ: 4.6,
-  text: Object.freeze({ zc: -0.6, h: 0.28, yc: 0.68, adv: 5.6 }),   // the name's centre along her side, its cap height, its centre height, the advance (letter units)
+  text: Object.freeze({ zc: -0.6, h: 0.28, yc: 0.79, adv: 5.6 }),   // the name's centre along her side, its cap height, its centre height, the advance (letter units)
 });
 // her real size (owner, 2026-11-19: "the glass boat looks smaller than our sailboat"; the 40 ft tour class): 12.2 m × 3.8 m, the roof
 // 2.8 m over the water. The built design is stretched along and across; heights up to the band's cap rail stay (the tubes, the deck,
@@ -146,7 +147,7 @@ function outboard(B, x, z, S) {
   const prof = [[0.92, 0.17, 0.30], [1.0, 0.205, 0.34], [1.18, 0.225, 0.37], [1.36, 0.22, 0.36], [1.47, 0.195, 0.32], [1.53, 0.15, 0.25], [1.56, 0.08, 0.14]];
   for (const [y, a, b] of prof) rings.push(sring(x, y, z + 0.32, a, b, 2.8, 20));
   B.loft(rings, S.cowl, { capEnd: true });
-  B.loft([sring(x, 0.9, z + 0.32, 0.172, 0.302, 2.8, 20), sring(x, 0.84, z + 0.30, 0.13, 0.24, 2.4, 20), sring(x, 0.55, z + 0.28, 0.105, 0.2, 2.4, 20), sring(x, 0.3, z + 0.27, 0.085, 0.17, 2.2, 20), sring(x, -0.25, z + 0.29, 0.055, 0.15, 2.0, 20)], S.cowl);
+  B.loft([sring(x, 0.9, z + 0.32, 0.172, 0.302, 2.8, 12), sring(x, 0.84, z + 0.30, 0.13, 0.24, 2.4, 12), sring(x, 0.55, z + 0.28, 0.105, 0.2, 2.4, 12), sring(x, 0.3, z + 0.27, 0.085, 0.17, 2.2, 12), sring(x, -0.25, z + 0.29, 0.055, 0.15, 2.0, 12)], S.cowl);
   B.cyl([x - 0.24, 1.18, z + 0.32], [x + 0.24, 1.18, z + 0.32], 0.004, 4, S.steel);   // the cowling's parting line (a thin bright trim)
   B.box(x - 0.1, 0.52, z - 0.02, x + 0.1, 0.82, z + 0.12, S.dark);                    // the clamp bracket on the transom
   B.cyl([x, 0.86, z + 0.02], [x, 0.86, z - 0.28], 0.025, 8, S.steel);                // the steering tube and its link
@@ -218,10 +219,16 @@ export function buildPontoon({ lod = 'high' } = {}) {
   const capPts = [[hw - c, dz0], [hw, dz0 + c], [hw, dz1 - 0.5], [0.95, dz1]], capP = [[-hw + c, dz0], [-hw, dz0 + c], [-hw, dz1 - 0.5], [-0.05, dz1]];
   B.tube(capPts.map(([x, z]) => [x, b1 + 0.012, z]), 0.028, hi ? 8 : 4, S.tube); B.tube(capP.map(([x, z]) => [x, b1 + 0.012, z]), 0.028, hi ? 8 : 4, S.tube);
   if (hi) for (const pts of [capPts, capP]) B.tube(pts.map(([x, z]) => [x * 1.003, b1 - 0.09, z]), 0.008, 4, S.cream);
+  // The aluminium deck extrusion sits proud of the painted panels. Its rubber
+  // insert runs around the bow and along the straight sides above the logs.
+  for (const pts of [capPts, capP]) {
+    B.tube(pts.map(([x,z]) => [x * 1.006, 0.559, z]), 0.055, hi ? 8 : 4, S.tube);
+    if (hi) B.tube(pts.map(([x,z]) => [x * 1.03, 0.559, z]), 0.025, 5, S.dark);
+  }
   // the posts (2 in aluminium) to the header, in POST_STEP_M lengths up close (her mirror bends each joint with the ripples:
   // render/tourBoat.js ripLat; past LOD_M a post is a pixel and one length); the smoked windows go between them (buildPontoonGlass)
   const postN = hi ? Math.ceil((P.winTop - b1) / POST_STEP_M) : 1;
-  for (const z of P.posts) for (const sx of [-1, 1]) B.tube(Array.from({ length: postN + 1 }, (_, i) => [sx * P.postX, b1 + (P.winTop - b1) * i / postN, z]), P.postR, hi ? 6 : 4, S.tube);
+  for (const z of P.posts) for (const sx of [-1, 1]) B.tube(Array.from({ length: postN + 1 }, (_, i) => [sx * P.postX, b1 + (P.winTop - b1) * i / postN, z]), P.postR, hi ? 5 : 4, S.tube);
   if (hi) for (const sx of [-1, 1]) B.tube([[sx * P.postX, P.winTop, P.posts[0]], [sx * P.postX, P.winTop, P.posts[P.posts.length - 1]]], P.postR * 0.9, 8, S.tube);   // the window head rail
   // the header: a white panel from the window head to the roof, all round her cabin (her sides and its front and back)
   const [rz0, rz1] = P.roofZ, hx = P.postX + 0.01;
@@ -229,17 +236,58 @@ export function buildPontoon({ lod = 'high' } = {}) {
   B.quad([-hx, P.winTop, rz1 - 0.05], [-hx, P.headerTop, rz1 - 0.05], [-hx, P.headerTop, rz0 + 0.3], [-hx, P.winTop, rz0 + 0.3], S.white);
   // the roof: a thin white slab (6 cm) a hand's width over the header, its rolled edge; the underside (its LED strip at the edge)
   const rw = P.roofHalfW, ry = P.roofY + 0.005, rt = P.roofT;
-  B.box(-rw, ry, rz0, rw, ry + rt, rz1, S.white, { bottom: false });
-  B.quad([-rw, ry, rz0], [rw, ry, rz0], [rw, ry, rz1], [-rw, ry, rz1], S.roofUnder);
+  // Shallow barrel crown with closed ends. Keep the eaves on the existing
+  // header and the roof light on the centreline. Both levels share the arch.
+  const crown = 0.17, roof = x => ry + rt + crown * (1 - (x/rw)**2);
+  const ribs = hi ? 10 : 4;
+  for (let i = 0; i < ribs; i++) {
+    const x = rw * (2*i/ribs - 1), u = rw * (2*(i+1)/ribs - 1);
+    const y = roof(x), v = roof(u);
+    B.quad([x,y,rz0],[x,y,rz1],[u,v,rz1],[u,v,rz0],S.white);
+    B.quad([x,ry,rz0],[u,ry,rz0],[u,ry,rz1],[x,ry,rz1],S.roofUnder);
+    B.quad([x,ry,rz0],[x,y,rz0],[u,v,rz0],[u,ry,rz0],S.white);
+    B.quad([u,ry,rz1],[u,v,rz1],[x,y,rz1],[x,ry,rz1],S.white);
+  }
+  for (const side of [-1,1]) {
+    const x = side*rw, z = side > 0 ? rz0 : rz1, end = side > 0 ? rz1 : rz0;
+    B.quad([x,ry,z],[x,ry+rt,z],[x,ry+rt,end],[x,ry,end],S.white);
+  }
   if (hi) {
-    const e = [[-rw, rz0], [rw, rz0], [rw, rz1], [-rw, rz1], [-rw, rz0]].map(([x, z]) => [x, ry + rt * 0.5, z]);
-    B.tube(e, rt * 0.55, 8, S.white);
-    B.box(-rw + 0.02, ry + rt, rz0 + 0.4, rw - 0.02, ry + rt + 0.012, rz1 - 0.4, S.white, { bottom: false });   // the roof's crowned top skin
+    for (const side of [-1,1]) {
+      const x = side*rw;
+      B.cyl([x,ry+rt*.5,rz0],[x,ry+rt*.5,rz1],rt*.55,8,S.white);
+      // Raked end braces tie the canopy to the cap rail.
+      for (const z of [-4.25,4.25]) {
+        B.cyl([side*P.postX,b1,z],[side*P.postX,P.winTop,z*.80],.035,6,S.tube);
+      }
+      // A grab rail on the roof, with feet seated directly on the curved skin.
+      const xx = side*1.48, h = roof(xx);
+      B.tube([[xx,h,-3.9],[xx,h+.1,-3.75],[xx,h+.1,3.75],[xx,h,3.9]],.021,5,S.steel);
+      for (const z of [-1.42,1.42]) B.cyl([xx,h,z],[xx,h+.1,z],.016,4,S.steel);
+      // Life ring on the aft upright, with four white bands.
+      const ring = (i, j) => {
+        const a = i * Math.PI / 8, b = j * Math.PI * 2 / 5;
+        const n = [Math.cos(b), Math.sin(b) * Math.sin(a), Math.sin(b) * Math.cos(a)];
+        const p = [side * (P.postX + 0.09), 1.62 + 0.285 * Math.sin(a), 2.85 + 0.285 * Math.cos(a)];
+        return [p.map((v, k) => v + 0.067 * n[k]), n];
+      };
+      for (let i = 0; i < 16; i++) for (let j = 0; j < 5; j++) {
+        const [a, na] = ring(i,j), [b, nb] = ring(i,j+1), [c, nc] = ring(i+1,j+1), [d, nd] = ring(i+1,j);
+        B.squad(a,d,c,b,na,nd,nc,nb,i % 4 === 0 ? S.white : S.buoy);
+      }
+    }
     // the canvas valance: a navy skirt hanging from the roof's edge all round (the cream piping at its foot is the shader's), 2 cm out
     // from the rolled edge so it reads as cloth over the roof, not a painted band; both faces (seen from inside the cabin too)
     { const vx = rw + 0.02, vz0 = rz0 - 0.02, vz1 = rz1 + 0.02, vy0 = ry - VALANCE.drop, vy1 = ry + rt * 0.5;
       const ring = [[-vx, vz0], [vx, vz0], [vx, vz1], [-vx, vz1], [-vx, vz0]];
       for (let i = 0; i < 4; i++) { const [ax, az] = ring[i], [bx, bz] = ring[i + 1]; B.quad([ax, vy0, az], [bx, vy0, bz], [bx, vy1, bz], [ax, vy1, az], S.canvas); B.quad([ax, vy1, az], [bx, vy1, bz], [bx, vy0, bz], [ax, vy0, az], S.canvas); } }
+    // Retain the open centre gate. The two short bow returns below the
+    // handrails close the seating area on either side of the gangway.
+    for (const side of [-1, 1]) {
+      const end = side * (hw - c), gate = side * 0.55;
+      B.box(Math.min(end, gate), dy0, dz0, Math.max(end, gate), b1, dz0 + 0.035, S.band);
+      B.cyl([gate, b1, dz0 + 0.02], [end, b1, dz0 + 0.02], 0.026, 5, S.tube);
+    }
     // the helm chair: a stainless pedestal, a white moulded bucket with navy vinyl, a short navy canvas back
     { const cx = 1.15, cz = -2.95, sy = P.deckY + 0.62;
       B.cyl([cx, P.deckY, cz], [cx, sy - 0.08, cz], 0.03, 8, S.steel); B.cyl([cx, P.deckY, cz], [cx, P.deckY + 0.02, cz], 0.16, 10, S.steel, { cap: true });
@@ -258,7 +306,7 @@ export function buildPontoon({ lod = 'high' } = {}) {
     B.box(0.8, P.deckY, -4.15, 1.5, P.deckY + 0.95, -3.6, S.white, { bottom: false });
     B.box(0.8, P.deckY + 0.95, -4.15, 1.5, P.deckY + 0.99, -3.75, S.dark, { bottom: false });
     B.cyl([1.15, P.deckY + 1.1, -3.64], [1.15, P.deckY + 1.05, -3.5], 0.012, 6, S.steel);
-    for (let i = 0; i < 24; i++) { const a0 = i / 24 * 2 * Math.PI, a1 = (i + 1) / 24 * 2 * Math.PI, R = 0.18, cy = P.deckY + 1.1, cz = -3.58; B.cyl([1.15 + Math.cos(a0) * R, cy + Math.sin(a0) * R, cz], [1.15 + Math.cos(a1) * R, cy + Math.sin(a1) * R, cz], 0.016, 5, S.dark); }
+    for (let i = 0; i < 18; i++) { const a0 = i / 18 * 2 * Math.PI, a1 = (i + 1) / 18 * 2 * Math.PI, R = 0.18, cy = P.deckY + 1.1, cz = -3.58; B.cyl([1.15 + Math.cos(a0) * R, cy + Math.sin(a0) * R, cz], [1.15 + Math.cos(a1) * R, cy + Math.sin(a1) * R, cz], 0.016, 5, S.dark); }
     for (let i = 0; i < 3; i++) { const a = i / 3 * 2 * Math.PI + 0.5; B.cyl([1.15, P.deckY + 1.1, -3.58], [1.15 + Math.cos(a) * 0.17, P.deckY + 1.1 + Math.sin(a) * 0.17, -3.58], 0.009, 4, S.steel); }
     B.cyl([1.42, P.deckY + 0.99, -3.8], [1.42, P.deckY + 1.18, -3.86], 0.012, 5, S.steel); B.ball([1.42, P.deckY + 1.19, -3.86], 0.025, S.dark, 6);
     // the glass panel's frame (brushed aluminium) and its waist-high rail with ball ends
@@ -287,12 +335,12 @@ export function buildPontoon({ lod = 'high' } = {}) {
     for (const [sx, z] of [[1, -2.3], [1, 2.1], [-1, -2.3], [-1, 2.1]]) {
       const x = sx * (hw + 0.11);
       B.tube([[sx * hw, b1 + 0.01, z], [x, b1 - 0.05, z], [x, 0.66, z]], 0.005, 4, S.cord);
-      B.loft([0, 1, 2, 3, 4, 5, 6].map((k) => { const yy = 0.66 - k * 0.075, rr2 = 0.09 * Math.sqrt(Math.max(0.05, 1 - ((k - 3) / 3.3) ** 4)); return Array.from({ length: 12 }, (_, i) => { const th = i / 12 * 2 * Math.PI; return [x + Math.cos(th) * rr2, yy, z + Math.sin(th) * rr2]; }); }), S.fender, { capEnd: true });
+      B.loft([0, 1, 2, 3, 4, 5, 6].map((k) => { const yy = 0.66 - k * 0.075, rr2 = 0.09 * Math.sqrt(Math.max(0.05, 1 - ((k - 3) / 3.3) ** 4)); return Array.from({ length: 8 }, (_, i) => { const th = i / 8 * 2 * Math.PI; return [x + Math.cos(th) * rr2, yy, z + Math.sin(th) * rr2]; }); }), S.fender, { capEnd: true });
     }
     // her lights: the sidelights in their black housings on the bow rail's corners (red to port, green to starboard), the all-round
     // white on its pole over the roof's after edge
     for (const sx of [-1, 1]) { const x = sx * (hw - 0.05), z = dz0 + c + 0.08; B.box(x - 0.05, by + 0.01, z - 0.07, x + 0.05, by + 0.1, z + 0.07, S.dark); B.box(x - 0.051, by + 0.025, z - 0.065, x + 0.051, by + 0.085, z + 0.02, sx < 0 ? S.lensR : S.lensG); }
-    B.cyl([0, ry + rt, 4.3], [0, ry + rt + 0.75, 4.3], 0.018, 6, S.steel); B.cyl([0, ry + rt + 0.75, 4.3], [0, ry + rt + 0.86, 4.3], 0.04, 10, S.lensW, { cap: true }); B.cyl([0, ry + rt + 0.86, 4.3], [0, ry + rt + 0.9, 4.3], 0.045, 10, S.dark, { cap: true });
+    B.cyl([0, ry + rt + crown - 0.01, 4.3], [0, ry + rt + 0.75, 4.3], 0.018, 6, S.steel); B.cyl([0, ry + rt + 0.75, 4.3], [0, ry + rt + 0.86, 4.3], 0.04, 10, S.lensW, { cap: true }); B.cyl([0, ry + rt + 0.86, 4.3], [0, ry + rt + 0.9, 4.3], 0.045, 10, S.dark, { cap: true });
   }
   // the outboards on her transom (to starboard of the swim platform)
   for (const x of P.outX) {
@@ -345,7 +393,7 @@ export function buildKayakShell() {
 // the opaque parts: the white rim along the sheer and the aluminium gunwale bar under it, the coaming's ends, the two moulded seats
 // with their backrests, the deck bungees in an X fore and aft with their pads, the end toggles, the LED strip along the keel; and (paddle:
 // true, the empty kayaks) a two-blade paddle lying in the cockpit
-export function buildKayakFrame({ paddle = false } = {}) {
+export function buildKayakFrame({ paddle = false, range = null } = {}) {
   const B = builder(), S = SLOT, n = 30;
   for (const sx of [-1, 1]) for (let i = 0; i < n; i++) {
     const z0 = K.z0 + 0.03 + (K.z1 - K.z0 - 0.06) * i / n, z1 = K.z0 + 0.03 + (K.z1 - K.z0 - 0.06) * (i + 1) / n;
@@ -367,14 +415,6 @@ export function buildKayakFrame({ paddle = false } = {}) {
     for (let j = 1; j < 16; j++) { const ph = -Math.PI / 2 + Math.PI * j / 16; pts.push([(b - 0.014) * Math.sin(ph), sh - (sh - kl) * Math.max(0, Math.cos(ph)) ** 0.65 + 0.012, z]); }
     B.tube(pts, 0.008, 4, S.tube);
   }
-  // the seats: a contoured pad (two slabs) on its pedestal, a backrest on two thin struts
-  for (const z of K.seats) {
-    const w = 0.2, y = K.seatTop;
-    B.box(-w, y - 0.025, z - 0.2, w, y, z + 0.1, S.seat); B.box(-w + 0.03, y, z - 0.18, w - 0.03, y + 0.012, z - 0.05, S.seat);
-    B.box(-w + 0.01, y + 0.06, z + 0.13, w - 0.01, y + 0.27, z + 0.165, S.seat);
-    for (const sx of [-1, 1]) B.cyl([sx * (w - 0.04), y, z + 0.1], [sx * (w - 0.04), y + 0.2, z + 0.16], 0.007, 5, S.tube);
-    B.box(-0.04, 0.025, z - 0.1, 0.04, y - 0.025, z + 0.05, S.seat, { top: false });
-  }
   // the deck bungees: an X of black shock cord over each clear deck, from four pads on the rim
   for (const [za, zb] of [[K.z0 + 0.38, K.cockpit[0] - 0.06], [K.cockpit[1] + 0.08, K.z1 - 0.4]]) {
     const ba = kayakHalfBeam(za) - 0.03, bb = kayakHalfBeam(zb) - 0.03, ya = deckY(za, ba) + 0.012, yb = deckY(zb, bb) + 0.012, ym = deckY((za + zb) / 2, 0) + 0.014;
@@ -385,6 +425,28 @@ export function buildKayakFrame({ paddle = false } = {}) {
   for (const [z, s] of [[K.z0 + 0.08, 1], [K.z1 - 0.08, -1]]) { const y = kayakSheer(z) + 0.03; B.tube([[0, y, z], [0, y + 0.01, z - s * 0.08]], 0.004, 4, S.cord); B.cyl([-0.055, y + 0.012, z - s * 0.09], [0.055, y + 0.012, z - s * 0.09], 0.011, 6, S.cord, { cap: true }); }
   // the LED strip along the keel inside the hull (a thin flat bar; it glows at night)
   for (let i = 0; i < 12; i++) { const z0 = -1.2 + 2.2 * i / 12, z1 = -1.2 + 2.2 * (i + 1) / 12; B.box(-0.012, kayakKeel(z0) + 0.012, z0, 0.012, kayakKeel(z0) + 0.02, z1, S.led, { bottom: false }); }
+  // the seats: a contoured pad (two slabs) on its pedestal, a backrest on two thin struts
+  const seat = z => {
+    const w = 0.2, y = K.seatTop;
+    B.box(-w, y - 0.025, z - 0.2, w, y, z + 0.1, S.seat); B.box(-w + 0.03, y, z - 0.18, w - 0.03, y + 0.012, z - 0.05, S.seat);
+    // Reclined wraparound seat with a bound edge and webbing stays.
+    const pad = [[0.045,0.155,0.132],[0.115,0.194,0.151],[0.257,0.177,0.188],[0.297,0.146,0.198]];
+    B.loft(pad.map(([h,r,d]) => sring(0,y+h,z+d,r,0.024,3.6,10).reverse()), S.seat, { capEnd:true });
+    B.tube(pad.slice(1).map(([h,r,d])=>[-r,y+h,z+d]).concat([[0,y+0.299,z+0.2]],
+      pad.slice(1).reverse().map(([h,r,d])=>[r,y+h,z+d])),0.008,5,S.cord);
+    for (const sign of [-1,1]) {
+      const a=[sign*0.168,y+0.248,z+0.184], b=[sign*0.24,y+0.015,z-0.19];
+      B.cyl(a,b,0.011,5,S.cord);
+      B.box(b[0]-0.017,b[1]-0.02,b[2]-0.016,b[0]+0.017,b[1]+0.02,b[2]+0.016,S.steel);
+    }
+    for (const sx of [-1, 1]) B.cyl([sx * (w - 0.04), y, z + 0.1], [sx * (w - 0.04), y + 0.2, z + 0.16], 0.007, 5, S.tube);
+    B.box(-0.04, 0.025, z - 0.1, 0.04, y - 0.025, z + 0.05, S.seat, { top: false });
+  };
+  seat(K.seats[0]);
+  // Keep the convertible bow seat last. Solo boats draw the same buffer
+  // up to this point, leaving the paddler’s legs clear of the backrest.
+  if (range) range.soloCount = B.v.length / VF;
+  seat(K.seats[1]);
   // the paddle lying in an empty one: the shaft across the cockpit, two feathered blades (lofted thin ovals)
   if (paddle) {
     const y = K.seatTop + 0.04, a = [-0.32, y, -1.0], b = [0.3, y + 0.04, 1.05];
@@ -402,9 +464,10 @@ function buildSpot() {
 }
 // every mesh, one vertex set: { data, runs: { name: { first, count } } }
 export function buildTourMeshes() {
-  const parts = { hi: buildPontoon({ lod: 'high' }), well: buildWell(), lo: buildPontoon({ lod: 'low' }), glass: buildPontoonGlass(), shell: buildKayakShell(), frame: buildKayakFrame(), framePaddle: buildKayakFrame({ paddle: true }), spot: buildSpot() };
+  const range = {};
+  const parts = { visitors: tourVisitors(builder()), hi: buildPontoon({ lod: 'high' }), well: buildWell(), lo: buildPontoon({ lod: 'low' }), glass: buildPontoonGlass(), shell: buildKayakShell(), frame: buildKayakFrame({ range }), framePaddle: buildKayakFrame({ paddle: true }), spot: buildSpot() };
   const total = Object.values(parts).reduce((n, a) => n + a.length, 0), data = new Float32Array(total), runs = {};
   let o = 0;
   for (const [k, a] of Object.entries(parts)) { data.set(a, o); runs[k] = { first: o / VF, count: a.length / VF }; o += a.length; }
-  return { data, runs };
+  return { data, runs, soloCount: range.soloCount };
 }

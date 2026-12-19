@@ -375,7 +375,11 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   let blot = smoothstep(0.46, 0.62, fbm3(wp)) * (0.75 + 0.25 * smoothstep(0.3, 0.7, vnoise3(rp * 0.45 + 4.0)));
   let side = 1.0 - smoothstep(-0.5, 0.2, nr.y);   // the flanks' share
   var alb = mix(SKIN_TOP, SKIN_SIDE, 1.0 - smoothstep(0.05, 0.75, nr.y)) * (0.85 + 0.3 * vnoise3(rp * 3.1 + 1.0));
-  alb = alb * mix(1.0, 0.45, blot);
+  // Broken ochre marbling just below the dorsal ridge. Keep it in
+  // rest coordinates so it follows the neck when she turns.
+  let flank = (1.0 - smoothstep(0.12, 0.44, abs(nr.y - 0.18 + 0.21 * (blot - 0.5)))) * smoothstep(0.7, 1.8, rp.x);
+  alb = mix(alb, SKIN_BELLY * vec3f(0.54, 0.57, 0.46), flank * (0.18 + 0.41 * blot));
+  alb = alb * mix(1.0, 0.54, blot);
   let fc = floor(rp * 11.0); let fq = fract(rp * 11.0) - 0.5;
   let freck = step(0.93, hash3(fc)) * (1.0 - smoothstep(0.18, 0.34, length(fq))) * fineK * (0.4 + 0.6 * side);
   alb = mix(alb, SKIN_FRECK, freck * 0.8);
@@ -462,7 +466,9 @@ fn shade(world: vec3f, M: Mat) -> vec3f {
   // the dry skin's reflection is broken by its roughness (a dull sheen at grazing); the wet film's is the water's own
   let env = skyRadiance(R) * fres * mix(0.15 * (1.0 - M.rough), 0.85, M.wet) * mix(1.0, 0.55, smoothstep(0.15, 0.4, M.rough));   // a rough wet skin's mirror is blurred and dimmer
   let spec = ggxSpec(n, V, s, M.rough, f0) * eSun;
-  return diff + env + spec + flashLit(world, M, V);
+  // Skylight scattered back from the lake fills the lower jaw and flanks.
+  let bounce = M.alb / PI * ambientAt(vec3f(0.0,1.0,0.0)) * vec3f(0.17,0.33,0.39) * (1.0 - nl);
+  return diff + bounce + env + spec + flashLit(world, M, V);
 }
 // M3: the lightning neck: a storm's flash (F.bow.z, the frame's flash lift: render/shaders.js FLASH_ADD) lights
 // her skin and rims her outline, so the flash catches her neck and her silhouette against the bay (0 with no flash: no cost then
@@ -555,7 +561,7 @@ struct MOut { @location(0) c: vec4f, @builtin(frag_depth) depth: f32 }
 // light left at her depth (umLit: the sun down the refracted ray on her own normal, the sky's light from above, the upwelling under her
 // belly), no gloss under the water; then the straight path to the eye (umFog). What stands over the water is behind the surface.
 // 2c: her body under the water reads clearly (owner, 2026-11-20): the window's rim light, the sun's forward scatter, the wet sheen, the wet granite
-const UNDER_BODY = Object.freeze({ rim: 1.6, fwd: 2.0, sheen: 0.35, alb: 1.35 });
+const UNDER_BODY = Object.freeze({ rim: 2.1, fwd: 2.0, sheen: 0.66, alb: 1.67 });
 export const BODY_UNDER_WGSL = () => `
 ${UNDER_WGSL}
 const UB_RIM = ${UNDER_BODY.rim.toFixed(3)}; const UB_FWD = ${UNDER_BODY.fwd.toFixed(3)}; const UB_SHEEN = ${UNDER_BODY.sheen.toFixed(3)}; const UB_ALB = ${UNDER_BODY.alb.toFixed(3)};
@@ -584,7 +590,18 @@ const UB_RIM = ${UNDER_BODY.rim.toFixed(3)}; const UB_FWD = ${UNDER_BODY.fwd.toF
   let mu = max(dot(-V, umSunU()), 0.0);
   let rim = top * UB_RIM * pow(1.0 - ndv, 2.5) * (0.35 + 0.65 * up) * (1.0 + UB_FWD * mu * mu * mu * mu);
   let sheen = top * UB_SHEEN * pow(max(dot(nW, normalize(V + vec3f(0.0, 1.0, 0.0))), 0.0), 18.0) * up;
-  let lit = umLit(M.alb * UB_ALB, nW, d, shadowAt(v.world, max(dot(nW, s), 0.0))) + rim + sheen;
+  // Project the travelling light field along the refracted sun.
+  let su = umSunU();
+  let st = v.world.xz + su.xz * d / max(0.1, su.y);
+  let waves = vnoise3(vec3f(st * 1.35, F.cam.w * 0.39)) + 0.36 * vnoise3(vec3f(st * 3.4, F.cam.w * 0.56));
+  let net = 1.0 - smoothstep(0.0, 0.082, abs(waves - 0.69));
+  let caust = 1.0 + (net * 1.22 - 0.18) * exp(-0.093 * d);
+  // Broad reflection of the surface window along the raised scales.
+  // Use their perturbed normals and the irradiance at her actual depth.
+  let reflected = reflect(-V,M.n);
+  let window = smoothstep(0.48,0.86,reflected.y);
+  let glint = umEd(d) / PI * window * (0.042 + 0.12*pow(1.0-ndv,3.0)) * umKeep();
+  let lit = umLit(M.alb * UB_ALB, M.n, d, shadowAt(v.world, max(dot(nW, s), 0.0)) * caust) + rim + sheen + glint;
   return vec4f(umFog(lit, v.world), 1.0);
 }`;
 
