@@ -218,3 +218,23 @@ export function layoutLegLabels(legs, { toPx, measure, w, h, left = 0, hard = []
   }
   return out;
 }
+
+export function refreshLegCard(row, card, legs) {
+  if (row?.legPrefix == null) return;
+  const leg = legs.find(l => l.i === row.index);
+  const line = leg ? row.legPrefix + legText(leg).card : '';
+  row.line = line;
+  if (card.textContent !== line) card.textContent = line;
+}
+
+// Prefer a label hit. Otherwise test each plotted segment, including bends.
+export function pickLeg(legs, key, view, px, py, hit) {
+  return legs.find(q => q.key === key) ?? legs.find(q => q.path.some(([bx, bz], j, path) => {
+    if (!j) return false;
+    const [ax, az] = path[j - 1];
+    const A = view.toPx(ax, az, [0, 0]), B = view.toPx(bx, bz, [0, 0]);
+    const dx = B[0] - A[0], dy = B[1] - A[1], len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((px - A[0]) * dx + (py - A[1]) * dy) / len2));
+    return Math.hypot(A[0] + t * dx - px, A[1] + t * dy - py) <= hit * 0.7;
+  }));
+}

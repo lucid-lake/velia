@@ -76,7 +76,7 @@ import { createEdgePan, createKeyPan, attachKeyPan, edgeCursor, leaveSide, EDGE,
 import { pageFocus } from '../../../src/ui/focusStack.js';
 import { drawBurst } from './chartBurst.js'; import { LENSES, lensRows, sightingNotes, showNotes, startMarks, startLine, OVERVIEW_MPP } from './chartLenses.js';   // the activity's lens on the one chart: its pins, pills, mark and verb
 import { routeLine } from '../routeLine.js';   // the route's line: each leg along the planner's bends round land and shoal
-import { routeLegs, legText, clusterZoom } from './routeLabels.js';   // each leg's label, the stops' badges (routeMap.js draws them, the pill too)
+import { routeLegs, legText, clusterZoom, pickLeg, refreshLegCard } from './routeLabels.js';   // each leg's label, the stops' badges (routeMap.js draws them, the pill too)
 import { createRouteLayer, ROUTE_CSS } from './routeMap.js';
 import { CSS } from './chartCss.js';
 import { display } from '../../engine/frameDriver.js';   // the page's frames: the display's, or the test clock's under ?testclock=1
@@ -727,11 +727,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     keep.push(...sailor.boxes(v, W, H, mpp));   // a mark's box: no name over it
     keep.push(...ctlKeep());   // the control column's buttons (the layers switch, + and −, the recentre chip): no name under them
     const legs = rt?.pts?.length ? routeLegs(rt, bNow) : [], legOpts = { toPx: (x, z, o) => v.toPx(x, z, o), w: W, h: H, left: ins.left };   // the route's pill, pins, badges, next leg's label: before the names
-    if (selId === 'water' && waterRow?.legPrefix != null) {
-      const leg = legs.find((l) => l.i === waterRow.index);
-      const line = leg ? waterRow.legPrefix + legText(leg).card : '';
-      if (cardW.textContent !== line) cardW.textContent = waterRow.line = line;
-    }
+    if (selId === 'water') refreshLegCard(waterRow, cardW, legs);
     const pillBox = route.place(v, rt, bNow, { on: sailHereOn(), sc, ins, W, H, legs, pins: routeKeep, mark: b && Number.isFinite(b.x) ? b : null, glyph: ownBoat }); keep.push(...(pillBox ? [pillBox] : []), ...routeKeep); route.next(legs, legOpts, keep);
     // the names: laid out by class, then nearest the centre; each fades to its target over 0.2 s; a lifted name at 94 %
     const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, NAVY); return { w: s.w, h: s.h }; };
@@ -915,12 +911,7 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
         actions: last ? (rt.active ? ['endRoute'] : ['sailRoute', 'endRoute']) : (rt.active ? ['removeStop'] : ['sailRoute', 'removeStop']) };
       openCard(waterRow); return true; } }
     const key = route.legAt(px, py);
-    const l = legs.find((q) => q.key === key) ?? legs.find((q) => q.path.some(([bx, bz], j, path) => {
-      if (!j) return false;
-      const [ax, az] = path[j - 1];
-      const A = v.toPx(ax, az, [0, 0]), B = v.toPx(bx, bz, [0, 0]), dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - A[0]) * dx + (py - A[1]) * dy) / L2));
-      return Math.hypot(A[0] + t * dx - px, A[1] + t * dy - py) <= hit * 0.7;
-    }));
+    const l = pickLeg(legs, key, v, px, py, hit);
     if (!l) return false;
     openCard(waterRow = { id: 'water', kind: 'water', x, z, index: l.i, legPrefix: '', name: `Leg ${l.i + 1}`, line: legLine(l), actions: rt.active && l.i > from ? ['legStop', 'skipTo'] : ['legStop'] }); return true;
   }

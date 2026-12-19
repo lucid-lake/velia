@@ -3,7 +3,7 @@
 // keeps a pinch from flickering, the pill's totals; and the Chart dial's next-leg row (v2/ui/dialsV2.js poiRow).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ROUTE_UI, routeLegs, legText, layoutLegLabels, clusterStops, clusterZoom, routeTotals, totalsText } from '../ui/chart/routeLabels.js';
+import { pickLeg, refreshLegCard, ROUTE_UI, routeLegs, legText, layoutLegLabels, clusterStops, clusterZoom, routeTotals, totalsText } from '../ui/chart/routeLabels.js';
 import { routeCue } from '../ui/chart/routeCue.js';
 import { legPlan, PLAN } from '../../src/ui/chartplotterData.js';
 import { poiRow } from '../ui/dialsV2.js';
@@ -184,4 +184,16 @@ test('same endpoints, clear water versus a shoal: one cue, distance along the sa
   assert.equal(totalsText(routeTotals(rt, BOAT)), '0.76 nm');
   assert.equal(routeCue({ ...bend, bend: { depth: -1, dir: 'east' } }, PLAN.shoalM), 'Pass east of land');
   assert.equal(routeCue({ ...clear, gate: true }, PLAN.shoalM), '5 mph gate');
+});
+
+test('a bend can be picked on the route but not on the unsafe shortcut, and stale leg details clear', () => {
+  const legs = routeLegs({ ...RT, paths: [[[0, 0], [400, 180], [1000, 0]]] }, BOAT);
+  const v = { toPx: view(1) };
+  assert.equal(pickLeg(legs, null, v, W / 2 + 400, H / 2 + 180, 12), legs[0]);
+  assert.equal(pickLeg(legs, null, v, W / 2 + 400, H / 2, 12), undefined);
+  const row = { index: 0, legPrefix: '' }, card = {};
+  refreshLegCard(row, card, legs);
+  assert.equal(card.textContent, legText(legs[0]).card);
+  refreshLegCard(row, card, []);
+  assert.equal(card.textContent, '');
 });
