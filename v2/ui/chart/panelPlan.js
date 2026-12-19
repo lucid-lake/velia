@@ -45,7 +45,7 @@ import { PANEL_ON } from './panelCss.js';
 import { homeId, isRace, swapRow } from '../../engine/modes.js';
 import { pageSettings } from '../settingsStore.js';
 import { CRAFTS } from '../crafts.js';
-import { COURSES, courseOf, craftForCourse, medalOf } from '../../sim/flightCourses.js';
+import { coursesFor, courseOf, flightSelection, medalOf } from '../../sim/flightCourses.js';
 import { bestKey, resultWords } from '../gliderGame.js';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -207,7 +207,6 @@ ${P} .lk-ledger .cl .cs[aria-checked=true] .md{border:1.5px solid rgb(28 35 64);
 ${P} .lk-ledger .cl .nm{display:flex;flex-direction:column;gap:4px;min-width:0}
 ${P} .lk-ledger .cl .nm b{font:500 15px/1 var(--lk-font);font-variant:small-caps;letter-spacing:.09em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ${P} .lk-ledger .cl .nm i{font:italic 400 13px/1.1 var(--lk-font);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.86}
-${P} .lk-ledger .cl .cs[data-off] .nm{opacity:.83}
 ${P} .lk-ledger .cl .rs{display:flex;align-items:center;gap:7px;font:400 14px/1 var(--lk-ui);font-variant-numeric:tabular-nums;letter-spacing:.01em}
 ${P} .lk-ledger .cl .mw{flex:none;width:11px;height:11px;box-sizing:border-box;border-radius:50%;border:1.5px solid rgb(28 35 64 / .7)}
 ${P} .lk-ledger .cl .mw[data-medal=gold]{background:#E2B24A}
@@ -429,7 +428,7 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     tcap.setAttribute('role', 'group'); tcap.setAttribute('aria-label', 'Glider'); tcap.setAttribute('aria-description', cap);
     tcap.innerHTML = gliderStripHtml(craftOn());
   }
-  const craftOn = () => craftForCourse(courseOf(courseOn()), store()?.get?.('glider') ?? 'sailplane');
+  const craftOn = () => flightSelection(store()).craft;
   // the Glider row's cartouche shows the craft picked (ui/activityArt.js craftArt), so the pick reads from the legend too
   function paintCraftArt() {
     const b = led.querySelector('[data-vb=glider]'), row = activityRow('glider'), svg = b?.querySelector('svg.vg');
@@ -443,8 +442,8 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     const b = e.target.closest?.('button[data-craft]'); if (!b) return;
     e.stopPropagation();
     const craft = b.dataset.craft;
+    const current = courseOf(store()?.get?.('gliderCourse'));
     store()?.set?.('glider', craft);
-    const current = courseOf(courseOn());
     if (current && !current.crafts.includes(craft)) store()?.set?.('gliderCourse', '');
     paintCaption(); paintCraftArt(); paint(); goPaint();
     tcap.querySelector(`[data-craft=${b.dataset.craft}]`)?.focus({ preventScroll: true });
@@ -467,18 +466,15 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
   let opener = null, boat = 'halcyon', modeBefore = null, offDrag = null;   // modeBefore: the mode lit when another activity was picked (back on the Halcyon)
   const deepOk = (r) => !deepAt || !(Number.isFinite(r.x)) || deepAt(r.x, r.z) >= DEEP_M;
   const LABEL = { cond: 'Conditions' };
-  // the glider's courses as the card lists them: each course (its kind and shore, its medal and best in the craft it is flown in),
-  // then Free flight. A craft a course does not allow: its tile names the crafts it does (a pick flies the first)
-  const courseOn = () => courseOf(store()?.get?.('gliderCourse') ?? '')?.id ?? '';
+  // The card, launch and loading screen share the same aircraft and course.
+  const courseOn = () => flightSelection(store()).course?.id ?? '';
   const shoreOf = (birth) => SHORES[(bp()?.list?.() ?? []).find((r) => r.id === birth)?.region] ?? '';
   function courseRows() {
     const craft = craftOn(), bests = store()?.get?.('gliderBests') ?? {};
-    return [...COURSES.map((c) => {
-      const flown = craftForCourse(c, craft), ok = flown === craft;
-      const line = ok ? [COURSE_KINDS[c.type], shoreOf(c.birth)].filter(Boolean).join(' · ')
-        : CRAFTS.filter(([id]) => c.crafts.includes(id)).map(([, w]) => w).join(', ');
-      const best = bests[bestKey(c.id, flown)] ?? null;
-      return { id: c.id, name: c.name, line, off: !ok, medal: medalOf(c, flown, best) ?? '', best: best == null ? '' : resultWords(c, best) };
+    return [...coursesFor(craft).map(c => {
+      const line = [COURSE_KINDS[c.type], shoreOf(c.birth)].filter(Boolean).join(' · ');
+      const best = bests[bestKey(c.id, craft)] ?? null;
+      return { id: c.id, name: c.name, line, medal: medalOf(c, craft, best) ?? '', best: best == null ? '' : resultWords(c, best) };
     }), { id: 'free', name: 'Free flight', line: COURSE_KINDS.free, medal: null, best: '' }];
   }
   // the course list, drawn again only when its words change (the craft, the pick, a best)
@@ -501,10 +497,10 @@ export function mountPanelPlan({ root, services, chart = null, offers = () => fa
     if (s.list?.().some((r) => r.id === c.birth && !r.locked)) s.pick(c.birth);
   }
   function pickCourse(id) {
-    // Resolve an incompatible pairing at selection time, before Launch.
-    const pick = store()?.get?.('glider');
-    const flown = craftForCourse(courseOf(id), pick);
-    if (flown !== pick) store()?.set?.('glider', flown);
+    const craft = craftOn();
+    if (id !== 'free' && !courseOf(id)?.crafts.includes(craft)) return;
+    // Keep a legacy save's inferred wing when leaving its last course.
+    if (craft !== store()?.get?.('glider')) store()?.set?.('glider', craft);
     store()?.set?.('gliderCourse', id === 'free' ? '' : id);   // flown on Launch, or when the card closes in flight
     courseStart(); paint(); goPaint();
   }

@@ -89,14 +89,23 @@ export const COURSES = freeze([
 export const START_RING = Object.freeze({ r: 20 });
 export const startRingOf = (c) => { const g = c.ring ?? { at: c.start.p, heading: c.start.heading }; return { id: c.id, at: g.at, heading: g.heading, r: START_RING.r, join: g.join ?? 0 }; };
 
-// A saved course may predate the current default aircraft. Show and launch
-// the same eligible craft without overwriting a preference while browsing.
-export const craftForCourse = (course, craft) =>
-  course && !course.crafts.includes(craft) ? course.crafts[0] : craft;
-
 export const courseOf = (id) => COURSES.find((c) => c.id === id) ?? null;
-// the course after this one in the list (the end card's Next), the first after the last
-export const nextCourse = (id) => { const i = COURSES.findIndex((c) => c.id === id); return COURSES[(i + 1) % COURSES.length]; };
+export const coursesFor = (craft) => COURSES.filter(c => c.crafts.includes(craft));
+
+// An explicit aircraft always wins. Only legacy saves with a course but no
+// aircraft infer a wing. Browsing the menu never writes a preference.
+export function flightSelection(settings) {
+  const course = courseOf(settings?.get?.('gliderCourse'));
+  const craft = course && settings?.chosen?.('glider') === false
+    ? course.crafts[0] : settings?.get?.('glider') ?? 'sailplane';
+  return { craft, course: course?.crafts.includes(craft) ? course : null };
+}
+
+export function nextCourse(id, craft) {
+  const list = craft ? coursesFor(craft) : COURSES;
+  const i = list.findIndex(c => c.id === id);
+  return list.length ? list[(i + 1) % list.length] : null;
+}
 
 export const MEDAL_SHARES = Object.freeze({ gold: 1.1, silver: 1.3, bronze: 1.6 });
 export const MEDALS = Object.freeze(['gold', 'silver', 'bronze']);

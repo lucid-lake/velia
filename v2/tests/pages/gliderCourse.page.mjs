@@ -28,6 +28,7 @@ try {
   const go = () => t.eval(() => document.querySelector('#lk-load .lk-links .lk-go').textContent.trim(), null, 'the go button');
   check(await tiles() === null, 'no course list with Sail picked');
   await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
+  await t.page.click('#lk-load .lk-craft[data-craft=hang]'); await t.pause(300);
   const L0 = await tiles();
   check(L0?.map((r) => r[1]).join('|') === 'The Narrows|Pine skim|Tea time|Runway 18|Free flight' && L0.find((r) => r[2])?.[0] === 'free' && L0.every((r) => r[3] === '' && r[4] === ''),
     `the Glider picked: the courses, then Free flight (lit: the last pick here), no medal yet: ${JSON.stringify(L0)}`);

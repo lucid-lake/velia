@@ -34,7 +34,7 @@ import { loadAirPack, groupBuilt, PACK } from '../airPack.js';
 import { createAirLoading } from '../../ui/airLoading.js';
 import { lakeVessels, createWakeTracks } from '../farWakes.js';
 import { AIR_WATER } from '../../render/waterAir.js';
-import { COURSES, craftForCourse, medalOf } from '../../sim/flightCourses.js';
+import { coursesFor, flightSelection, medalOf } from '../../sim/flightCourses.js';
 import { COURSE_KINDS } from '../../ui/chart/panelPlates.js';
 import { bestKey } from '../../ui/gliderGame.js';
 
@@ -56,13 +56,11 @@ function makeRender(c, side) {
   if (!c.pipesDefer) { side.ready = true; return; }
   c.reg.release('glider').then(() => { side.ready = true; }, (e) => c.errors.push(`glider pipelines: ${e?.message ?? e}`));
 }
-// the loading screen's courses: each one's medal in the craft it is flown in (the craft picked, else its first)
-function courseList(c) {
-  const st = pageSettings(), pick = st.get('glider'), bests = st.get('gliderBests') ?? {};
-  return COURSES.map((k) => {
-    const craft = craftForCourse(k, pick);
-    return { name: k.name, kind: COURSE_KINDS[k.type], medal: medalOf(k, craft, bests[bestKey(k.id, craft)] ?? null), on: st.get('gliderCourse') === k.id };
-  });
+function courseList() {
+  const st = pageSettings(), { craft, course } = flightSelection(st), bests = st.get('gliderBests') ?? {};
+  return coursesFor(craft).map(k => ({
+    name: k.name, kind: COURSE_KINDS[k.type], medal: medalOf(k, craft, bests[bestKey(k.id, craft)] ?? null), on: course?.id === k.id,
+  }));
 }
 // where the air pack's load stands (the loading screen's phase): the chunk, the wing's compiles, the trees and the launch; null once it flies
 function airPhase(g, c) {
@@ -111,7 +109,7 @@ export const GLIDER = {
     attach: (g, c) => {
       if (!c.B || !c.activities?.maker) return;
       const sun = createSun(), towns = regionNamesOf(CURRENT_WATERS), sites = gliderSitesOf(CURRENT_WATERS);
-      if (!c.P.headless) { g.screen = createAirLoading({ host: () => c.sea?.hooks?.layer ?? null, phase: () => airPhase(g, c), courses: () => courseList(c), craft: () => pageSettings().get('glider') }); c.activities.covered('glider', () => g.screen.start()); }
+      if (!c.P.headless) { g.screen = createAirLoading({ host: () => c.sea?.hooks?.layer ?? null, phase: () => airPhase(g, c), courses: courseList, craft: () => flightSelection(pageSettings()).craft }); c.activities.covered('glider', () => g.screen.start()); }
       c.activities.maker('glider', (mod) => {
         g.mod ??= mod;
         c.towns?.loadLand();   // the air pack's land-use map (the towns' streets, paving and roofs; render/towns.js)
@@ -123,10 +121,10 @@ export const GLIDER = {
           render: () => (g.ready ? g.render : null), veil: (op, s) => c.sea?.hooks?.veil?.(op, s), dark: () => !!c.sea?.hooks?.dark?.(), services: () => c.m4?.ui?.services ?? null, reduced: () => reducedNow(),
           headless: !!c.P.headless, film: c.flags.filmcam === true, aspect: () => c.canvas.width / Math.max(1, c.canvas.height), screenH: () => c.canvas.height, birds: () => c.plugins.get('birds')?.sim ?? null, heli: () => c.plugins.get('heli') ?? null, skyActivity: () => skyOf(c.plugins),
           openMenu: () => c.m4?.front?.home?.open?.(), card: c.P.headless ? () => false : cardUp, wheelOpen: () => !!c.activities.open, played: () => c.player.as,
-          touch: () => c.feature('gliderTouch').on, pad: firstPad, craft: () => pageSettings().get('glider'), setCraft: (id) => pageSettings().set('glider', id),
+          touch: () => c.feature('gliderTouch').on, pad: firstPad, craft: () => flightSelection(pageSettings()).craft, setCraft: (id) => pageSettings().set('glider', id),
           // the course picked on the menu card ('' free flight; a fixed air scene flies its free air, whatever the last pick), the courses'
           // bests on this device (ui/gliderGame.js bestKey), the cues
-          course: () => (c.flags.airscene ? '' : pageSettings().get('gliderCourse')), setCourse: (id) => pageSettings().set('gliderCourse', id),
+          course: () => (c.flags.airscene ? '' : flightSelection(pageSettings()).course?.id ?? ''), setCourse: (id) => pageSettings().set('gliderCourse', id),
           bests: () => pageSettings().get('gliderBests'), saveBest: (k, v) => { const st = pageSettings(); st.set('gliderBests', { ...st.get('gliderBests'), [k]: v }); },
           gates: () => (g.ready ? g.gates : null),
           smoke: () => (g.ready ? g.smoke : null), weather: () => c.storm?.weather,

@@ -92,7 +92,7 @@ import { endCardModel, createEndCard } from '../ui/endCard.js';
 import { mountFlightDials } from '../ui/aircraftDial.js';
 import { MOTES_MAX } from '../render/glider.js';
 import { CRAFTS, CRAFT_MARKS } from '../ui/crafts.js';
-import { craftForCourse, courseOf, nextCourse, goalOf, medalOf } from '../sim/flightCourses.js';
+import { courseOf, nextCourse, goalOf, medalOf } from '../sim/flightCourses.js';
 import { startsFor, createRingWatch } from '../sim/glider/startRings.js';
 import { createRingNames } from '../ui/startRings.js';
 import { createGame, newBest, GAME } from '../sim/glider/game.js';
@@ -540,13 +540,14 @@ export function createGliderPlayer(ctx) {
 
   // the entry's flight: the course picked on the menu card (the settings' gliderCourse), else a free flight from the launch
   function enter() {
-    const L = launch(), c = courseOf(ctx.course?.() ?? '');
+    const L = launch(), saved = courseOf(ctx.course?.() ?? '');
+    const c = saved?.crafts.includes(pick()) ? saved : null;
     S.picked = c?.id ?? '';
     if (c) beginCourse(c, L); else begin(L);
   }
 
   // ---- the course ----
-  // a course from its start: the craft it allows (the one picked, else its first, saved as the pick), placed aloft at its cruise on the
+  // a course from its start: the selected craft, placed aloft at its cruise on the
   // course's start in the course's own air (sim/glider/courseAir.js: its steady wind, the page's clock turned to its hour, so the
   // pilot's medals hold); the flight's site, column and eagle kept (base: the launch of this entry, searched once), the game counting down
   const courseAirs = new Map();   // per course: its wind and its air, made once
@@ -556,8 +557,7 @@ export function createGliderPlayer(ctx) {
   };
   function beginCourse(course, base = S.launch ?? launch()) {
     if (ctx.farCourse?.(course)) return;   // over another start's detail level: the page reloads into it and flies the course there
-    const id = craftForCourse(course, pick());
-    if (id !== pick()) ctx.setCraft?.(id);
+    const id = pick();
     const next = POLARS[id], [x, y, z] = course.start.p, speedMs = trimMs(next, y);
     endCard?.hide();
     ctx.glideHour?.(course.air.hour, 0);
@@ -663,7 +663,7 @@ export function createGliderPlayer(ctx) {
   }
   const cardOf = () => (endCard ??= createEndCard({ onAgain: (m, other) => {
     endCard.hide();
-    if (m?.course) { if (other !== 'next') self.retry(); else if (S.picked === '') flyOn(); else self.startCourse(nextCourse(m.course).id); }
+    if (m?.course) { if (other !== 'next') self.retry(); else if (S.picked === '') flyOn(); else self.startCourse(nextCourse(m.course, polar.id)?.id); }
     else if (m?.crash && other == null) self.retry();
     else self.again(other === 'launch' ? null : other);
   }, onMenu: () => { endCard.hide(); ctx.openMenu?.(); } }));
@@ -1109,7 +1109,7 @@ export function createGliderPlayer(ctx) {
     // a course flown from its start now (the menu card's plate as it closes, the end card's Next, the page test), saved as the pick
     startCourse(id) {
       const c = courseOf(id);
-      if (!c) return false;
+      if (!c?.crafts.includes(pick())) return false;
       ctx.setCourse?.(c.id); S.picked = c.id;
       if (!S.active || !S.craft || S.veilT) return S.active;
       veiled(() => beginCourse(c));
