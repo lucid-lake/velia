@@ -28,11 +28,12 @@
 // the side she turns (side 1: clockwise from above, the eagle's way), 25 m ahead of abeam, so a bank keeps her climbing from the
 // first frame; raised in 50 m steps until 600 m ahead clears the ground by 150 m.
 // The sailplane does not foot-launch: the same search picks the slope, and the tow releases it over the lake (release: LAUNCH.tow).
-// The ridge line (ridge: { fly, crownsAt }, sim/glider/ridgeLine.js): every craft's pose, foot-launched or released, is first looked for
+// The ridge line (ridge: { fly, crownsAt }, sim/glider/ridgeLine.js): each foot launch is first looked for
 // along the slope instead: on each of the 24 headings, the start whose straight glide passes the launch column on her turning side,
 // meets its edge at 4–6 s and runs low over the crowns (ridgeTrack), best first by those seconds and the lake in the chase view; the
 // first whose hands-off flight keeps RIDGE's rule for 20 s and clears the surface for 2 min, and from which the circling pilot climbs
 // RIDGE.climbM in its column in 2 min (fly), is taken, else the pose above.
+import { soaringRelease } from './soaring.js';
 import { THERMALS, dayCurve } from '../thermals.js';
 import { POLARS, steadyGlide } from './polars.js';
 import { rho } from './flight.js';
@@ -44,10 +45,12 @@ export const LAUNCH = Object.freeze({
   authoredIns: 0.4, apartM: 1200, darkElevDeg: -4, darkHour: 17.5,   // a launch flies the sunset and the first of the dusk; darker than that glides the hour
   height: [300, 450], clearM: 150, aheadM: 600, probes: 8, raiseM: 50, maxM: 550, circleM: 32, rollInM: 25,
   bands: { para: [200, 300] },
-  // the sailplane starts at the tow's release, over the lake: the release point up to offM off the nearest shore toward the chosen slope
+  // The sailplane's turn at trim needs about 100 m of radius. The tow
+  // targets a broad source, twice the width of a normal launch thermal.
+  // The alternative is a release over the lake, offM from shore
   // (or the boat's own place when nearer the shore), upM over the lake, heading along that shore with the most lake in the view
   // waveUpM: on a wave day the tow climbs over the ridge tops, into the wave's smooth air
-  tow: { upM: 700, waveUpM: 1200, offM: 900, stepM: 50, findM: 6000 },   // a craft's own band over the height (m), in place of height: the paraglider sinks 1.2 m/s and stays low and local
+  tow: { upM: 850, reserveM: 250, leadS: 12, width: 2, waveUpM: 1200, offM: 900, stepM: 50, findM: 6000 },
   eagleUpM: 10,   // the eagle's start over the launch height on the column: inside the chase view (its top edge 15° over the eye, 6 m up)
   lake: { up: 400, offM: 300, findM: 5000 },   // the thermal 300 m inland of the nearest shore
   w: { ins: 1.0, h: 0.6, rock: 0.3, dist: 0.3, water: 0.3, level: 0.3, lee: 4, view: 1.0, column: 2.0 },   // view, column: the ridge line's (the lake in its view, her height over the source)
@@ -253,7 +256,7 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
   // (under the lift's ceiling), heading along the shore (the slope's wall on one hand, its ridge lift and its pinned thermal a turn away)
   // with the most lake in the view; the eagle circles the slope's thermal as for every craft
   function release(st) {
-    const T = L.tow, thermalId = thermals ? thermals.pin({ x: st.slope.x, z: st.slope.z, tReal }) : null;
+    const T = L.tow, thermalId = thermals ? thermals.pin({ x: st.slope.x, z: st.slope.z, tReal, width: wave ? 1 : T.width }) : null;
     const dx = st.slope.x - from.x, dz = st.slope.z - from.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
     // the last water on the way from the boat to the slope, then back offM from it (never behind the boat)
     let shore = 0;
@@ -264,11 +267,12 @@ export function findLaunch({ from, hour, tReal = 0, height, sunAt, cover, towns 
     const heading = lakeHeading(px, pz, y, along);
     const speedMs = steadyGlide(polar, polar.clTrim, rho(y)).speedMs;
     const src = thermals?.cell(Math.floor(st.slope.x / THERMALS.cellM), Math.floor(st.slope.z / THERMALS.cellM)) ?? null;
-    const ey = Math.max(0, height(st.slope.x, st.slope.z), src?.sy ?? 0) + L.height[0];
+    const ey = wave ? Math.max(0, height(st.slope.x, st.slope.z), src?.sy ?? 0) + L.height[0] : y + L.eagleUpM;
     const sx = src?.sx ?? st.slope.x, sz = src?.sz ?? st.slope.z, sy = src?.sy ?? Math.max(0, height(sx, sz));
     const wd = windAt?.(sx, sz), U = wd ? Math.hypot(wd.vx, wd.vz) : 0, lean = THERMALS.lean.max * Math.min(1, U / THERMALS.lean.atMs);
     const col = (yy) => { const z2 = Math.max(0, yy - sy); return { x: sx + (U > 0 ? (wd.vx / U) * lean * z2 : 0), z: sz + (U > 0 ? (wd.vz / U) * lean * z2 : 0) }; };
-    return alongRidge({ ok: true, site: st, thermalId, hourTo, at: { p: { x: px, y, z: pz }, heading, speedMs }, eagle: { x: sx, y: ey, z: sz } }, col, sy, wd);
+    const pose = { ok: true, site: st, thermalId, hourTo, at: { p: { x: px, y, z: pz }, heading, speedMs }, eagle: { ...col(ey), y: ey } };
+    return wave ? pose : soaringRelease({ pose, polar, ridge, col, side, height, viewShare, launch: L });
   }
 
   // no slope passed: the thermal on the nearest land, the wing 400 m over the lake beside it, the core ahead (a start's own: the

@@ -13,6 +13,7 @@
 //   it): in the water or on the shore, never a crash.
 // Run by `npm run test:pages:v2 -- gliderHands` (LAKESHORE_BASE set), or node v2/tests/pages/gliderHands.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
+import { THERMALS } from '../../sim/thermals.js';
 import { LAUNCH } from '../../sim/glider/launch.js';
 import { RIDGE } from '../../sim/glider/ridgeLine.js';
 import { gliderSitesOf } from '../../sim/regions.js';
@@ -94,8 +95,8 @@ try {
           `${birth} ${craft}: from the ${r.ramp} ramp out over the lake, no crash${r.down ? ` (down: ${JSON.stringify(r.down)})` : ''}`);
       }
       else if (craft === 'sailplane') {
-        const towed = r.at.y === LAUNCH.tow.upM && r.atOver === 0, where = r.ridge ? 'on the ridge line' : `the tow's release, ${LAUNCH.tow.upM} m over the lake`;
-        check(r.ridge || towed, `${birth} sailplane: ${where} (${JSON.stringify(r.at)}, the surface ${r.atOver.toFixed(1)} m)`);
+        const towed = r.at.y >= LAUNCH.tow.upM && r.at.y <= THERMALS.ceilM - THERMALS.ceilFadeM && r.atOver === 0, where = r.ridge ? 'on the ridge line' : `the tow's release, ${r.at.y} m over the lake`;
+        check((r.ridge && r.at.y >= LAUNCH.tow.upM && r.at.y - r.atOver >= LAUNCH.tow.reserveM) || towed, `${birth} sailplane: ${where} (${JSON.stringify(r.at)}, the surface ${r.atOver.toFixed(1)} m)`);
       }
       const how = r.ridge ? ' (ridge line)' : r.ramp ? ' (ramp, past its slot to the lake)' : '';
       check(!r.crash && r.min >= CLEAR_M, `${birth} ${craft}${how}: hands off (2 min or to a calm end), ${r.min} m at the least over the crowns, the ground${r.ramp ? '' : ' or the lake'} `

@@ -2,7 +2,7 @@
 // a thermal is a function of (seed, cell, cycle, pins, hour, real time), so every reader gets the same air on any machine.
 //   const th = createThermals({ seed, height, anchors });   height(x, z): m above the lake; anchors: [[x, z], …] (permanent)
 //   th.near(x, z, r, tReal, hour, sun, env, out) → n     fills out[0..n) from a fixed pool: anchors, then pins, then cells
-//   th.pin({ x, z, tReal, minLifeS }) → id;  th.pinSource(id) → { x, z } its source;  th.unpin(id);  th.clearPins()
+//   th.pin({ x, z, tReal, minLifeS, width }) → id;  th.pinSource(id) → { x, z } its source;  th.unpin(id);  th.clearPins()
 //   th.cell(i, j) → the memoised heat cell or null (memoMax cells kept, the least recently read dropped);  th.stats → { cells, memoHits, visited } (work counts)
 //   allenW(t, x, y, z, areaM2?) → m/s   the vertical air of one thermal record at a point (Allen 2006, as his Appendix B codes it)
 //   dayCurve(hour), heat(row, sun), zTopAt(t, tReal)
@@ -68,7 +68,12 @@ export function allenW(t, x, y, z, areaM2 = THERMALS.cellM * THERMALS.cellM) {
   const r = Math.hypot(x - cx, z - cz);
   const qs = Math.max(q, t.floorQ ?? 0), q3 = Math.cbrt(qs);   // the launch pin's floor: as wide and strong low down as at floorQ
   const wb = t.wStar * q3 * (1 - 1.1 * qs);
-  const r2 = Math.max(10, 0.102 * q3 * (1 - 0.25 * qs) * t.zi);
+  // A broader source has a proportionally larger area of compensating
+  // sink. Scale the catchment too so the updraft area fraction is stable.
+  // The plume spreads aloft. Keep its original footprint on approach.
+  const width = t.width > 1 ? 1 + (t.width - 1) * smooth(100, 350, zt) : 1;
+  areaM2 *= width * width;
+  const r2 = width * Math.max(10, 0.102 * q3 * (1 - 0.25 * qs) * t.zi);
   const r1 = r2 < 600 ? r2 * (0.0011 * r2 + 0.14) : 0.8 * r2;
   const swd = qs > 0.5 && qs <= 0.9 ? 2.5 * (qs - 0.5) : 0;
   const At = Math.PI * r2 * r2;
@@ -183,6 +188,7 @@ export function createThermals({ seed = 1, height, anchors = [], T = THERMALS })
     const releasing = L !== Infinity && tReal > born + L;
     const rel = releasing ? tReal - (born + L) : 0, drift = T.releaseDrift * U * rel;
     o.id = id; o.kind = kind; o.i = i; o.j = j; o.sx = row.sx; o.sz = row.sz; o.sy = row.sy;
+    o.width = row.width ?? 1;
     o.born = born; o.life = L; o.amp = a; o.wStar = wStar; o.zi = zi; o.ceil = ceil; o.floorQ = kind === 'launch' ? T.pin.floorQ : 0;
     const off = kind === 'launch' && env?.drift ? env.drift(id) : null;   // a pin's column drifts with the air (the flight's state)
     o.leanX = dx * lean; o.leanZ = dz * lean;
@@ -206,13 +212,13 @@ export function createThermals({ seed = 1, height, anchors = [], T = THERMALS })
   return {
     T, stats,
     cell,
-    pin({ x, z, tReal, minLifeS = T.pin.lifeS }) {
+    pin({ x, z, tReal, minLifeS = T.pin.lifeS, width = 1 }) {
       const [i, j] = cellOf(x, z);
       const row = cell(i, j) ?? pointRow(x, z, height(x, z), 0);
       const draw = row.period ? life(i, j, row, tReal)?.L ?? 0 : 0;
       const id = ((i + 128) * 256 + (j + 128)) * 4096 + 4095;
       if (pins.length >= T.pin.max) pins.shift();
-      pins.push({ id, i, j, row, born: tReal - T.fadeS, L: Math.max(minLifeS, draw) });
+      pins.push({ id, i, j, row: width === 1 ? row : { ...row, width }, born: tReal - T.fadeS, L: Math.max(minLifeS, draw) });
       return id;
     },
     pinSource(id) { const q = pins.find((p) => p.id === id); return q ? { x: q.row.sx, z: q.row.sz } : null; },

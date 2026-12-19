@@ -32,3 +32,15 @@ test('world cells are continuous across grid seams and culled nearest first', ()
     for (let i = 1; i < banks.length; i++) assert.ok(dist(banks[i-1]) <= dist(banks[i]));
   }
 });
+
+test('fair banks clear the thermal ceiling while storm scud stays low', () => {
+  const eye = [600, 680, -500];
+  const out = new Float32Array(4 * BANK_LIMIT);
+  const height = storm => {
+    assert.ok(cloudBanks(out, { eye, seed: 1, cover: DEFAULT_COVER, storm, drift: [0, 0] }));
+    return out[1];
+  };
+  assert.ok(height(0) - 86 >= 1100);
+  assert.ok(height(1) <= 800);
+  assert.ok(Math.abs(height(0.5) - (height(0) + height(1)) / 2) < 0.001);
+});

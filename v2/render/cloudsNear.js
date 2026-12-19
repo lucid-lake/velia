@@ -541,7 +541,7 @@ export function createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruc
     // the hand-over distance for the key (m; 0: the march is off and the key holds the whole ray). hand: ?nearhand= (0: NEAR.handM)
     frame({ layer, air, seed, cover, clouds: key, storm, hand, eye, viewProj, drift, cut, view }) {
       const enabled = layer !== false && !!air && key.on;
-      const count = enabled && cover != null ? cloudBanks(centres, { eye, seed, drift, cover }) : 0;
+      const count = enabled && cover != null ? cloudBanks(centres, { eye, seed, drift, cover, storm: storm.on ? storm.rainCore : 0 }) : 0;
       stats.banks = count;
       nu[28] = count;
       const march = enabled && ((air.n > 0 && (key.stats.air?.weight ?? 1) > 0.001) || storm.on > 0.5);

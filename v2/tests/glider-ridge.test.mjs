@@ -144,3 +144,12 @@ test('the dive\'s line once after the first 100 m climbed from a ridge-line laun
   const fn = run(BIRTHS.find((b) => b.id === 'fannette'), 12);
   assert.deepEqual(fn, { ridge: false, before: 0, after: 0 });
 });
+
+test('afternoon sailplane approaches join lift above the local slope and gain height in a turn', () => {
+  for (const id of ['fannette', 'zephyr-cove', 'sand-harbor']) {
+    const r = flyLaunch({ birth: BIRTHS.find(b => b.id === id), hour: 16.5, craft: 'sailplane' });
+    assert.ok(r.ridge && r.y0 >= 850 && r.y0 <= THERMALS.ceilM - THERMALS.ceilFadeM, id);
+    assert.ok(r.joinedAt != null && r.joinedAt <= RIDGE.lookS, id);
+    assert.ok(r.gain >= RIDGE.climbM && !r.ground && r.clear >= 150, id);
+  }
+});

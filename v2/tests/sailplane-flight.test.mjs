@@ -69,7 +69,7 @@ test('its dial: indicated stall 58 km/h, normal to 147 km/h, Vne 220 km/h; a fac
   assert.ok(s.vneMs / (1.852 / 3.6) < AIRCRAFT.sailplane.scale.kn.max, 'Vne on the face');
 });
 
-test('its start: the tow releases it over the lake at 700 m, off the shore below the chosen slope, heading with the lake in view', () => {
+test('its start: the tow releases it over the lake at 850 m, off the shore below the chosen slope, heading with the lake in view', () => {
   // one lake-facing cone to the east; the lake everywhere else
   const height = (x, z) => Math.max(-30, 400 - 0.2 * Math.hypot(x - 3000, z));
   const cover = { cellM: 1000, coverOf: (x, z, o) => Object.assign(o, { known: true, rock: 0.2, forest: 0.5, urban: 0 }), inLevel: () => true };
