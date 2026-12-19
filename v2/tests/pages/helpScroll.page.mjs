@@ -111,6 +111,8 @@ try {
     a = await look();
     check(a.pg === 'credits' && a.scr && a.tabs === 0 && a.heads.length >= 5, `${vn}: Credits is one page grouped by topic, no pills (${a.heads.join(' · ')})`);
     check(a.top === 0 && a.max > 0 && a.more, `${vn}: Credits opens at the top with the fade on (${a.max} px below)`);
+    const storm = page.locator('#lk-load .pg.on .credit a[href="https://github.com/theo-bod/light-through-the-storm"]');
+    check(await storm.isVisible() && await storm.innerText() === 'Light Through the Storm by Theo Bod', `${vn}: Credits links to Theo Bod’s storm study`);
     const tailfin = page.locator('#lk-load .pg.on .credit a[href="https://github.com/felixpy/tailfin"]');
     check(await tailfin.isVisible() && await tailfin.innerText() === 'Tailfin by Felix Yang', `${vn}: Credits links to Tailfin by Felix Yang`);
     await lakeCheck('Credits');
