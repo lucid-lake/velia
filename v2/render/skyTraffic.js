@@ -38,23 +38,17 @@ const KIT = {
   9: dye(.92,.88,.76), 13: dye(.055,.09,.15), 15: dye(.015,.068,.11),
   16: dye(.55,.52,.46), 27: dye(.82,.81,.75),
 };
-const CORD = dye(.09,.105,.13);
-// Render a pair of crossed strips on each real line segment. The player
-// draws these from a separate ribbon buffer, absent in the traffic pass.
+// Each suspension segment becomes a screen-facing ribbon in the clear
+// pass. Its normal lane carries the tangent. Slots 128–159 encode the
+// side, row and cascade level, below the packed colours starting at 256.
 function rigging(out, k, lines, stride) {
   for (let i = 0; i < lines.length; i += stride) {
-    const r = stride === 8 ? .0015 : lines[i+9] === 0 ? .0013 : .0008;
-    for (const axis of [0, 2]) {
-      for (const j of [0, 1, 2, 2, 1, 3]) {
-        const a = i + (j >> 1) * 4, dr = (j & 1) ? r : -r;
-        out[k++] = lines[a] + (axis === 0 ? dr : 0);
-        out[k++] = lines[a+1];
-        out[k++] = lines[a+2] + (axis === 2 ? dr : 0);
-        out[k++] = axis === 2 ? 1 : 0;
-        out[k++] = 0;
-        out[k++] = axis === 0 ? 1 : 0;
-        out[k++] = CORD;
-      }
+    const row = stride === 8 ? 3 : lines[i+8], level = stride === 8 ? 0 : lines[i+9];
+    for (const j of [0, 1, 2, 2, 1, 3]) {
+      const a = i + (j >> 1) * 4;
+      for (let d = 0; d < 3; d++) out[k++] = lines[a+d];
+      for (let d = 0; d < 3; d++) out[k++] = lines[i+4+d] - lines[i+d];
+      out[k++] = 128 + 8 * level + 2 * row + (j & 1);
     }
   }
 }
@@ -66,13 +60,17 @@ export function wingData({ data, runs, lines, wires }, id, blue, near = false) {
   const parts = near ? [runs.near, runs.proxy, runs.glass] : [runs.mid, runs.glassMid];
   const cord = near && (lines ?? wires), stride = lines ? 12 : 8;
   const vertices = parts.reduce((n, run) => n + (run?.count ?? 0), 0);
-  const out = new Float32Array((vertices + (cord ? cord.length / stride * 12 : 0)) * 7);
+  const out = new Float32Array((vertices + (cord ? cord.length / stride * 6 : 0)) * 7);
   const jacket = blue ? dye(.03,.35,.64) : dye(.89,.09,.02);
   let k = 0;
   for (const run of parts) if (run) {
     for (let i = run.first * 10; i < (run.first + run.count) * 10; i += 10) {
       const s = data[i+6], u = Math.abs(data[i]) / span;
       for (let j = 0; j < 6; j++) out[k++] = data[i+j];
+      // The flight shader normally folds deployed spoiler geometry
+      // flush (SPOILER.code) and retracts both wheels at cruise.
+      if (s === 20 && data[i+8] >= 9.5) out[k-5] -= data[i+8] - 10;
+      if (s === 26) out[k-5] += data[i+2] < -.95 ? .14 : .22;
       let color = s === 10 ? jacket : KIT[s] ?? dye(.025,.037,.055);
       if (s <= 3 || s === 17 || s === 18 || (s >= 20 && s <= 22)) {
         color = dye(.92,.88,.76);
@@ -120,7 +118,7 @@ function levelFor(d, previous, lite) {
 
 export function createTraffic(device, fetchFn, lite, now = () => performance.now()) {
   const cache = new Map(), list = [], levels = new Map();
-  const stats = { calls: 0, triangles: 0, bytes: 0, dropped: 0, errors: [] };
+  const stats = { calls: 0, lines: 0, triangles: 0, bytes: 0, dropped: 0, errors: [] };
   let flight = null, sortie = null;
   function upload(entry, data) {
     const vb = device.createBuffer({ label: entry.key, size: data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
@@ -205,7 +203,9 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
           packed.set(mid); packed.set(near, mid.length);
           upload(entry, packed);
           entry.count = mid.length / 7;
-          entry.close = { vb: entry.vb, first: entry.count, count: near.length / 7 };
+          const { lines, wires } = flight.mesh;
+          const cords = lines ? lines.length / 2 : wires ? wires.length / 8 * 6 : 0;
+          entry.close = { vb: entry.vb, first: entry.count, count: near.length / 7 - cords, cords };
         }
         cache.set(key, entry);
       } catch (error) {
@@ -227,7 +227,8 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
     inst[offset + 14] = surface;
     list.push(mesh);
     stats.calls++;
-    stats.triangles += mesh.count / 3;
+    if (mesh.cords) stats.lines++;
+    stats.triangles += (mesh.count + (mesh.cords ?? 0)) / 3;
   }
 
   function assembly(eye, inst, part) {
@@ -257,7 +258,7 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
   return {
     stats,
     update(eye, inst, activity) {
-      list.length = stats.calls = stats.triangles = stats.dropped = 0;
+      list.length = stats.calls = stats.lines = stats.triangles = stats.dropped = 0;
       sync(activity);
       if (!eye) return;
       if (flight) for (const p of flight.peers) {
@@ -268,9 +269,21 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
         if (!key) { stats.dropped++; continue; }
         const wing = cache.get(key);
         if (wing?.close) wing.near = range < (wing.near ? 95 : 80);
-        add(inst, wing?.near ? wing.close : wing, p.pose);
+        // The first material parameter is the wing fabric's transmission.
+        const cloth = flight.id === 'sailplane' ? 0 : flight.id === 'para' ? .32 : .24;
+        add(inst, wing?.near ? wing.close : wing, p.pose, SURFACE.wing, cloth);
       }
       if (sortie?.on) for (const part of ASSEMBLIES) assembly(eye, inst, part);
+    },
+    drawLines(pass, c) {
+      for (let i = 0; i < list.length; i++) {
+        const m = list[i];
+        if (!m.cords) continue;
+        pass.setVertexBuffer(0, m.vb);
+        pass.draw(m.cords, 1, m.first + m.count, SKY_LAYOUT.tours + i);
+        c.calls++;
+        c.triangles += m.cords / 3;
+      }
     },
     draw(pass, c) {
       for (let i = 0; i < list.length; i++) {

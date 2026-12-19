@@ -40,8 +40,8 @@ for (const craft of ['hang','para','sailplane']) test(craft+' club flights over 
   let climbs=0, visible=0;
   for (let seed=1;seed<=12;seed++) {
     const {nearest,ahead,states}=flight(craft,seed);
-    assert.ok(nearest>60 && Number.isFinite(nearest),craft+' '+seed+' closest '+nearest);
-    if (ahead>1) visible++;
+    assert.ok(nearest>=20 && nearest<=50,craft+' '+seed+' closest '+nearest);
+    if (ahead>3) visible++;
     if (states.has('probe') && states.has('circle') && states.has('depart')) climbs++;
   }
   assert.ok(climbs>=8 && visible>=8,craft+' climb '+climbs+' ahead '+visible);

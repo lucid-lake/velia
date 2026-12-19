@@ -4,7 +4,7 @@
 // on total energy (a pull-up's zoom is not lift; a thermal is).
 import { test } from 'node:test';
 import { heightAt } from '../../src/sim/terrain.js';
-import { courseOf, startRingOf } from '../sim/flightCourses.js';
+import { COURSES, courseOf, startRingOf } from '../sim/flightCourses.js';
 import assert from 'node:assert/strict';
 import { createGliderPlayer, TIPS, PLAY } from '../living/gliderPlayer.js';
 import { createSun } from '../sim/sun.js';
@@ -15,13 +15,13 @@ import { airReading, AIRCRAFT, DIAL } from '../ui/aircraftDial.js';
 const DT = 1 / 60, GROUND = 50, sun = createSun();
 // a page's context on flat meadow GROUND m up, a steady wind (vx, vz) m/s, a veil and spies on the eagle and the helicopter
 function make({ height = () => GROUND, course = () => '', vx = 0, vz = 0, veil = true, roofAt = null, pad = null, craft = 'hang', dark = null, film = false, gates = null, services = () => null,
-  loadSeconds, render = () => ({ update() {} }), glideHour = () => {} } = {}) {
+  traffic, loadSeconds, render = () => ({ update() {} }), glideHour = () => {} } = {}) {
   const spy = { guide: 0, pass: 0, veil: [] };
   const B = { state: { x: 0, z: 0 }, phys: { state: { heading: 0, trueWind: { angle: 0 } } }, driven: true, drive() {}, drivenBy: () => false };
   const G = createGliderPlayer({ B, height, course, loadSeconds, windField: { sample: () => ({ vx, vz, speed: Math.hypot(vx, vz) }) }, windT: () => 0, aloft: () => null,
     hour: () => 15, glideHour, sunAt: (h) => sun.sunAt(h), towns: [], seed: 1, render, services, reduced: () => false,
     veil: veil ? (op, s) => spy.veil.push([op, s]) : null, dark, headless: !pad, pad: pad ? () => pad : null, roofAt, aspect: () => 16 / 9, card: () => false, wheelOpen: () => false, played: () => 'boat',
-    craft: () => craft, film, gates, birds: () => ({ guide() { spy.guide++; }, setAir() {} }), heli: () => ({ gliderPass() { spy.pass++; return null; }, glider() {} }) });
+    craft: () => craft, film, gates, birds: () => ({ guide() { spy.guide++; }, setAir() {} }), skyActivity: () => traffic, heli: () => ({ fleet: [], gliderPass() { spy.pass++; return null; }, glider() {} }) });
   return { G, spy };
 }
 // one page frame: the camera (placeCamera runs before the step), then the step
@@ -534,4 +534,52 @@ test('Pine skim scores and finishes on keyboard from the countdown or half a sec
     assert.equal(ended, 'finish', 'both banners after ' + delay + ' s');
     assert.ok(result > 0 && medal, 'earned a medal after ' + delay + ' s');
   }
+});
+
+function clubFlight(craft, course, enabled = true) {
+  const traffic = {
+    enabled, peers: [],
+    clear() { this.peers = []; },
+    wings(id, mesh, peers) { assert.equal(id, craft); this.peers = peers; },
+  };
+  const render = () => ({ meshFor: () => ({}), update() {} });
+  const { G } = make({ craft, course: () => course, traffic, render, veil: false });
+  assert.ok(G.swap().ok);
+  return { G, traffic };
+}
+
+test('club wings fly every compatible course without changing the player, clock or score', () => {
+  for (const course of COURSES) for (const craft of course.crafts) {
+    const { G, traffic } = clubFlight(craft, course.id), control = clubFlight(craft, course.id, false).G;
+    for (let i = 0; i < 360; i++) { frame(G, {}); frame(control, {}); }
+    const s = G.stats(), ref = control.stats();
+    assert.equal(s.course.id, course.id);
+    assert.deepEqual(s.craft, ref.craft);
+    assert.deepEqual(s.course, ref.course);
+    assert.equal(traffic.peers.length, 2);
+    const [lead, other] = traffic.peers;
+    assert.notEqual(lead.air, other.air);
+    assert.ok(lead.on && lead.c.t > 5);
+    const range = Math.hypot(lead.pose.x - s.craft.x, lead.pose.y - s.craft.y, lead.pose.z - s.craft.z);
+    assert.ok(range >= 20 && range <= 50, craft + ' ' + course.id + ' range ' + range);
+    G.retry();
+    for (let i = 0; i < 90; i++) frame(G, {});
+    assert.notEqual(traffic.peers[0], lead);
+    assert.equal(traffic.peers.length, 2);
+    G.back({ cut: true });
+    assert.equal(traffic.peers.length, 0);
+  }
+});
+
+test('a start ring keeps the same pilots airborne across the wind transition', () => {
+  const { G, traffic } = clubFlight('hang', '');
+  for (let i = 0; i < 90; i++) frame(G, {});
+  const [lead] = traffic.peers, oldAir = lead.air;
+  const ring = startRingOf(courseOf('narrows')), h = ring.heading * Math.PI / 180;
+  G.place({ x: ring.at[0] - Math.sin(h) * 12, y: ring.at[1], z: ring.at[2] + Math.cos(h) * 12, heading: h });
+  for (let i = 0; i < 300; i++) frame(G, {});
+  assert.equal(G.stats().course?.joined, true);
+  assert.equal(traffic.peers[0], lead);
+  assert.ok(lead.on && lead.c.t > 5);
+  assert.notEqual(lead.air, oldAir);
 });
