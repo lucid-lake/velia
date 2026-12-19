@@ -324,6 +324,30 @@ test('the first dozen nodes: a slice samples node after node for firstMs, then t
   assert.equal(late, 1, 'after the first dozen a slice samples one cold node');
 });
 
+test('scattered sky survey matches dense wind across tile boundaries without filling whole directional grids', () => {
+  const T = makeTerrain({ seed: 1 });
+  const field = () => {
+    const f = new WindField({ seed: 3 });
+    f.setTerrain((x, z) => T.heightAt(x, z));
+    return f;
+  };
+  const dense = field(), sparse = field();
+  let lee = 0;
+  const leeAt = sparse.leeAt.bind(sparse);
+  sparse.leeAt = (...args) => { lee++; return leeAt(...args); };
+  for (const [x, z] of [[-8000, 4000], [-7999.25, 4001], [3201, -4800.5], [0, 0]]) {
+    const expected = dense.sample(x, z, 120);
+    let value;
+    for (let i = 0; !value && i < 32; i++) value = sparse.sampleWithin(x, z, 120, () => true, true);
+    assert.deepEqual(value, expected);
+    const before = lee;
+    assert.deepEqual(sparse.sample(x, z, 120, true), expected);
+    assert.equal(lee, before);
+  }
+  assert.ok(lee > 0 && lee <= 4 * 4 * 4, 'at most four lattice points per direction per source');
+  assert.deepEqual(sparse.sample(-8000, 4000, 120), dense.sample(-8000, 4000, 120));
+});
+
 test('WindField.sampleWithin builds the tiles one sample needs in steps, none twice, and returns sample()\'s wind', () => {
   const T = makeTerrain({ seed: 1 }), at = [-600, 900, 120];
   // the work: terrain reads (the height caches' builds) and the lattice points the valley, lee and crest tiles compute

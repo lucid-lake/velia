@@ -255,6 +255,15 @@ class Tiles {
     }
     return t;
   }
+  // Scattered thermal sources need only four corners of a cold wind tile.
+  // Use exactly the same lattice and Float32 rounding as a full tile. Keep
+  // the small cache with its direction bin and prefer dense data once built.
+  scattered(x, z) {
+    const ti = Math.floor(x / this.cell / this.n), tj = Math.floor(z / this.cell / this.n);
+    if (this.map.has(ti * 1048576 + tj)) return this.at(x, z);
+    this.points ??= new Tiles(this.cell, 1, this.fill, this.stride, this.build);
+    return this.points.at(x, z);
+  }
   // bilinear read of channel k at a world point
   at(x, z, k = 0) {
     const fx = x / this.cell, fz = z / this.cell, i = Math.floor(fx), j = Math.floor(fz);
@@ -696,8 +705,9 @@ export class WindField {
   }
 
   // the terrain at a point for one bin: [the local flow's unit vector x, z, channel × lee × crest]
-  binAt(k, x, z) {
+  binAt(k, x, z, scattered = false) {
     const s = this.steer(x, z, k * BIN), b = this.bin(k), [ux, uz] = WindField.toward(s.dirDeg);
+    if (scattered) return [ux, uz, s.f * b.lee.scattered(x, z) * b.crest.scattered(x, z)];
     return [ux, uz, s.f * b.lee.at(x, z) * b.crest.at(x, z)];
   }
 
@@ -767,22 +777,22 @@ export class WindField {
   // sample() in steps: a cold point builds a dozen terrain tiles (10 to 30 ms in one call). This builds at least one, then returns
   // undefined before the next one once over() is true; ask again (the next frame) and it goes on from the tiles it built. What it
   // returns is sample()'s. over null: sample() itself.
-  sampleWithin(x, z, t, over) {
-    if (!over) return this.sample(x, z, t);
+  sampleWithin(x, z, t, over, scattered = false) {
+    if (!over) return this.sample(x, z, t, scattered);
     const b = this.build; b.over = over; b.built = 0;
-    try { return this.sample(x, z, t); } catch (e) { if (e === GIVE_WAY) return undefined; throw e; } finally { b.over = null; b.built = 0; }
+    try { return this.sample(x, z, t, scattered); } catch (e) { if (e === GIVE_WAY) return undefined; throw e; } finally { b.over = null; b.built = 0; }
   }
 
   // m/s at a world point and time
-  sample(x, z, t) {
+  sample(x, z, t, scattered = false) {
     this.at(t);
     const free = this.dirAt(x, z, t);
     let [ux, uz] = WindField.toward(free), ter = 1, ter0 = 1;
     if (this.heightAt) {
       const [k0, w0] = WindField.bins(this.base.dirDeg);
-      ter0 = this.binAt(k0, x, z)[2] * (1 - w0) + this.binAt(k0 + 1, x, z)[2] * w0;   // the terrain factor with no shift
+      ter0 = this.binAt(k0, x, z, scattered)[2] * (1 - w0) + this.binAt(k0 + 1, x, z, scattered)[2] * w0;   // the terrain factor with no shift
       // the two bins' local flows, blended and normalised (toTexture does the same, in the same order)
-      const [k, w] = WindField.bins(free), a = this.binAt(k, x, z), b = this.binAt(k + 1, x, z);
+      const [k, w] = WindField.bins(free), a = this.binAt(k, x, z, scattered), b = this.binAt(k + 1, x, z, scattered);
       ux = a[0] * (1 - w) + b[0] * w; uz = a[1] * (1 - w) + b[1] * w;
       const n = Math.hypot(ux, uz) || 1;
       ux /= n; uz /= n;

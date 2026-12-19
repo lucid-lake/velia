@@ -84,6 +84,12 @@ ${RAY_WGSL}
   textureStore(outQ, q, vec4f(d, 0.0, 0.0, 0.0));
 }`;
 
+// Keep just one density call in the light loop. Shader compilers inline that
+// whole storm profile and thermal spline for every statically expanded tap.
+const outside = lightTaps(), inside = insideTaps();
+const lightSamples = [...outside, ...inside.taps].map(({ at, len, fine }) =>
+  `vec3f(${at.toFixed(2)}, ${len.toFixed(2)}, ${fine ? '1.0' : '0.0'})`).join(',\n    ');
+
 // --- the march: one thread a texel, only the frame's one in four draw ---
 export const MARCH_WGSL = (frameStruct) => `${frameStruct}
 @group(0) @binding(0) var<uniform> F: Frame;
@@ -159,18 +165,21 @@ fn erodeNear(b: Base, t: f32) -> f32 {
 }
 // the optical depth toward the sun from p (sim/cloudsNear.js lightTaps, sunOd): each tap longer than the last (Schneider and Vos 2015),
 // the first through the eroded density, so a lobe shades its neighbour and the cloud's dark side is modelled, not flat
-fn sunOdNear(p: vec3f, s: vec3f, t: f32) -> f32 {
-  var od = 0.0;
-${lightTaps().map((tp) => tp.fine
-    ? `  od += erodeNear(baseDensity(p + s * ${tp.at.toFixed(2)}), t) * ${tp.len.toFixed(2)};`
-    : `  od += baseDensity(p + s * ${tp.at.toFixed(2)}).d * ${tp.len.toFixed(2)};`).join('\n')}
-  return od;
-}
-// the same toward the sun from a sample in the veils round an eye inside the cloud, where the light is the scattered glow and the
-// lobes' own shade is not seen (sim insideTaps): the eroded taps' span at the sample's own coarse density d0, then the coarse span in two taps
-fn sunOdIn(p: vec3f, s: vec3f, d0: f32) -> f32 {
-  var od = d0 * ${insideTaps().own.toFixed(2)};
-${insideTaps().taps.map((tp) => `  od += baseDensity(p + s * ${tp.at.toFixed(2)}).d * ${tp.len.toFixed(2)};`).join('\n')}
+// Inside the cloud, the first span uses local density followed by two
+// coarse taps. Outside, march the full set. Each row is distance, span, erosion.
+fn sunOdNear(p: vec3f, s: vec3f, t: f32, d0: f32, immersed: bool) -> f32 {
+  let taps = array(
+    ${lightSamples});
+  let first = select(0, ${outside.length}, immersed);
+  let end = select(${outside.length}, ${outside.length + inside.taps.length}, immersed);
+  var od = select(0.0, d0 * ${inside.own.toFixed(2)}, immersed);
+  for (var i = first; i < end; i++) {
+    let tap = taps[i];
+    let b = baseDensity(p + s * tap.x);
+    var density = b.d;
+    if (tap.z > 0.0) { density = erodeNear(b, t); }
+    od += density * tap.y;
+  }
   return od;
 }
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
@@ -230,8 +239,7 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
           nextHalf = segment;
           refined = true;
         }
-        var od = 0.0;
-        if (inK > 0.0) { od = sunOdIn(p, s, b.d); } else { od = sunOdNear(p, s, t); }
+        let od = sunOdNear(p, s, t, b.d, inK > 0.0);
         let sigma = d * dens;
         let ms = sunScatter(od, dens, c);   // multiple scattering as octaves (clouds.js: the key reads the same in air mode)
         let powder = 1.0 - exp(-sigma * 120.0);

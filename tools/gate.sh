@@ -111,7 +111,10 @@ BUILD_PID=$!
 # the GPU lanes, one at a time
 [ -n "$REL" ] && run goldens:v2 600 node tools/goldens.mjs --app v2 $TWICE
 wait $BUILD_PID
-if grep -q PASS "$LANES/build_v2.res"; then run dist-smoke $LANE_S node tools/dist-smoke.mjs dist-v2; else skip dist-smoke; fi
+# Cache timing needs the shipped chunks, and runs alone before page workers.
+smoke=(node tools/dist-smoke.mjs dist-v2)
+if [ -n "$REL" ] || [[ "${listing:-}" == *airPack.page.mjs* ]]; then smoke+=(--air); fi
+if grep -q PASS "$LANES/build_v2.res"; then run dist-smoke $LANE_S "${smoke[@]}"; else skip dist-smoke; fi
 if [ -n "$REL" ]; then run goldens:v1 $LANE_S node tools/goldens.mjs; fi
 if [ -n "$PAGES" ] || [ -n "$REL" ]; then
   run pages $(( (npages + 1) * PAGE_S )) node tools/test_pages.mjs --jobs="$PAGE_JOBS" --rerun-failed "${page_args[@]}"

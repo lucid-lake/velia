@@ -270,8 +270,23 @@ test('the twins are the shaders: the hand-over, the steps, the immersion, the ve
 test('the light\'s twins are the shaders: the sun-ward taps, the phase and the scattering octaves', () => {
   const dens = (x, fine) => (fine ? 0.4 : 0.1) * (1 + Math.sin(x / 50));
   const env = { p: 0, s: 1, t: 0, baseDensity: (x) => ({ x, d: dens(x, false) }), erodeNear: (b) => dens(b.x, true) };
-  const taps = wgslScope(MARCH, 'fn sunOdNear(').every('od += ', env, 'return od').reduce((a, b) => a + b, 0);
-  close(taps, sunOd(dens), 'the optical depth toward the sun (the taps written to 0.01 m)', 1e-4);
+  const body = MARCH.slice(MARCH.indexOf('fn sunOdNear('), MARCH.indexOf('fn ign('));
+  assert.equal(body.match(/baseDensity\(/g).length, 1, 'a single light loop density call site');
+  for (const immersed of [false, true]) {
+    const W = wgslScope(body), d0 = 0.27;
+    const params = { ...env, immersed, d0, array: (...a) => a, vec3f: (x, y, z) => ({ x, y, z }) };
+    const { taps, first, end } = W.lets(['taps', 'first', 'end'], params);
+    let od = W.expr('var od = ', params);
+    for (let i = first; i < end; i++) {
+      const loop = wgslScope(body);
+      const { tap, b } = loop.lets(['tap', 'b'], { ...env, i, taps });
+      const e = { ...env, b, tap };
+      const density = loop.cond('tap.z > 0.0', e) ? loop.expr(') { density = ', e) : b.d;
+      od += loop.expr('od += ', { density, tap });
+    }
+    const inner = insideTaps();
+    close(od, immersed ? d0 * inner.own + sunOd(dens, inner.taps) : sunOd(dens), 'sun optical depth at 0.01 m tap precision', 1e-4);
+  }
   const SH = CLOUD_SHARED_WGSL, hg = (c, g) => wgslScope(SH, 'fn hg(').expr('return ', { c, g, PI: Math.PI });
   const phaseN = (c, e) => wgslScope(SH, 'fn phaseN(').expr('return ', { c, e, hg, PI: Math.PI });
   const O = NEAR.octaves;

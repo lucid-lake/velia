@@ -315,12 +315,12 @@ export function createAir({ windField, windT = () => 0, aloft = () => null, heig
   // tiles, but publish only a complete survey from one instant. A null
   // result means the caller should retain its old map and retry next frame.
   function lives(eye, r, out, keepS, over = null) {
-    if (!over || !windField.sampleWithin) return thermals.lives(eye.x, eye.z, r, tReal(), hour(), sun(), env, out, keepS);
     const time = windT();
     let pending = false;
     const survey = { ...env, windAt(x, z) {
       if (pending) return null;
-      const w = windField.sampleWithin(x, z, time, over);
+      if (!over || !windField.sampleWithin) return windField.sample(x, z, time, true);
+      const w = windField.sampleWithin(x, z, time, over, true);
       if (w === undefined) pending = true;
       return w;
     } };
