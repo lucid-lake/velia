@@ -727,6 +727,11 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     keep.push(...sailor.boxes(v, W, H, mpp));   // a mark's box: no name over it
     keep.push(...ctlKeep());   // the control column's buttons (the layers switch, + and −, the recentre chip): no name under them
     const legs = rt?.pts?.length ? routeLegs(rt, bNow) : [], legOpts = { toPx: (x, z, o) => v.toPx(x, z, o), w: W, h: H, left: ins.left };   // the route's pill, pins, badges, next leg's label: before the names
+    if (selId === 'water' && waterRow?.legPrefix != null) {
+      const leg = legs.find((l) => l.i === waterRow.index);
+      const line = leg ? waterRow.legPrefix + legText(leg).card : '';
+      if (cardW.textContent !== line) cardW.textContent = waterRow.line = line;
+    }
     const pillBox = route.place(v, rt, bNow, { on: sailHereOn(), sc, ins, W, H, legs, pins: routeKeep, mark: b && Number.isFinite(b.x) ? b : null, glyph: ownBoat }); keep.push(...(pillBox ? [pillBox] : []), ...routeKeep); route.next(legs, legOpts, keep);
     // the names: laid out by class, then nearest the centre; each fades to its target over 0.2 s; a lifted name at 94 %
     const nl = names(), nById = new Map(nl.map((n) => [n.id, n])), rowOf = new Map(rows.map((r) => [r.id, r])), meas = (n) => { const s = spriteOf(n, NAVY); return { w: s.w, h: s.h }; };
@@ -905,16 +910,19 @@ export function createChart({ hint = null, el, size = 'play', mode = 'play', ser
     if (sg) { const z2 = clusterZoom(sg, pts, view.mpp); following = false; glide({ ...centreFor(z2.cx, z2.cz, z2.mpp, ins), mpp: z2.mpp }, CHART_TIMING.focusS); return true; }
     for (let i = from; i < n; i++) { if (route.merged(i)) continue; v.toPx(pts[i].x, pts[i].z, P); if (Math.hypot(P[0] - px, P[1] - py) <= hit) {
       const last = i === n - 1, l = legs.find((q) => q.i === i);
-      waterRow = { id: 'water', kind: 'water', x: pts[i].x, z: pts[i].z, index: i, name: last ? 'Destination' : `Stop ${i + 1}`, line: [pts[i].name ?? '', l ? `Leg ${i + 1}: ${legLine(l)}` : ''].filter(Boolean).join(' \u00b7 '),
+      const legPrefix = `${pts[i].name ? pts[i].name + ' · ' : ''}Leg ${i + 1}: `;
+      waterRow = { id: 'water', kind: 'water', x: pts[i].x, z: pts[i].z, index: i, name: last ? 'Destination' : `Stop ${i + 1}`, legPrefix, line: l ? legPrefix + legLine(l) : pts[i].name ?? '',
         actions: last ? (rt.active ? ['endRoute'] : ['sailRoute', 'endRoute']) : (rt.active ? ['removeStop'] : ['sailRoute', 'removeStop']) };
       openCard(waterRow); return true; } }
     const key = route.legAt(px, py);
-    const l = legs.find((q) => q.key === key) ?? legs.find((q) => {
-      const A = v.toPx(q.a.x, q.a.z, [0, 0]), B = v.toPx(q.b.x, q.b.z, [0, 0]), dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - A[0]) * dx + (py - A[1]) * dy) / L2));
+    const l = legs.find((q) => q.key === key) ?? legs.find((q) => q.path.some(([bx, bz], j, path) => {
+      if (!j) return false;
+      const [ax, az] = path[j - 1];
+      const A = v.toPx(ax, az, [0, 0]), B = v.toPx(bx, bz, [0, 0]), dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - A[0]) * dx + (py - A[1]) * dy) / L2));
       return Math.hypot(A[0] + t * dx - px, A[1] + t * dy - py) <= hit * 0.7;
-    });
+    }));
     if (!l) return false;
-    openCard(waterRow = { id: 'water', kind: 'water', x, z, index: l.i, name: `Leg ${l.i + 1}`, line: legLine(l), actions: rt.active && l.i > from ? ['legStop', 'skipTo'] : ['legStop'] }); return true;
+    openCard(waterRow = { id: 'water', kind: 'water', x, z, index: l.i, legPrefix: '', name: `Leg ${l.i + 1}`, line: legLine(l), actions: rt.active && l.i > from ? ['legStop', 'skipTo'] : ['legStop'] }); return true;
   }
   // the open water's card (owner, 2026-11-18: "I can no longer set a target on the map"): its depth in the line; Set as target (Sail's
   // mark: the beacon, NAV), Add waypoint (the passage plan), and with a route Set course and Clear route. In play only.

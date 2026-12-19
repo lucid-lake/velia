@@ -269,7 +269,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // chart (planChart.bin, 169 KB) come on the enlarged chart's first opening (or its first pick, or planReady: a film, a probe)
     let plan = null, planP = null;
     const planLoad = () => (planP ??= Promise.all([import('./plan.js'), import('./planChart.js')]).then(([{ mountPlan }, { loadPlanChart }]) => {
-      plan = mountPlan({ services, cp, flags, clock, chartP: loadPlanChart(), isTouch: () => document.documentElement.dataset.input === 'touch',
+      plan = mountPlan({ services, cp, flags, clock, forecast: () => `${windField?.level}/${weather?.current?.()}`, chartP: loadPlanChart(), isTouch: () => document.documentElement.dataset.input === 'touch',
         cruisePick: (p) => services.get('cruisePick')?.(p) ?? null,   // Cruise's mark from the chart (v2/cruise/index.js)
         offChart: (p, why) => world.sailMark?.()?.place(p, { line: why === 'route' ? 'No safe course there, so no route. The mark is lit.' : 'Past my chart, so no course. The mark is lit: sail to the light.' }) ?? null,   // Sail's mark (main.js: the beacon on it; drawn on the chart)
         onAdd: () => navToMark() });   // a route point added: NAV takes her there
@@ -512,7 +512,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
           seen: () => seenRows(), mark: () => (mode === 'cruise' ? cruiseDest : world.sailMark?.()?.mark ?? null),
           navLine: () => { const pl = services.get('pilot'), m = world.sailMark?.()?.mark, c = sailPlan()?.course; return (m || c?.active) && pl?.engaged ? pl.nav?.line ?? null : null; },   // the pilot's routed line to the target (NAV on: Sail's mark or the route's active waypoint): the planner's legs round land
           // the route and each leg's bend path round land and shoal (the planner's plan, from the active leg on: v2/ui/routeLine.js draws them)
-          route: () => { const P = sailPlan(), c = P?.course; if (!c || !c.route.length) return null; const from = c.active ? Math.max(0, c.leg) : 0, legs = P.planner?.plan?.legs ?? []; return { pts: c.route, active: !!c.active, leg: c.leg ?? 0, paths: c.route.map((_, i) => (i < from ? null : legs[i - from]?.path ?? null)) }; },
+          route: () => { const P = sailPlan(), c = P?.course; if (!c || !c.route.length) return null; const from = c.active ? Math.max(0, c.leg) : 0, legs = P.planner?.plan?.legs ?? []; return { pts: c.route, legs, active: !!c.active, leg: c.leg ?? 0, paths: c.route.map((_, i) => (i < from ? null : legs[i - from]?.path ?? null)) }; },
           anchorages: chartAnchorages, aids: () => world.navAids?.() ?? [], places: () => places,
           beTessie: () => feature('playTessie').on && !world.raceOn?.(),   // Be Tessie on Off Fannette's card (her water's pin): desktop and tablet, never in a race
           channel: () => ({ pts: CHANNEL.pts }), raceMarks: () => (courseTool.laid ? courseTool.marks() : []),

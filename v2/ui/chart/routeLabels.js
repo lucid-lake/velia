@@ -32,7 +32,15 @@ const rk = (p) => `${Math.round(p.x)},${Math.round(p.z)}`;
 export function nmText(m) { const n = m / 1852; return n.toFixed(n < 10 ? 2 : 1); }
 export const brgText = (deg) => `${String(Math.round(deg) % 360).padStart(3, '0')}°T`;   // true, as the dial's heading is
 const BRG_MIN_M = 370;   // 0.2 nm: a shorter leg's label is its distance alone
-export function legText(leg) { const d = `${nmText(leg.m)} nm`; return { full: leg.m >= BRG_MIN_M ? `${d} · ${brgText(leg.brg)}` : d, short: d, card: `${d} \u00b7 ${brgText(leg.brg)}` }; }
+export function legText(leg) {
+  const d = `${nmText(leg.m)} nm`, bearing = brgText(leg.brg);
+  const full = leg.cue ? `${d} · ${leg.cue}` : leg.m >= BRG_MIN_M ? `${d} · ${bearing}` : d;
+  let card = `${d} · ${bearing}`;
+  if (leg.detour) card = `${nmText(leg.direct)} nm direct · ${d} via bend`;
+  if (leg.cue) card += ` · ${leg.cue}`;
+  if (leg.minutes != null) card += ` · ~${Math.max(1, Math.round(leg.minutes))} min`;
+  return { full, short: leg.cue || d, card };
+}
 
 export function routeLegs(rt, boat = null) {
   const pts = rt?.pts ?? [], from = rt?.active ? Math.max(0, rt.leg ?? 0) : 0, paths = rt?.paths ?? [], out = [];
@@ -44,7 +52,11 @@ export function routeLegs(rt, boat = null) {
       // the drawn way: the planner's bends round land when its ends meet this leg's (routeLine.js's rule), else the straight line
       const path = P && P.length > 1 && near(P[P.length - 1], b.x, b.z) && (fromBoat || near(P[0], prev.x, prev.z)) ? P.map((q) => [q[0], q[1]]) : [[prev.x, prev.z], [b.x, b.z]];
       if (fromBoat) path[0] = [prev.x, prev.z];
-      out.push({ i, key: fromBoat ? `b>${rk(b)}` : `${rk(prev)}>${rk(b)}`, a: { x: prev.x, z: prev.z }, b: { x: b.x, z: b.z }, m: Math.hypot(dx, dz),
+      const direct = Math.hypot(dx, dz), detour = path.length > 2;
+      let m = 0;
+      for (let k = 1; k < path.length; k++) m += Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]);
+      const plan = rt.legs?.[i - from], cue = plan?.bend && !detour ? '' : plan?.cue;
+      out.push({ i, key: fromBoat ? `b>${rk(b)}` : `${rk(prev)}>${rk(b)}`, a: { x: prev.x, z: prev.z }, b: { x: b.x, z: b.z }, direct, detour, m, cue, minutes: plan?.bend && !detour ? null : plan?.minutes,
         brg: ((Math.atan2(dx, -dz) * DEG) % 360 + 360) % 360, next: i === from, path });
     }
     prev = b; fromBoat = false;
