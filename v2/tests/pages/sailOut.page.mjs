@@ -65,7 +65,9 @@ try {
     check(await page.evaluate(() => window.__velia.calmStart()), `${name}: and still quiet just after the hand-over`);
     await page.waitForTimeout(3000);
     const s = await st(page), ce = await camAt(page);
-    check(ce.k === 0 && ce.flat < 16, `${name}: out on the lake, the close chase again (${ce.flat.toFixed(1)} m off)`);
+    // Phone frames the full mast at 3.05 hull lengths plus follow lag. Keep it distinct from Far (3.95) and desktop Close (1.15).
+    const close = dev === PHONE ? ce.flat > 26 && ce.flat < 35 : ce.flat < 16;
+    check(ce.k === 0 && close, `${name}: out on the lake, the close chase again (${ce.flat.toFixed(1)} m off)`);
     check(s.far > 40 && s.engine === 'off' && s.furl < 0.1 && s.sog > 0.8 && s.mode === 'free', `${name}: sails up, the engine off, under way ${s.far.toFixed(0)} m out (${JSON.stringify({ engine: s.engine, furl: s.furl, sog: s.sog })})`);
     check(s.elements === before, `${name}: no new on-screen element (${s.elements}, ${before} tied up)`);
     if (name === 'desktop') check(await until(page, () => !window.__velia.calmStart(), null, 40000), 'desktop: the calm ends a minute (game time) after the hand-over: Tessie as before');
