@@ -223,3 +223,50 @@ test('the phone set: smaller maps; ?nowake: the readers see off; the slick\'s ri
   assert.equal(fx.uniforms[3], 0, 'off');
   assert.equal(WAKE_RESP[0], 0); assert.ok(WAKE_RESP[3] >= WAKE_RESP[2] && WAKE_RESP[2] >= WAKE_RESP[1]);
 });
+
+test('phone foam visits the current and retired texels across turns, jumps and resets', async () => {
+  const device = fakeDevice(), reg = createPipelineRegistry(device, {});
+  const fx = createWakeFx({ device, reg, frameBGL: {}, frameBG: {}, U: { byteOffset: 0 }, frameStruct: 'struct Frame { x: vec4f }',
+    sky: { skyBGL: {}, skyBG: {} }, hdrTarget: { format: 'rgba16float' }, variant: 'phone', length: L, beam: BEAM });
+  await reg.buildAll();
+  const side = WAKE_SIZES.phone.foam, u = fx.uniforms;
+  const dispatches = [];
+  const pass = { setPipeline() {}, setBindGroup() {}, dispatchWorkgroups: (x, y) => dispatches.push([x, y]) };
+  let previous = [];
+  function frame() {
+    dispatches.length = 0;
+    fx.run(pass, { dispatches: 0 });
+    const [w, h] = dispatches[1] ?? [0, 0];
+    const origin = [u[42], u[43]], end = [origin[0] + w * 8, origin[1] + h * 8];
+    const current = [];
+    if (u[3]) {
+      // The compute shader's box test in each dimension, independent of the CPU's rounding.
+      for (let axis = 0; axis < 2; axis++) {
+        for (let i = 0; i < side; i++) {
+          const p = u[4 + axis] + ((i + 0.5) / side - 0.5) * u[6];
+          if (p >= u[20 + axis] && p <= u[22 + axis]) current.push([axis, i]);
+        }
+      }
+    }
+    assert.ok(end.every(x => x <= side) && origin.every(x => x >= 0));
+    for (const [axis, i] of [...previous, ...current]) assert.ok(i >= origin[axis] && i < end[axis]);
+    previous = current;
+    return w * h * 64;
+  }
+  assert.equal(frame(), 0);
+  const boat = { x: 0, z: 0, u: 3, heading: 0 };
+  for (let i = 0; i < 1800; i++) {
+    if (i >= 600) boat.heading += 0.004;
+    if (i === 1200) boat.x += 320;
+    boat.x += Math.sin(boat.heading) * boat.u / 60;
+    boat.z -= Math.cos(boat.heading) * boat.u / 60;
+    fx.track.update(null, boat, 1 / 60);
+    if (i % 15 === 14) {
+      const pixels = frame();
+      if (i === 599) assert.ok(pixels > 0 && pixels < side ** 2 / 10, 'straight trail costs under a tenth of the full map');
+    }
+  }
+  fx.track.reset();
+  assert.ok(frame() > 0, 'the old wake is erased');
+  assert.equal(frame(), 0, 'no repeat clears while idle');
+});
