@@ -26,7 +26,7 @@ await t.eval(() => {
   const v = window.__velia, [x, z] = v.storm.weather.cell;
   v.played.get('glider').place({ x, y: 870, z, heading: 0, speed: 26, climb: -1 });
 }, null, 'under the moving cell');
-await t.page.keyboard.press('c');
+// Sailplane launches in the pilot view and retry preserves it.
 await t.sailFor(2);
 const wet = await sample();
 check(wet.view === 'eye' && wet.lens === 0 && wet.rain > 0.5 && wet.wet > 0.4 && wet.aft > 5,
