@@ -29,8 +29,8 @@ ${P} .lk-desktop .notice{font:400 14px/1.3 var(--lk-ui);min-height:19px;margin-t
 :root[data-f-phone-card=on] #lk-load[data-desktop-preview] .lk-osm{visibility:hidden}
 `;
 
-export function desktopInvitation(card, root) {
-  const doc = card.ownerDocument, nav = doc.defaultView.navigator;
+export function desktopInvitation(card, root, doc) {
+  const nav = doc.defaultView.navigator;
   const url = doc.querySelector('meta[property="og:url"]').content;
   const teaser = doc.createElement('div');
   teaser.className = 'lk-pdemo';

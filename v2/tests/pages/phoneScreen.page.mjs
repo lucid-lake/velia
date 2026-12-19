@@ -47,7 +47,10 @@ async function open({ W, H, insets = null, standalone = false, query = 'mode=sai
   await page.goto(`${BASE}/?${query}&once=0&quality=1&kayaks=0&hud=full`, { waitUntil: 'load' });
   if (ready === 'flat') await page.waitForFunction(() => window.__velia?.ready && window.__velia.m4?.ui?.flat?.on && window.__velia.m4.ui.flat.shown, null, { timeout: 240000 });
   else await page.waitForFunction(ready, null, { timeout: 240000 });
-  if (ready === "flat") await page.waitForFunction(() => { const r = document.getElementById('lk-load'); return !r || r.dataset.state === 'gone'; }, null, { timeout: 20000 }).catch(() => {});   // the loading card gone
+  if (ready === 'flat') await page.waitForFunction(() => {
+    const r = document.getElementById('lk-load');
+    return !r || r.dataset.state === 'gone';
+  }, null, { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(1500);
   const scr = (pts) => page.evaluate((p) => p.map(([x, y]) => (window.__veliaTurn ? window.__veliaTurn.toScreen(x, y) : [x, y])), pts);
   const tap = async (p) => { const [sp] = await scr([p]); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: sp[0], y: sp[1], id: 0 }] }); await wait(70); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(350); };
@@ -197,7 +200,10 @@ try {
       const c = document.querySelector('#lk-load .lk-card').getBoundingClientRect(), chart = document.querySelector('#lk-load .lk-livechart, #lk-load .lk-bp');
       return { picks, text: d?.textContent, shown: vis(d), demo: d && box(d), sail: sail && box(sail), chart: chart && box(chart), inCard: d && d.getBoundingClientRect().right <= c.right && d.getBoundingClientRect().left >= c.left, size: d && parseFloat(getComputedStyle(d).fontSize) }; });
     check(r.picks.join(',') === 'sail', `phone 844x390: the card offers Sail alone (${r.picks.join(', ')})`);
-    check(r.shown && r.text === 'Fly on desktop' && r.demo.h >= 44 && r.inCard && r.size >= 15 && overlaps({ d: { kind: 'rect', ...r.demo }, s: { kind: 'rect', ...r.sail }, c: { kind: 'rect', ...r.chart } }).every((p) => !p.includes('d')), `phone 844x390: desktop invitation, inside the card, clear of Sail and the chart (${JSON.stringify({ text: r.text, demo: r.demo, sail: r.sail, size: r.size })})`);
+    const rect = (box) => ({ kind: 'rect', ...box });
+    const clear = overlaps({ d: rect(r.demo), s: rect(r.sail), c: rect(r.chart) }).every((pair) => !pair.includes('d'));
+    check(r.shown && r.text === 'Fly on desktop' && r.demo.h >= 44 && r.inCard && r.size >= 15 && clear,
+      `phone 844x390: desktop invitation, inside the card, clear of Sail and the chart (${JSON.stringify(r)})`);
     await shot(t.page, 'phone-card-desktop');
     const panel = '#lk-load .lk-desktop';
     await t.tapEl('.lk-pdemo button');
