@@ -195,9 +195,16 @@ export function layoutLegLabels(legs, { toPx, measure, w, h, left = 0, hard = []
     if (besideOk) {
       // beside: level, off the middle of the leg on the side it had, else the other; the next leg also further out
       const side0 = was?.side ?? 1, offs = l.next ? [U.besideOff, U.besideOff + 14] : [U.besideOff];
-      for (const off of offs) for (const sd of [side0, -side0]) {
-        const r = Math.abs(run.nx) * ms.w / 2 + Math.abs(run.ny) * ms.h / 2 + off;   // the label's half extent along the normal, then the gap
-        cands.push({ kind: 'beside', text: t.short, m: ms, x: run.x + run.nx * r * sd, y: run.y + run.ny * r * sd, angle: 0, side: sd });
+      // If a long bend instruction collides with the boat or a pin, keep
+      // the sailed distance beside the next leg. The pin retains the full cue.
+      const options = [[t.short, ms]];
+      if (l.next && l.cue) {
+        const distance = `${nmText(l.m)} nm`;
+        options.push([distance, measure(distance)]);
+      }
+      for (const [text, m] of options) for (const off of offs) for (const sd of [side0, -side0]) {
+        const r = Math.abs(run.nx) * m.w / 2 + Math.abs(run.ny) * m.h / 2 + off;
+        cands.push({ kind: 'beside', text, m, x: run.x + run.nx * r * sd, y: run.y + run.ny * r * sd, angle: 0, side: sd });
       }
     }
     let put = null, crossing = null;
