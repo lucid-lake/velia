@@ -27,7 +27,7 @@ import { AIR_STILL_THUMBS } from './airStillThumbs.js';
 // for and where the picture is held when the screen crops it
 export const AIR_STILLS = Object.freeze([
   Object.freeze({ id: 'glidepara', craft: 'para', pos: '50% 50%' }),
-  Object.freeze({ id: 'glidecockpit', craft: 'sailplane', pos: '50% 50%' }),
+  Object.freeze({ id: 'lightning', craft: 'sailplane', pos: '50% 50%' }),
   Object.freeze({ id: 'skyturn', craft: 'hang', pos: '50% 50%' }),
 ]);
 // the still a glider pick shows: the craft's own, else any of them

@@ -1,4 +1,4 @@
-// The air loading screen's picture (v2/ui/airLoading.js AIR_STILLS, airStill; v2/ui/airStillThumbs.js): one sunset print a craft,
+// The air loading screen's picture (v2/ui/airLoading.js AIR_STILLS, airStill; v2/ui/airStillThumbs.js): one flight print a craft,
 // each in the loading turn with its files and place, each with a small inlined copy that paints on the veil's first frame.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,6 +27,7 @@ test('a picture for each craft, each a glider print in the desktop loading turn 
 
 test('airStill: the craft picked gets its own picture; no craft or an unknown one gets any of them', () => {
   for (const c of CRAFTS) for (const r of [0, 0.5, 0.999]) assert.equal(airStill(c, () => r).craft, c);
+  assert.equal(airStill('sailplane').id, 'lightning');
   const seen = new Set();
   for (let k = 0; k < 30; k++) seen.add(airStill(null, () => k / 30).id);
   assert.deepEqual([...seen].sort(), [...new Set(AIR_STILLS.map((a) => a.id))].sort(), 'every picture comes up with no craft');
