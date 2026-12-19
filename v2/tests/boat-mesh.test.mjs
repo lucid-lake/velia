@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { budget } from '../../tests/helpers/budget.mjs';
 import { bestOf } from '../../tests/helpers/bestOf.mjs';
 import { hullShape, hullParams } from '../render/boat/hullShape.js';
+import { uploadRibbons } from '../render/boat/uploadRibbons.js';
 import { buildHull, buildRigParts, sailGrid, fillSail, mainPoint, jibPoint, sailParams, SAIL_GRIDS, lineSet, ribbonArrays, fillRibbons, wireLines } from '../render/boat/mesh.js';
 import { DEFAULT_DIMS } from '../../src/sim/boat/dims.js';
 import { area, stubState, LUFF_Z } from '../../src/boat/rig.js';
@@ -172,4 +173,21 @@ test('ribbon topology follows individual line ends even with the same total vert
   assert.notDeepEqual(R.side, side);
   fillRibbons(R, [b]);
   assert.equal(R.topologyChanged, true);
+});
+
+test('ribbon uploads refresh moving points every time and topology only as needed', () => {
+  const data = ribbonArrays(8), writes = [];
+  const buffers = { pos: 'pos', oth: 'oth', diam: 'diam', col: 'col', side: 'side', idx: 'idx' };
+  const queue = { writeBuffer(id, dst, array, src, size) { writes.push([id, size]); } };
+  const line = { points: [[0, 0, 0], [1, 0, 0]], diameterM: .02, color: [1, 0, 0] };
+  const upload = () => {
+    fillRibbons(data, [line]);
+    uploadRibbons(queue, buffers, data);
+    return Object.fromEntries(writes.splice(0));
+  };
+  assert.deepEqual(upload(), { pos: 12, oth: 12, diam: 4, col: 12, side: 4, idx: 6 });
+  line.points[1][0] = 2;
+  assert.deepEqual(upload(), { pos: 12, oth: 12, diam: 4, col: 12 });
+  line.points.push([3, 0, 0]);
+  assert.deepEqual(upload(), { pos: 18, oth: 18, diam: 6, col: 18, side: 6, idx: 12 });
 });

@@ -21,6 +21,7 @@ import { underTwin, boatPlan, SOLID_UNDER_SWAPS, GLB_UNDER_SWAPS, CLOTH_UNDER_SW
 import { underPipe, underUpPipe } from './underState.js';
 import { WATERLINE_WGSL, PATCH_FLOATS, fillPatch, fillFrame } from './boat/waterline.js';
 import { drawnPose, drawnSail } from './boat/drawnTrim.js';
+import { uploadRibbons } from './boat/uploadRibbons.js';
 import { buildHull, buildFoils, buildRigParts, carbonSpars, sailGrid, fillSail, mainPoint, jibPoint, sailParams, SAIL_GRIDS, lineSet, ribbonArrays, fillRibbons, wireLines, travellerCarX, tailLine } from './boat/mesh.js';
 import { createBoatModels, LOD as MODEL_LOD } from './boatModels.js';
 import { bagMesh, refillBag, bagOpen, BAG_OPEN, BAG_DEFAULT } from './boat/boomBag.js';   // the stowed main's lazy bag (the boom's hero detail)
@@ -1237,26 +1238,14 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         lineBuf.push(pennantLine);
       }
       fillRibbons(R, lineBuf); lineCount = lineBuf.length;
-      const nv = R.points * 2;
-      device.queue.writeBuffer(ribbon.pos, 0, R.position, 0, nv * 3); device.queue.writeBuffer(ribbon.oth, 0, R.other, 0, nv * 3);
-      device.queue.writeBuffer(ribbon.diam, 0, R.diam, 0, nv); device.queue.writeBuffer(ribbon.col, 0, R.color, 0, nv * 3);
-      if (R.topologyChanged) {
-        device.queue.writeBuffer(ribbon.side, 0, R.side, 0, nv);
-        device.queue.writeBuffer(ribbon.idx, 0, R.index, 0, R.indices);
-      }
+      uploadRibbons(device.queue, ribbon, R);
       // #20: the telltales, the vane and the flag, from the physics' trim and winds (the drawn sails' grids for the yarns' roots)
       if (detailsShown) {
         const dist = eye ? Math.hypot(eye[0] - pose.x, eye[1] - (pose.heave ?? 0) - 5, eye[2] - pose.z) : 0;   // to the rig's middle
         const dl = details.update(pose, t, DSAILS, { instant, ppm: tellFloor && dist > 0.5 ? focalPx / dist / Math.max(pxScale, 1e-3) : 0, viewH });
         fillRibbons(RD, dl);
         jibIdx = details.jibLines * TELL_SEGS * 6;
-        const nd = RD.points * 2;
-        device.queue.writeBuffer(detailRib.pos, 0, RD.position, 0, nd * 3); device.queue.writeBuffer(detailRib.oth, 0, RD.other, 0, nd * 3);
-        device.queue.writeBuffer(detailRib.diam, 0, RD.diam, 0, nd); device.queue.writeBuffer(detailRib.col, 0, RD.color, 0, nd * 3);
-        if (RD.topologyChanged) {
-          device.queue.writeBuffer(detailRib.side, 0, RD.side, 0, nd);
-          device.queue.writeBuffer(detailRib.idx, 0, RD.index, 0, RD.indices);
-        }
+        uploadRibbons(device.queue, detailRib, RD);
       }
       if (nRivals) updateRivals(t, focalPx);
       playerAt[0] = pose.x; playerAt[1] = pose.z;
