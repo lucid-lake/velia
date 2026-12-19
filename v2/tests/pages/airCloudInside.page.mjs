@@ -88,7 +88,15 @@ const flight = () => t.eval(() => {
   const { craft, view } = window.__velia.played.get('glider').stats();
   return { craft, view, resets: window.__velia._stats().cloudsNear.resets };
 }, null, 'sailplane and cloud history');
-const { craft } = await flight();
+const { craft, view } = await flight();
+check(view === 'eye', 'sailplane launches in the cockpit');
+// LOW must see the ground below the aircraft throughout the crossing.
+// The cockpit now fills that region by default. Start the Chase → Eye
+// test in Chase and let its camera cut settle before recording history.
+await t.eval(() => window.__velia.played.get('glider').setView('chase'), null, 'select chase');
+await t.until(() => window.__velia.played.get('glider').stats().view === 'chase', null,
+  { what: 'chase before entering cloud', within: 1, step: 1 / 30 });
+await t.sailFor(0.5);
 check(craft.y < sky.ceilM && craft.climb > 0, `below base at ${craft.y} m, rising ${craft.climb} m/s`);
 await t.eval(({ x, y, z }) => window.__velia.played.get('glider').place({ x, y, z, heading: -Math.PI / 2, speed: 34, climb: -1 }),
   { x: sky.x + 730, y: sky.ceilM + 162, z: sky.z }, 'approach from the east');
