@@ -2,6 +2,7 @@
 // terrain's paint (v1's src/towns.js ground hook: the ski runs' summer meadow and their last snow, Hwy 89's asphalt, the
 // cut's decomposed granite) and the forest's keep-out (v1's keepOut and the runs' thinning). The buffer before the data
 // lands is 16 zero bytes: no rasters, no paint, nothing kept out.
+import { COVER } from './coverage.js';
 import { KEEP, RASTER, SKI_FOREST, SKI_RUN, TOWN_EDGE, TOWN_LOOK, RUNWAY } from './format.js';
 import { CLEARINGS_WGSL } from './clearings.js';
 
@@ -159,6 +160,13 @@ var<private> twPaved: f32 = 0.0;
 fn townsPaint(p: vec3f, n: vec3f, fp: f32, fpT: f32, stand: f32, A: ptr<function, vec3f>, fshare: ptr<function, f32>) {
   twRun = 0.0; twPaved = 0.0;
   if (TWN[1] == 0u) { return; }
+  if (TWN[3] != 0u && max(fp, fpT) < ${COVER.fp}.0) {
+    let cell = floor((p.xz - vec2f(${COVER.x}.0, ${COVER.z}.0)) / ${COVER.step}.0);
+    if (all(cell >= vec2f(0.0)) && all(cell < vec2f(${COVER.side}.0))) {
+      let bit = u32(cell.y) * ${COVER.side}u + u32(cell.x);
+      if ((TWN[TWN[3] + (bit >> 5u)] & (1u << (bit & 31u))) == 0u) { return; }
+    }
+  }
   let m = twMarks(p.x, p.z, fp, fpT);
   if (max(max(m.x, m.w), max(m.y, m.z)) < 0.004) { return; }
   let n1 = twN(p.xz * 0.012); let n2 = twN(p.xz * 0.07); let n3 = twN(p.xz * 0.028 + vec2f(5.3, 2.1));
