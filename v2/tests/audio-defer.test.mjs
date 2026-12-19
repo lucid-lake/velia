@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAudio } from '../engine/audio.js';
+import { createRecorded } from '../audio/recorded.js';
 import { createBedsLive } from '../audio/bedsLive.js';
 import { createMusic } from '../audio/music.js';
 
@@ -75,4 +76,53 @@ test('the music\'s piece waits for after() (the beds\' first files), then fetche
   open();
   await flush();
   assert.ok(P.seen.some((u) => u.includes('/music/')), 'the piece fetched once they are');
+});
+
+test('flight cover mutes the lake immediately, even before audio unlock, keeping the shared wind for flight', async () => {
+  const { audio, tap, fetchFn } = page();
+  const events = [];
+  const off = audio.onAway(away => events.push(away));
+  const beds = createBedsLive({ audio, fetchFn, doc: null });
+  let deck;
+  beds.attach(({ effects }) => { deck = effects; });
+  audio.setFlight(false, true);
+  tap();
+  const { master, lake, wind } = await audio.ready;
+  assert.deepEqual([lake.gain.value, wind.gain.value, deck.gain.value], [0, 0, 0]);
+  const changes = [];
+  for (const [key, g] of Object.entries({ lake, wind, deck, master })) {
+    g.gain.setTargetAtTime = value => changes.push([key, value]);
+  }
+  audio.setFlight(true, true);
+  audio.setFlight(true, false);
+  audio.setFlight(true, false);
+  assert.deepEqual(changes, [['wind', 1]], 'only the wind returns in flight');
+  audio.setFlight(false, false);
+  assert.deepEqual(changes.slice(1), [['lake', 1], ['deck', 1]]);
+  changes.length = 0;
+  audio.setFlight(false, true);
+  audio.setFlight(false, false);
+  assert.deepEqual(changes, [['wind', 0], ['lake', 0], ['deck', 0], ['wind', 1], ['lake', 1], ['deck', 1]], 'cancel restores sailing');
+  assert.deepEqual(events, [true, false, true, false]);
+  off();
+  audio.setFlight(false, true);
+  assert.equal(events.length, 4);
+});
+
+test('the shore fades during a paused load and flight no longer mixes deck recordings', async () => {
+  const { audio, tap, fetchFn } = page();
+  tap();
+  const { ctx, master } = await audio.ready;
+  const rec = createRecorded(ctx, { effects: master, ambience: master, fetchFn });
+  await rec.ready;
+  const lap = await rec.loop('lake_lap'), targets = [];
+  lap.gain.gain.setTargetAtTime = (level, at, tau) => targets.push([level, tau]);
+  const mix = { gains: { lap: 0.5 }, hz: { lap: 800 } };
+  rec.update({}, mix);
+  rec.fadeShore();
+  assert.deepEqual(targets, [[0.5, 0.4], [0, 0.03]]);
+  mix.gains.lap = 0;
+  const noDeck = { get pull() { throw Error('sampled the sail controls in flight'); } };
+  assert.equal(rec.update(noDeck, mix, ctx.currentTime, false), null);
+  assert.ok(rec.update({}, mix), 'the deck returns when sailing resumes');
 });

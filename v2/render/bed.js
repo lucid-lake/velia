@@ -316,6 +316,14 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, incomingSun: vec3f, incomingSky
   let grad = -nBed.xz / max(nBed.y, 0.2);
   if (wNear0 > 0.0) { ss = surfaceSlope(sp, lod); }
   else if (dep < 30.0 && fp < 2.0 && dot(grad, grad) > 0.01) { let w1 = warpOf(sp.x, sp.y); ss = vec3f(textureSampleLevel(tWSlope, sSlope, (sp + w1) / F.water[1], 1, lod).xy, 0.0005); }   // the sway matters only where the bed slopes (a drop-off) and the pixel is fine enough to show it, not on the flat floor
+  // A sealed viewing well has a flat interface. Keep the sun's rippling
+  // caustics on the lakebed, but remove open-water distortion of the eye ray.
+  if (above && M.grid.z > 0.0) {
+    let delta = sp - M.bed.yz;
+    let axis = M.bed2.yz;
+    let local = vec2f(dot(delta, vec2f(-axis.y, axis.x)), dot(delta, axis));
+    if (all(abs(local) < M.grid.zw)) { ss = vec3f(0.0); }
+  }
   let sigma2 = ss.z;
   // the refracted view and sun (cosines from the vertical)
   let sinT = sqrt(max(1.0 - V.y * V.y, 0.0)) / NW; let tDown = sqrt(max(1.0 - sinT * sinT, 0.0025));

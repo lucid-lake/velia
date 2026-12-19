@@ -1,12 +1,12 @@
 // The menu card's Glider page on the real page (v2/ui/chart/panelPlan.js, the tiles' markup v2/ui/chart/panelPlates.js coursesHtml):
 //   first    a first visit to the glider: Hang glider, Sailplane lit, then Paraglider, each its icon over its name in equal columns; no flight switch; the
-//            courses as tiles (The Narrows, Pine skim, Tea time, Runway 18, then Free flight), Free flight lit. Choosing The Narrows selects the hang glider,
+//            courses as tiles (The Narrows, Pine skim, Tea time, Runway 18, then Free flight), Free flight lit. Selecting Hang glider and then The Narrows
 //            hides the Start row and the go button reads Fly The Narrows; nothing scrolls sideways and the go button is on
 //            screen at 1280 x 720
 //   place    a tile's pick selects its start (Runway 18: Off Ski Run, saved for the reload into South Lake; The Narrows: Off Fannette);
 //            Free flight shows the Start row under it and the go word Launch
 //   keys     the arrows walk the tiles and pick, as a radio group
-//   crafts   the Sailplane picked: the courses it cannot fly name the crafts that can, The Narrows and Pine skim among them
+//   crafts   only compatible courses are offered on each aircraft
 //   last     a returning player's last pick wins: the course and the craft after a reload, Free flight too
 // Run by `npm run test:pages:v2 -- gliderMenu` (LAKESHORE_BASE set), or node v2/tests/pages/gliderMenu.page.mjs --base http://127.0.0.1:<port>
 import { harness, SEEN } from './lib/harness.mjs';
@@ -48,6 +48,8 @@ try {
     `the crafts: three equal columns, each its icon over its name, 44 px or more, no name cut (${JSON.stringify(C.map((c) => [c.box, c.icon]))})`);
   check(!amber(C[0].lit) && amber(C[1].lit) && !amber(C[2].lit), `the chosen craft's cell amber, the others clear (${C.map((c) => c.lit).join(' | ')})`);
   check(lit(G) === 'free' && G.place, 'Sailplane starts in Free flight with the start picker');
+  check(G.tiles.map(r => r[0]).join() === 'free', 'no incompatible course on Sailplane');
+  await t.page.click('#lk-load .lk-craft[data-craft=hang]'); await t.pause(300);
   await t.page.click('#lk-load .lk-ledger [data-cs=narrows]'); await t.pause(400); G = await read(t);
   check(G.tiles.map((r) => r[0]).join() === 'narrows,pine-skim,tea-time,runway-18,free' && lit(G) === 'narrows', `the courses up front, Free flight last, The Narrows lit (${JSON.stringify(G.tiles)})`);
   check(G.tiles[0][2] === 'Ring run · Emerald Bay' && G.tiles[3][2] === 'Spot landing · South Lake' && G.tiles[4][2] === 'Fly anywhere', `each tile its kind and shore (${G.tiles.map((r) => r[2]).join(' | ')})`);
@@ -75,11 +77,10 @@ try {
   // a craft a course does not allow
   await t.page.click('#lk-load .lk-craft[data-craft=sailplane]'); await t.pause(300); G = await read(t);
   check(lit(G) === 'free' && /^Launch$/i.test(G.go), 'choosing Sailplane exits an incompatible course');
-  const nar = G.tiles.find((r) => r[0] === 'narrows'), pine = G.tiles.find((r) => r[0] === 'pine-skim');
-  check(nar[3] && nar[2] === 'Hang glider, Paraglider' && pine[3] && pine[2] === 'Hang glider', `the Sailplane: The Narrows and Pine skim name the crafts that fly them (${JSON.stringify(nar)} ${JSON.stringify(pine)})`);
-  // the last pick wins over the first visit's
+  check(G.tiles.map(r => r[0]).join() === 'free' && G.crafts[1] === 'sailplane:true', 'Sailplane remains selected after leaving Pine skim');
+  await t.page.click('#lk-load .lk-craft[data-craft=para]'); await t.pause(300); G = await read(t);
+  check(G.tiles.map(r => r[0]).join() === 'narrows,tea-time,runway-18,free', 'Paraglider shows its three courses and Free flight');
   await t.page.click('#lk-load .lk-ledger [data-cs="tea-time"]'); await t.pause(300);
-  await t.page.click('#lk-load .lk-craft[data-craft=para]'); await t.pause(300);
   await t.reload(); await t.pause(1200); await glider(t); G = await read(t);
   check(lit(G) === 'tea-time' && G.crafts.join() === 'hang:false,sailplane:false,para:true', `after a reload: Tea time and the Paraglider kept (${lit(G)}; ${G.crafts.join()})`);
   await t.page.click('#lk-load .lk-ledger [data-cs=free]'); await t.pause(300);

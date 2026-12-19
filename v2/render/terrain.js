@@ -174,7 +174,8 @@ export const M5C_STRUCT = `
 struct PhotoL { a: vec4f, b: vec4f }   // a: x0, z0, 1/texel, on;  b: w (px), h (px), tile (px), layer
 struct DrapeL { a: vec4f, b: vec4f }   // a: the layer's texel origin x, z, 1/texel, layer;  b: the window's world box x0, z0, x1, z1 (empty: off)
 struct M5cU { photo: array<PhotoL, 2>, bed: vec4f, bed2: vec4f, detail: vec4f, grid: vec4f, drape: array<DrapeL, ${DRAPE.tiers}> }`;
-// bed: big boulders on, 0, 0, bed detail on;  bed2: fine (the phone pass: 1 full, 0 v1's phone path), 0, 0, caustics on;  detail: detail on, photo on, time, tiles across (bay);  grid: tiles across (region), the air drape on, 0, 0
+// bed: big boulders on, well centre xz, bed detail on;  bed2: fine (the phone pass: 1 full, 0 v1's phone path), well axis xz, caustics on
+// detail: detail on, photo on, time, tiles across (bay);  grid: tiles across (region), the air drape on, well half extents
 // drape: the air drape's tier records (air mode only: render/ground.js loadDrape; terrain/photo.js drapeRecord), finest first
 const DRAW_BIND = (g) => `${M5C_STRUCT}
 ${SLOTS.map((s, k) => `@group(${g}) @binding(${B.maps + k}) var tM${k}: texture_2d<f32>;`).join('\n')}
@@ -1939,6 +1940,13 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     },
     setDrapeTier(i, rec) { m5cData.set(rec, 32 + i * 8); writeM5c(); },   // the air drape's tier i (terrain/photo.js drapeRecord)
     setLook(o) { Object.assign(look, o); writeM5c(); },
+    setViewingWell(x = 0, z = 0, heading = 0, halfW = 0, halfL = 0) {
+      if (!halfW && !m5cData[30]) return;
+      m5cData[17] = x; m5cData[18] = z;
+      m5cData[21] = Math.sin(heading); m5cData[22] = -Math.cos(heading);
+      m5cData[30] = halfW; m5cData[31] = halfL;
+      writeM5c();
+    },
     // M5b: the forest's card range (v2/forest/lod.js FOREST): the floor shows under the drawn trees, the canopy past them
     // T3: the cards' wmax (the canopy takes what they leave)
     setForest(L, on) { forestU[0] = L.thin; forestU[1] = L.fade; forestU[2] = L.far; forestU[3] = on ? (L.flying ? 2 : 1) : 0; canopyU[6] = L.wmax ?? 2; writeLevels(); },

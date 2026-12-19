@@ -51,9 +51,14 @@ const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CH
 async function shot(query, hour, extra = '') {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  // PILOT measures the exposed harness under the hang wing.
+  if (query === WEST) await page.addInitScript(() => {
+    localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, glider: 'hang' }));
+  });
   await page.goto(`${BASE}/?${query.replace(/hour=[\d.]+/, `hour=${hour}`)}${extra}&birds=0&headless=1`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
   await page.evaluate(async () => { for (let i = 0; i < 40; i++) await window.__velia.renderOnce(); });
+  if (query === WEST) check(await page.evaluate(() => window.__velia.played.get('glider')?.stats().craftId === 'hang'), 'sunset harness belongs to a hang glider');
   const png = PNG.sync.read(await page.screenshot({ type: 'png' }));
   await page.close();
   return { png, errors };

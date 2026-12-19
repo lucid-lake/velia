@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSettings } from '../../src/ui/settings.js';
-import { COURSES, courseOf, craftForCourse } from '../sim/flightCourses.js';
+import { COURSES, courseOf, flightSelection, coursesFor, nextCourse } from '../sim/flightCourses.js';
 import { CRAFTS } from '../ui/crafts.js';
 import { bestKey } from '../ui/gliderGame.js';
 
@@ -26,9 +26,7 @@ test('a course saved without an aircraft resolves before launch and browsing pre
   const storage = memory();
   storage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, gliderCourse: 'narrows' }));
   const s = createSettings({ storage }), course = courseOf(s.get('gliderCourse'));
-  assert.equal(craftForCourse(course, s.get('glider')), 'hang');
-  assert.equal(craftForCourse(course, 'para'), 'para');
-  assert.equal(craftForCourse(null, s.get('glider')), 'sailplane');
+  assert.deepEqual(flightSelection(s), { craft: 'hang', course });
   assert.equal(s.chosen('glider'), false);
 });
 
@@ -53,4 +51,20 @@ test('a fresh set of bests: the per-flight bests (course:craft:arcade, course:cr
   assert.equal(s.get('glider'), 'para', 'the rest kept');
   s.set('gliderBests', { ...s.get('gliderBests'), [bestKey('narrows', 'hang')]: 70 });
   assert.deepEqual(createSettings({ storage: store }).get('gliderBests'), { 'tea-time:para': 700, 'narrows:hang': 70 }, 'a new best kept across a reload');
+});
+
+test('aircraft selection survives stale courses, reload and Next', () => {
+  for (const craft of ['hang','para','sailplane']) {
+    const storage = memory(), s = createSettings({ storage });
+    s.set('glider', craft);
+    for (const course of COURSES) {
+      s.set('gliderCourse', course.id);
+      const expected = course.crafts.includes(craft) ? course : null;
+      assert.deepEqual(flightSelection(createSettings({ storage })), { craft, course: expected });
+      assert.equal(coursesFor(craft).includes(course), !!expected);
+    }
+  }
+  assert.equal(nextCourse('narrows', 'para').id, 'tea-time');
+  assert.equal(nextCourse('narrows', 'hang').id, 'pine-skim');
+  assert.equal(nextCourse('narrows', 'sailplane'), null);
 });

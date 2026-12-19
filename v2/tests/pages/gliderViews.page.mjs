@@ -39,7 +39,9 @@ const strip = (page) => page.evaluate(() => {
   const cs = [...document.querySelectorAll('#lk-load .lk-row.plan .lk-craft')].filter((b) => b.getClientRects().length);
   // lines: the craft's word's lines (its icon stands over it); edge: the card's text column (the title's box)
   const word = (b) => { const r = document.createRange(); r.selectNodeContents(b.querySelector('span') ?? b); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size; };
-  return { row: box(row), card: box(document.querySelector('#lk-load .lk-card')), edge: box(document.querySelector('#lk-load .lk-word')), art: row.querySelector('svg.vg')?.dataset.craft ?? null,
+  // The gap ends at the strip's outer border. The three button hit boxes start inside that border.
+  const stripTop = cs[0] && box(cs[0].closest('.crs')).y;
+  return { stripTop, row: box(row), card: box(document.querySelector('#lk-load .lk-card')), edge: box(document.querySelector('#lk-load .lk-word')), art: row.querySelector('svg.vg')?.dataset.craft ?? null,
     crafts: cs.map((b) => ({ id: b.dataset.craft, on: b.getAttribute('aria-checked') === 'true', lines: word(b), ...box(b) })) };
 });
 const flying = (page, craft) => page.waitForFunction((c) => { const g = window.__velia.played.get?.('glider')?.stats?.(); return window.__velia.played.as === 'glider' && g?.active && g.state === 'aloft' && g.craftId === c; }, craft, { timeout: 45000, polling: 16 });
@@ -50,7 +52,10 @@ try {
     let s = await strip(page);
     check(s.crafts.map((c) => `${c.id}:${c.on}`).join() === lit('sailplane'), `the sailplane lit on a first visit (${s.crafts.map((c) => `${c.id}:${c.on}`).join()})`);
     // the option row (ui/chart/panelPlan.js): one segmented row under the activities' row, its caption's air (8 px) between them
-    check(s.crafts.every((c) => Math.abs(c.y - s.crafts[0].y) <= 1 && c.y - s.row.b >= 0 && c.y - s.row.b <= 8 && c.h >= 36), `the crafts on one line right under the Glider row (${JSON.stringify(s.crafts)}, row ends ${s.row.b})`);
+    const gap = s.stripTop - s.row.b;
+    check(gap >= 0 && gap <= 8 && s.crafts.length === 3 && s.crafts.every(c => Math.abs(c.y - s.crafts[0].y) <= 1
+      && c.y >= s.stripTop && c.y <= s.stripTop + 1 && c.h >= 36 && c.lines === 1),
+      `the crafts on one line right under the Glider row (${JSON.stringify(s.crafts)}, strip gap ${gap})`);
     check(Math.abs(s.crafts[0].x - s.edge.x) <= 4 && Math.abs(s.crafts.at(-1).r - s.edge.r) <= 4 && s.crafts.at(-1).r <= s.card.r && s.crafts.every((c) => c.lines === 1),
       `across the card's text column, inside the card, no word wrapped (first at ${s.crafts[0].x}, last ends ${s.crafts.at(-1).r}, the column ${s.edge.x} to ${s.edge.r}, card ends ${s.card.r})`);
     await tap('#lk-load .lk-craft[data-craft=para]'); await page.waitForTimeout(400);

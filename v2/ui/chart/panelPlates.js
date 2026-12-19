@@ -34,11 +34,11 @@ export function startsHtml({ rows = [], chosen = null, fixed = null } = {}) {
 
 // the glider's courses on the card: the head (Courses), then one tile per course in the list's order, Free flight last. rows: [{ id
 // ('free' for free flight), name, line (its kind and where it is flown), medal (a metal, '' none yet: no disc, null free flight), best (its
-// words, '' none), off (the craft picked cannot fly it: a pick flies it in the first craft it allows) }]; chosen: the tile lit (its id)
+// words, '' none) }]; chosen: the tile lit (its id)
 const tileWords = (r) => (r.medal == null ? '' : `${r.medal ? `${r.medal} medal` : 'no medal yet'}${r.best ? `, best ${r.best}` : ''}`);
 const resultHtml = (r) => `<span class="bt">${esc(r.best || '')}</span>${r.medal ? `<i class="mw" data-medal="${esc(r.medal)}"></i>` : ''}`;
 const tile = (r, on) => `<button type="button" class="cs" role="radio" data-cs="${esc(r.id)}" aria-checked="${on}" tabindex="${on ? 0 : -1}"`
-  + `${r.off ? ' data-off' : ''} aria-label="${esc(`${r.name}, ${r.line}`)}"${r.medal == null ? '' : ` aria-description="${esc(tileWords(r))}"`}>`
+  + ` aria-label="${esc(`${r.name}, ${r.line}`)}"${r.medal == null ? '' : ` aria-description="${esc(tileWords(r))}"`}>`
   + `<i class="md"${r.medal == null ? ' data-free' : ''} aria-hidden="true"></i>`
   + `<span class="nm"><b>${esc(r.name)}</b><i>${esc(r.line)}</i></span>`
   + `<span class="rs" aria-hidden="true">${r.medal == null ? '' : resultHtml(r)}</span></button>`;

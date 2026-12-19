@@ -41,7 +41,9 @@ try {
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript(() => { try { localStorage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, welcomed: true, introShown: true, goalDone: true, cruiseOffered: true, proOffered: true, gliderCourse: '' })); } catch { /* blocked */ } });
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
-  await page.goto(`${BASE}/?birth=${S.birth}&hour=12&weather=fair&wind=2&wlook=clear&seed=1&attract=0&birds=0&mute=1&stage=off&cinema=0`, { waitUntil: 'load' });
+  // Keep the terrain visible. At Fair the top of this route crosses a drifting cloud between 800 m and 788 m.
+  // airNearClouds and airCloudInside exercise the cloud layers independently.
+  await page.goto(`${BASE}/?birth=${S.birth}&hour=12&weather=clear&wind=2&wlook=clear&seed=1&attract=0&birds=0&mute=1&stage=off&cinema=0`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__velia?.ready, null, { timeout: 240000 });
   // into air mode (the glider flying), then its camera pinned straight down over the scene's ground at the asked height
   // the menu card's go, as a player's click (the air budget's harness does the same), then the glider

@@ -99,6 +99,16 @@ try {
     const hangPrint = AIR_STILLS.some((a) => a.craft === 'hang' && a.id === pic0.L?.still);
     check(hangPrint && ['inline', 'full'].includes(pic0.L?.pic) && pic0.op === 1 && /data:image\/webp/.test(pic0.bg) && pic0.place.length > 0,
       `the glider's still on the veil within 0.5 s of the pick, its inlined copy painted (${JSON.stringify(pic0)})`);
+    // During the retry the veil still animates but no lake frame or sailing step is needed.
+    const loading = await t.eval(async () => {
+      const v = window.__velia;
+      const snapshot = () => [v.frames, v.boat.state.x, v.boat.state.z, v.clock.t];
+      const before = snapshot();
+      await v.advance(0.2);
+      return { before, after: snapshot(), covered: v.activities.covering };
+    }, null, 'a held launch');
+    check(loading.covered && loading.before.every((v, i) => v === loading.after[i]),
+      `no hidden sailing or rendering during the air download (${JSON.stringify(loading)})`);
     const seen = { shown: false, retry: false, line: null, moved: null };
     for (let i = 0; i < 400; i++) {
       await t.pause(50);

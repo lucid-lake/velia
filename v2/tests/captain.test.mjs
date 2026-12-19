@@ -365,3 +365,25 @@ test('a move to another start is a new sail: the call on air stops, channel 16, 
   run(2);
   assert.ok(cap.job || log.filter((x) => x.play).length > n, 'the forecast comes again at 20 s, as on a fresh load');
 });
+
+test('launch cancels a pending forecast and playing chatter without another sailing tick', () => {
+  let notify;
+  const audio = { away: false, onAway(fn) { notify = fn; } };
+  const setAway = away => { audio.away = away; notify(away); };
+  const log = [];
+  const cap = createCaptain({ B: boat(), windField: wind(), terrain, audio, live: true, dom: false, makeRadio: fakeRadio(log) });
+  cap.listen();
+  assert.ok(cap.job);
+  setAway(true);
+  assert.equal(cap.job, null);
+  assert.equal(cap.listen(), false);
+  cap.update(90);
+  assert.equal(log.length, 1);
+  setAway(false);
+  cap.radio.state.chatter = true;
+  setAway(true);
+  assert.equal(cap.radio.state.chatter, false);
+  assert.deepEqual(log.at(-1), { stop: true });
+  setAway(false);
+  assert.equal(cap.listen(), true);
+});
