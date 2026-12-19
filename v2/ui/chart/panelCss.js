@@ -7,7 +7,7 @@ export const PANEL_ON = 'html:not([data-map-card=box],[data-f-phone-card=on])'; 
 export const PANEL_W = '300px';   // the narrow panel at every window size (was clamp(300px, 26vw, 360px): 300 px was its narrow-window floor)
 
 const P = `${PANEL_ON} #lk-load:not([data-pg])`;
-// the panel: solid navy, the chart's frame (no map through it: three colours, the navy, the warm neutral and the amber)
+// The first-paint shell owns the paper and masthead. Keep the panel layout independent of its paint.
 export const PANEL_CSS = `#lk-load .lk-livechart{display:none;position:absolute;inset:0;z-index:1;pointer-events:auto}
 #lk-load .lk-livechart:not([hidden]){display:block}
 #lk-load[data-state=menu] .lk-livechart{opacity:0;transition:opacity .4s var(--lk-ease)}
@@ -20,7 +20,7 @@ ${PANEL_ON} #lk-load[data-pg] .lk-livechart :is(.lkc-ctl,.lkc-hint){visibility:h
 ${P}{--lk-panel:${PANEL_W}}
 ${PANEL_ON} #lk-load{--lk-panel:${PANEL_W}}
 ${P} .lk-card{--cw:var(--lk-panel);--F:calc(var(--lk-panel) / 23.5);left:0;top:0;bottom:0;width:var(--lk-panel);height:auto;min-height:0;display:flex;flex-direction:column;border-radius:0;transform:none;z-index:3;
-  background:rgb(var(--pan));border-right:1px solid rgb(var(--ink3) / .34);box-shadow:6px 0 28px rgb(var(--lk-shade) / .4);animation:lk-panelin .4s cubic-bezier(.2,0,0,1) both}
+  border-right:1px solid rgb(var(--ink3) / .34);box-shadow:6px 0 28px rgb(var(--lk-shade) / .4);animation:lk-panelin .4s cubic-bezier(.2,0,0,1) both}
 @keyframes lk-panelin{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
 ${P}[data-state=menu] .lk-card{animation:none;transform:translateX(-24px);transition:opacity .4s var(--lk-ease),transform .4s cubic-bezier(.2,0,0,1)}
 ${P}[data-state=menu][data-on] .lk-card{transform:none}

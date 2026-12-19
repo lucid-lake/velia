@@ -41,6 +41,14 @@ try {
     const openMenu = async () => { await page.keyboard.press('Escape'); await page.waitForFunction(() => window.__velia.m4.front.home.isOpen, null, { timeout: 5000 }); await page.waitForTimeout(500); };
     const closed = () => page.waitForFunction(() => window.__veliaLoading.state === 'gone', null, { timeout: 5000 }).then(() => true, () => false);
 
+    // A later layout rule used to erase the dark masthead behind the light lettering.
+    const cover = await page.evaluate(() => {
+      const card = document.querySelector('#lk-load .lk-card'), style = getComputedStyle(card);
+      const title = card.querySelector('.lk-word'), mast = parseFloat(style.getPropertyValue('--mast'));
+      return style.backgroundImage.includes('rgb(16, 28, 48)') && getComputedStyle(title).color === 'rgb(244, 238, 223)'
+        && title.getBoundingClientRect().bottom <= card.getBoundingClientRect().top + mast;
+    });
+    check(cover, `${vn}: the ivory wordmark fits on the navy masthead`);
     const h = await look();
     check(h.state === 'home' && h.classic === 0 && h.go === !touch && h.lit === (touch ? '' : 'sail') && !h.x, `${vn}: the home card has no classic row, ${touch ? 'no ENTER button, no lit mode' : 'Set sail, Sail selected'}, no × (${JSON.stringify(h)})`);
     if (touch) { await page.tap('#lk-load .lk-pmore'); await page.waitForTimeout(250); }   // the phone card folds the row into its ⋯ menu (v2/ui/phoneCard.js)
