@@ -392,3 +392,52 @@ test('her wake on the GPU: the vessels\' map after the creature map in the wake\
   await reg2.buildAll();
   plain.run(pass, { dispatches: 0 }); assert.equal(plain.uniforms[39], 0);
 });
+
+test('the solo seat leaves legroom and the tandem keeps its bow seat', () => {
+  const { data, runs, soloCount } = buildTourMeshes();
+  assert.deepEqual(KAYAKS.map(k => k.crew), [0, 0, 2, 1, 1], 'empty and tandem precede the solo draw range');
+  assert.ok(soloCount > 0 && soloCount < runs.frame.count);
+  assert.equal(soloCount % 3, 0);
+  const seatRows = [0, 0];
+  for (let i = 0; i < runs.frame.count; i++) {
+    const k = (runs.frame.first + i) * VF;
+    if (data[k + 6] !== SLOT.seat) continue;
+    const bow = i >= soloCount;
+    seatRows[+bow]++;
+    assert.equal(data[k + 2] < -0.3, bow, 'all bow seat vertices are outside the solo range');
+  }
+  assert.ok(seatRows.every(n => n > 0));
+});
+
+test('tour boat exposes both logs and keeps the roof crown and life rings inside the vessel envelope', () => {
+  assert.ok(PONTOON.band[0] > PONTOON.tubeY + PONTOON.tubeR);
+  const m = buildPontoon(), sides = new Set();
+  let ridge = 0, edge = 0;
+  for (let k = 0; k < m.length; k += VF) {
+    const x = m[k], y = m[k + 1], slot = m[k + 6];
+    if (slot === SLOT.buoy) {
+      sides.add(Math.sign(x));
+      assert.ok(Math.abs(x) < PONTOON.beam / 2 + 0.2 && y > PONTOON.band[1] && y < PONTOON.winTop);
+    }
+    if (slot !== SLOT.white) continue;
+    if (Math.abs(x) < 0.01) ridge = Math.max(ridge, y);
+    if (Math.abs(x) > PONTOON.roofHalfW - 0.03) edge = Math.max(edge, y);
+  }
+  assert.equal(sides.size, 2);
+  assert.ok(ridge > edge + 0.1 && ridge < PONTOON.roofY + 0.3);
+});
+
+test('the tour has a driver and observers without obstructing the glass floor', () => {
+  const { data, runs } = buildTourMeshes();
+  const { first, count } = runs.visitors;
+  assert.ok(count > 0 && count / 3 < 17000);
+  let wheel = 0, observers = 0;
+  for (let i = first; i < first + count; i++) {
+    const k = i * VF, x = data[k], y = data[k+1], z = data[k+2];
+    assert.ok(Number.isFinite(x + y + z) && y > 0.59 && y < PONTOON.roofY);
+    assert.ok(Math.abs(x) > PONTOON.glass.halfW || z < PONTOON.glass.z[0] || z > PONTOON.glass.z[1]);
+    if (z < -4.04 && y > 1.7 && x > 0.95) wheel++;
+    if (Math.abs(x) < 0.6 && z > 1.4 && y > 2) observers++;
+  }
+  assert.ok(wheel && observers);
+});

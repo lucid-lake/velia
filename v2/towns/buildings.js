@@ -210,7 +210,7 @@ export function decodeBuildings(bytes) {
 }
 
 // ---- the GPU's records: 64 bytes an instance (vec4f a: x, y, z, yaw; b: len, wid, h, roof; c: shear, kind | mode << 4 |
-// facade << 8, lit, 0; vec4u d: the walls' sRGB, the roof's sRGB, 0, 0). first: the index of the set's first record in the
+// facade << 8, lit, part tint; vec4u d: the walls' sRGB, the roof's sRGB, 0, 0). first: the index of the set's first record in the
 // page's whole list (the colours' hash runs on it, so a set draws the same wherever it lands)
 export const INST_FLOATS = 16;
 export function instanceArray(D, first = 0) {
@@ -219,7 +219,7 @@ export function instanceArray(D, first = 0) {
     const r = D.rec(i), o = i * INST_FLOATS, { wall, roof } = coloursOf(r, first + i);
     f[o] = r.x; f[o + 1] = r.y; f[o + 2] = r.z; f[o + 3] = r.yaw;
     f[o + 4] = r.len; f[o + 5] = r.wid; f[o + 6] = r.h; f[o + 7] = r.roof;
-    f[o + 8] = r.shear; f[o + 9] = r.kind | (r.mode << 4) | (r.facade << 8); f[o + 10] = r.lit; f[o + 11] = 0;
+    f[o + 8] = r.shear; f[o + 9] = r.kind | (r.mode << 4) | (r.facade << 8); f[o + 10] = r.lit; f[o + 11] = r.kind === KIND.part ? r.tint : 0;
     u[o + 12] = wall[0] | (wall[1] << 8) | (wall[2] << 16); u[o + 13] = roof[0] | (roof[1] << 8) | (roof[2] << 16);
   }
   return new Uint8Array(out);

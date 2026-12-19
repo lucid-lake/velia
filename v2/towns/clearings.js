@@ -16,8 +16,12 @@ const laneOf = (t) => {
   const h = (t.approach ?? 0) * Math.PI / 180, ux = Math.sin(h), uz = -Math.cos(h), R = t.rings[t.rings.length - 1];
   return { a: [t.at[0] - ux * LANE.inM, t.at[1] - uz * LANE.inM], b: [t.at[0] + ux * R, t.at[1] + uz * R], r: R + LANE.padM };
 };
+// Heavenly's straight lower lift line, first to last baked crossarm
+// (buildings-lake). The two ropes are six metres apart. Allow for the
+// hanging cabins, lateral swing and crowns growing in from the margins.
+const gondola = Object.freeze({ a: [13842, -165], b: [16326, 1971], r: 10 });
 export const CLEARINGS = Object.freeze([...gliderSitesOf(CURRENT_WATERS).hills.flatMap((h) => h.ramps.map((r) => Object.freeze(clearingOf(r)))),
-  ...COURSES.filter((c) => c.type === 'spot').map((c) => Object.freeze(laneOf(c.target))), ...fieldClearings().map(Object.freeze)]);
+  ...COURSES.filter((c) => c.type === 'spot').map((c) => Object.freeze(laneOf(c.target))), ...fieldClearings().map(Object.freeze), gondola]);
 const segDist = (x, z, a, b) => {
   const dx = b[0] - a[0], dz = b[1] - a[1], u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
   return Math.hypot(x - a[0] - dx * u, z - a[1] - dz * u);

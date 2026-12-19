@@ -90,7 +90,12 @@ fn umSunDY() -> f32 { let s = normalize(F.sun.xyz); return sqrt(max(1.0 - (1.0 -
 fn umSunU() -> vec3f { let s = normalize(F.sun.xyz); return normalize(vec3f(s.x / NW, umSunDY(), s.z / NW)); }
 // the sky's light entering the water, the night's own lift with it, by night at the bed's share (render/terrain.js: the shallows no brighter than the beach)
 fn umSkyE() -> vec3f { return (LIGHT.sky.rgb + nightLand()) * mix(1.0, UM_NIGHT_BED, min(F.night.x, 1.0)); }
-fn umKeep() -> f32 { return select(1.0, F.look.x, F.look.x > 0.0); }   // the water's exposure keep (sim/exposure.js waterKeep), as from above
+// Gradual daylight adaptation once the lens is submerged. Leave the
+// waterline and night unchanged, including eyes looking in from above.
+fn umKeep() -> f32 {
+  let adapt = smoothstep(0.7, 16.0, -F.cam.y) * smoothstep(0.02, 0.32, F.sun.y);
+  return select(1.0, F.look.x, F.look.x > 0.0) * (1.0 + 2.2 * adapt);
+}
 // the extinction per channel at depth d: K, the image's scatter, the weather's layer (bubbles to 1–3 m, the storm's silt deeper)
 fn umSigma(d: f32) -> vec3f {
   let wr = UM_WK * smoothstep(UM_W0, UM_W1, F.wind.x) + UM_RAIN * max(F.rain.x, 0.0);

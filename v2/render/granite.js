@@ -137,6 +137,15 @@ ${SHORE_LIGHT_WGSL}
   let band = (1.0 - smoothstep(0.4, 1.6, p.y)) * smoothstep(-0.6, 0.0, p.y) * smoothstep(0.2, 0.6, mxNoise3(p * vec3f(0.6, 2.5, 0.6)) * 0.5 + 0.5);
   A = mix(A, G_STAIN * (0.6 + 0.6 * d), band * 0.45);
   let wet = 1.0 - smoothstep(0.12, 0.32 + 0.08 * mxNoise3(p * 1.7), p.y);
+  // Concentrate oxidation along the scan's cracks. Lichen colonises
+  // exposed faces above the wash, in connected patches across UV seams.
+  let grain = mxNoise3(p*5.1 + vec3f(0.0,0.0,17.0));
+  let crust = mxNoise3(p*1.25) + 0.36*grain;
+  let lichen = smoothstep(0.23,0.51,crust) * smoothstep(0.45,1.7,p.y) * smoothstep(-0.35,0.15,n.y);
+  A = mix(A, A*vec3f(0.51,0.50,0.34),lichen*0.86);
+  A *= 1.0 + grain*0.22 - smoothstep(0.5,0.86,1.0-dc)*0.21;
+  let stainLine = 1.0 - smoothstep(0.27,0.69,p.y + 0.14*crust);
+  A *= mix(vec3f(1.0),vec3f(0.57,0.6,0.59),stainLine);
   A *= mix(1.0, G_WET, wet);
   let rough = mix(0.88, 0.45, wet);
   let nl = max(dot(n, s), 0.0);

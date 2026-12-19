@@ -787,6 +787,16 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let V = normalize(F.cam.xyz - p);
     let transmission = 0.98 * mix(1.0, ${NIGHT.bedLight.toFixed(2)}, min(F.night.x, 1.0));   // Apply the night lift once, before splitting sky and direct light.
     col = bedRadiance(p, A, n, LIGHT.sun.rgb * transmission, eSky * transmission, s, V, fp, F.cam.w);
+    // The last few centimetres of water reveal the same saturated sand
+    // as the dry-side swash. Avoid a full shelf tint at zero path length.
+    if (h > -1.2 && p.x > ${SH_BOX.x0.toFixed(1)} && p.x < ${SH_BOX.x1.toFixed(1)} &&
+        p.z > ${SH_BOX.z0.toFixed(1)} && p.z < ${SH_BOX.z1.toFixed(1)}) {
+      let ripple = vnoise(p.xz * 1.6);
+      let grain = (vnoise(p.xz*8.3)-0.5) * (1.0-smoothstep(30.0,95.0,dist));
+      let beach = vec3f(1.28,1.06,0.72) * 0.235 * (0.70 + grain*0.29);
+      let incoming = sunLand(p,s) * nl * shadowAt(p,nl) + landSky(n, ${LAND_SKY.terrain.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)});
+      col = mix(beach * incoming / PI, col, smoothstep(0.0,0.69+0.42*ripple,-h));
+    }
   } else {
     // M5c: the photo above the water's edge (its colour; the class steers the detail), then the detail's grain and normal
     var ph = photoAt(p.xz, fp);
@@ -1082,7 +1092,12 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       let face = 1.0 - smoothstep(4.6, 6.2, h);
       let lumS = mix(lumZ, clamp(lumZ, 0.2, 0.29), face);
       let sandW = max(smoothstep(0.06, 0.14, lumZ), face) * (1.0 - smoothstep(5.5, 7.5, h)) * (1.0 - smoothstep(mix(0.12, 0.3, face), mix(0.25, 0.5, face), steep)) * (1.0 - snow) * top;
-      A = mix(A, vec3f(lumS) * vec3f(1.28, 1.06, 0.72) * 1.12, sandW * 0.9);
+      // Damp beach fringe with a broken line of mineral grains.
+      let fleck = vnoise(p.xz * 8.3);
+      let swash = 1.0 - smoothstep(0.16,0.56,h + (vnoise(p.xz * 1.6)-0.5)*0.3);
+      let grains = (fleck - 0.5) * (1.0 - smoothstep(30.0,95.0,distance(p,F.cam.xyz)));
+      let sandTint = vec3f(1.28,1.06,0.72) * (1.12 + grains*0.29 - 0.42*swash);
+      A = mix(A, vec3f(lumS) * sandTint, sandW * 0.9);
     }
     // the meadows (render/meadow.js): the cover's grass and herbaceous wetland (the bake's share) and the ski runs (a summer meadow);
     // never the forest's floor, the cliffs, the snow, the sand, a lawn the cover does not call grass or a grey ground (rock, a road: the colour's warmth against its

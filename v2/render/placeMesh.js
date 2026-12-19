@@ -655,6 +655,7 @@ function marina(S, M, T, counts, shadowParts, farParts, nearParts) {
       dockRun(S, [ax, az], [bx, bz], M.fingerW, M.deckY, 0.26); counts.fingers++;
       const L = Math.hypot(bx - ax, bz - az), e = [(bx - ax) / L, (bz - az) / L], ez = [-e[1], e[0]], hw = M.fingerW / 2, y = M.deckY;
       nearParts.push(() => {   // the small fittings: drawn with the near range only
+      if (full && i % 27 === 2) KIT.rescueRing(S, ax+e[0]*0.29, y, az+e[1]*0.29, e);
       // a cleat each side near the tip (the lite tier: every other finger), a bumper on the tip's corners; at every third finger's root a
       // power pedestal, at every fifth a dock box (grey fibreglass, its lid proud)
       if (full || i % 2 === 0) for (const sv of [-1, 1]) { cleat(S, bx - e[0] * 0.6 + ez[0] * sv * (hw - 0.13), y, bz - e[1] * 0.6 + ez[1] * sv * (hw - 0.13), e, !full); counts.cleats++; }

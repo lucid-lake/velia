@@ -166,3 +166,14 @@ test('first person: her head shows at the bottom 12–15 % of the frame on a lev
   assert.ok(C.state.nose > 5, 'under the water');
   for (const [w, v] of [['surface', top], ['under', under]]) assert.ok(v >= 0.115 && v <= 0.16, `${w}: her head fills the bottom ${(v * 100).toFixed(1)} %`);
 });
+
+test('chase follows the nose through a sustained forward dive while the eye crosses the waterline', () => {
+  const rows = film(5, () => ({ move: [0, 1], sink: true }));
+  const dive = rows.filter(r => r.nose >= 8 && r.nose <= 21);
+  assert.ok(dive.length > 50);
+  for (const r of dive) {
+    const range = Math.hypot(r.n.x - r.pos[0], r.n.z - r.pos[2]);
+    const elevation = Math.atan2(r.pos[1] + r.nose, range);
+    assert.ok(Math.abs(elevation - pitchOf(r)) < 24 * DEG, 'nose inside the 55 degree vertical field');
+  }
+});

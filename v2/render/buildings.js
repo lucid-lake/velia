@@ -25,7 +25,7 @@ import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
 import { inflate } from '../terrain/decode.js';
-import { decodeBuildings, instanceArray, pickChunks, SETS, GROUND, KIND, MODE, INST_FLOATS, STYLE, hash, TOWER_LOOK, SIGN_LAKE, TOWER_ROLE } from '../towns/buildings.js';
+import { decodeBuildings, instanceArray, pickChunks, SETS, GROUND, KIND, PART_ID, MODE, INST_FLOATS, STYLE, hash, TOWER_LOOK, SIGN_LAKE, TOWER_ROLE } from '../towns/buildings.js';
 
 export const BUILDING_FILES = Object.freeze(Object.fromEntries(Object.values(SETS).map((s) => [s.id, new URL(`../assets/towns/${s.file}`, import.meta.url)])));
 // the look: the big blocks' window grid (m), the panes' share of a cell, the glass, the night's radiance of a lit window (HDR,
@@ -347,6 +347,10 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let rid = IDX[k]; let q = INST[rid]; let g = G[k];
   let flags = u32(q.c.y); let kind = flags & 15u; let style = select(0u, (flags >> 8u) & 15u, isHouse(flags & 15u)); let lakeH = isHouse(flags & 15u) && ((flags >> 12u) & 1u) == 1u; let lakeEnd = lakeH && ((flags >> 13u) & 1u) == 1u; let inForest = isHouse(flags & 15u) && ((flags >> 14u) & 1u) == 1u; let part = u32(v.p.w + 0.5); let code = u32(v.n.w + 0.5); let blk = code & 7u;
   let len = q.b.x; let wid = q.b.y; let base = g.x;
+  // The gondola bake uses a canvas roof on both cabin liveries.
+  let trimId = u32(q.c.w);
+  let car = kind == ${KIND.part}u && (trimId >> 4u) == ${PART_ID.canvas}u && abs(len - 2.4) < 0.02 && abs(q.b.z - 2.6) < 0.02;
+  let wire = kind == ${KIND.part}u && trimId == ${PART_ID.cable * 17}u && len > 10.0 && wid < 0.55;
   let isBld = kind < ${KIND.hull}u;
   let house = isHouse(kind);
   let pitched = isBld && q.b.w > 0.3;
@@ -354,9 +358,9 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let roof = select(q.b.w, q.b.w * mix(${HOUSE.pitchK[0].toFixed(2)}, ${HOUSE.pitchK[1].toFixed(2)}, hr(rid, 13u)), house && pitched);
   let top = g.y + select(0.0, (hr(rid, 14u) - 0.5) * 0.9, house);
   // the eaves: a lakeside house's deeper (snow country: the eave shades the lake glass and drops the snow clear of the deck)
-  let oh = select(select(0.0, ${HOUSE.copingOhM.toFixed(2)}, isBld), select(${HOUSE.ohM.toFixed(2)}, ${HOUSE.lakeOhM.toFixed(2)}, lakeH), pitched);
+  let oh = select(select(select(0.0,0.085,car), ${HOUSE.copingOhM.toFixed(2)}, isBld), select(${HOUSE.ohM.toFixed(2)}, ${HOUSE.lakeOhM.toFixed(2)}, lakeH), pitched);
   let ohx = select(oh, select(${HOUSE.rakeM.toFixed(2)}, ${HOUSE.lakeRakeM.toFixed(2)}, lakeH), pitched);
-  let fh = select(select(0.0, ${HOUSE.copingM.toFixed(2)}, isBld), ${HOUSE.fasciaM.toFixed(2)}, pitched);
+  let fh = select(select(select(0.0,0.13,car), ${HOUSE.copingM.toFixed(2)}, isBld), ${HOUSE.fasciaM.toFixed(2)}, pitched);
   let pitch = select(0.0, roof / max(wid * 0.5, 0.1), pitched);
   // the massing: an L (a cross-gabled wing inside the footprint) and a chimney, by the building's hash
   let hasL = house && pitched && len > 7.5 && wid > 6.5 && hr(rid, 1u) < ${HOUSE.wingShare.toFixed(2)} && style != ${STYLE.motel}u;
@@ -398,6 +402,16 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     if (part == ${PART.bow}u && abs(v.n.z) > 0.5) { nl = normalize(vec3f(0.5 * wid, 0.0, v.n.z * 0.35 * len)); }
   }
   if (blk == 0u) { ly += q.c.x * v.p.x; }   // a cable span's rise (its shear)
+  if (car && blk == 0u) {
+    let taper = mix(0.89,1.0,v.p.y);
+    mx *= taper; mz *= taper;
+  }
+  if (wire && blk == 0u) {
+    // Project a slender haul rope, retaining subpixel coverage at range.
+    let width = clamp(distance(F.cam.xyz, q.a.xyz) * 0.00085, 0.081, 0.34);
+    mz *= width / wid;
+    ly += (width - q.b.z) * (v.p.y - 0.5);
+  }
   let along = select(mz, mx, abs(v.n.z) > 0.5); let halfX = 0.5 * select(BW, BL, abs(v.n.z) > 0.5);
   mx *= en; mz *= en;
   var fx = mx; var fz = mCz + mz; var nf = nl;
@@ -406,6 +420,11 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   if (blk == 2u) {
     fx = select(-sgn * (len * 0.5 - 1.1), (hr(rid, 18u) - 0.5) * (len - BL) * 0.8, plant) + mx;
     fz = select(mCz + 0.15 * mW, (hr(rid, 19u) - 0.5) * (wid - BW) * 0.8, plant) + mz;
+  }
+  // Reuse the unused rooftop plant block as the 3.2 m hanger.
+  if (car && blk == 2u) {
+    fx = v.p.x * 0.14; fz = v.p.z * 0.12;
+    ly = top + v.p.y * 3.28;
   }
   var deckY = 0.0;
   if (blk == ${BLOCK.deck}u) {
@@ -464,6 +483,8 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   if (part == ${PART.deck}u) { mat = 11u; alb = ${v3(hexLin(0x5a4836))} * (0.85 + 0.25 * hr(rid, 21u)); }
   if (part == ${PART.rail}u) { mat = 12u; alb = ${v3(hexLin(0x3e3328))}; }
   if (part == ${PART.apron}u) { mat = 10u; alb = ${v3(hexLin(0x3a3b3b))} * (0.8 + 0.25 * hr(rid, 27u)); }
+  if (car && blk == 0u && wallPart) { mat = 14u; }
+  if (car && (blk == 2u || roofPart)) { alb = vec3f(0.085,0.094,0.11); }
   o.alb = alb;
   o.wl = vec4f(along, ly - base, halfX, top - ly);
   if (blk == ${BLOCK.deck}u) { o.wl = vec4f(select(fz, fx, abs(nf.x) < 0.5), ly - deckY, select(fz, fx, lakeEnd), 0.0); }
@@ -501,6 +522,23 @@ ${SHORE_LIGHT_WGSL}
   let night = 1.0 - smoothstep(${LOOK.nightSin[1].toFixed(3)}, ${LOOK.nightSin[0].toFixed(3)}, s.y);
   let id = floor(hb * 997.0);
   let kc0 = u32(v.info.y + 0.5); let sig = select(0u, (kc0 >> 4u) & 15u, mat == 2u);
+  if (mat == 14u) {
+    let x = abs(v.wl.x); let y = v.wl.y;
+    let dx = max(0.003, 0.5*fwidth(v.wl.x)); let dy = max(0.003, 0.5*fwidth(y));
+    let corner = max(0.0,abs(y-1.53)-0.64);
+    let surround = band(x,-1.0,1.09-corner*0.28,dx) * band(y,0.63,2.46,dy);
+    let pane = band(x,0.048,1.007-corner*0.56,dx) * band(y,0.76,2.35,dy);
+    let frame = vec3f(0.023,0.027,0.03);
+    let glazing = mix(vec3f(0.015,0.032,0.045),vec3f(0.09,0.16,0.20),smoothstep(1.15,2.32,y));
+    A = mix(mix(A,frame,surround),glazing,pane);
+    A = mix(A,vec3f(0.64,0.65,0.61),band(y,0.48,0.55,dy));
+    A = mix(A,frame,band(y,-0.1,0.15,dy));
+    let gasket = band(y,0.68,0.703,dy)*surround;
+    let latch = band(x,0.13,0.255,dx)*band(y,0.81,0.855,dy);
+    A = mix(A,vec3f(0.42,0.43,0.41),max(gasket,latch));
+    A = mix(A,frame,band(v.wl.x,-0.014,0.014,dx));
+    rough = mix(0.41,0.12,pane); specK = 1.0 + pane;
+  }
   if (mat == 2u && sig == 0u) {
     // a big block: a ground floor of its own (stone and shop glass under a canopy line), then storeys of 3.2 m with a slab band
     // and its shadow, balconies' rails on about half, piers between recessed window bays; muted colours (no pure white)
@@ -604,7 +642,16 @@ ${SHORE_LIGHT_WGSL}
       B = mix(B, mix(glassC, vec3f(0.11, 0.1, 0.09), step(0.9, pid) * sx * sy), gWin);
       rough = mix(rough, 0.3, gWin); specK = mix(1.0, 0.7, gWin);
     }
+    // Recessed reveals, a centre mullion and uneven drawn shades.
+    let rail = band(fxc,0.475,0.525,wx) * sx;
+    let blinds = band(fyy,0.49 + 0.31 * pid,0.95,wy) * step(0.66,pid) * sy * sx;
+    let horizon = smoothstep(0.18,0.84,fyy) * sy;
+    B = mix(B, B * (1.0 + 0.38*horizon - 0.17*sy), gWin);
+    B = mix(B, vec3f(0.23,0.205,0.165), blinds * gWin * 0.7);
+    B = mix(B,L.band,rail * gWin * 0.77);
     B = mix(B, L.crown, crownB);
+    let coping = band(v.wl.w,0.0,0.55,fwy*0.5);
+    B = mix(B,L.band*1.35,coping*0.8);
     A = mix(A, B, smoothstep(-fwy, fwy, yg - 4.0) + select(0.0, 1.0, solid || crownBox));
     if (crownBox) { A = mix(A * 0.9, L.crown, crownB); }
     ao *= 0.75 + 0.25 * smoothstep(0.0, 6.0, v.wl.w + 0.5);   // the coping's shadow at the top
@@ -793,7 +840,15 @@ ${SHORE_LIGHT_WGSL}
     }
     rough = 0.5;
   }
-  if (mat == 5u) { A *= 0.85 + 0.25 * vnoise(v.rf * 0.3 + id); rough = 0.95; specK = 0.5; }
+  if (mat == 5u) {
+    // Low-slope roofing sheets with laps and weathering around seams.
+    let sheet = v.rf / vec2f(3.1, 8.4);
+    let aa = max(fwidth(sheet)*0.5, vec2f(0.001));
+    let lap = max(band(fract(sheet.x),0.01,0.05,aa.x),band(fract(sheet.y),0.01,0.035,aa.y));
+    let wear = vnoise(v.rf * 0.3 + id);
+    A *= (0.79 + 0.27 * wear + 0.09 * hash2(floor(sheet) + id)) * (1.0 - 0.36*lap);
+    rough = 0.95; specK = 0.5;
+  }
   if (mat == 6u) { rough = 0.75; }
   if (mat == 7u) { rough = 0.9; ao *= 0.6; }
   if (mat == 8u) {

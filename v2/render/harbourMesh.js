@@ -274,6 +274,25 @@ function cleat(S, x, y, z, e, lite = false) {
   }
 }
 // a power and water pedestal on a deck at (x, y, z), facing e
+// Rescue station on a finger root. A galvanized post with a throw ring
+// facing along the finger, with four reflective bands around the tube.
+function rescueRing(S, x, y, z, e) {
+  const at = (h, along, across) => [x + e[0]*along - e[1]*across, y+h, z + e[1]*along + e[0]*across];
+  cyl(S,x,z,[y,y+1.56],0.05,6,PART.metal,{capPart:PART.metal});
+  // A radial frame keeps the tube from twisting at the vertical tangents.
+  const point = (i,j) => {
+    const t=i*Math.PI/8, a=j*Math.PI*2/5, r=0.305+0.073*Math.cos(a);
+    return at(1.12+r*Math.sin(t),0.126+0.073*Math.sin(a),r*Math.cos(t));
+  };
+  for (let i=0; i<16; i++) for (let j=0; j<5; j++) {
+    const t=(i+0.5)*Math.PI/8, a=(j+0.5)*Math.PI*2/5;
+    const radial=Math.cos(t)*Math.cos(a);
+    const n=[e[0]*Math.sin(a)-e[1]*radial,Math.sin(t)*Math.cos(a),e[1]*Math.sin(a)+e[0]*radial];
+    S.quad([point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)],n,i%4===0?PART.pedestal:PART.hull,undefined,undefined,1);
+  }
+  tube(S,[at(1.48,0,0),at(1.48,0.147,0)],0.024,5,PART.metal);
+}
+
 function pedestal(S, x, y, z, e) {
   box(S, x, z, y, y + 0.82, e, 0.13, 0.11, { top: null, side: PART.pedestal });
   box(S, x, z, y + 0.74, y + 0.8, e, 0.12, 0.1, { top: null, side: PART.lamp, bottom: PART.lamp }, { code: LAMP.white });
@@ -658,6 +677,7 @@ export function buildHarbour(H, { tier = 'full', neighbours = [] } = {}) {
   const fingers = H.docks.filter((d) => d.kind === 'finger');
   fingers.forEach((d, i) => {
     const dx = d.b[0] - d.a[0], dz = d.b[1] - d.a[1], L = Math.hypot(dx, dz), e = [dx / L, dz / L], ez = [-e[1], e[0]], y = d.deckY, hw = d.width / 2;
+    if (T.cleatsPerFinger >= 4 && i % 9 === 1) rescueRing(S, d.a[0]+e[0]*0.31, y, d.a[1]+e[1]*0.31, e);
     const spots = T.cleatsPerFinger >= 4 ? [1.3, L - 0.7] : [L - 0.7];
     for (const s of spots) for (const sv of [-1, 1]) { cleat(S, d.a[0] + e[0] * s + ez[0] * sv * (hw - 0.14), y, d.a[1] + e[1] * s + ez[1] * sv * (hw - 0.14), e, tier === 'lite'); counts.cleats++; }
     if (T.bumpers) for (const sv of [-1, 1]) { const bx = d.b[0] + ez[0] * sv * (hw + HB.rubOut), bz = d.b[1] + ez[1] * sv * (hw + HB.rubOut); cyl(S, bx, bz, [y - HB.deckT - HB.rubT - 0.05, y + 0.02], 0.075, 8, PART.bumper, { capPart: PART.bumper }); counts.bumpers++; }
@@ -800,7 +820,7 @@ export function packSink(S, ox, oz) {
   return { V: buf, verts: nv, box: [...lo, ...hi] };
 }
 // the builders the other places' meshes share (render/placeMesh.js: Zephyr Cove's beach and pier, Tahoe City's marina)
-export const KIT = Object.freeze({ makeSink, box, boxAB, cyl, logPile, tube, sagLine, floatingDock, gangway, cleat, pedestal, house, railingTimber, railing, strip, car, patioSet, fuelPump, dressGround, hash, norm3, cross, sub });
+export const KIT = Object.freeze({ makeSink, box, boxAB, cyl, logPile, tube, sagLine, rescueRing, floatingDock, gangway, cleat, pedestal, house, railingTimber, railing, strip, car, patioSet, fuelPump, dressGround, hash, norm3, cross, sub });
 // the ramp's slab as a sloped quad (part concrete; uv in metres)
 function gangwaySlab(S, r) {
   const dx = r.b[0] - r.a[0], dz = r.b[1] - r.a[1], L = Math.hypot(dx, dz), e = [dx / L, dz / L], ez = [-e[1], e[0]], hw = r.width / 2;

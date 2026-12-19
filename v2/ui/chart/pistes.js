@@ -45,7 +45,7 @@ export function decodePistes(json) {
 
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 export function drawPistes(g, v, resorts, { w, h, glass = 1, boxes = null } = {}) {
-  const P = [0, 0], b = viewBox(v, w, h), lw = Math.min(2.2, Math.max(0.9, 9 / v.mpp));
+  const P = [0, 0], b = viewBox(v, w, h), lw = Math.min(2.8, Math.max(1, 19 / v.mpp));
   let n = 0;
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]);
   for (const r of resorts) {
@@ -67,7 +67,15 @@ export function drawPistes(g, v, resorts, { w, h, glass = 1, boxes = null } = {}
           if (run.area || run.d !== d || run.off !== off) continue;
           path(run.pts, false); n++; any = true;
         }
-        if (any) { g.strokeStyle = rgba(PISTE.colours[d], PISTE.runA * glass); g.lineWidth = off ? lw * 0.8 : lw; g.stroke(); }
+        if (any) {
+          const width = off ? lw * 0.8 : lw;
+          if (v.mpp <= 14) {
+            g.strokeStyle = rgba([255, 252, 231], 0.83 * glass);
+            g.lineWidth = width + 1.65; g.stroke();
+          }
+          g.strokeStyle = rgba(PISTE.colours[d], PISTE.runA * glass);
+          g.lineWidth = width; g.stroke();
+        }
       }
     }
     g.setLineDash([]);
@@ -81,7 +89,28 @@ export function drawPistes(g, v, resorts, { w, h, glass = 1, boxes = null } = {}
       g.moveTo(ax - tx, ay - ty); g.lineTo(ax + tx, ay + ty); g.moveTo(bx - tx, by - ty); g.lineTo(bx + tx, by + ty);
       n++;
     }
-    g.strokeStyle = rgba(PISTE.lift, PISTE.liftA * glass); g.lineWidth = 1; g.stroke();
+    if (v.mpp <= 14) {
+      g.strokeStyle = rgba([255, 252, 231], 0.9 * glass);
+      g.lineWidth = 2.8; g.stroke();
+    }
+    g.strokeStyle = rgba(PISTE.lift, PISTE.liftA * glass); g.lineWidth = v.mpp <= 14 ? 1.45 : 1; g.stroke();
+    // Square terminals distinguish lifts from runs at trail scale. Keep
+    // short feeder lines clear when the two stations would crowd each other.
+    if (v.mpp <= 12) {
+      g.beginPath();
+      for (const p of r.lifts) {
+        const last = p.length - 2;
+        if (Math.hypot(p[last]-p[0],p[last+1]-p[1]) < 30*v.mpp) continue;
+        for (const index of [0,last]) {
+          v.toPx(p[index],p[index+1],P);
+          const x = P[0], y = P[1];
+          g.moveTo(x-2.3,y-2.3); g.lineTo(x+2.3,y-2.3);
+          g.lineTo(x+2.3,y+2.3); g.lineTo(x-2.3,y+2.3); g.closePath();
+        }
+      }
+      g.fillStyle = rgba(PISTE.lift,glass); g.fill();
+      g.strokeStyle = rgba([255,252,231],glass); g.lineWidth = 1.1; g.stroke();
+    }
   }
   g.restore();
   return n;

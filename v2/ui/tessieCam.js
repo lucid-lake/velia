@@ -64,7 +64,7 @@ export const TCAM = Object.freeze({
   lookUp: 25, lookDown: 55, pitchMax: 60, diveExtra: 18,   // °: the look's range up and down at the surface, the camera's steepest, phase 1's extra down while she is under
   pullBack: 10, pullUp: 4, pullS: 0.9,         // a knockdown: the eye eases back and up (m), so the falling rig never fills the frame (step's pull: true, or a share for the boat's size: v2/sim/tessieFit.js frameK)
   // phase 2a, the continuous rig (owner, 2026-11-20)
-  under: Object.freeze({ k0: 0.9, k1: 3.0, kS: 0.35, slowM: 1.0, slowV: 0.9, vMax: 5.0, flagM: 0.25, keepUnder: 0.9, bandM: 1.5, back: 7, aboveBack: 1.4, bedClear: 1.0, lookUp: 40, strikeUpK: 2.5, hullY: -0.6, strikeBack: 12 }),   // 2c: the eye through the surface 2.5 × as fast out of a strike from below; the hull's underbody (m) the rise looks up at; m short of the hull the rise's eye glides in to (a goal of the one spring)
+  under: Object.freeze({ k0: 0.9, k1: 3.0, kS: 0.35, slowM: 0.89, slowV: 1.32, vMax: 5.8, flagM: 0.25, keepUnder: 0.9, bandM: 1.5, back: 9, aboveBack: 2.6, bedClear: 1.0, lookUp: 40, strikeUpK: 2.5, hullY: -0.6, strikeBack: 12 }),   // 2c: the eye through the surface 2.5 × as fast out of a strike from below; the hull's underbody (m) the rise looks up at; m short of the hull the rise's eye glides in to (a goal of the one spring)
   // the clearance (step's hulls). A boat that is not struck (her row's struck: a knock holds her), or struck but heeled under downDeg
   // with no fall under way, is solid: her hull (along her length, B/2 + hullPad round, hullY up her mast's line) and her mast (rigY0 to
   // rigY1 m up, mastR round); the eye only stays solidM outside them. A struck boat heeled past downDeg, or with a fall under way
@@ -437,7 +437,14 @@ export function createTessieCam({ K = TCAM } = {}) {
       // the clearance's move tips the look by the angle it changes her head's place from the eye (beyond the surface's limit), so her
       // head stays where it was in frame
       const headTip = Math.atan2(E[1] - hy, Math.max(1, Math.hypot(hx - E[0], hz - E[2]))) - Math.atan2(pos[1] - hy, Math.max(1, Math.hypot(hx - pos[0], hz - pos[2])));
-      const base = clamp(baseAir + (baseWater - baseAir) * kU, -K.pitchMaxSurface * DEG, K.pitchMaxSurface * DEG) + headTip;
+      // The eye crosses the surface slowly. Aim at her actual head during
+      // that lag, then recover the normal forward lead as the eye catches up.
+      const lag = pos[1] - hy;
+      const diveFollow = kU * smooth((lag - U.aboveBack) / 5);
+      const headRange = Math.max(1, Math.hypot(hx - pos[0], hz - pos[2]));
+      const lead = baseWater + (Math.atan2(lag, headRange) - baseWater) * diveFollow;
+      const diveLimit = (K.pitchMaxSurface + (K.pitchMax - K.pitchMaxSurface) * diveFollow) * DEG;
+      const base = clamp(baseAir + (lead - baseAir) * kU, -K.pitchMaxSurface * DEG, diveLimit) + headTip;
       // the pitch: the base, the player's look on it (and phase 1's extra down while she is under); the automatic part at most 30°/s. The
       // rise looks up at the hull's underbody (weighed in); a breach lifts the look to keep her head in frame (never a freeze)
       let pitchWant = clamp(base + look + K.diveExtra * DEG * diveK, -lookUpMax, K.pitchMax * DEG);
