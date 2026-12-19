@@ -220,6 +220,13 @@ fn nonskid(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, dpx: vec3f, dpy: vec3f, 
 // fw: the pixel's footprint on the part (m): the tea stain's 70-cycle speckle (4 mm spots on a 14 mm lattice) fades to its mean
 // once a pixel spans more than about a spot (the close chase camera, 2026-11-27: at 6 mm a pixel the pushpit's top rail read as a
 // braided rope; the helm view at 1 mm a pixel keeps the stains)
+// Rain smooths the upper faces of exposed rails. Keep a broad lobe on
+// subpixel fittings and on the rough patches of tea-stained stainless.
+fn railRoughness(dry: f32, rain: f32, up: f32, footprint: f32) -> f32 {
+  let wet = smoothstep(0.02, 0.85, rain) * smoothstep(-0.25, 0.8, up);
+  let detail = 1.0 - smoothstep(0.003, 0.018, footprint);
+  return mix(dry, max(0.12, dry * 0.68), wet * detail);
+}
 fn stainless(lp: vec3f, fw: f32, s: ptr<function, Surf>) {
   let fine = 1.0 - smoothstep(${STAIN_FADE_M[0]}, ${STAIN_FADE_M[1]}, fw);
   let spot = mix(0.07, smoothstep(0.62, 0.78, n01(lp * 70.0)), fine) * smoothstep(-0.1, 0.5, noise3(lp * 4.0 + 8.0));
@@ -348,7 +355,7 @@ fn shadeSurf(s: Surf, nW0: vec3f, cW0: vec3f, world: vec3f, yl: f32, px: vec2f, 
   let cW = select(cW0, normalize(cW0 + V * (0.05 - dot(cW0, V))), s.lake > 0.0 && dot(cW0, V) < 0.05);
   let sd = normalize(F.sun.xyz);
   let nl = max(dot(nW, sd), 0.0);
-  let crest = crestLit(world, sd);
+  let crest = crestLit(world, sd) * cloudSunAt(world, sd);
   rimGlow = mix(0.20, 1.0, crest);
   let eSun = sunPerp() * crest * shadowAt(world, nl);
   let eSky = ambientAt(nW);
@@ -440,6 +447,9 @@ ${SHADE_FN}
     let t = mix(textureSampleGrad(texD, sRep, v.uv, i32(mt.kind.z), duvx, duvy).xyz * 2.0 - 1.0, vec3f(0.0, 0.0, 1.0), texFar(duvx, duvy));
     nW = perturb(nW, wdx, wdy, duvx, duvy, t);
   }
+  if (F.rain.x > 0.02 && i32(mt.kind.x + 0.5) == ${KIND.stainless}) {
+    s.rough = railRoughness(s.rough, F.rain.x, nW.y, max(length(dpx), length(dpy)));
+  }
   let cW = select(nW, toWorld(s.coatN), i32(mt.kind.x + 0.5) == ${KIND.gelcoat});
   ${mode === 'glass'
     ? `let V = normalize(F.cam.xyz - v.world); let sd = normalize(F.sun.xyz);
@@ -447,7 +457,7 @@ ${SHADE_FN}
   let fres = 0.04 + 0.96 * pow(1.0 - abs(dot(nW, V)), 5.0);
   var R = reflect(-V, nW); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let nl = abs(dot(nW, sd));
-  let crest = crestLit(v.world, sd);
+  let crest = crestLit(v.world, sd) * cloudSunAt(v.world, sd);
   rimGlow = mix(0.20, 1.0, crest);
   let lit = s.alb / PI * (sunPerp() * crest * shadowAt(v.world, nl) * nl + ambientAt(nW)) * a;
   let refl = skyMirror(R) * fres * (1.0 - 0.7 * specRough(s.rough, nW)) + ggxSpec(nW, V, sd, max(s.rough, 0.04), vec3f(0.04)) * sunPerp() * crest + moonSpecAt(nW, V, s.rough, vec3f(0.04));

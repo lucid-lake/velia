@@ -593,7 +593,19 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
       if (high > 0 && state.on && !highMade) makeHigh();
       fillParams(params, { ...state, deck: deckNow, weather: state.weather, match: cloudLightMatch(sunElevDeg), air: state.air, near: state.near, high, cubic: every === 1 });
       params[22] = state.rows;
-      params[37] = bgSun && state.on && state.air?.weight > 0 && !weather?.on && sunElevDeg > 6 ? 1 : 0;
+      // Keep j.y for the shelf drop. Sail shares the four-height transmission
+      // map with flight, but projects its own advected deck, without thermals.
+      const hasDeck = state.air ? state.air.weight > 0 : eye && deckNow.coverage > 0;
+      if (bgSun && state.on && hasDeck && !weather?.on && sunElevDeg > 6) {
+        params[38] = 1;
+        if (!state.air) {
+          // Snap in moving cloud coordinates. Cutting or panning a camera
+          // cannot move a shadow over land. Drift still advances each frame.
+          const texel = THERMAL_CLOUDS.map.spanM / (H >> 1);
+          params[33] = Math.round((eye[0] - d[0]) / texel) * texel + d[0];
+          params[34] = Math.round((eye[2] - d[1]) / texel) * texel + d[1];
+        }
+      }
       device.queue.writeBuffer(paramsBuf, 0, params);
       stats.cycles = sched.state.cycles; stats.on = state.on;
       return st;
@@ -605,7 +617,7 @@ export function createClouds({ device, reg, frameBGL, frameBG, U, frameStruct, p
         pass.setPipeline(reg.get('cloud-key')); pass.setBindGroup(0, frameBG, [U.byteOffset]); pass.setBindGroup(1, bgK);
         pass.dispatchWorkgroups(Math.ceil(W / 8), Math.ceil(pending / 8)); c.dispatches++; stats.bakes++;
       }
-      if (params[37]) {
+      if (params[38]) {
         const groups = Math.ceil((H >> 1) / 8);
         pass.setPipeline(reg.get('cloud-sun'));
         pass.setBindGroup(0, frameBG, [U.byteOffset]);
