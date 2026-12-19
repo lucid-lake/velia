@@ -47,11 +47,15 @@ async function capture(label, extra = '', off = false) {
     const pose = { x: c.x, y: 1300, z: c.z + 4300, heading: 0, speed: 14 };
     s.x = pose.x; s.z = pose.z;
     const pin = 36;   // Allow the full launch and Fair transition before all four views settle.
-    if (clock.t > pin) throw new Error(`launch passed ${pin} s pin at ${clock.t}`);
-    for (let i = 0; clock.t < pin - 1e-6; i++) {
+    const target = clock.steps + Math.round((pin - clock.t) / clock.dt);
+    if (clock.steps >= target) throw new Error(`launch passed ${pin} s pin at ${clock.t}`);
+    for (let i = 0; clock.steps < target; i++) {
       if (i > 900) throw new Error(`clock stalled at ${clock.t} before ${pin} s pin`);
       g.place(pose);
-      await v.advance(Math.max(1 / 240, Math.min(1 / 30, (pin - clock.t) / 2)));
+      // Land halfway through the target tick. Subtract the launch's fractional
+      // remainder so rounding cannot lose a tick during the 120 settled frames.
+      const remaining = (target - clock.steps + 0.5) * clock.dt - clock.acc;
+      await v.advance(target - clock.steps <= 8 ? remaining / 2 : 1 / 30);
     }
     clock.setHour(13);
     if (layers) v.setLayers(layers);
@@ -59,6 +63,7 @@ async function capture(label, extra = '', off = false) {
       g.place(pose);
       await v.advance(1 / 30);
     }
+    if (clock.steps !== target + 120 * 8) throw new Error(`unexpected settled clock at ${clock.t}`);
     const stats = g.stats();
     return { survey: fixture ? null : s, cloud, view: stats.view, time: +clock.t.toFixed(4), drift: v.weatherWind.drift.map((x) => +x.toFixed(3)), near: v._stats().cloudsNear };
   }, { layers: off ? withoutNear : null, fixture }, 'hold 4.3 km south of the cloud', { ms: 180000 });
