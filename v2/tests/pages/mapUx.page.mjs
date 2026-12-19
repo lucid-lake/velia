@@ -485,7 +485,10 @@ const auto = async (page) => { const r = await page.evaluate(() => { const h = w
   // a stop's pin: its card (the leg in, Remove stop); Remove stop drops it and the pill follows
   await clickAt(page, route[0]);
   c = await cardState(page);
-  check(c?.name === 'Stop 1' && /nm · \d{3}°T/.test((await page.locator('.lk-livechart .lkc-card .w').textContent()) ?? ''), `route: a stop's pin opens its card with its leg (${c?.name})`);
+  const legInfo = await page.locator('.lk-livechart .lkc-card .w').textContent() ?? '';
+  // A single bearing would point across a shoal on a detour.
+  const legWords = /Leg 1: \d+\.\d\d nm (?:· \d{3}°T|direct · \d+\.\d\d nm via bend)/;
+  check(c?.name === 'Stop 1' && legWords.test(legInfo), `route: a stop's pin opens its card with its leg (${c?.name}, ${legInfo})`);
   await page.locator('.lk-livechart .lkc-card .more button[data-act=removeStop]').click(); await wait(page, 600);
   const route3 = await page.evaluate(() => window.__velia.m4.ui.services.get('chart').course?.route ?? []);
   c = await lc(page);

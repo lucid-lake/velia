@@ -197,3 +197,14 @@ test('a bend can be picked on the route but not on the unsafe shortcut, and stal
   refreshLegCard(row, card, []);
   assert.equal(card.textContent, '');
 });
+
+test('a narrow map keeps the next distance when the bend cue cannot fit', () => {
+  const leg = routeLegs(RT, BOAT)[0];
+  leg.cue = 'Pass north of shallows';
+  const [label] = layoutLegLabels([leg], {
+    toPx: (x, z, p) => { p[0] = 25 + x / 20; p[1] = 60; return p; },
+    measure, w: 100, h: 120,
+  });
+  assert.equal(label.text, '0.54 nm');
+  assert.match(legText(leg).card, /Pass north of shallows/);
+});
