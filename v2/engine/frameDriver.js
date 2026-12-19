@@ -18,7 +18,7 @@
 //                                 (useDisplay(d) → d, before any UI starts a loop); a side loop reads it at each call
 export const STEP_S = 1 / 30;
 
-export function createFrameDriver({ test = false, settle, raf = (f) => requestAnimationFrame(f), caf = (h) => cancelAnimationFrame(h), clock = () => performance.now() }) {
+export function createFrameDriver({ test = false, settle, needsPaint, raf = (f) => requestAnimationFrame(f), caf = (h) => cancelAnimationFrame(h), clock = () => performance.now() }) {
   let t = clock(), held = null, queue = Promise.resolve(), sideId = 0;
   const sides = new Map();   // test clock: the side ticks held for the next frame, by handle
   const run = async (seconds) => {
@@ -32,6 +32,9 @@ export function createFrameDriver({ test = false, settle, raf = (f) => requestAn
       const due = [...sides.values()]; sides.clear();
       for (const f of due) f(t);
       await settle();
+      // No GPU submission paces hidden scenes. Let CSS transitions and asset loads
+      // progress on the real display before advancing another simulated frame.
+      if (needsPaint?.()) await new Promise(raf);
     }
     return { frames, seconds: +(seconds - left / 1000).toFixed(6), now: t };
   };
