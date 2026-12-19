@@ -83,7 +83,7 @@ export function createCrewMind(K = MIND, seed = 0) {   // seed: a second mind's 
     st.point.k += (pk - st.point.k) * Math.min(1, dt / (pk ? 0.16 : 0.3));
     // the brace: a wave's slam or a roll's kick takes a hand to the coaming for a moment
     if (Math.abs(c.waveAcc ?? 0) > K.brace.acc) st.braceUntil = t + K.brace.s;
-    const bk = t < st.braceUntil ? 1 : 0;
+    const bk = t < st.braceUntil ? 1 : (c.load ?? 0);
     st.brace += (bk - st.brace) * Math.min(1, dt / (bk ? 0.1 : 0.35));
     // the gaze: a cue preempts a look round; a look round runs its time
     const trimming = Math.abs(c.sheetRate ?? 0) > K.trimLook, luffing = (c.jibFill ?? 1) < K.luff;

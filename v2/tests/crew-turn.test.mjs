@@ -30,10 +30,10 @@ const trim = (dir) => (t) => ({ heel: 0.15 * dir, pitch: 0, boom: 0.4 * dir, rud
 const SCENES = { tack: [tack, 11], gybe: [gybe, 11], 'seat to seat': [coil, 8.4], 'far winch and back': [trim, 16] };
 
 // her body's yaw each frame (the facing of the pelvis from the posed thighs: atan2 of the right-hand way), the hips, which move
-function run(f, T) {
+function run(f, T, fps) {
   const C = createBoatCrew({ idle: false }), out = [];
-  for (let t = 0; t < T; t += 1 / 60) {
-    C.step(1 / 60, f(t)); rig.pose(sex, C.targets('crew', sc), pal);
+  for (let t = 0; t < T; t += 1 / fps) {
+    C.step(1 / fps, f(t)); rig.pose(sex, C.targets('crew', sc), pal);
     const l = at(bi('thigh_l'), Jt[bi('thigh_l')]), r = at(bi('thigh_r'), Jt[bi('thigh_r')]), hip = at(bi('pelvis'), Jt[bi('pelvis')]);
     const st = C.state;
     out.push({ yaw: Math.atan2(-(r[0] - l[0]), r[2] - l[2]), hip, mv: st.mv ? st.mv : null });
@@ -42,7 +42,7 @@ function run(f, T) {
 }
 // the yaw turned (deg) over frames, the largest single move's net turn, the largest turn back against a move's own way, the most
 // turned in any 0.6 s while the hips moved under 0.12 m across the deck (a turn on the spot)
-function yawStats(F) {
+function yawStats(F, fps) {
   let total = 0, moveMax = 0, backMax = 0, spin = 0;
   const unw = [F[0].yaw];
   for (let i = 1; i < F.length; i++) { const d = wrap(F[i].yaw - F[i - 1].yaw); unw.push(unw[i - 1] + d); total += Math.abs(d); }
@@ -54,7 +54,7 @@ function yawStats(F) {
     let hi = a; for (let k = i; k <= j + 1 && k < F.length; k++) { hi = way > 0 ? Math.max(hi, unw[k]) : Math.min(hi, unw[k]); backMax = Math.max(backMax, Math.abs(hi - unw[k])); }
     i = j + 1;
   }
-  const W = 36;
+  const W = 0.6 * fps;
   for (let i = W; i < F.length; i++) { const p = F[i - W].hip, q = F[i].hip; if (Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.12) spin = Math.max(spin, Math.abs(unw[i] - unw[i - W])); }
   return { total: total / DEG, moveMax: moveMax / DEG, backMax: backMax / DEG, spin: spin / DEG };
 }
@@ -63,11 +63,11 @@ function yawStats(F) {
 // seat's inboard way), plus her balance and a glance's share at her seat: 230°. Seat to seat needs 180° (200°); out to the far
 // winch and back 110° each way (260° both). No move over 180°; nothing turned back over 15° within a move; under 45° on the spot
 const BOUND = { tack: 230, gybe: 230, 'seat to seat': 200, 'far winch and back': 260 };
-test('the least turn: her yaw through a tack, a gybe, seat to seat and a far winch trip, either side', () => {
+for (const fps of [60, 20]) test(fps + ' fps ' + 'the least turn: her yaw through a tack, a gybe, seat to seat and a far winch trip, either side', () => {
   for (const [name, [f, T]] of Object.entries(SCENES)) for (const dir of [1, -1]) {
-    const F = run(f(dir), T), first = F.findIndex((x) => x.mv), last = F.length - 1 - [...F].reverse().findIndex((x) => x.mv);
+    const F = run(f(dir), T, fps), first = F.findIndex((x) => x.mv), last = F.length - 1 - [...F].reverse().findIndex((x) => x.mv);
     assert.ok(first >= 0, `${name} ${dir}: she moved`);
-    const s = yawStats(F.slice(Math.max(0, first - 1), Math.min(F.length, last + 20)));
+    const s = yawStats(F.slice(Math.max(0, first - 1), Math.min(F.length, last + Math.ceil(fps / 3))), fps);
     console.log(`${name} ${dir > 0 ? 'from port' : 'from starboard'}: turned ${s.total.toFixed(0)}° (bound ${BOUND[name]}°), a move at most ${s.moveMax.toFixed(0)}°, back ${s.backMax.toFixed(1)}°, on the spot ${s.spin.toFixed(0)}°`);
     assert.ok(s.total <= BOUND[name], `${name} ${dir}: she turned ${s.total.toFixed(0)}° (the least is about ${BOUND[name] - 50}°)`);
     assert.ok(s.moveMax <= 180, `${name} ${dir}: one move turned her ${s.moveMax.toFixed(0)}° (over 180°: the long way round)`);

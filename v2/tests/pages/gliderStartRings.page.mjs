@@ -22,7 +22,7 @@
 //   the boat     a name shown in flight, then back to the boat: no name left on the page
 // Run by `npm run test:pages:v2 -- gliderStartRings` (LAKESHORE_BASE set), or node v2/tests/pages/gliderStartRings.page.mjs --base http://127.0.0.1:<port>
 import { PNG } from 'pngjs';
-import { harness } from './lib/harness.mjs';
+import { harness, SEEN } from './lib/harness.mjs';
 
 const h = await harness();
 const { check } = h;
@@ -38,7 +38,7 @@ const project = (e, q) => {
 };
 
 try {
-  const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
+  const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, settings: { ...SEEN, glider: 'hang' }, ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
   await t.pause(1200);
   await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
   await t.page.click('#lk-load .lk-links .lk-go');

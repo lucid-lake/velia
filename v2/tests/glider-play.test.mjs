@@ -181,7 +181,10 @@ test('the sailplane\'s airbrakes: a plate on each wing\'s top at the cover, buil
 test('the comfort rules hold in the tightest turn: the chase\'s yaw within its cap, its roll within 5°, while the wing turns past 180° in 9 s', () => {
   for (const craft of ['para', 'hang', 'sailplane']) {
     const { G } = make({ craft });
-    G.swap(); run(G, 30); G.place({ x: 0, y: 600, z: 0, heading: 0 }); run(G, 60);
+    G.swap(); run(G, 30);
+    G.setView('chase'); run(G, 60);
+    G.place({ x: 0, y: 600, z: 0, heading: 0 }); run(G, 60);
+    assert.equal(G.view().view, 'chase');
     G.hold(['KeyD']);
     let prev = null, maxYaw = 0, maxRoll = 0, turned = 0, h = G.craft.heading;
     for (let i = 0; i < 540; i++) {

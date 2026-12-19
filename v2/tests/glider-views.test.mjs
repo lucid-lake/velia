@@ -162,6 +162,24 @@ function player(craft) {
 const frames = (G, n) => { for (let i = 0; i < n; i++) { G.camera(DT, {}, null); G.step(DT); } };
 const press = (G) => { G.hold(['KeyC']); frames(G, 1); G.hold([]); frames(G, 40); };
 
+test('the sailplane starts in the cockpit without changing the other craft defaults', () => {
+  const { G } = player({ id: 'sailplane' });
+  assert.ok(G.swap().ok); frames(G, 40);
+  assert.equal(G.view().view, 'eye');
+  for (const id of ['para', 'hang', 'sailplane']) {
+    assert.ok(G.switchCraft(id)); frames(G, 60);
+    assert.equal(G.view().view, id === 'sailplane' ? 'eye' : 'chase');
+  }
+  press(G);
+  assert.equal(G.view().view, 'tip');
+  G.setView('chase'); frames(G, 40);
+  G.again(); frames(G, 60);
+  assert.equal(G.view().view, 'chase');
+  G.switchCraft('hang'); frames(G, 60);
+  G.switchCraft('sailplane'); frames(G, 60);
+  assert.equal(G.view().view, 'chase', 'an explicit view survives switching back');
+});
+
 test('C cycles the craft\'s views in order under the dip, back to the chase; the view kept across a relaunch, a return and the other craft', () => {
   const craft = { id: 'hang' }, { G, veils } = player(craft);
   assert.ok(G.swap().ok); frames(G, 40);

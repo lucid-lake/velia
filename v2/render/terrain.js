@@ -133,6 +133,24 @@ struct TerrainU { lv: array<Level, ${SLOTS.length}>, cv: array<Level, ${COVER_SL
 export const TERRAIN_BIND = (g) => `${TERRAIN_STRUCT}
 @group(${g}) @binding(0) var<uniform> TU: TerrainU;
 ${SLOTS.map((s, k) => `@group(${g}) @binding(${1 + k}) var tH${k}: texture_2d<u32>;`).join('\n')}`;
+// Water already uses 16 sampled textures in the fragment stage. Read one
+// filtered depth comparison per displaced vertex. Fade out at the moving
+// light box boundary so the shadow map's edge cannot draw a line on the lake.
+const WB = 1 + SLOTS.length;
+export const WATER_TERRAIN_BIND = (g) => `${TERRAIN_BIND(g)}
+${SHADOW_STRUCT}
+@group(${g}) @binding(${WB}) var tRidge: texture_depth_2d;
+@group(${g}) @binding(${WB + 1}) var sRidge: sampler_comparison;
+@group(${g}) @binding(${WB + 2}) var<uniform> ridge: Shadow;
+fn waterSunVisibility(p: vec3f) -> f32 {
+  if (ridge.p.x < 0.5) { return 1.0; }
+  let lp = ridge.vp * vec4f(p, 1.0);
+  let edge = max(max(abs(lp.x), abs(lp.y)), abs(2.0 * lp.z - 1.0));
+  if (edge >= 1.0) { return 1.0; }
+  let uv = lp.xy * vec2f(0.5, -0.5) + 0.5;
+  let visible = textureSampleCompareLevel(tRidge, sRidge, uv, lp.z - 2.0 * ridge.p.y);
+  return mix(visible, 1.0, smoothstep(0.90, 1.0, edge));
+}`;
 // the terrain's own group 2 beyond the heights: the baked maps (M5c: one texture a slot, the normal + cavity in its
 // left half and the albedo + forest share in its right half, so the five slots take 5 of the stage's 16 sampled
 // textures, not 10), their sampler, the instances; then M5c's bindings: the ground photo's tiles (one array texture,
@@ -1168,7 +1186,8 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     }
     // a draped face turned from the sun takes back only the share of the slope's shading that the build took out (DRAPE_RELIGHT)
     let nlD = mix(nl2, max(nl2, s.y * pow(nl2 / max(s.y, 1e-3), ${DRAPE_RELIGHT.slope.toFixed(2)})), dw);
-    let E = sunAt(h, s) * nlD * shadow * floorSh + landSky(n, LAND_SKY.x, LAND_SKY.z) * skyK + nightLand() * (0.5 + 0.5 * n.y);
+    let bounce = groundReturn(leeFill(s.y, shadow));
+    let E = sunAt(h, s) * nlD * shadow * floorSh + (landSky(n, LAND_SKY.x, LAND_SKY.z) + bounce * 0.5) * skyK + nightLand() * (0.5 + 0.5 * n.y);
     // v1's ground specular, its sun lobe under the cover's masking (sky.js coverMask: no hairline glints on ridgelets near edge-on)
     let Vg = normalize(F.cam.xyz - p);
     col = A * (1.0 + 0.18 * m.n.w) * E / PI + landSpec(n, Vg, s, sunAt(h, s) * nl2 * shadow * floorSh * coverMask(dot(n, Vg), nl2), ${LAND_LOOK.rough.toFixed(2)}) * shoreSpecK;
@@ -1267,7 +1286,7 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
           // a start's own ground: looking toward the sun the eye sees the crowns' shaded sides, not their lit tops (the far canopy is a
           // surface lit as one; the cards' trees are dark against a low sun), so the sun's share falls as the view turns to it
           let sC2 = sC * (1.0 - 0.7 * smoothstep(-0.1, 0.8, dot(normalize(p - F.cam.xyz), s)));` : ''}   // (the ground's own shadow read: a face turned from the sun keeps the sky only)
-          let Ec = ${ground ? 'sC2' : 'sC'} + landSky(nc, LAND_SKY.y, LAND_SKY.z) * ${CANOPY.look.skyK.toFixed(3)} + (nightLand() + farTreeNight(p)) * (0.37 + 0.18 * nc.y);
+          let Ec = ${ground ? 'sC2' : 'sC'} + bounce * 0.65 + landSky(nc, LAND_SKY.y, LAND_SKY.z) * ${CANOPY.look.skyK.toFixed(3)} + (nightLand() + farTreeNight(p)) * (0.37 + 0.18 * nc.y);
           col = mix(col, depthTintTree(Ac * Ec * mix(1.0, ${NIGHT.treeNight.toFixed(2)}, clamp(F.night.x, 0.0, 1.0)) / PI, p), wc);   // feat/v2-night-clouds: the far canopy as the crowns (NIGHT.treeNight)
         }
       }
@@ -1576,6 +1595,13 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   const hEntries = [{ binding: 0, visibility: ALL, buffer: { type: 'uniform' } }];
   for (let k = 0; k < nS; k++) hEntries.push({ binding: 1 + k, visibility: ALL, texture: { sampleType: 'uint' } });
   const hbgl = device.createBindGroupLayout({ label: 'terrain-heights', entries: hEntries });
+  // Keep the shadow writer's heights group free of its own render target.
+  const waterBGL = device.createBindGroupLayout({ label: 'water-terrain', entries: [
+    ...hEntries,
+    { binding: WB, visibility: VX, texture: { sampleType: 'depth' } },
+    { binding: WB + 1, visibility: VX, sampler: { type: 'comparison' } },
+    { binding: WB + 2, visibility: VX, buffer: { type: 'uniform' } },
+  ] });
   // the terrain's own group 2: the records, the heights (vertex), the baked normal and albedo maps (fragment), the
   // instances. Per stage the sampled textures stay under WebGPU's 16 (fragment: 4 sky + 5 normal + 5 albedo; vertex:
   // 4 sky + 5 heights)
@@ -1676,11 +1702,17 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     for (let i = 0; i < 12; i++) uData[o + 24 + i] = cmapU[i];
     device.queue.writeBuffer(ubuf, 0, uData);
   }
-  let bg = null, hbg = null, cbg = null;
+  let bg = null, hbg = null, waterBG = null, cbg = null;
   function rebind() {
     const h = [{ binding: 0, resource: { buffer: ubuf } }];
     for (let k = 0; k < nS; k++) h.push({ binding: 1 + k, resource: (tex[k] ?? emptyH).createView() });
     hbg = device.createBindGroup({ label: 'terrain-heights', layout: hbgl, entries: h });
+    waterBG = device.createBindGroup({ label: 'water-terrain', layout: waterBGL, entries: [
+      ...h,
+      { binding: WB, resource: ext.shadow },
+      { binding: WB + 1, resource: ext.sShadow },
+      { binding: WB + 2, resource: { buffer: ext.shadowU ?? shadowNone } },
+    ] });
     const e = h.slice();
     for (let k = 0; k < nS; k++) e.push({ binding: B.maps + k, resource: (mtex[k] ?? emptyM).createView() });
     e.push({ binding: B.sampler, resource: sN });
@@ -1855,7 +1887,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
   writeLevels(); writeM5c(); rebind();
   let probe = null, probeBG = null, probeOut = null, probeRead = null;
   return {
-    bgl, hbgl, field, bounds, selector, stats, triangles: 0, look,
+    bgl, hbgl, waterBGL, field, bounds, selector, stats, triangles: 0, look,
     gust,   // the glider's drawn gusts (render/gustDraw.js createGustDraw): the water binds it too, the glider writes it
     heightScale: H,   // audit W1: the codes' offset and step (createHeightField's H)
     onSlot(fn) { slotFns.push(fn); for (const d of slotData) if (d) fn(d); },   // audit W1: every height grid, now and as each lands
@@ -1888,6 +1920,7 @@ export function createTerrain({ device, reg, frameBGL, frameBG, U, frameStruct =
     setCanopyOn(on) { if (ext.canopy) { canopyU[5] = on ? 1 : 0; writeLevels(); } },   // T3: the in-page A/B (the canopy layer off and on, the same frame)
     get bindGroup() { return bg; },
     get bakes() { return bakes; },
+    get waterBindGroup() { return waterBG; },
     get heightsBindGroup() { return hbg; },
     // after buildAll(): bake the normal maps of the grids that landed before the pipelines existed
     ready() {

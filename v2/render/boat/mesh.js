@@ -274,12 +274,16 @@ export function lineSet(state, t = 0) {
   const blk = boomPoint(p.main.boomRad, RIGPTS.points.bails.mainsheet); blk[1] -= 0.16;
   const car = DECKPTS.traveller(travellerCarX(p.main.boomRad, p.main.trav ?? 0));
   const eased = Math.min(1, Math.abs(p.main.boomRad) / 1.1);
+  // A full sail keeps the purchase taut even on a reach. Sag varies
+  // with sqrt(slack), so square the unloaded fraction for a gradual return.
+  const mainSlack = 0.00015 + (0.008 + 0.012 * eased) * (1 - (p.main.fillLow ?? p.main.fill)) ** 2;
+  const jibSlack = (1 - (p.jib.fillLow ?? p.jib.fill)) ** 2;
   for (let k = 0; k < 4; k++) {
     const o = (k - 1.5) * 0.018;
-    out.push({ name: `mainsheet-${k}`, points: sag([blk[0] + o, blk[1], blk[2]], [car[0] + o, car[1], car[2]], 0.002 + 0.012 * eased + 0.006 * (1 - p.main.fill), 10, CABIN), diameterM: 0.010, color: ROPE.sheet });
+    out.push({ name: `mainsheet-${k}`, points: sag([blk[0] + o, blk[1], blk[2]], [car[0] + o, car[1], car[2]], mainSlack, 10, CABIN), diameterM: 0.010, color: ROPE.sheet });
   }
   const clew = jibClew(p.jib, t), work = Math.sign(p.jib.sheetRad) || -1;
-  out.push({ name: 'jibsheet-working', points: legs([clew, DECKPTS.jibCar(work, p.jib.lead ?? 0), DECKPTS.winch(work)], [0.003 + 0.012 * (1 - p.jib.fill), 0.01]), diameterM: 0.010, color: ROPE.jibSheet });
+  out.push({ name: 'jibsheet-working', points: legs([clew, DECKPTS.jibCar(work, p.jib.lead ?? 0), DECKPTS.winch(work)], [0.0002 + 0.015 * jibSlack, 0.0003 + 0.01 * jibSlack]), diameterM: 0.010, color: ROPE.jibSheet });
   const lazy = legs([clew, [0, CABIN + 0.04, -0.3], [-work * 0.45, CABIN + 0.03, 0.4], DECKPTS.jibCar(-work), DECKPTS.winch(-work)], [0.04, 0.02, 0.03, 0.02], CABIN)
     .map((q, i, arr) => (i === 0 || i === arr.length - 1 ? q : [q[0], Math.max(q[1], Math.abs(q[0]) > 0.9 ? SIDE + 0.02 : CABIN + 0.02), q[2]]));
   out.push({ name: 'jibsheet-lazy', points: lazy, diameterM: 0.010, color: ROPE.jibSheet });

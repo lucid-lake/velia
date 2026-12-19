@@ -10,7 +10,7 @@
 //              and the lit pixels round it are at least 2.5 a pixel of its circumference (a ring drawn at its true width lights about 2)
 // Run by `npm run test:pages:v2 -- gliderGates` (LAKESHORE_BASE set), or node v2/tests/pages/gliderGates.page.mjs --base http://127.0.0.1:<port>
 import { PNG } from 'pngjs';
-import { harness } from './lib/harness.mjs';
+import { harness, SEEN } from './lib/harness.mjs';
 
 const h = await harness();
 const { check } = h;
@@ -18,7 +18,7 @@ const Q = 'seed=1&wind=3&attract=0&fv=1&once=0&chatter=0&hour=15&mute=1&stage=of
 const K = 3;   // the gate: low over the lake, the bay behind it
 
 try {
-  const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
+  const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, settings: { ...SEEN, glider: 'hang' }, ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
   await t.pause(1200);
   await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
   await t.page.click('#lk-load .lk-ledger [data-cs=narrows]'); await t.pause(300);

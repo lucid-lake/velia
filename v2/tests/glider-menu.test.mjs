@@ -1,25 +1,35 @@
 // The glider's picks on the menu card as the settings keep them (src/ui/settings.js; the card: v2/ui/chart/panelPlan.js, its page test
-// v2/tests/pages/gliderMenu.page.mjs): a first visit flies The Narrows' ring run in the hang glider; a returning player's last pick
+// v2/tests/pages/gliderMenu.page.mjs): a first visit flies the sailplane in free flight; a returning player's last pick
 // wins, Free flight ('') too; the course list's order puts The Narrows first; the bests kept per flight before the one flight are
 // dropped once on load.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSettings } from '../../src/ui/settings.js';
-import { COURSES, courseOf } from '../sim/flightCourses.js';
+import { COURSES, courseOf, craftForCourse } from '../sim/flightCourses.js';
 import { CRAFTS } from '../ui/crafts.js';
 import { bestKey } from '../ui/gliderGame.js';
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
 
-test('a first visit: the hang glider, The Narrows\' ring run over Emerald Bay\'s start', () => {
-  const s = createSettings({ storage: memory() });
-  assert.equal(s.get('glider'), 'hang');
-  assert.equal(CRAFTS[0][0], 'hang', 'the hang glider leads the crafts');
-  const c = courseOf(s.get('gliderCourse'));
-  assert.equal(c?.id, 'narrows'); assert.equal(c.type, 'ring'); assert.equal(c.birth, 'fannette');
-  assert.ok(c.crafts.includes('hang'), 'the first visit\'s craft flies it');
-  assert.equal(COURSES[0].id, 'narrows', 'the first tile');
+test('first launch keeps the sailplane in free flight instead of forcing a course aircraft', () => {
+  const storage = memory(), s = createSettings({ storage });
+  assert.equal(s.get('glider'), 'sailplane');
+  assert.ok(CRAFTS.some(([id]) => id === s.get('glider')));
+  assert.equal(s.get('gliderCourse'), '');
   assert.equal(s.chosen('gliderCourse'), false);
+  assert.equal(COURSES[0].id, 'narrows');
+  s.set('glider', 'hang');
+  assert.equal(createSettings({ storage }).get('glider'), 'hang');
+});
+
+test('a course saved without an aircraft resolves before launch and browsing preserves the save', () => {
+  const storage = memory();
+  storage.setItem('lakeshore.settings.v1', JSON.stringify({ _v: 2, gliderCourse: 'narrows' }));
+  const s = createSettings({ storage }), course = courseOf(s.get('gliderCourse'));
+  assert.equal(craftForCourse(course, s.get('glider')), 'hang');
+  assert.equal(craftForCourse(course, 'para'), 'para');
+  assert.equal(craftForCourse(null, s.get('glider')), 'sailplane');
+  assert.equal(s.chosen('glider'), false);
 });
 
 test('a returning player\'s last pick wins: a course, Free flight, and the craft, across a reload', () => {

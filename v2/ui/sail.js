@@ -269,7 +269,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     // chart (planChart.bin, 169 KB) come on the enlarged chart's first opening (or its first pick, or planReady: a film, a probe)
     let plan = null, planP = null;
     const planLoad = () => (planP ??= Promise.all([import('./plan.js'), import('./planChart.js')]).then(([{ mountPlan }, { loadPlanChart }]) => {
-      plan = mountPlan({ services, cp, flags, clock, chartP: loadPlanChart(), isTouch: () => document.documentElement.dataset.input === 'touch',
+      plan = mountPlan({ services, cp, flags, clock, forecast: () => `${windField?.level}/${weather?.current?.()}`, chartP: loadPlanChart(), isTouch: () => document.documentElement.dataset.input === 'touch',
         cruisePick: (p) => services.get('cruisePick')?.(p) ?? null,   // Cruise's mark from the chart (v2/cruise/index.js)
         offChart: (p, why) => world.sailMark?.()?.place(p, { line: why === 'route' ? 'No safe course there, so no route. The mark is lit.' : 'Past my chart, so no course. The mark is lit: sail to the light.' }) ?? null,   // Sail's mark (main.js: the beacon on it; drawn on the chart)
         onAdd: () => navToMark() });   // a route point added: NAV takes her there
@@ -512,7 +512,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
           seen: () => seenRows(), mark: () => (mode === 'cruise' ? cruiseDest : world.sailMark?.()?.mark ?? null),
           navLine: () => { const pl = services.get('pilot'), m = world.sailMark?.()?.mark, c = sailPlan()?.course; return (m || c?.active) && pl?.engaged ? pl.nav?.line ?? null : null; },   // the pilot's routed line to the target (NAV on: Sail's mark or the route's active waypoint): the planner's legs round land
           // the route and each leg's bend path round land and shoal (the planner's plan, from the active leg on: v2/ui/routeLine.js draws them)
-          route: () => { const P = sailPlan(), c = P?.course; if (!c || !c.route.length) return null; const from = c.active ? Math.max(0, c.leg) : 0, legs = P.planner?.plan?.legs ?? []; return { pts: c.route, active: !!c.active, leg: c.leg ?? 0, paths: c.route.map((_, i) => (i < from ? null : legs[i - from]?.path ?? null)) }; },
+          route: () => { const P = sailPlan(), c = P?.course; if (!c || !c.route.length) return null; const from = c.active ? Math.max(0, c.leg) : 0, legs = P.planner?.plan?.legs ?? []; return { pts: c.route, legs, active: !!c.active, leg: c.leg ?? 0, paths: c.route.map((_, i) => (i < from ? null : legs[i - from]?.path ?? null)) }; },
           anchorages: chartAnchorages, aids: () => world.navAids?.() ?? [], places: () => places,
           beTessie: () => feature('playTessie').on && !world.raceOn?.(),   // Be Tessie on Off Fannette's card (her water's pin): desktop and tablet, never in a race
           channel: () => ({ pts: CHANNEL.pts }), raceMarks: () => (courseTool.laid ? courseTool.marks() : []),
@@ -814,7 +814,7 @@ export function createSailUi({ B, windField, clock, cockpit = null, terrain, can
     const crew = !!sea && (sea.crewHands || sea.crewEngine), crewHeld = a.phase === 'held' && !sea?.holdSaid;
     if (hints && station?.form === 'cockpit') { const h = hints.step(); hintCue = h.cue; if (h.say) seaUi?.say(h.say); } else hintCue = { sails: false, engine: false };   // the control hints: the desktop cockpit's switches only
     const line = status.step({ furl: s.furl ?? 0, furlWant: furlWantNow(), engine: crew ? 'off' : eng?.state, lever: crew ? 0 : eng?.lever ?? 0, anchor: { phase: crewHeld ? 'down' : a.phase, depth: a.depth },
-      tackle: sea?.tackle?.mode ?? 'free', bino: !!T && (!!T.latched || T.k > 0.5), radio: T?.channel, reef: s.reef ?? 0, reefing: s.reefing ?? 0, view: views.view, viewWord: `${VIEW_WORDS[views.view] ?? 'Chase'} view` }, t);
+      tackle: sea?.tackle?.mode ?? 'free', bino: !!T && (!!T.latched || T.k > 0.5), radio: T?.channel, reef: s.reef ?? 0, reefing: s.reefing ?? 0, heel: s.heel, view: views.view, viewWord: `${VIEW_WORDS[views.view] ?? 'Chase'} view` }, t);
     // the crew's own work on the same line: "Rounding up to anchor" while they stop her (said again each second, over the sails'
     // and the lever's lines), and the skipper's "Anchor's holding." in place of v1's "Anchor holding"
     if (sea?.stopping) { if (t - crewSaidAt >= 1) { crewSaidAt = t; const said = `${sea.stopping.line ?? SEA_NOTES.rounding.speak.replace(/\.$/, '')}…`; viewSwitch?.say?.(said, { kind: 'sea.rounding' }); statusNow = { text: said, at: t }; } return; }   // the crew's own words for this stop (the depth, the chain, the breeze: v2/sim/seaCrew.js)

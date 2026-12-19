@@ -30,6 +30,7 @@ import { underPipe } from './underState.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { CREATURE, CREATURE_VEC4, WATER_COMPUTE_WGSL } from './creature-map.js';
 export { CREATURE, WATER_COMPUTE_WGSL };   // the creature map's maths: shared with the osprey's strike (living/birds-splash.js)
+import { articulateHead, JAW } from './tessie-jaw.js';
 import { parseGlb, sceneNodes, meshPrimitives } from '../engine/gltf.js';
 import { SHEET } from '../living/tessie-fx.js';   // the struck hull's sheet's grid (its vertex layout)
 import { mapExtent } from '../sim/tessieWaves.js';   // the map widens while a skill's wave runs past 23 m (the Tail Surge's swell)
@@ -228,6 +229,19 @@ fn pose(p0: vec3f, n0: vec3f, m: vec4f) -> Posed {
     o.n = vec3f(n.x, n.y * c - n.z * s, n.y * s + n.z * c);
   }
   if (gape > 0.0 && p.x < JAW_HINGE) {
+    // The near skin and lining rotate together, fading into the throat.
+    // The distant models retain the inexpensive closed-skin deformation.
+    if (m.a < 0.9) {
+      let moving = abs(m.a - ${JAW.chin.toFixed(2)}) < 0.01 || m.a < 0.01;
+      if (moving) {
+        let angle = gape * (1.0 - smoothstep(JAW_HINGE - 0.22, JAW_HINGE, p.x));
+        let pivot = vec2f(JAW_HINGE, JAW_Y0 + JAW_Y1 * JAW_HINGE);
+        let turn = mat2x2f(cos(angle), sin(angle), -sin(angle), cos(angle));
+        o.p = vec3f(pivot + turn * (p.xy - pivot), p.z);
+        o.n = vec3f(turn * n.xy, n.z);
+      }
+      return life(o, m);
+    }
     let k = jawK(p);
     let arm = JAW_HINGE - p.x;
     o.p.y = o.p.y - sin(gape) * arm * k;
@@ -339,6 +353,15 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   let part = m.b;
   let fw = length(fwidth(rp));
   let fineK = (1.0 - smoothstep(0.02, 0.09, fw)) * sharp * sharp;   // the fine detail fades before it shimmers (a pixel over 2–9 cm), and under the water as her image scatters
+  if (m.a < 0.35) {
+    // Oral lining falls into shadow toward the throat. Only a narrow wet
+    // rim catches light. No skin scales, whitewater or teeth in the mouth.
+    let rim = 1.0 - smoothstep(0.0, 0.14, m.r);
+    let light = (1.0 - smoothstep(0.1, JAW_HINGE, rp.x)) * (1.0 - smoothstep(0.0, 0.65, m.r));
+    o.alb = vec3f(0.009, 0.004, 0.005) + vec3f(0.085, 0.028, 0.025) * light;
+    o.rough = mix(0.62, 0.23, rim); o.f0 = 0.013 * light; o.n = nW; o.wet = rim;
+    return o;
+  }
   let fr = frameAt(rp.x);
   // the relief: the gradient of the skin's height in rest metres, carried to the world through her frame
   let e = 0.012;
@@ -378,7 +401,7 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   alb = mix(mix(SKIN_TOP, SKIN_SIDE, 0.5) * 0.9, alb, sharp);   // under the water the mottling blurs into her mean tone
   var rough = mix(0.55, 0.7, sc) + (vnoise3(rp * 3.0) - 0.5) * 0.1;
   // the parts: small dark eyes (a wet highlight), fins in the skin's colour, darker
-  alb = alb * (1.0 - creaseDark(rp));   // the mouth's crease darkens as the jaw opens
+  if (m.a > 0.9) { alb = alb * (1.0 - creaseDark(rp)); }   // the mouth's crease darkens as the jaw opens
   if (part > 0.5 && part < 0.8) {
     // the eye: a dark bronze iris round a black vertical slit (a reptile's), wet
     let ec = vec2f(rp.x - 0.66, rp.y - 0.085);
@@ -401,6 +424,12 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   n = normalize(n + fr.t * fold * 0.28 * sin(h * 34.0 + 5.0 * vnoise3(rp * 3.0)) * (0.6 + 0.4 * vnoise3(rp * 6.0)) * sharp);
   // (far off, the relief the pixel cannot resolve is roughness: the sheen stays broken, never one smooth highlight)
   o.alb = alb * (1.0 - 0.35 * wet); o.rough = mix(rough, WET_ROUGH + 0.08 * sc + 0.22 * (1.0 - fineK), wet); o.n = n; o.f0 = 0.02; o.wet = wet;
+  // Thin runoff breaks up the broad wet reflection on the lifted neck.
+  let runoff = drip * fineK * wet * (1.0 - smoothstep(1.2, 3.8, rp.x));
+  if (part < 0.2) {
+    o.rough = mix(o.rough, 0.105, runoff * 0.58);
+    o.n = normalize(mix(o.n, nW, runoff * 0.42));
+  }
   // the water she pushes: on the faces toward her head a ragged band of churned white climbs her skin at the waterline (a bow
   // wave against a swimming seal's or a sea lion's chest), a clear sheet of water above it running back and down; low on her lee
   let fh = normalize(vec3f(-fr.t.x, 0.0, -fr.t.z) + vec3f(1e-4, 0.0, 0.0));
@@ -714,7 +743,13 @@ function packTessie(arrayBuffer) {
   const nodes = sceneNodes(g).filter((n) => n.mesh != null);
   const parts = [];
   let nv = 0, ni = 0;
-  for (const nd of nodes) for (const pr of meshPrimitives(g, nd.mesh)) { if (pr.mode !== 4) continue; parts.push({ nd, pr }); nv += pr.attributes.POSITION.count; ni += pr.indices ? pr.indices.count : pr.attributes.POSITION.count; }
+  for (const nd of nodes) for (const mesh of meshPrimitives(g, nd.mesh)) {
+    if (mesh.mode !== 4) continue;
+    const pr = /^lod0$/i.test(nd.name) ? articulateHead(mesh, POSE) : mesh;
+    parts.push({ nd, pr });
+    nv += pr.attributes.POSITION.count;
+    ni += pr.indices ? pr.indices.count : pr.attributes.POSITION.count;
+  }
   const lods = {};   // M2: the desk LODs (nodes lod0, lod1, lod2: near, mid, far); a model without them is one LOD
   if (!nv) throw new Error('tessie: no triangles in the GLB');
   const vb = new ArrayBuffer(nv * 20), f32 = new Float32Array(vb), i8 = new Int8Array(vb), u8 = new Uint8Array(vb);

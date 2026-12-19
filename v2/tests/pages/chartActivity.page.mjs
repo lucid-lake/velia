@@ -16,7 +16,7 @@ import { harness, SEEN } from './lib/harness.mjs';
 
 const h = await harness();
 const { check } = h;
-const t = await h.boot({ person: true, settings: { ...SEEN, mapHintSeen: true, sailHereSeen: true }, query: 'mode=sail&hour=14&seed=1&attract=0&chartground=webp&birth=fannette&mute=1&chatter=0',
+const t = await h.boot({ person: true, settings: { ...SEEN, glider: 'hang', mapHintSeen: true, sailHereSeen: true }, query: 'mode=sail&hour=14&seed=1&attract=0&chartground=webp&birth=fannette&mute=1&chatter=0',
   ready: () => window.__veliaLoading?.state === 'home' && window.__velia.m4?.ui?.services?.get('liveChart')?.shown, warm: 1.5 });
 const { page, errors } = t;
 const lc = (f, a) => page.evaluate(f, a);

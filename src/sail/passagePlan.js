@@ -108,14 +108,23 @@ export function ensureCourse(services) {
 
 // navChart: () => the navigator's chart (buildChart; Sail builds one lazily from the core's layouts); say(text): the skipper's
 // line (Sail: the hint's status line; Cruise: its one quiet line)
-export function createPlanner({ core, cp, course, mode = 'sail', navChart = null, say = () => {}, live = mode === 'cruise', isTouch = () => false, onEdit = null } = {}) {
+export function createPlanner({ core, cp, course, mode = 'sail', navChart = null, say = () => {}, live = mode === 'cruise', isTouch = () => false, onEdit = null, forecast = null, legCue = null } = {}) {
   const { services, flags } = core;
   const boat = () => services.get('player')?.phys?.state ?? null;
   let nc = null;
   const chart = () => (nc ??= navChart ? navChart() : buildChart(core.terrain, { shoreline: core.shoreline?.layout ?? null, harbour: core.harbour?.layout ?? null, lanes: [] }));
   const sheet = createPassageSheet({ anchor: () => cp.el.querySelector('.big') });
   // the wind at the boat, its 60 s mean (the plan does not jump with a gust)
-  let wv = null, windAge = 0;
+  let wv = null, windAge = 0, lastForecast = forecast?.();
+  const report = (kind, data) => {
+    const cue = data.leg.cue;
+    if (!cue) {
+      const leg = legCue && data.leg.minutes == null ? { ...data.leg, point: null } : data.leg;
+      return say(courseLine(kind, { ...data, leg }));
+    }
+    const prefix = kind === 'set' ? 'Course set.' : `${wpWord(data.i, data.name)} astern.`;
+    say(`${prefix} ${cue}.`);
+  };
   const wind = () => {
     if (!wv) return { windFrom: 0, twsKn: 0 };
     return { windFrom: Math.atan2(wv[0], -wv[1]), twsKn: Math.hypot(wv[0], wv[1]) / KN };
@@ -132,6 +141,7 @@ export function createPlanner({ core, cp, course, mode = 'sail', navChart = null
     const s = boat(), r = course.route;
     if (!s || !r.length) { plan = null; cp.setRoute(r, { active: course.active ? course.leg : -1, live }); return; }
     plan = routePlan({ x: s.x, z: s.z }, r.slice(from()), env());
+    if (legCue) for (const leg of plan.legs) leg.cue = legCue(leg, PLAN.shoalM);
     cp.setRoute(r, { active: course.active ? course.leg : -1, plan, live });
     const w = wind();
     sheet.render(plan, { active: 0, wind: w.twsKn > 0.5 ? windLine(w.windFrom, w.twsKn) : '' });
@@ -144,7 +154,7 @@ export function createPlanner({ core, cp, course, mode = 'sail', navChart = null
     if (p.op === 'set') {
       if (!course.set(s)) return;
       const L = plan?.legs?.[0], w = course.route[0];
-      if (mode === 'sail' && L) say(courseLine('set', { i: 0, name: w.name, leg: L }));
+      if (mode === 'sail' && L) report('set', { i: 0, name: w.name, leg: L });
       return;
     }
     if (p.op === 'clear') { if (course.clear()) say(mode === 'cruise' ? 'Mark cleared. Back to the scenic round.' : courseLine('cleared')); onEdit?.(p); return; }
@@ -160,7 +170,12 @@ export function createPlanner({ core, cp, course, mode = 'sail', navChart = null
   let wasBig = false;
   function update(dt) {
     const s = boat();
-    if (s?.trueWind && s.trueWind.speed > 0) {   // the true wind's FROM vector at the boat, a 60 s mean (shorter while the mean is young)
+    // Discard the previous forecast's mean. Wait for fresh wind before suggesting tacks.
+    const current = forecast?.();
+    if (current !== lastForecast || (forecast && wv && !(s?.trueWind?.speed > 0))) {
+      lastForecast = current;
+      wv = null; windAge = 0; since = Infinity;
+    } else if (s?.trueWind && s.trueWind.speed > 0) {   // the true wind's FROM vector at the boat, a 60 s mean (shorter while the mean is young)
       const from = s.heading + s.trueWind.angle, vx = Math.sin(from) * s.trueWind.speed, vz = -Math.cos(from) * s.trueWind.speed;
       windAge += dt;
       const k = wv ? 1 - Math.exp(-dt / Math.min(PLAN.barbMeanS, Math.max(0.5, windAge))) : 1;
@@ -169,7 +184,7 @@ export function createPlanner({ core, cp, course, mode = 'sail', navChart = null
     const big = !!cp.el.querySelector('.big')?.classList.contains('in');
     if (mode === 'sail' && course.active && s) {
       const ev = course.arrive(s);
-      if (ev?.kind === 'advance') { const L = plan?.legs?.[0]; if (L) say(courseLine('advance', { i: ev.i, name: ev.wp.name, leg: L })); }
+      if (ev?.kind === 'advance') { const L = plan?.legs?.[0]; if (L) report('advance', { i: ev.i, name: ev.wp.name, leg: L }); }
       else if (ev?.kind === 'arrive') say(courseLine('arrive', { name: ev.wp.name }));
     }
     // the first time the enlarged chart opens (per browser; every time with ?once=0): how to plan, in the skipper's line
@@ -181,7 +196,7 @@ export function createPlanner({ core, cp, course, mode = 'sail', navChart = null
     }
     wasBig = big;
     since += dt;
-    const w = wind(), moved = lastWind && (Math.abs(w.twsKn - lastWind.twsKn) >= 1 || Math.abs(Math.atan2(Math.sin(w.windFrom - lastWind.windFrom), Math.cos(w.windFrom - lastWind.windFrom))) * DEG >= 10);
+    const w = wind(), moved = lastWind && ((forecast && !!w.twsKn !== !!lastWind.twsKn) || Math.abs(w.twsKn - lastWind.twsKn) >= 1 || Math.abs(Math.atan2(Math.sin(w.windFrom - lastWind.windFrom), Math.cos(w.windFrom - lastWind.windFrom))) * DEG >= 10);
     if (course.route.length && (moved || since >= (big ? PLAN.refreshS : 5))) recompute();
     sheet.update(big && course.route.length > 0);
   }

@@ -72,6 +72,23 @@ export function boatHums(boats, her, k = 1) {
   return out.slice(0, E.max);
 }
 
+// Broadband water at the stern, independent of the propeller. Follow the
+// listening camera even when the player looks back over a shoulder.
+export function sternWash(boats, cam, depth) {
+  if (!cam || !(depth > 0 && depth < 25)) return null;
+  const b = boats?.find(b => b.kind === 'halcyon');
+  if (!(b?.u > 0.6)) return null;
+  const aft = (b.L ?? 7.26) * 0.5, heading = b.heading ?? 0;
+  const dx = b.x - aft * Math.sin(heading) - cam.x;
+  const dz = b.z + aft * Math.cos(heading) - cam.z;
+  const d = Math.hypot(dx, dz, depth);
+  if (d >= 25) return null;
+  const speed = clamp((b.u - 0.6) / 3, 0, 1);
+  const near = 1 - d / 25;
+  const pan = (dx * Math.cos(cam.yaw) + dz * Math.sin(cam.yaw)) / Math.max(2, d);
+  return { gain: 0.19 * speed * near ** 2 * underK(depth), hz: 270 + 550 * speed * near, pan };
+}
+
 // the nearest hull within rangeM that is not a kayak (a hull overhead creaks and slaps softly, under the water): { id, d, x, z } or null
 export function nearestHull(boats, her, rangeM = 20) {
   if (!her) return null;

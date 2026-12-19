@@ -32,7 +32,15 @@ const rk = (p) => `${Math.round(p.x)},${Math.round(p.z)}`;
 export function nmText(m) { const n = m / 1852; return n.toFixed(n < 10 ? 2 : 1); }
 export const brgText = (deg) => `${String(Math.round(deg) % 360).padStart(3, '0')}°T`;   // true, as the dial's heading is
 const BRG_MIN_M = 370;   // 0.2 nm: a shorter leg's label is its distance alone
-export function legText(leg) { const d = `${nmText(leg.m)} nm`; return { full: leg.m >= BRG_MIN_M ? `${d} · ${brgText(leg.brg)}` : d, short: d, card: `${d} \u00b7 ${brgText(leg.brg)}` }; }
+export function legText(leg) {
+  const d = `${nmText(leg.m)} nm`, bearing = brgText(leg.brg);
+  const full = leg.cue ? `${d} · ${leg.cue}` : leg.m >= BRG_MIN_M ? `${d} · ${bearing}` : d;
+  let card = `${d} · ${bearing}`;
+  if (leg.detour) card = `${nmText(leg.direct)} nm direct · ${d} via bend`;
+  if (leg.cue) card += ` · ${leg.cue}`;
+  if (leg.minutes != null) card += ` · ~${Math.max(1, Math.round(leg.minutes))} min`;
+  return { full, short: leg.cue || d, card };
+}
 
 export function routeLegs(rt, boat = null) {
   const pts = rt?.pts ?? [], from = rt?.active ? Math.max(0, rt.leg ?? 0) : 0, paths = rt?.paths ?? [], out = [];
@@ -44,7 +52,11 @@ export function routeLegs(rt, boat = null) {
       // the drawn way: the planner's bends round land when its ends meet this leg's (routeLine.js's rule), else the straight line
       const path = P && P.length > 1 && near(P[P.length - 1], b.x, b.z) && (fromBoat || near(P[0], prev.x, prev.z)) ? P.map((q) => [q[0], q[1]]) : [[prev.x, prev.z], [b.x, b.z]];
       if (fromBoat) path[0] = [prev.x, prev.z];
-      out.push({ i, key: fromBoat ? `b>${rk(b)}` : `${rk(prev)}>${rk(b)}`, a: { x: prev.x, z: prev.z }, b: { x: b.x, z: b.z }, m: Math.hypot(dx, dz),
+      const direct = Math.hypot(dx, dz), detour = path.length > 2;
+      let m = 0;
+      for (let k = 1; k < path.length; k++) m += Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]);
+      const plan = rt.legs?.[i - from], cue = plan?.bend && !detour ? '' : plan?.cue;
+      out.push({ i, key: fromBoat ? `b>${rk(b)}` : `${rk(prev)}>${rk(b)}`, a: { x: prev.x, z: prev.z }, b: { x: b.x, z: b.z }, direct, detour, m, cue, minutes: plan?.bend && !detour ? null : plan?.minutes,
         brg: ((Math.atan2(dx, -dz) * DEG) % 360 + 360) % 360, next: i === from, path });
     }
     prev = b; fromBoat = false;
@@ -205,4 +217,24 @@ export function layoutLegLabels(legs, { toPx, measure, w, h, left = 0, hard = []
     out.push({ key: l.key, i: l.i, next: l.next, kind: put.kind, text: put.text, x: put.x, y: put.y, w: put.m.w, h: put.m.h, angle: put.angle, side: put.side ?? null, parts: put.parts, covers });
   }
   return out;
+}
+
+export function refreshLegCard(row, card, legs) {
+  if (row?.legPrefix == null) return;
+  const leg = legs.find(l => l.i === row.index);
+  const line = leg ? row.legPrefix + legText(leg).card : '';
+  row.line = line;
+  if (card.textContent !== line) card.textContent = line;
+}
+
+// Prefer a label hit. Otherwise test each plotted segment, including bends.
+export function pickLeg(legs, key, view, px, py, hit) {
+  return legs.find(q => q.key === key) ?? legs.find(q => q.path.some(([bx, bz], j, path) => {
+    if (!j) return false;
+    const [ax, az] = path[j - 1];
+    const A = view.toPx(ax, az, [0, 0]), B = view.toPx(bx, bz, [0, 0]);
+    const dx = B[0] - A[0], dy = B[1] - A[1], len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((px - A[0]) * dx + (py - A[1]) * dy) / len2));
+    return Math.hypot(A[0] + t * dx - px, A[1] + t * dy - py) <= hit * 0.7;
+  }));
 }

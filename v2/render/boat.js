@@ -34,6 +34,7 @@ import { vhfLocal } from './boatInstruments.js';
 import { hexLinear } from './boat/models.js';
 import { canvasHex } from '../../src/sim/boat/canvasHex.js';
 import { SHADOW_OFF_Y } from './shadow.js';   // the terrain shadow's cut: the boat's own map keeps the same (the day clock)
+import { sailLayers } from './boat/sailLayers.js';
 import { RIG } from '../../src/boat/rig.js';
 import { navLevel, NAV_MODES } from '../../src/boat/details.js';
 import { trackY } from '../../src/boat/cockpitPoints.js';
@@ -157,7 +158,7 @@ export { rivalSailKey };
 const DPOSE = {};   // the drawn pose, reused each frame (boat/drawnTrim.js)
 let crewTail = null;   // the crew's hand on the jib sheet's tail (setCrewTail), last frame's
 const tailOut = { name: 'jibsheet-tail', points: [], diameterM: 0.010, color: null };   // its line (mesh.js tailLine), reused
-const CREWF = { M: null, heel: 0, pitch: 0, boom: 0, rudder: 0, heave: 0, u: 0, yawRate: 0, sheet: 0, jibSheet: 0, jibFill: 1, furl: 0, awa: 0, aws: 0, gust: null, boat: null, dock: null, lights: null };   // the crew's frame (crewFrame), reused (gust, boat, dock: the crew's plug-in fills them)
+const CREWF = { M: null, heel: 0, pitch: 0, boom: 0, rudder: 0, heave: 0, u: 0, yawRate: 0, sheet: 0, jibSheet: 0, jibFill: 1, furl: 0, awa: 0, aws: 0, gustPunch: 0, gust: null, boat: null, dock: null, lights: null };   // Reused across frames.
 export const SWAP_S = 0.5;   // the dissolve from the M3 hull to v1's models (s, live pages only; a capture starts with the models)
 const STRIDE = 256;   // one Model record a slot (all 256 B used: m, n, p, q, r, w[5])
 export const MODEL_BYTES = 256;   // the Model struct's size (m, n, p, q, r, w[5]): every layout that binds it says so
@@ -417,7 +418,9 @@ fn solidCol(v: V) -> vec3f {
   }
   let s = normalize(F.sun.xyz);
   let nl = max(dot(n, s), 0.0);
-  let eSun = sunPerp() * shadowAt(v.world, nl);
+  let crest = crestLit(v.world, s);
+  rimGlow = mix(0.20, 1.0, crest);
+  let eSun = sunPerp() * crest * shadowAt(v.world, nl);
   let eSky = ambientAt(n) * skyK;
   if (M.p.w > 0.5) { alb = mix(alb, tintOf(M.p.w), topsides(v.yl, n.y)); }   // R4: a rival's topsides colour (0 for the player: unchanged)
   let f0 = mix(vec3f(0.04), alb, metal);
@@ -566,21 +569,7 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   var gkBase = GK_NAVY;
   if (isGk) {${gkLookBody(gkLookId(genn))}
   }
-  let tapes = max(max(band(sx, 0.07), band(chordHere - sx, 0.045)), band(h, 0.05));
-  let tack = 1.0 - smoothstep(0.55, 0.75, sqrt(sx * sx + h * h));
-  let clew = 1.0 - smoothstep(0.65, 0.85, sqrt((chordFoot - sx) * (chordFoot - sx) + h * h));
-  let head = 1.0 - smoothstep(0.4, 0.55, abs(hoist - h));
-  var pockets = 0.0; var reefBand = 0.0; var reefPts = 0.0; var uvStrip = 0.0;
-  if (isMain) {
-    ${RIG.battens.map((b) => `pockets = max(pockets, band(abs(h - hoist * ${b}), 0.035) * smoothstep(0.0, 0.03, v.uv.x));`).join(' ')}
-    ${RIG.reefs.slice(1).map((r) => `{ let dy = abs(h - ${(RIG.mainLuff * r).toFixed(4)}); reefBand = max(reefBand, band(dy, 0.03) * 0.6);
-      let dx = abs(fract(sx / 0.30) - 0.5) * 0.30; let tie = 1.0 - smoothstep(0.012, 0.016, sqrt(dx * dx + dy * dy));
-      let endD = min(sx, chordHere - sx); let cr = 1.0 - smoothstep(0.022, 0.028, abs(sqrt(endD * endD + dy * dy) - 0.07) + 0.02);
-      reefPts = max(reefPts, max(tie, cr)); }`).join(' ')}
-  } else if (!isGk) {
-    uvStrip = max(band(chordHere - sx, ${CLOTH_UV.leech}), band(h, ${CLOTH_UV.foot}));   // the furling jib's UV strip on the leech and foot
-  }
-  let layers = seam * 0.35 + tapes + max(max(tack, clew), head) * 2.0 + pockets + reefBand;
+  ${sailLayers(RIG, CLOTH_UV)}
   let across = 0.92 + smoothstep(0.0, 0.45, v.uv.x) * 0.08 - smoothstep(0.8, 1.0, v.uv.x) * 0.04;
   // the cloth's colour: cream Dacron; the gennaker's nylon navy with a cream head and one brass stripe between
   var base = CREAM;
@@ -590,30 +579,30 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   // pixel) and soft crinkles (0.2–0.5 m), the flutter's slope along the chord; on the face's side (faceDirection)
   let fd = select(-1.0, 1.0, ff);
   let n0 = normalize(v.n);
-  let nc = n0 + (n0 - normalize(v.fn_)) * CAMBER;
+  // Follow the same lower and upper fill as the flutter. Under tension
+  // the belly reads in a longer highlight and small wrinkles pull smooth.
+  let tension = detail * saturate(1.0 - mix(M.p.z, M.p.w, smoothstep(0.3, 0.75, v.uv.y)));
+  let nc = n0 + (n0 - normalize(v.fn_)) * (CAMBER + tension * 0.22);
   let tU = normalize(v.tu); let tV = normalize(cross(nc, tU));
   let fine = 1.0 - smoothstep(0.0006, 0.0016, fw);
   let wx = sin(sx * ${(2 * Math.PI / 0.0016).toFixed(3)}); let wy = sin(h * ${(2 * Math.PI / 0.0016).toFixed(3)});
   let crx = sin(sx * 13.1 + sin(h * 4.3) * 2.0) * sin(h * 9.7 + sx * 2.1);
   let cry = sin(h * 15.7 + sin(sx * 5.9) * 1.7) * sin(sx * 7.3 - h * 1.3);
-  let tl = tU * (wx * fine * 0.06 + crx * 0.035) + tV * (wy * fine * 0.06 + cry * 0.035);
+  let wrinkle = 0.035 - 0.019 * tension;
+  let tl = tU * (wx * fine * 0.06 + crx * wrinkle) + tV * (wy * fine * 0.06 + cry * wrinkle);
   let n = normalize(nc + tl - tU * v.slope) * fd;
   let s = normalize(F.sun.xyz);
   let nl = max(dot(n, s), 0.0);
   let sh = shadowAt(v.world, nl);
-  let eSun = sunPerp();
-  // v1's diffuse light: MeshStandard, metalness 0, roughness 0.72: the sun (the atmosphere's light) + its indirect sky
-  // irradiance on the normal (Bruneton's (1 + n·up) / 2 of the level ground's) + the sky's environment map (three adds
-  // that as well: the image-based light, ≈ the hemisphere the normal sees, the hazy air below the horizon too)
-  // the sun through the cloth from behind (v1's emissive): on the geometry's normal (normalWorld), turned to the camera
+  let crest = crestLit(v.world, s);
+  rimGlow = mix(0.20, 1.0, crest);
+  let eSun = sunPerp() * crest;
+  // Use the camera-facing cloth normal for transmission.
   let ng = n0 * fd; let ncam = select(ng, -ng, dot(ng, V) < 0.0);
   let back = max(dot(-ncam, s), 0.0);
-  // #37: the shade side's lift fades where the sun shines through (CLOTH_AMB.back): v1's dusk cloth reads warm
-  // fix(v2) boat night light: the v1 lift (its three sky terms × k, toward grey) is a daylight match through AgX; over the
-  // land's fade (boatDay) the cloth goes to the world's night light alone (ambientAt: the level sky and NIGHT_LAND, the moon's
-  // share from its side), as the hull: a pale shape at night, not a lit one (it read 2.3 × the hull's light, 4.7 × the water)
+  // Fade the daytime ambient lift as the sun shines through the cloth.
   let day = boatDay(); let amb = ambientAt(n);
-  let eSky = clothAmb(mix(amb, LIGHT.sky.rgb * (0.5 + 0.5 * n.y) + amb + LIGHT.sky.rgb * 0.25 * (0.5 - 0.5 * n.y), day), mix(1.0, CLOTH_AMB_K * (1.0 - CLOTH_AMB_BW * pow(max(back, 1e-6), CLOTH_AMB_BP) * smoothstep(0.0, CLOTH_AMB_BS, s.y)), day), CLOTH_AMB_D * day);
+  let eSky = clothAmb(mix(amb, LIGHT.sky.rgb * (0.5 + 0.5 * n.y) + amb + LIGHT.sky.rgb * 0.25 * (0.5 - 0.5 * n.y), day), mix(1.0, CLOTH_AMB_K * (1.0 - CLOTH_AMB_BW * crest * pow(max(back, 1e-6), CLOTH_AMB_BP) * smoothstep(0.0, CLOTH_AMB_BS, s.y)), day), CLOTH_AMB_D * day);
   // the night light through the cloth from its far side (the moon behind the sail: CTAU per layer, as the sun's below)
   let rgh = select(ROUGH, GK_ROUGH, isGk); let tau = select(CTAU, GK_TAU, isGk);   // the gennaker's nylon (GK_LOOKS; the default: the Dacron's)
   // coated ripstop nylon has a soft satin sheen, never a tight band: rough, and its specular weighted down (GK_SPEC; 1 for the Dacron)
@@ -626,7 +615,14 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   col += skyMirror(R) * fres * (1.0 - 0.7 * rgh) * spk;   // the environment's specular, blurred at 0.72
   // the sun through the cloth (back, above), each layer passing ≈ 0.45; the UV strip blocks it
-  col += eSun / PI * tau * pow(0.45, layers) * (1.0 - uvStrip) * back * base;
+  // The far face of thin cloth also transmits diffuse light. Keep the
+  // warm return in the shade and let reinforcement layers block it.
+  let bounce = groundReturn(leeFill(s.y, nl * sh));
+  // Single cloth just inside the leech tape catches the backlight.
+  let edgeLight = detail * (1.0 - smoothstep(0.0, 0.145, chordHere - sx - select(0.16, 0.045, isMain))) * (1.0 - tapes);
+  let transmission = tau * pow(0.45, layers) * (1.0 - uvStrip) * (1.0 + 0.35 * edgeLight * back);
+  col += (eSun * back + bounce) * transmission * base / PI;
+  col += alb * bounce * (0.5 - 0.5 * n.y) / PI;
   col += thru / PI * base;
   // the mainsail's graphics (the main only; r: cloth code, ink A, ink B, the number's glyphs; render/sailArt.js packArt): the boat's
   // cloth and its print. The print is on the cloth: the near face's ink takes the cloth's own shading; the far face's shows through
@@ -672,7 +668,7 @@ fn clothCol(v: V, ff: bool) -> vec4f {
     col = a2 / PI * (eSun * sh * nl + eSky + navLightAt(v.world, n));   // fix(v2) boat night light: her own lights on the print too
     col += ggxSpec(n, V, s, cr, F0) * eSun * sh + moonSpecAt(n, V, cr, F0);
     col += skyMirror(R) * fres * (1.0 - 0.7 * cr);
-    col += eSun / PI * ct * pow(0.45, layers) * (1.0 - uvStrip) * back * cc * fl;
+    col += eSun / PI * ct * pow(0.45, layers) * (1.0 - uvStrip) * back * (1.0 + 0.35 * edgeLight * back) * cc * fl;
     col += (1.0 - day) * ct * pow(0.45, layers) * (1.0 - uvStrip) * nightLightAt(-ncam) / PI * cc * fl;   // the night light through the printed cloth (thru's, by its cloth)
   }
   if (M.q.w > 0.5) { let m = M.q.w; if (m < 1.5) { return vec4f(vec3f(nl), 1.0); } if (m < 2.5) { return vec4f(vec3f(back), 1.0); } if (m < 3.5) { return vec4f(eSun * 0.1, 1.0); } if (m < 4.5) { return vec4f(vec3f(layers / 3.0), 1.0); } return vec4f(vec3f(sh), 1.0); }   // ?boatdebug=1..5: nl, back, the sun, the layers, the shadow
@@ -1116,8 +1112,9 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     // pose: the drawn state (x, heave, z, heading, heel, pitch, boomAngle, the sails' fill…); t the sim time (the flutter);
     // focalPx the projection's focal length in pixels (the ribbons' width); sun the direction toward the sun
     // kd: the knockdown's look (v2/sim/knockdownFx.js: { mix, flog, wild }, null or all 0 upright: nothing drawn differently)
-    update(pose0, { t = 0, focalPx = 1000, sun = [0, 1, 0], debug = 0, eye = null, instant = false, vhf = null, pxScale = 1, viewH = 720, kd = null } = {}) {   // pxScale: backing px a CSS px; viewH: the view's CSS height (the telltales' floor on screen)
+    update(pose0, { t = 0, gustPunch = 0, focalPx = 1000, sun = [0, 1, 0], debug = 0, eye = null, instant = false, vhf = null, pxScale = 1, viewH = 720, kd = null } = {}) {   // pxScale: backing px a CSS px; viewH: the view's CSS height (the telltales' floor on screen)
       const c0 = performance.now();
+      CREWF.gustPunch = gustPunch;
       const pose = drawnPose(pose0, DPOSE);   // the drawn trim (boat/drawnTrim.js): the boom and the clew follow the sheet's slack; the physics' pose untouched
       // K2: past 34° of heel (q.x the switch, q.y the boat's heave) the hull's lived-in look (render/boatModels.js); the sails flog
       // and the vane and yarns go wild. What is drawn over or under the water is the water patch's (every heel)

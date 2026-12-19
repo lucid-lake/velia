@@ -3,7 +3,7 @@
 // the skipper's row, its props drawn (the ramp, the windsocks flown downwind, the waiting wings, the cars); a held W runs the deck and about three seconds later the craft flies off its lip, over the slot the forest keeps
 // clear; the run is saved as seen; the next Launch stands you there again, and R starts already flying.
 // Run by `npm run test:pages:v2 -- gliderLaunch` (LAKESHORE_BASE set), or node v2/tests/pages/gliderLaunch.page.mjs --base http://127.0.0.1:<port>
-import { harness } from './lib/harness.mjs';
+import { harness, SEEN } from './lib/harness.mjs';
 import { gliderSitesOf } from '../../sim/regions.js';
 import { CURRENT_WATERS } from '../../../src/sim/waters/current.js';
 
@@ -19,7 +19,7 @@ const G = (t) => t.eval(() => window.__velia.played.get('glider').stats(), null,
 const state = () => window.__velia.played.get?.('glider')?.stats?.()?.state;
 
 try {
-  const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
+  const t = await h.boot({ viewport: [1280, 720], query: Q, person: true, settings: { ...SEEN, glider: 'hang' }, ready: () => document.getElementById('lk-load')?.dataset.state === 'home' });
   await t.pause(1200);
   await t.page.click('#lk-load .lk-ledger [data-vb=glider]'); await t.pause(400);
   await t.page.click('#lk-load .lk-links .lk-go');

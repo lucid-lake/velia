@@ -1,5 +1,5 @@
 // The paraglider on the real page (live, not a capture): the menu card's craft row and the flight it picks.
-//   desktop   the Glider tab shows HANG GLIDER · SAILPLANE · PARAGLIDER (ui/crafts.js) in the pill's row (the hang glider lit on a first visit); a press on
+//   desktop   the Glider tab shows HANG GLIDER · SAILPLANE · PARAGLIDER (ui/crafts.js) in the pill's row (the sailplane lit on a first visit); a press on
 //             Paraglider lights it and saves it; Launch flies the paraglider: its canopy drawn at the near level with its 198 lines, the
 //             dial's face to 50 kn with the canopy's mark on the map; a reload keeps the pick; the end card's Launch re-flies it
 //   iPad      the same row and the paraglider flies (a tablet stacks the dials)
@@ -38,7 +38,7 @@ async function open(ipad = false) {
 try {
   {
     const { ctx, page, errors } = await open();
-    check((await row(page)) === lit('hang'), `the Glider tab: the craft row, the hang glider lit on a first visit (${await row(page)})`);
+    check((await row(page)) === lit('sailplane'), `the Glider tab: the craft row, the sailplane lit on a first visit (${await row(page)})`);
     await page.click('#lk-load .lk-craft[data-craft=para]'); await page.waitForTimeout(300);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lakeshore.settings.v1') ?? '{}').glider);
     check((await row(page)) === lit('para') && saved === 'para', `Paraglider lit and saved (${await row(page)}, ${saved})`);

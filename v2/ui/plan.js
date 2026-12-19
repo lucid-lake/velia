@@ -17,6 +17,7 @@
 //   const plan = mountPlan({ services, cp, flags, clock, chartP, isTouch, say, cruisePick, offChart, onAdd });
 //   onAdd(p): a Sail tap added a route point (the navigator took it)
 //   chartplotter onPick: plan.pick(p); each frame before cp.update: plan.update(dt); plan.setMode('sail' | 'cruise')
+import { routeCue } from './chart/routeCue.js';
 import { ensureCourse, createPlanner, courseLine } from '../../src/sail/passagePlan.js';
 import { parseRoute } from '../../src/sail/chart.js';
 import { checkDestination, DEST_SAY } from '../../src/sim/modes/chill/navigator.js';
@@ -26,7 +27,7 @@ const REFUSED = new Set(Object.values(DEST_SAY));
 const FIRST = new Set([courseLine('first', { touch: false }), courseLine('first', { touch: true })]);
 export const planKind = (text) => (REFUSED.has(text) ? 'refuse.plan' : FIRST.has(text) ? 'tip.plan' : 'plan.status');
 
-export function mountPlan({ services, cp, flags = {}, clock = null, chartP, isTouch = () => false, say = null, cruisePick = null, offChart = null, onAdd = () => {} }) {
+export function mountPlan({ services, cp, flags = {}, forecast = null, clock = null, chartP, isTouch = () => false, say = null, cruisePick = null, offChart = null, onAdd = () => {} }) {
   const course = ensureCourse(services);
   const routeFlag = parseRoute(flags.route);   // ?route=x,z;x,z: a route drawn at the start (captures, probes; v1's row)
   if (routeFlag.length) course.setRoute(routeFlag);
@@ -36,7 +37,7 @@ export function mountPlan({ services, cp, flags = {}, clock = null, chartP, isTo
   const sayFn = say ?? ((text) => services.get('hint')?.flash?.(text, { secs: 5, kind: planKind(text) }));   // reply: the plan answers the player's own taps (a phone keeps it)   // Sail: the skipper's line under the top bar (v1's)
   const ready = Promise.resolve(chartP).then((c) => {
     chart = c;
-    planner = createPlanner({ core, cp, course, mode: 'sail', navChart: () => chart, isTouch, say: sayFn });
+    planner = createPlanner({ core, cp, course, forecast, legCue: routeCue, mode: 'sail', navChart: () => chart, isTouch, say: sayFn });
     if (mode !== 'sail') away();
     for (const p of queue.splice(0)) sailPick(p);
     return planner;

@@ -111,10 +111,18 @@ try {
   check(!low.errors.length, `13:18 Sand Harbor low chase: no page errors (${low.errors.slice(0, 2).join(' | ')})`);
   check(low.blobs.max < 500, `13:18 Sand Harbor low chase: no white slab on the water (largest white piece ${low.blobs.max} px; ${low.blobs.n} pieces)`);
   for (const [q, name] of [[0, 'High'], [2, 'Battery']]) {
-    const d = await slabShot(`birth=fannette&hour=18.75&weather=clear&quality=${q}`);
-    check(!d.errors.length, `18:45 Off Fannette ${name}: no page errors (${d.errors.slice(0, 2).join(' | ')})`);
-    check(d.blobs.max < 25000, `18:45 Off Fannette ${name}: the dusk path is no flat white sheet (largest white piece ${d.blobs.max} px)`);
-    check(d.blobs.small >= 250, `18:45 Off Fannette ${name}: the dusk path sparkles (${d.blobs.small} sparks of 2-60 px)`);
+    // The ridge shades this view. Isolate the original highlight test with
+    // the terrain caster off, then verify the same view with real occlusion.
+    const shot = `birth=fannette&hour=18.75&weather=clear&quality=${q}`;
+    const d = await slabShot(shot);
+    const open = await slabShot(shot + '&tshadow=0');
+    const label = `18:45 Off Fannette ${name}`;
+    for (const [mode, frame] of [['shaded', d], ['unobstructed', open]]) {
+      check(!frame.errors.length, `${label} ${mode}: no page errors (${frame.errors.slice(0, 2).join(' | ')})`);
+      check(frame.blobs.max < 25000, `${label} ${mode}: no flat white sheet (${frame.blobs.max} px)`);
+    }
+    check(open.blobs.small >= 250, `${label}: unobstructed dusk path sparkles (${open.blobs.small} sparks)`);
+    check(d.blobs.small < open.blobs.small * 0.5, `${label}: ridge suppresses glint (${d.blobs.small} vs ${open.blobs.small})`);
   }
   // the afterglow, 20:35, 15 m over the open lake off Ski Run, toward the set sun: the crests' blend (render/water-surface.js SURF.jelly)
   // goes to the sky's hue through the thin water at a low sun; in the day's teal under the rose sky it read as blue flecks over the near
