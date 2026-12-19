@@ -798,6 +798,13 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   let Rs0 = reflect(-V, normalize(vec3f(-slC.x * ${MIRROR.damp.toFixed(3)}, 1.0, -slC.y * ${MIRROR.damp.toFixed(3)})));
   let Rs = normalize(vec3f(Rs0.x, max(Rs0.y, 0.015), Rs0.z));
   var skyR = stormSky(mirrorBlur(R, 2.0 * sqrt(sigma2), mix(1.0, 0.6, smoothstep(0.004, 0.03, sigma2)), Rs));
+  // A rough facet sees a broader, dimmer patch of the illuminated base.
+  if (F.rain.y > 0.0 && any(F.skyNoon.zw != vec2f(0.0))) {
+    let lamp = vec3f(F.skyNoon.z, max(600.0, F.track.w), F.skyNoon.w);
+    let delta = R - normalize(lamp - v.world);
+    let spread = 0.045 + 3.0 * sigma2;
+    skyR += vec3f(0.67, 0.78, 1.0) * (min(F.rain.y, 0.55) * 0.11 / (spread * max(F.params.x, 1e-6))) * exp(-dot(delta,delta) / spread);
+  }
   if (gustW > 0.0) { skyR = gustSky(skyR, gustW, skyRadiance(normalize(vec3f(R.x, ${GUST_FX.skyUp}, R.z)))); }   // W1: a patch's facets see the open sky above
   // the lake from above: a lane mirrors a wider cone of the sky, a slick the ray; rough water reads darker, a slick silvery
   ${lite ? '' : 'if (awK > 0.0) { skyR = awSheen(skyR, LIGHT.sky.rgb, awM, awK) * mix(1.0, awTn, awK); }'}

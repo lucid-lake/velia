@@ -388,7 +388,7 @@ const UP_R = ${NEAR.upsampleR};
   let cloud = col / wSum;
   // Light the visible cloud after temporal resolve so a flash leaves no trail.
   let opacity = 1.0 - cloud.a;
-  if (F.storm.x > 0.5 && F.rain.x > 0.03 && opacity > 0.001) {
+  if (F.storm.x > 0.5 && (F.rain.x > 0.03 || F.track.z > 0.0) && opacity > 0.001) {
     let dir = rayOf(pxNdc(pos.xy, NU.a.zw));
     return vec4f(rainBase(cloud.rgb / opacity, dir, stormFogColour()) * opacity, cloud.a);
   }

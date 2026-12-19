@@ -208,7 +208,10 @@ export function createStorm({ windField, seed = 1, now = () => 0, eye = () => [0
       U.set4('cell', W.cell[0], W.cell[1], W.cell[2], W.cover);
       U.set4('front', W.front[0], W.front[1], W.front[2], W.front[3]);
       U.set4('bow', W.toRain[0], W.toRain[1], flashes ? W.flashAdd : 0, W.time);
-      U.set4('track', W.dir[0], W.dir[1], W.on && ceiling ? W.rainCore : 0, ceiling);   // the cell's drift (the steering flow it rides)
+      // The same shaft is visible from the lake. Inside it the sailing
+      // camera already has dense local haze, so crossfade rather than stack.
+      const shaft = ceiling ? W.rainCore : W.rainCore * (1 - W.rain);
+      U.set4('track', W.dir[0], W.dir[1], W.on ? shaft : 0, ceiling || (W.rainCore > 0 ? W.under : 0));
       return shade;
     },
   };

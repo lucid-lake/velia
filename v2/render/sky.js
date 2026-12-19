@@ -483,11 +483,12 @@ export const STORM_COLOUR_WGSL = `fn stormFogColour() -> vec3f {
   return mix(mix(mist * 2.0, steel, 0.85 * F.rain.z), steel * 0.52, shaft) * (0.6 * light / max(F.params.x, 1e-6));
 }`;
 export const STORM_FOG_WGSL = `
-// Slanted rain shaft in flight. Clip the eye-to-surface segment to the
+// Slanted rain shaft seen from land, lake or air. Clip the eye-to-surface segment to the
 // underside of the deck and the lake, then to a wind-sheared cylinder.
 // Its crosswind bands travel with the cell, including on a clear approach.
-fn shaftDepth(dir: vec3f, rangeM: f32) -> f32 {
-  if (F.track.z <= 0.0) { return 0.0; }
+// x is optical depth, y is its illuminated fraction near the channel.
+fn shaftDepth(dir: vec3f, rangeM: f32) -> vec2f {
+  if (F.track.z <= 0.0) { return vec2f(0.0); }
   let top = F.track.w;
   let drift = F.track.xy;
   let slope = 0.32 * drift;
@@ -504,14 +505,17 @@ fn shaftDepth(dir: vec3f, rangeM: f32) -> f32 {
     let y = (vec2f(0.0, top) - F.cam.y) / dir.y;
     first = max(first, min(y.x, y.y));
     last = min(last, max(y.x, y.y));
-  } else if (F.cam.y < 0.0 || F.cam.y > top) { return 0.0; }
-  if (last <= first) { return 0.0; }
+  } else if (F.cam.y < 0.0 || F.cam.y > top) { return vec2f(0.0); }
+  if (last <= first) { return vec2f(0.0); }
   // Integrate several parcels through the chord. A band evaluated at
   // the midpoint alone pivots with the eye and projects as radial lines.
   let ds = (last - first) * 0.25;
   var path = 0.0;
+  var lit = 0.0;
+  let pulse = F.rain.y > 0.0 && any(F.skyNoon.zw != vec2f(0.0));
   for (var i = 0; i < 4; i++) {
-    let parcel = origin + (first + (f32(i) + 0.5) * ds) * v;
+    let tM = first + (f32(i) + 0.5) * ds;
+    let parcel = origin + tM * v;
     let along = dot(parcel, drift);
     let crossM = dot(parcel, vec2f(-drift.y, drift.x));
     let fold = sin(crossM * 0.0038 + along * 0.0016);
@@ -519,9 +523,14 @@ fn shaftDepth(dir: vec3f, rangeM: f32) -> f32 {
     // denser inner curtains keep an approach readable against water.
     let sheet = sin(along * 0.0013 + crossM * 0.012 + fold * 1.5);
     let rain = 0.82 + 0.21 * fold + 0.16 * sheet;
-    path += rain * (1.0 - smoothstep(0.28, 1.0, length(parcel) / radius));
+    let density = rain * (1.0 - smoothstep(0.28, 1.0, length(parcel) / radius));
+    path += density;
+    if (pulse) {
+      let delta = (F.cam.xz - F.skyNoon.zw + dir.xz * tM) / 1150.0;
+      lit += density * exp(-dot(delta, delta));
+    }
   }
-  return 0.00045 * F.track.z * path * ds;
+  return vec2f(0.00045 * F.track.z * path * ds, lit / max(path, 1e-5));
 }
 
 // #18 r2: v1's storm haze (src/core/sky.js valley mist, src/core/farLook.js, src/weather/storm.js, src/daylight.js): an
@@ -530,8 +539,8 @@ fn shaftDepth(dir: vec3f, rangeM: f32) -> f32 {
 // × haze; B = FOG_B. The colour, no phase: v1's mist by the sun's height × lum × light × mistGain (2), moved 0.85 × haze of
 // the way to the storm's steel grey (0.62 of a sunlit white × light × (0.86, 0.92, 1)); lum is a sunlit white at 0.6 on
 // screen, so here ÷ the exposure factor. 0 with no storm.
-fn stormFog(p: vec3f) -> f32 {
-  if (F.storm.x < 0.5 || (F.rain.z <= 0.0 && F.track.z <= 0.0)) { return 0.0; }
+fn stormPath(p: vec3f) -> vec2f {
+  if (F.storm.x < 0.5 || (F.rain.z <= 0.0 && F.track.z <= 0.0)) { return vec2f(0.0); }
   let A = ${FOG_A} * ${STORM_FOG.mistK} * ${STORM_FOG.gain.toFixed(1)} * F.rain.z; let invB = ${(1 / FOG_B).toFixed(6)};
   // the fog is in the air: a point under the water (the lake bed seen through it) is fogged only to where its ray meets the
   // surface. Integrated on down, exp(−y / B) grows under y = 0 and the shallows' bed went a pale sheet round the dark deep
@@ -541,9 +550,17 @@ fn stormFog(p: vec3f) -> f32 {
   let ray = q - F.cam.xyz; let dist = max(length(ray), 1e-3);
   var dy = ray.y / dist; if (abs(dy) < 1e-3) { dy = 1e-3; }
   let integral = A / invB * exp(-invB * F.cam.y) * (1.0 - exp(-invB * dy * dist)) / dy;
-  return clamp(1.0 - exp(-integral - shaftDepth(ray / dist, dist)), 0.0, 1.0);
+  let shaft = shaftDepth(ray / dist, dist);
+  return vec2f(max(0.0, integral + shaft.x), shaft.y * shaft.x / max(integral + shaft.x, 1e-5));
 }
+fn stormFog(p: vec3f) -> f32 { return 1.0 - exp(-stormPath(p).x); }
 ${STORM_COLOUR_WGSL}
+fn shaftColour(lit: f32) -> vec3f {
+  return stormFogColour() + vec3f(0.62, 0.74, 1.0) * (lit * min(F.rain.y, 0.55) * 3.0 / max(F.params.x, 1e-6));
+}
+fn throughStorm(c: vec3f, path: vec2f) -> vec3f {
+  return mix(c, shaftColour(path.y), 1.0 - exp(-path.x));
+}
 // the overcast's grey (the storm mist x STORM_OVERCAST.gain): the deck above the horizon and the storm foam's white take it
 fn stormMurkColour() -> vec3f { return stormFogColour() * ${STORM_OVERCAST.gain.toFixed(2)}; }
 // the storm deck's grey seen at elevation sine e (dark overhead, lighter toward the horizon's rain): STORM_DECK
@@ -586,7 +603,7 @@ fn stormRidge(p: vec3f) -> f32 {
 // (needs tS, tTr bound in the sky-read group; the slice coordinate is sqrt(distance / max), as the bake)
 export const AP_READ = `
 ${STORM_FOG_WGSL}
-fn aerial(col: vec3f, px: vec2f, p: vec3f) -> vec3f { return mix(aerialAir(col, px, p), stormFogColour(), stormFog(p)); }
+fn aerial(col: vec3f, px: vec2f, p: vec3f) -> vec3f { return throughStorm(aerialAir(col, px, p), stormPath(p)); }
 fn aerialAir(col: vec3f, px: vec2f, p: vec3f) -> vec3f {
   let dk = length(p - F.cam.xyz) * 0.001;
   let w = sqrt(min(dk, ${AP.maxKm.toFixed(1)}) / ${AP.maxKm.toFixed(1)});
@@ -652,7 +669,7 @@ fn landHaze(col: vec3f, p: vec3f) -> vec3f {
 }
 fn aerialLand(col: vec3f, px: vec2f, p: vec3f) -> vec3f {
   let a = landHaze(mix(col, aerialAir(col, px, p), ${LAND_LOOK.hazeK.toFixed(3)}), p);
-  return mix(mix(mix(a, fairMistColour(), fairMist(p)), stormFogColour(), stormFog(p)), stormDeckColour(normalize(p - F.cam.xyz).y), stormRidge(p));   // the ridges' cloud (STORM_DECK.ridge), the deck's grey at that elevation (it meets the sky behind)
+  return mix(throughStorm(mix(a, fairMistColour(), fairMist(p)), stormPath(p)), stormDeckColour(normalize(p - F.cam.xyz).y), stormRidge(p));   // the ridges' cloud (STORM_DECK.ridge), the deck's grey at that elevation (it meets the sky behind)
 }
 // v1's depth tint (src/terrain-mesh.js depthTint): within tint.near a little darker and richer, past tint.far toward far
 fn depthTint(col: vec3f, p: vec3f, far: vec3f) -> vec3f {
@@ -684,9 +701,10 @@ fn aerialParts(px: vec2f, p: vec3f, Tout: ptr<function, vec3f>) -> vec3f {
   let w = sqrt(min(dk, ${AP.maxKm.toFixed(1)}) / ${AP.maxKm.toFixed(1)});
   let uvw = vec3f(px * F.res.zw, max(w - ${(0.5 / AP.slices).toFixed(6)}, ${(0.5 / AP.slices).toFixed(6)}));
   let near = min(w * ${AP.slices}.0, 1.0);
-  let f = stormFog(p);
+  let path = stormPath(p);
+  let f = 1.0 - exp(-path.x);
   *Tout = mix(vec3f(1.0), textureSampleLevel(tTr, sLin, uvw, 0.0).rgb, near) * (1.0 - f);
-  return textureSampleLevel(tS, sLin, uvw, 0.0).rgb * near * (1.0 - f) + stormFogColour() * f;
+  return textureSampleLevel(tS, sLin, uvw, 0.0).rgb * near * (1.0 - f) + shaftColour(path.y) * f;
 }`;
 
 // the sky reader for the scene's shaders: binds group 1 = (tT, tV, sLin, sView); the HDR scale and the night floor
@@ -987,7 +1005,7 @@ ${STORM_BASE_WGSL}
     o = mix(o, stormMurkColour(), w);
   }
   if (F.track.z > 0.0) {
-    o = mix(o, stormFogColour(), 1.0 - exp(-shaftDepth(d, 40000.0)));
+    o = throughStorm(o, shaftDepth(d, 40000.0));
   }
   if (F.storm.x > 0.5) { o = rainBase(o, d, stormFogColour()); }
   return vec4f(o, 1.0);
