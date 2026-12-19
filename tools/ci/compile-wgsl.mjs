@@ -32,6 +32,8 @@ const PAGES = [
   ['capture, storm', '?hour=16&seed=1&weather=storm&stormt=150'],
 ].filter(([n]) => !val('--only') || n === val('--only'));
 
+if (!PAGES.length) throw new Error('No shader checks selected. Check --only against the available page names.');
+
 const free = (port) => new Promise((ok) => { const s = netServer(); s.once('error', () => ok(false)); s.listen(port, '127.0.0.1', () => s.close(() => ok(true))); });
 async function pickPort() { for (let p = 6210; p <= 6219; p++) if (await free(p)) return p; throw new Error('no free port in 6210-6219'); }
 
@@ -92,7 +94,8 @@ try {
       const s = ((Date.now() - t0) / 1000).toFixed(1);
       for (const m of r.mods) if (!seen.has(m.code)) seen.set(m.code, m.label);
       if (r.c) {
-        check(r.c.ok && r.c.built > 20, `${name}: ${r.c.built} pipelines built of ${r.c.declared} declared, late ${r.c.late}, ${r.mods.length} modules (${s} s)`);
+        const complete = r.c.ok && r.c.built > 20 && r.c.built === r.c.declared && !pageErrors.length;
+        check(complete, `${name}: ${r.c.built} pipelines built of ${r.c.declared} declared, late ${r.c.late}, ${r.mods.length} modules (${s} s)`);
         const f = r.c.failure, info = f?.info ? '\n' + String(f.info).split('\n').map((l) => '      ' + l).join('\n') : '';
         if (f) console.log(`      pipeline "${f.name}": ${f.message}${info}`);
       } else check(false, `${name}: the page never reached the build (${s} s)${r.card ? `: ${r.card}` : ''}`);
