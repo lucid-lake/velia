@@ -29,7 +29,9 @@ const server = createServer((req, res) => {
   if (path.endsWith('/')) path += 'index.html';
   const file = resolve(DIR, '.' + path);
   if (!(file === DIR || file.startsWith(DIR + sep)) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404).end('not found'); return; }
-  res.writeHead(200, { 'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-store' });
+  // Match public/_headers for Vite's content-hashed assets.
+  const cache = path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-store';
+  res.writeHead(200, { 'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': cache });
   createReadStream(file).pipe(res);
 });
 const port = await portOf();
