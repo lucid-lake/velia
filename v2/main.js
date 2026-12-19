@@ -207,7 +207,12 @@ let idleStop = false;
 
 async function boot() {
   const flags = parseV2Flags(location.search);
-  const driver = useDisplay(createFrameDriver({ test: flags.testclock === true, settle: () => graph.settle() }));   // ?testclock=1: engine/frameDriver.js; the chart's loops on its frames too
+  // Test clock only. Under the loading still there is no scene submission to
+  // pace advance(). Give the browser a display frame for CSS and async work.
+  const driver = useDisplay(createFrameDriver({ test: flags.testclock === true, settle: async () => {
+    await graph.settle();
+    if (activities.covering && player.as !== 'glider' && !document.hidden) await new Promise(requestAnimationFrame);
+  } }));
   features.configure({ headless: flags.headless != null, flags });   // the registry reads the page's flags (its aliases) and knows a capture
   // fix(v2) frame look: v1's camera (AgX, v1's noon LUT and sky polariser, v1's day exposure);
   // v1's ?grade=0 | lut | sky (src/core/grade.js gradeMode) drops the LUT, the polariser or both

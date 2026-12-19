@@ -181,7 +181,14 @@ export function mountSeamanship({ sea, services, dock, hint = null, icons = {}, 
       if (over) {
         veilEl.style.zIndex = String(VEIL_OVER_Z);
         clearTimeout(cardT);
-        cardT = setTimeout(() => { const L = doc.getElementById('lk-load'); if (veilTo.op >= 1 && L?.dataset.state === 'out') { L.style.transition = 'none'; L.style.opacity = '0'; } }, s * 1000);
+        cardT = setTimeout(() => {
+          const L = doc.getElementById('lk-load');
+          if (veilTo.op < 1 || L?.dataset.state !== 'out') return;
+          // A CSS transition can start a frame after this timer. Finish it before
+          // removing the card, or the boat shows through the last few percent.
+          veilEl.style.transition = 'none';
+          L.style.transition = 'none'; L.style.opacity = '0';
+        }, s * 1000);
       } else if (!(op > 0)) veilZT = setTimeout(() => { veilEl.style.zIndex = '9'; }, s * 1000);
       veilEl.style.transition = `opacity ${s}s cubic-bezier(.4,0,.6,1)`; veilEl.style.opacity = String(op);
       veilTo.op = op; veilTo.at = nowMs() + s * 1000;

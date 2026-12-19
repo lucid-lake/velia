@@ -187,6 +187,9 @@ export function createGliderPlayer(ctx) {
   const kindAt = (x, z) => ((ctx.roofAt?.(x, z) ?? -Infinity) > Math.max(0, height(x, z)) + 1 ? 'town' : groundKindAt(x, z));
   const thermals = createThermals({ seed: ctx.seed ?? 1, height, anchors: bayPlaces({ heightAt: height }, ctx.seed ?? 1).thermals });
   let tReal = 0;
+  // Uploads, pipeline compilation and tree readback run on wall time.
+  // The scene can be paused or driven many times faster under the loading veil.
+  const loadSeconds = ctx.loadSeconds ?? (() => performance.now() / 1000);
   const waveW = () => ctx.wave?.() ?? 0;
   // the lake's air (sim/glider/lift.js LIFT); a course flies in its own (sim/glider/courseAir.js) and eases back into this one after it
   const makeAir = windField => createAir({ storm: ctx.storm, windField, windT: ctx.windT, aloft: ctx.aloft, height, thermals, sun: () => ctx.sunAt(ctx.hour()), hour: ctx.hour, tReal: () => tReal, seed: ctx.seed ?? 1, wave: waveW, L: LIFT });
@@ -968,7 +971,7 @@ export function createGliderPlayer(ctx) {
   function treesIn() {
     const F = ctx.forest?.();
     if (!F?.readTrees) return true;
-    return !trees.busy && (trees.v === F.treesVersion || (trees.v != null && !!S.pending && tReal - S.pending.t >= PLAY.treesWaitS));
+    return !trees.busy && (trees.v === F.treesVersion || (trees.v != null && !!S.pending && loadSeconds() - S.pending.at >= PLAY.treesWaitS));
   }
   function readTrees() {
     if (!crashSound && ctx.audio?.()) crashSound = createGliderCrashSound({ audio: ctx.audio(), seed: ctx.seed ?? 1 });
@@ -1052,7 +1055,7 @@ export function createGliderPlayer(ctx) {
       if (S.active) return { ok: false, why: 'already' };
       // the wing's pipelines still building, or the drawn trees not read back yet (the ridge line's look-ahead and its 2 min clearance
       // read the crowns: sim/glider/canopyTop.js): entered when both are in
-      if (!ctx.render?.() || !treesIn()) { S.pending ??= { entry, t: tReal }; readTrees(); return { ok: false, why: 'loading' }; }
+      if (!ctx.render?.() || !treesIn()) { S.pending ??= { entry, at: loadSeconds() }; readTrees(); return { ok: false, why: 'loading' }; }
       S.pending = null;
       // the first entry after a reload that carried the glider to a start launches from that start's own launch; any later one near the boat
       S.start = S.carried ? ctx.startCarried?.() ?? null : null; S.carried = false;
@@ -1133,7 +1136,7 @@ export function createGliderPlayer(ctx) {
       if (S.pending && !S.active) {
         // too late (the boat keeps her keys: a T swap waits PLAY.pendingS at most), or another pick; a menu entry (the card's go button,
         // a reload that carried the glider) waits under the switch's veil as long as the pipelines and the trees take: the player chose it
-        if ((S.pending.entry !== 'menu' && tReal - S.pending.t > PLAY.pendingS) || ctx.played?.() !== 'boat') S.pending = null;
+        if ((S.pending.entry !== 'menu' && loadSeconds() - S.pending.at > PLAY.pendingS) || ctx.played?.() !== 'boat') S.pending = null;
         else { readTrees(); if (ctx.render?.() && treesIn()) self.swap(S.pending.entry); }
       }
       // a start picked in flight, once the card is gone; before a craft's relaunch below, as the start's Launch flies the craft picked
