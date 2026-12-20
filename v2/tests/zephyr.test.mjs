@@ -117,7 +117,12 @@ test('the cove\'s shore file holds its other piers; the paddle-wheeler\'s pier, 
 test('a Zephyr Cove start at 10:45 meets the paddle-wheeler at her pier, boarding; at 11:00 she casts off and runs her route; at night she lies there with no running lights', () => {
   const row = paddleRowFor(trafficOf(W, 'paddle'), 'zephyr-cove'), life = lifeOf(castOf(W).find((c) => c.id === row.id), { lapS: paddleLapS(row) });
   const make = (hour) => createPaddleWheeler({ route: paddleRoute(row), laps: paddleLaps(row), life, hour, seed: 1, birth: { x: ROW.x, z: ROW.z, headingDeg: 95, look: ROW.look }, K: paddleRunFor(row), depthAt: () => 20 });
+  const empty = make(10);
+  assert.equal(empty.boat.boarding, false);
+  empty.post(.1, null, { hour: 10.5 });
+  assert.equal(empty.boat.boarding, true);
   const S = make(10.75);
+  assert.equal(S.boat.boarding, true);
   assert.equal(S.boat.mode, 'stop'); assert.ok(S.boat.home, 'at home'); assert.ok(segD([S.boat.x, S.boat.z], ...PIER) < 45, 'at the pier head');
   for (let i = 0; i < 300; i++) S.post(0.1, null, { hour: 10.75 + i / 36000 });
   assert.equal(S.boat.mode, 'stop', 'still boarding before 11:00');

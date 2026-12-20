@@ -246,11 +246,11 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     bodies = createMarkBodies(circles, { onBump, rode: K.rode });
   }
   // lying at her home pier until the day clock reaches `due` (h), then away on `lap`; time still owed from yielding ends there
-  function holdHome(due, lap) { boat.home = true; boat.due = due; boat.dueLap = lap; boat.stopLeft = Infinity; boat.lagS = 0; }
+  function holdHome(due, lap) { boat.home = true; boat.boarding = due - hourNow <= life.board; boat.due = due; boat.dueLap = lap; boat.stopLeft = Infinity; boat.lagS = 0; }
   function leaveHome() {
     const L = loops[boat.dueLap] ?? loops.main;
     if (L !== loop) { loop = L; roomOf.clear(); boat.s = 0; boat.stopIdxAt = 0; boat.stopIdx = 1 % loop.stops.length; }
-    boat.home = false; boat.due = null; boat.stopLeft = 0;
+    boat.home = false; boat.boarding = false; boat.due = null; boat.stopLeft = 0;
   }
   // alongside her home pier: the lines bring her onto the berth (her place at the stop, her last leg's heading), a slow warp, never a jump
   function warpAlongside(dt) {
@@ -451,6 +451,7 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     t += dt; stats.steps++;
     hourNow = hr ?? hour + t / 3600;
     if (loop) {
+      if (boat.home) boat.boarding = boat.due - hourNow <= life.board;
       steer(dt, S);
       // the solid hull: the circles at their stations; the player's hull against them (a heavy body: she gives almost nothing)
       const hx = Math.sin(boat.heading), hz = -Math.cos(boat.heading), bs = bodies.bodies;
@@ -497,10 +498,10 @@ export function createPaddleWheeler({ x = 0, z = 0, headingDeg = 0, kn = PADDLE.
     }
   }
   // her nav lights (COLREGs rule 23: a power-driven vessel over 20 m: the masthead light forward, the sidelights, the stern light):
-  // the masthead on the pilothouse's mast, red and green on the pilothouse's wings, the stern light over the wheel's beam
+  // the masthead on the foremast, red and green on the pilothouse's wings, the stern light over the wheel's beam
   // (the two-deck boat: the masthead on the pilot house's mast, the sidelights on its sides, the stern light on her top deck's rail aft)
   const LENS = Object.freeze(P === PADDLE ? [
-    { at: [8.1, 13.0, 0], c: [1.0, 0.95, 0.85], kind: 'steaming' },
+    { at: [16.63, 12.32, 0], c: [1.0, 0.95, 0.85], kind: 'steaming' },
     { at: [7.0, 8.3, -2.75], c: [1.0, 0.22, 0.16], kind: 'red' },
     { at: [7.0, 8.3, 2.75], c: [0.2, 1.0, 0.45], kind: 'green' },
     { at: [-PADDLE.wheel.z + 0.2, PADDLE.wheel.y + PADDLE.wheel.r + 0.9, 0], c: [1.0, 0.95, 0.85], kind: 'stern' },

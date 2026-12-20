@@ -430,14 +430,30 @@ test('tour boat exposes both logs and keeps the roof crown and life rings inside
 test('the tour has a driver and observers without obstructing the glass floor', () => {
   const { data, runs } = buildTourMeshes();
   const { first, count } = runs.visitors;
-  assert.ok(count > 0 && count / 3 < 17000);
-  let wheel = 0, observers = 0;
+  assert.ok(count > 0 && count / 3 < 9000);
+  assert.equal(first + count, runs.hi.first); // occupied hull draws both ranges together
+  let wheel = 0, observers = 0, bow = 0, aft = 0;
   for (let i = first; i < first + count; i++) {
     const k = i * VF, x = data[k], y = data[k+1], z = data[k+2];
     assert.ok(Number.isFinite(x + y + z) && y > 0.59 && y < PONTOON.roofY);
     assert.ok(Math.abs(x) > PONTOON.glass.halfW || z < PONTOON.glass.z[0] || z > PONTOON.glass.z[1]);
+    if (z < -4.3 && x < 0 && y > 2) bow++;
+    if (z > 3.8 && y > 2) aft++;
     if (z < -4.04 && y > 1.7 && x > 0.95) wheel++;
     if (Math.abs(x) < 0.6 && z > 1.4 && y > 2) observers++;
   }
-  assert.ok(wheel && observers);
+  assert.ok(wheel && observers && bow && aft);
+});
+
+test('both pontoon levels carry the same solar banks inside the roof rails', () => {
+  const { data, runs } = buildTourMeshes();
+  for (const { first, count } of [runs.hi, runs.lo]) {
+    let cells = 0;
+    for (let i = first * VF; i < (first + count) * VF; i += VF) {
+      if (data[i+6] !== SLOT.solar) continue;
+      assert.ok(data[i+1] > PONTOON.roofY && Math.abs(data[i]) < 1.48 && data[i+4] > .95);
+      cells++;
+    }
+    assert.equal(cells, 6 * 6);
+  }
 });

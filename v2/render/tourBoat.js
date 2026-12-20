@@ -152,7 +152,8 @@ fn solidLit(v: TV, ff: bool) -> vec3f {
   let kind = u32(p0.x + 0.5); let lp = v.lp;
   let unit = ${(PONTOON.text.h / 7).toFixed(4)};
   let aaN = max(fwidth(lp.z), fwidth(lp.y)) / unit;   // a pixel in the name's units (taken in uniform flow)
-  let aaS = max(fwidth(lp.z), 1e-4);
+  let footprint = fwidth(lp.xz);
+  let aaS = max(footprint.y, 1e-4);
   // nothing under the waterline (the pontoon's y 0; a kayak's draft over its keel)
   let wl = select(0.0, p0.z, kind == 1u);
   if (lp.y < wl - 0.03) { discard; }
@@ -164,6 +165,15 @@ fn solidLit(v: TV, ff: bool) -> vec3f {
   let lo = vn3(lp * 1.7); let hi = vn3(lp * 23.0);
   switch (v.slot) {
     ${fabrics.map((color,i) => `case ${40+i}u: { alb = ${v3(color,1)} * (0.89 + 0.18*hi); rough = 0.82; spK = 0.22; }`).join('\n')}
+    case ${SLOT.solar}u: {
+      // Filter the cell seams down to their average coverage at distance.
+      let cell = vec2f(0.195, 0.202);
+      let dist = abs(fract(lp.xz / cell + 0.5) - 0.5) * cell;
+      let width = footprint + 0.004;
+      let grid = (1.0 - smoothstep(vec2f(0.0), width, dist)) * 0.004 / width;
+      alb = vec3f(0.012,0.034,0.076) + vec3f(0.31,0.36,0.39) * max(grid.x, grid.y);
+      rough = 0.24; metal = 0.24;
+    }
     case ${SLOT.white}u: {   // gelcoat: orange peel, chalky patches, faint dirt streaks running down from the window line
       let streak = smoothstep(0.62, 0.9, vn3(vec3f(lp.z * 7.0, lp.y * 0.7, lp.x * 7.0))) * (1.0 - smoothstep(${(PONTOON.winTop - 0.9).toFixed(2)}, ${PONTOON.winTop.toFixed(2)}, lp.y)) * 0.5;
       alb = vec3f(0.78, 0.775, 0.75) * (0.95 + 0.05 * hi) * (1.0 - 0.07 * streak) + vec3f(0.03, 0.025, 0.02) * smoothstep(0.55, 0.8, lo);
@@ -218,7 +228,7 @@ fn solidLit(v: TV, ff: bool) -> vec3f {
       let strip = 1.0 - smoothstep(0.012, 0.025, abs(abs(lp.x) - ${(PONTOON.roofHalfW - 0.08).toFixed(3)}));
       emit = vec3f(1.0, 0.82, 0.6) * ${LED.deck.toFixed(2)} * night * strip;
     }
-    case ${SLOT.rim}u: { alb = vec3f(0.8, 0.8, 0.78) * (0.93 + 0.07 * hi); rough = 0.38; spK = 0.8; }   // the kayak's white rim
+    case ${SLOT.rim}u: { alb = vec3f(0.8, 0.8, 0.78) * (0.93 + 0.07 * hi); rough = 0.38; spK = 0.8; }   // white polymer on the kayak rim and radar dome
     case ${SLOT.seat}u: { alb = vec3f(0.045, 0.047, 0.05) * (0.9 + 0.2 * lo); rough = 0.65; }
     case ${SLOT.cowl}u: { alb = vec3f(0.05, 0.052, 0.056) * (0.95 + 0.1 * lo); rough = 0.2 + 0.1 * hi; spK = 1.1; }   // charcoal clear coat
     case ${SLOT.lensW}u: { alb = vec3f(0.55); rough = 0.1; emit = vec3f(1.0, 0.95, 0.85) * 6.0 * night; }
@@ -774,10 +784,12 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     let calls = 0, tris = 0;
     const pontoonPipe = underPipe(reg, 'tour-solid');   // under the water: the pontoon's twin; her kayaks' frames keep the solid
     pass.setPipeline(reg.get(pontoonPipe)); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
-    const run = hiLod ? R.hi : R.lo; pass.draw(run.count, 1, run.first, 0); calls++; tris += run.count / 3;
-    if (figures && occupied && hiLod && pontoonPipe === 'tour-solid') {
-      pass.draw(R.visitors.count, 1, R.visitors.first, 0); calls++; tris += R.visitors.count / 3;
-    }
+    // The visitor range immediately precedes the detailed hull.
+    const run = hiLod ? R.hi : R.lo;
+    const riders = figures && occupied && hiLod && pontoonPipe === 'tour-solid';
+    const count = run.count + (riders ? R.visitors.count : 0);
+    pass.draw(count, 1, riders ? R.visitors.first : run.first, 0);
+    calls++; tris += count / 3;
     // the high model's viewing well: on the twin under the water; over it, what shows through the deck's opening (no water inside it)
     stats.well = hiLod ? (pontoonPipe === 'tour-solid' ? 'tour-well' : pontoonPipe) : null;
     if (stats.well) { if (stats.well !== pontoonPipe) { pass.setPipeline(reg.get(stats.well)); pass.setBindGroup(3, wellGroup()); } pass.draw(R.well.count, 1, R.well.first, 0); calls++; tris += R.well.count / 3; }

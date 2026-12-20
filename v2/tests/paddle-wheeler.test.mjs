@@ -374,3 +374,25 @@ test('upper deck passengers sit on benches away from the stairs and stay below t
     assert.equal(rows.size, lod === 'far' ? 0 : 4);
   }
 });
+
+test('the excursion boat boards in one draw and empties the decks overnight', async () => {
+  const G = fakeGpu();
+  const R = createPaddleRender({ ...G.base, tier: 'full' });
+  await G.reg.buildAll();
+  const S = createPaddleWheeler({ x: 0, z: 0, headingDeg: 90, kn: 0 });
+  function draw(home, boarding, distance) {
+    Object.assign(S.boat, { home, boarding });
+    R.update(S, { eye: [distance, 4, 0], heightAt: () => 0 });
+    const c = { calls: 0, triangles: 0 };
+    R.draw(passRec(), c);
+    assert.equal(c.calls, 1);
+    return c.triangles;
+  }
+  for (const d of [60, 600, 2000]) {
+    const empty = draw(true, false, d), full = draw(true, true, d);
+    assert.equal(draw(false, false, d), full);
+    assert.equal(full > empty, d < 1500);
+  }
+  assert.ok(SHAPE.stacks.z < SHAPE.pilot.zc - SHAPE.pilot.b);
+  assert.ok(SHAPE.stacks.y1 > SHAPE.pilotRoof.y1);
+});
