@@ -115,6 +115,9 @@ try {
     const a = await paint(await open(ctx, '?seed=1&birth=narrows&still=rainbow', [[PERSON]]));
     check(a.still === 'rainbow' && a.why === 'override' && a.key == null, `?still=rainbow wins over a carried start, and sets no session key (${a.still}, ${a.why})`);
     captioned(a, '?still=rainbow'); check(a.name === 'Off Rubicon Point · Lake Tahoe', 'the first still carries its own caption, not the lake\'s (the first-still bug)');
+    const storm = await paint(await open(ctx, '?still=lightning'));
+    captioned(storm, 'lightning');
+    check(storm.still === 'lightning' && storm.src.endsWith('load-lightning-1920.webp'), 'the cockpit storm has its own loading picture');
     const u = await paint(await open(ctx, '?seed=1&still=nope&birth=narrows', [[PERSON]]));
     check(u.still === 'fireworks', `an unknown ?still= is ignored (${u.still})`);
     const w = await paint(await open(ctx, '?seed=1&birth=narrows'));   // a test browser: webdriver is true
