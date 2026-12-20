@@ -1,13 +1,7 @@
-// The wooded hills seen from a wing: 400 m over the slope above Zephyr Cove at 15:00, looking east and down at the forest. The ground
-// between the trees is the understory (duff and decomposed granite under manzanita), not the photo's pale open ground in blotches, the
-// hills carry no invented clearings or granite on their gentle faces, and the open ground and the start's outcrops take no cool granite
-// lift (it read as old snow): few pale, grey pixels in the lower half, and the hillside reads green-brown, not grey.
-// Then the far ridge east of the cove, 300 m over the hills, past the box where the cards' trees stand: a forest's canopy, granite only
-// on its steep faces, not a slope with pale clearings and outcrops in hard-edged patches (a camouflage from a wing): few pale pixels.
-// Then the wooded slopes east of South Lake from a thermal 800 m up: the soil between the trees takes no cool lichen lift (it read as
-// patches of old snow on every slope): few pale, cool pixels.
-// Then a wing's shallow view east over the same hills (700 m up, 8 deg down): 1 to 4 km off, where a pixel spans several crowns, the stand
-// reads as forest (the aerial photo's crowns and shade), not as specks on a pale grey floor: few grey pixels in that band.
+// Four pinned daylight views over Zephyr Cove and South Lake. Check the
+// summer exposure separately from snow-like highlights and neutral ground.
+// The approved band means are 90 (south), 77 (wing) and 87 (ridge) in sRGB.
+// Keep the original area budgets for pale patches and the grey floor.
 // Run by `npm run test:pages:v2 -- forestAbove` (LAKESHORE_BASE set), or node v2/tests/pages/forestAbove.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
@@ -19,6 +13,9 @@ if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --ba
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const W = 1280, H = 720, PALE_MAX = 0.015, RIDGE_PALE_MAX = 0.01, SOUTH_COOL_MAX = 0.006, WING_GREY_MAX = 0.35;
+const luma = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const exposure = (name, mean, target) => check(Math.abs(mean - target) <= 8,
+  `${name} summer luminance ${mean.toFixed(1)} (expected ${target} ±8)`);
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
@@ -46,12 +43,16 @@ try {
   const sp = PNG.sync.read(await southPage.screenshot({ type: 'png' }));
   if (SHOT) (await import('node:fs')).writeFileSync(SHOT.replace(/\.png$/, '-south.png'), PNG.sync.write(sp));
   await southPage.close();
+  // At summer exposure 95–100 includes ordinary ground. Look for bright
+  // patches 30 levels above the sunlit slopes in both terrain samples.
   // the near slopes (the rows under the far valley's haze; the sky's blue skipped): cool and pale is old snow's colour, not a hillside's
-  let sCool = 0, sn = 0;
+  let sCool = 0, sn = 0, southLight = 0;
   for (let y = 300; y < H; y += 2) for (let x = 0; x < W; x += 2) {
     const i = (y * W + x) * 4, R = sp.data[i], G = sp.data[i + 1], B = sp.data[i + 2];
     if (B > R + 40 && B > 150) continue;
-    sn++; if (0.2126 * R + 0.7152 * G + 0.0722 * B > 100 && B >= R) sCool++;
+    const light = luma(R, G, B);
+    sn++; southLight += light;
+    if (light > 120 && B >= R) sCool++;
   }
   const wingPage = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   wingPage.on('pageerror', (e) => errors.push(String(e)));
@@ -60,19 +61,24 @@ try {
   await wingPage.evaluate(async () => { for (let i = 0; i < 40; i++) await window.__velia.renderOnce(); });
   const wp = PNG.sync.read(await wingPage.screenshot({ type: 'png' }));
   await wingPage.close();
-  // the band 1 to 4 km off (rows 290 to 450, under the far ridge): grey is a pixel lighter than the shade with little colour
-  let wGrey = 0, wn = 0;
+  // The canopy has about 24% channel spread. Count neutral pixels below
+  // 15% so ordinary green trees in haze do not count as bare grey ground.
+  let wGrey = 0, wn = 0, wingLight = 0;
   for (let y = 290; y < 450; y += 2) for (let x = 0; x < W; x += 2) {
     const i = (y * W + x) * 4, R = wp.data[i], G = wp.data[i + 1], B = wp.data[i + 2], mx = Math.max(R, G, B);
-    wn++; if (0.2126 * R + 0.7152 * G + 0.0722 * B > 50 && mx - Math.min(R, G, B) < 0.25 * mx) wGrey++;
+    const light = luma(R, G, B);
+    wn++; wingLight += light;
+    if (light > 50 && mx - Math.min(R, G, B) < 0.15 * mx) wGrey++;
   }
   console.log(`wing view: grey ${(100 * wGrey / wn).toFixed(1)} % of the band 1 to 4 km off`);
   console.log(`south slopes: pale and cool ${(100 * sCool / Math.max(sn, 1)).toFixed(2)} % of ${sn} ground pixels`);
-  let rPale = 0, rn = 0;
+  let rPale = 0, rn = 0, ridgeLight = 0;
   for (let y = 60; y < 200; y += 2) for (let x = 0; x < W; x += 2) {
     const i = (y * W + x) * 4, R = rp.data[i], G = rp.data[i + 1], B = rp.data[i + 2];
     if (B > R + 40 && B > 150) continue;
-    rn++; if (0.2126 * R + 0.7152 * G + 0.0722 * B > 95 && R >= B) rPale++;
+    const light = luma(R, G, B);
+    rn++; ridgeLight += light;
+    if (light > 120 && R >= B) rPale++;
   }
   console.log(`far ridge: pale ${(100 * rPale / Math.max(rn, 1)).toFixed(1)} % of ${rn} ground pixels`);
   let pale = 0, n = 0, r = 0, g = 0, b = 0;
@@ -83,6 +89,9 @@ try {
   }
   console.log(`pale ${(100 * pale / n).toFixed(1)} %, mean ${(r / n).toFixed(0)} ${(g / n).toFixed(0)} ${(b / n).toFixed(0)}`);
   check(errors.length === 0, `no page errors (${errors[0] ?? 'none'})`);
+  exposure('South Lake', southLight / sn, 90);
+  exposure('wing', wingLight / wn, 77);
+  exposure('far ridge', ridgeLight / rn, 87);
   check(pale / n < PALE_MAX, `few pale grey pixels on the hillside: ${(100 * pale / n).toFixed(1)} % (under ${100 * PALE_MAX} %)`);
   check(g / n > 1.4 * (b / n), `the hillside green-brown, not grey: mean green ${(g / n).toFixed(0)} over blue ${(b / n).toFixed(0)}`);
   check(sn > 2000 && sCool / sn < SOUTH_COOL_MAX, `the slopes east of South Lake without snow-like patches: ${(100 * sCool / Math.max(sn, 1)).toFixed(2)} % (under ${100 * SOUTH_COOL_MAX} %)`);

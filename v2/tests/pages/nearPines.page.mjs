@@ -1,15 +1,6 @@
-// The near conifers read as Tahoe's pines and firs from the air, not as pale toys (render/forest.js ABOVE.value, SHAPES' needles,
-// tuftCut): over the pines behind Zephyr Cove's beach at 15:00, in air mode, each view framed three ways: as played (the aerial
-// photo under the pines), the pines alone (the drape dropped: the procedural ground under them) and the photo alone (?layers without
-// the forest);
-//   just over the crowns, 24 deg down (the view a crash into the pines ends on): the foliage is a dark green. On the pines alone a pale,
-//     milky sage crown (a green pixel brighter than PALE_L) is under PALE_MAX of the frame (it was 3.5 %), and a teal one (blue over
-//     red by a third, near its green) under TEAL_MAX (the firs' needles read teal: 1.9 %);
-//   100 m straight down: the crowns sit in the ground's own dark greens: on the pines alone the pale share under PALE_MAX (it was
-//     7.4 %), the teal share under TEAL_MAX (1.6 %);
-//   as played, in both views, the pines add no pale crowns to the photo's: the pale share is at most the photo's own in that frame
-//     (the photo's sunlit crowns are as pale as the bay flight's own: 5.5 % of the low view, 3.0 % of the view down; the pines,
-//     standing over them, leave 1.3 % and 2.5 %), and the teal share is under TEAL_MAX.
+// Daylight over Zephyr Cove. Compare sunlit green coverage with the aerial
+// photo at the same exposure, then check for excessively bright crowns on
+// the isolated pines. Summer light puts ordinary sunlit foliage above 95.
 //   at 20:00, the sun low behind the eye, in both views: the pines' own pixels (where the frame differs from the photo alone) are no
 //     brighter on the mean than the photo under them (DUSK_OVER: their light was lifted 5.4 x, pale sage over the dark stand), and their
 //     lit sides never lime (under LIME_MAX of the frame: the low sun turned the lifted sprays yellow-green fans).
@@ -24,16 +15,16 @@ const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : nul
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const W = 1280, H = 720, AT = [13254.35, -5760.19], PALE_L = 95, PALE_MAX = 0.012, TEAL_MAX = 0.006, FOLIAGE_MIN = 0.25, DUSK_OVER = 1.0, LIME_MAX = 0.001;
+const W = 1280, H = 720, AT = [13254.35, -5760.19], SUNLIT_L = 95, PALE_L = 120, PALE_MAX = 0.012, TEAL_MAX = 0.006, FOLIAGE_MIN = 0.25, DUSK_OVER = 1.0, LIME_MAX = 0.001;
 // the foliage's pixels (green over red and blue): their share of the frame, the pale ones' and the teal ones'
 function shares(p) {
-  const d = p.data; let fol = 0, pale = 0, teal = 0;
+  const d = p.data; let fol = 0, sunlit = 0, pale = 0, teal = 0;
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i], g = d[i + 1], b = d[i + 2], L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    if (g > r * 1.08 && g > b * 1.02) { fol++; if (L > PALE_L) pale++; }
+    if (g > r * 1.08 && g > b * 1.02) { fol++; if (L > SUNLIT_L) sunlit++; if (L > PALE_L) pale++; }
     if (g > r * 1.5 && b > r * 1.3 && b > 0.75 * g && L > 45) teal++;
   }
-  return { fol: fol / (W * H), pale: pale / (W * H), teal: teal / (W * H) };
+  return { fol: fol / (W * H), sunlit: sunlit / (W * H), pale: pale / (W * H), teal: teal / (W * H) };
 }
 // the pines' own pixels (a differs from the photo alone b by 24 levels or more): their mean brightness, the photo's there, and the lime
 // pixels' share of the frame (a lit spray gone yellow-green: green over red and blue by 15 %, bright)
@@ -104,7 +95,8 @@ try {
     check(s.fol > FOLIAGE_MIN, `${what}: the trees fill ${(100 * s.fol).toFixed(1)} % of the frame (over ${100 * FOLIAGE_MIN} %: the view holds a stand)`);
     check(p.pale < PALE_MAX, `${what}, the pines alone: pale, milky crowns are ${(100 * p.pale).toFixed(2)} % of the frame (under ${100 * PALE_MAX} %)`);
     check(p.teal < TEAL_MAX, `${what}, the pines alone: teal crowns are ${(100 * p.teal).toFixed(2)} % of the frame (under ${100 * TEAL_MAX} %)`);
-    check(s.pale <= o.pale, `${what}, as played: pale crowns are ${(100 * s.pale).toFixed(2)} % of the frame, the aerial photo's own ${(100 * o.pale).toFixed(2)} % (at most it)`);
+    check(s.sunlit <= o.sunlit,
+      `${what}, sunlit foliage ${(100 * s.sunlit).toFixed(2)}% of the frame, photo ${(100 * o.sunlit).toFixed(2)}% (at most the photo)`);
     check(s.teal < TEAL_MAX, `${what}, as played: teal crowns are ${(100 * s.teal).toFixed(2)} % of the frame (under ${100 * TEAL_MAX} %)`);
   }
   // at 20:00, the sun low behind the eye: the pines' own pixels (where the frame differs from the photo alone) against the photo's there

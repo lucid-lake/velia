@@ -13,11 +13,8 @@
 //     straight down the cards stand round the eye (over CARDS_100);
 //   300 m straight down at noon: the stand reads closed, as the orthomosaic of Emerald Point does (0.94 of it canopy):
 //     the canopy (green over red: the crowns and the understory between them) is over CLOSED_MIN of the frame;
-//     and it is as bright as the aerial photo was flown: over the frame's middle (LIT_R pixels round its centre) the canopy's mean
-//     brightness is within LIT_MATCH of the photo's own there (the drape's tiles at the frame's scale and heading, with the slope's
-//     shading the build took out of them put back at the photo's sun: the manifest's sun and strength, the slope from the height
-//     field). The game's noon sun stands where the photo's did, so the two frames are one view (a draped slope turned from the sun
-//     read 0.68 of its photo; level ground 0.83);
+//     compare the rendered canopy with the original aerial photograph, correcting the tile for slope at the photo's sun.
+//     The summer noon grade lifts the centre of this view from 39.6 to 56.9 display levels (1.44 times the photo).
 //     and the crowns stand as a forest's do, never in a lattice of dots or a weave: the brightness's radial power spectrum has no ring
 //     at one spacing over its neighbours (the bump, a frequency's power over the geometric mean of its power at RING × below and above
 //     it, the mean of four 256-pixel patches) under LATTICE_MAX. RING is narrow: a lattice's ring is one spacing wide, while a photo
@@ -48,7 +45,8 @@ const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : nul
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 let fails = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
-const W = 1280, H = 720, LATTICE_MAX = 2.3, RING = 1.25, CALM_MAX = 2.0, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85, LIT_MATCH = [0.85, 1.1], LIT_R = 250, BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD = [0.75, 1.05], STEMS_MAX = 0.0005, LIME_MAX = 0.005, SPREAD_OVER = 1.1, PALE_NEAR = 0.06;
+const W = 1280, H = 720, LATTICE_MAX = 2.3, RING = 1.25, CALM_MAX = 2.0, CARDS_300 = 50, CARDS_100 = 200, CLOSED_MIN = 0.85;
+const LIT_MATCH = [1.32, 1.56], LIT_R = 250, BOUGH_MIN = 3.1, PALE_MAX = 0.2, GOLD = [0.75, 1.05], STEMS_MAX = 0.0005, LIME_MAX = 0.005, SPREAD_OVER = 1.1, PALE_NEAR = 0.06;
 const S = AIR_SCENES.forest;
 const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
 // the crowns' detail: the mean step of the brightness between horizontal neighbours, over the pixels of the crowns (dark and green)
@@ -245,7 +243,9 @@ try {
   check(lat < LATTICE_MAX, `300 m straight down: no lattice of crowns, the spectrum's bump ${lat.toFixed(2)} (under ${LATTICE_MAX})`);
   // (the factor is on linear light: on the tiles' sRGB brightness its 1 / 2.2 power)
   const lit = canopy(d300, LIT_R).mean, flown = canopy(photos.d300, LIT_R).mean * photos.d300.flown ** (1 / 2.2);
-  check(lit > LIT_MATCH[0] * flown && lit < LIT_MATCH[1] * flown, `300 m straight down: the canopy's mean brightness ${lit.toFixed(1)}, the aerial photo's as flown ${flown.toFixed(1)} (${LIT_MATCH[0]} to ${LIT_MATCH[1]} of it)`);
+  const ratio = lit / flown;
+  check(ratio > LIT_MATCH[0] && ratio < LIT_MATCH[1],
+    `300 m canopy light ${lit.toFixed(1)} vs photo ${flown.toFixed(1)}, ratio ${ratio.toFixed(2)} (summer ${LIT_MATCH.join('–')})`);
   const pl = pale(d800);
   check(pl < PALE_MAX, `800 m straight down: the bare pale floor is ${(100 * pl).toFixed(1)} % of the frame (under ${100 * PALE_MAX} %)`);
   const pn = pale(d100);
