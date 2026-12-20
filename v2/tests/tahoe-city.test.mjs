@@ -2,6 +2,7 @@
 // slips filled), loaded only for a start in Tahoe City; its town under tall pines (the region's own stand rules); its life on the
 // water (the region rows' kayakers, paddleboarders and power boats, run only on its own level).
 import test from 'node:test';
+import { TC_BED, bedWgsl, BED_CELL_WGSL } from '../render/bed.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -69,4 +70,17 @@ test('the rules that kept Tahoe City from looking real are gone: the start check
   const row = listBirthplaces(W).find((r) => r.id === 'tahoe-city');
   assert.ok(row.camHoldS >= 20, 'its opening glance holds');
   assert.equal(forestRegion('tahoe-city').thinM, undefined, 'no nearer thin for its stand');
+});
+
+test('Tahoe City silt excludes large granite in placed, painted and low-detail beds', () => {
+  const [x0, x1, z0, z1] = TC_BED.box;
+  const inside = (x, z) => Math.max(x0 - x, x - x1, z0 - z, z - z1);
+  assert.ok(inside(-2666, -23784) < 0);
+  for (const [x, z] of [[0, 0], [1400, -1300], [12900, -6000]]) assert.ok(inside(x, z) > TC_BED.edge);
+  assert.match(BED_CELL_WGSL, /o\.keep \*= 1\.0 - cityShelf\(o\.c\)/);
+  for (const big of [true, false]) {
+    const shader = bedWgsl({ big });
+    assert.match(shader, /let tc = cityShelf\(pb\);\s*rocky \*= 1\.0 - tc/);
+    assert.match(shader, /BO_DENS \* \(1\.0 - tc\)/);
+  }
 });

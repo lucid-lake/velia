@@ -177,9 +177,12 @@ test('from above the glint\'s gain is the resolved waves\' sharpening over the l
   }
   near(gain(3, 3.5, 0.5), 1, 1e-12, 'off the core: the lobe as it is (no speckle on the open water)');
   // the glint's light: the lobe rolled off and sealed, nothing laid on after it (a spark gain over the roll-off was the hash)
-  const glint = (sun) => wgslScope(src, 'var glintL = 0.0;').expr('var glint = ', { rollOff: (c) => c, openSun: 2, glintL: 0.5, AA_CAP_MUL: 4, dot: () => 1, skyRadiance: () => 0, s: 0, LUMA: 0, stormGlint: () => 1,
-    transmission: sun, gustW: 0 });
+  const glint = (sun, summer = 0) => wgslScope(src, 'var glintL = 0.0;').expr('var glint = ', { rollOff: (c) => c, openSun: 2, glintL: 0.5, AA_CAP_MUL: 4, dot: () => 1, skyRadiance: () => 0, s: 0, LUMA: 0, stormGlint: () => 1,
+    transmission: sun, gustW: 0, F: { sky: { y: summer } } });
   assert.equal(glint(1), 1);
+  assert.equal(glint(1, 1), 0.52, 'the high sun reduces reflected glare');
+  assert.equal(glint(1, 0.5), 0.76);
+  assert.equal(glint(0, 1), 0, 'cloud occlusion is still respected');
   assert.equal(glint(0.6), 0.6, 'the local cloud also dims the reflected sun');
   assert.equal(AIR.airGlitter, undefined, 'no spark gain in the module');
   assert.deepEqual(Object.keys(AIR.AIR_WATER).filter((k) => k.startsWith('glit')), []);

@@ -863,7 +863,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     }
   } else { glintL = glintOf(n, V, s, glintSigma2(sigma2, F.wind.x)); }
   // #18: sealed by the deck; W1: a patch's rough facets scatter the glitter
-  var glint = rollOff(openSun * glintL, AA_CAP_MUL * dot(skyRadiance(s), LUMA)) * stormGlint(s) * transmission * (1.0 - gustW * ${GUST_FX.glint});
+  var glint = (1.0 - 0.48 * F.sky.y) * rollOff(openSun * glintL, AA_CAP_MUL * dot(skyRadiance(s), LUMA)) * stormGlint(s) * transmission * (1.0 - gustW * ${GUST_FX.glint});
   // the moon's glitter path (look/v2-night-look): the sun's lobe off the moon, each facet cell on its own clock (the glint's
   // glitter, weighted MOON_GLINT.glitter: a broken path of sparkles, not a stripe); only with the moon up at night (a uniform
   // branch: no cost by day); its light the moon's share × MOON_GLINT.k, sealed by the deck and the storm as the sun's
@@ -1071,7 +1071,9 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
   var deep = max(smoothstep(DEEP0, DEEP1, depth), v.hole);   // fix(v2) frame look: the bed seen past a sill is not drawn (WV.hole)
   // the body is v2's own navy at every depth past the shelf (2026-11-13: round 4's mid-water tint removed)
   var colLift = vec3f(0.0);   // the lake from above: the bed's own column lit as the body (render/waterAir.js)
-  var body = stormSlate(WUP * 0.98 * (eSun + eSkyB * mix(1.0, ${NIGHT_WATER.sky.toFixed(2)}, nk * nk * (3.0 - 2.0 * nk)) + nightLand() * ${NIGHT_WATER.body.toFixed(2)}) / PI * RINF);   // stormSlate: the storm overcast's grey (v1's approach); M5e: v1's night light on the lake's body (its hemisphere light lit the water by night)
+  // Lift the diffuse blue-green return separately from the sun glint.
+  let summerBody = mix(vec3f(1.0), vec3f(1.8, 3.32, 2.44), F.sky.y);
+  var body = stormSlate(summerBody * WUP * 0.98 * (eSun + eSkyB * mix(1.0, ${NIGHT_WATER.sky.toFixed(2)}, nk * nk * (3.0 - 2.0 * nk)) + nightLand() * ${NIGHT_WATER.body.toFixed(2)}) / PI * RINF);   // stormSlate: the storm overcast's grey (v1's approach); M5e: v1's night light on the lake's body (its hemisphere light lit the water by night)
 ${lite ? '' : `  // the lake from above (render/waterAir.js): the column's cobalt, its tone moved by the roughness (awTn); the bed's share keeps its
   // column's light (render/bed.js: R∞ over 1 − e^(−K path), × the shelf's tint), lifted to the cobalt where it is darker (colLift), so the
   // shelf turns into the cobalt with no dark band at the drop-off
