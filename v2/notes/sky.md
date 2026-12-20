@@ -576,7 +576,7 @@ at 288 s. Measured before the cuts (all streak points, 32 then 160 puffs, the mi
   light record (the terrain, the forest, the boulders, the water's body and foam, the boat's ambient), the clouds' key
   (grey-blue against the band, never black) and the water's mirror of the land. HDR level `NIGHT.airglow` 9e-3 at the
   zenith (a noon zenith is 1): under the night exposure the zenith reads deep blue, the water the sky's blue, the boat's cream
-  deck lit, the forested ridges dark against a lighter sky; the old `F.sky.y` floor is 0.
+  deck lit, the forested ridges dark against a lighter sky; the old floor slot `F.sky.y` carries the direct summer light share.
 - **The point sources** (render/night.js): the **stars**, v1's catalogue (`@takram`'s `stars.bin`: the Yale Bright Star
   Catalog's 9,096 stars, J2000 directions, magnitudes, black-body colours; copied to `v2/assets/night/`, ATTRIBUTION.md), one
   instanced draw of pin-points (feat/v2-sky-v1-grade: a small gaussian, sigma `NIGHT.starPx` 0.55 px up to `NIGHT.starPxMax` 1.0 px for the brightest, the light kept) placed in the vertex stage through the hour's J2000 → world rotation (`sim/moon.js

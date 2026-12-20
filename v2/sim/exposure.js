@@ -96,5 +96,17 @@ export function nightGain(elevDeg) {
 // without reaching render/): TWILIGHT's numbers, the twilight's share at a sun elevation and the night sky's
 const smooth01 = (lo, hi, x) => { const k = Math.min(1, Math.max(0, (x - lo) / (hi - lo))); return k * k * (3 - 2 * k); };
 export const TWILIGHT = Object.freeze({ sky: 0.55, cloudSky: 3.0, deg: [-6.5, -4.5, 0, 3], night: 0.5, nightDeg: [-4.5, -9.5], horizon: 0.15, horizonSin: 0.6 });
+// +0.62 stop at full strength, before bloom. Keep the physical sky and
+// waterKeep calibrated to the base exposure.
+export const summerGain = (share) => 1 + share * (9.2 / 6 - 1);
+
+// Direct summer light. Roll off under cloud, storm shade and below the
+// surface. Use continuous weights so a weather change never cuts exposure.
+export function summerLight(elevDeg, cover, weather, depth) {
+  const clear = 1 - smooth01(0.28, 0.58, cover);
+  const storm = Math.max(weather.dark, weather.rain, weather.gold);
+  return smooth01(28, 65, elevDeg) * clear * (1 - smooth01(0, 0.45, storm)) * (1 - smooth01(0, 1, depth));
+}
+
 export const twilightShare = (elevDeg, T = TWILIGHT) => smooth01(T.deg[0], T.deg[1], elevDeg) * (1 - smooth01(T.deg[2], T.deg[3], elevDeg));
 export const nightSkyShare = (elevDeg, T = TWILIGHT) => smooth01(-T.nightDeg[0], -T.nightDeg[1], -elevDeg);

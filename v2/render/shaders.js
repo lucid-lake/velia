@@ -165,6 +165,9 @@ fn bil(p: vec2f, dim: vec2f) -> vec3f {
   if (WL.g2.w > 0.5) { e = weatherGrade(e, v.ndc); }   // the weather's look (v2/sim/weatherLook.js): skipped at the identity (Fair)
   if (PO.b.z > 0.0) { e = purkinje(e, PO.b.w, PO.b.z); }
   var x = e + textureSampleLevel(tBloom, sLut, lp / dim, 0.0).rgb * PO.b.x;
+  // Balance the sunlight before the highlights roll off. Share the same
+  // weight with the lake surface, including the phone path.
+  x *= mix(vec3f(1.0), vec3f(1.14, 1.045, 0.93), F.sky.y);
   var o = srgb(agx(x));
   if (F.look.y > 0.0) { o = mix(o, textureSampleLevel(tLut, sLut, clamp(o, vec3f(0.0), vec3f(1.0)) * (16.0 / 17.0) + 0.5 / 17.0, 0.0).rgb, F.look.y); }
   if (ks > 0.0) {   // the punchier, lifted grade: an S curve, more colour, the shadows a little up
@@ -172,6 +175,11 @@ fn bil(p: vec2f, dim: vec2f) -> vec3f {
     o = mix(o, s, ${ACTION_CAM.fx.contrast.toFixed(3)} * ks);
     o = mix(vec3f(dot(o, LUMA)), o, 1.0 + ${ACTION_CAM.fx.sat.toFixed(3)} * ks);
     o = o * (1.0 - ${ACTION_CAM.fx.lift.toFixed(3)} * ks) + ${ACTION_CAM.fx.lift.toFixed(3)} * ks;
+  }
+  if (F.sky.y > 0.0) {
+    let blue = smoothstep(0.026, 0.16, o.b - o.r) * (1.0 - smoothstep(0.24, 0.69, o.g));
+    o += F.sky.y * blue * (1.0 - o) * vec3f(0.011, 0.103, 0.124);
+    o += F.sky.y * (1.0 - o) * o * vec3f(0.125, 0.092, 0.022);
   }
   o += vec3f(dither(v.pos.xy, PO.b.y));   // the 8-bit swap chain's bands broken by a fixed ±1 LSB triangular pattern (render/bloom.js)
   return vec4f(o, 1.0);

@@ -16,7 +16,7 @@ import { STORM_BASE_WGSL } from './stormBase.js';
 // ozone (0.650, 1.881, 0.085)e-3 /km in a tent 25 ± 15 km; ground albedo 0.1 (a lake). The camera stands on the lake,
 // 1.897 km above the sea (Tahoe) plus its eye height. Night (M5e): the airglow sky, the light domes and the moon's glow
 // (NIGHT_SKY_WGSL, in every sky reader), the Milky Way and the moon's disc in the sky draw, the stars their own draw
-// (render/night.js); F.sky.y (the old flat floor) is kept at 0 in the record.
+// (render/night.js); F.sky.y now carries the summer light share.
 // The pure mappings (transmittanceUV, skyViewV, horizonElev) are mirrored in JS for the tests (sky-lut.test.mjs).
 import { wgslStruct } from '../engine/uniforms.js';
 import { EXPOSURE } from '../sim/exposure.js';

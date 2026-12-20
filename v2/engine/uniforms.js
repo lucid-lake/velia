@@ -15,7 +15,7 @@ export const FRAME_FIELDS = Object.freeze([
   // M1 rows (appended, so the M0 offsets hold; 64 floats = one 256 B slot)
   ['wind', 'vec4f', 4],       // wind speed m/s, the waves' travel angle (rad, atan2(z, x)), the spectrum gain, the sim time mod 300 s
   ['water', 'vec4f', 4],      // the four cascades' tile lengths m
-  ['sky', 'vec4f', 4],        // sun illuminance (the HDR scale), the night floor, the camera's altitude km, the sun disc's cos radius
+  ['sky', 'vec4f', 4],        // sun illuminance (the HDR scale), summer light share, the camera's altitude km, the sun disc's cos radius
   ['grid', 'vec4f', 4],       // the water readback window's snapped centre x, z (m: the boat's spot since M3; the mesh centres on the eye), the grid's first cell a (m), its growth b
   // M5e rows (the night and the storm; appended: every earlier offset holds; the block grows to a 512 B slot)
   ['moon', 'vec4f', 4],       // the moon's direction (x east, y up, z south), w = its lit fraction 0–1

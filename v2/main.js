@@ -31,7 +31,7 @@ import { createGovernor, createRefreshProbe, idleBudget, GOV_WORK, GOV_SETTLE_MS
 import { createPacer } from './engine/pacer.js'; import { createFrameDriver, useDisplay } from './engine/frameDriver.js';   // perf(v2) phone 30 fps: the frame limiter
 import { createHook } from './engine/hook.js';
 import { cameraPose } from './engine/camera.js';
-import { frameExposure, waterKeep, stormExposure } from './sim/exposure.js';
+import { frameExposure, waterKeep, stormExposure, summerLight, summerGain } from './sim/exposure.js';
 import { createGradeLut, gradeStrength, skyStrength, skyMatchStrength, skyNoonShare } from './render/grade.js';   // fix(v2) frame look: v1's camera
 import { mat4, perspectiveReversed, lookDir, multiply, invert, DEG } from './engine/math.js';
 import { createSun } from './sim/sun.js';
@@ -1664,7 +1664,7 @@ async function boot() {
     U.set4('sun', sunNow.x, sunNow.y, sunNow.z, sunNow.y);
     U.set4('cam', eye[0], eye[1], eye[2], clock.t);
     U.set4('res', w, h, 1 / w, 1 / h);
-    const expo = expNow() * underExpo(lastDt);   // phase 2a: under the water the frame eases up at most +0.7 stop (1 above it: the same bytes)
+    const summer = summerLight(sunNow.elevDeg, deckCover.value, storm.weather, underNow.depth), expo = expNow() * underExpo(lastDt) * summerGain(summer);
     U.set4('params', expo, clock.hour, scale, SEA.choppiness);
     // the post chain: the bloom's exposure and factor (eased in over 30 frames once its group is built on a live page), the dither
     if (PG.post && postState.ramp < 1) postState.ramp = Math.min(1, postState.ramp + 1 / 30);
@@ -1672,7 +1672,7 @@ async function boot() {
       purkinje: nightOn ? purkinjeAmount(lv) : 0, pkScale: purkinjeScale(), fisheye: actionLens(m4, cruise), lensK: actionShare(m4, cruise) });   // feat/v2-look-ponlai: the night's Purkinje shift (v2/sim/night.js; 0 by day)
     U.set4('wind', windStorm.speedMs, windNow.travelRad, water.gain, ((clock.t % LOOP) + LOOP) % LOOP);   // M5e: the speed under the outflow (the foam, the glint's floor)
     U.set4('water', LENGTHS[0], LENGTHS[1], LENGTHS[2], LENGTHS[3]);
-    U.set4('sky', SUN.illuminance, 0, SUN.lakeAltKm + eye[1] / 1000, SUN.discCos);   // M5e: the flat night floor (y) is 0: the airglow sky lights the night (render/sky.js NIGHT_SKY_WGSL)
+    U.set4('sky', SUN.illuminance, summer, SUN.lakeAltKm + eye[1] / 1000, SUN.discCos);
     U.set4('grid', g.x, g.z, water.grid.a, water.grid.b);
     U.set4('moon', moonNow.x, moonNow.y, moonNow.z, moonNow.lit);
     U.set4('night', lv.air, lv.domes, lv.band, lv.k);
