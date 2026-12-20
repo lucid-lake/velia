@@ -84,7 +84,7 @@ export { BIG };
 // eased in over `band` m of bed depth (M2 eased 4–25 m; 12 m keeps round 2's sand under the whole shelf tint)
 // Tahoe City's shelf bed (world x0, x1, z0, z1; linear albedo): silt and fine gravel, weed patches, paler cobble, darker with depth
 // (the 2022 aerial: the shelf off the town olive-brown and mottled, not the white decomposed-granite sand of the east shore)
-export const TC_BED = Object.freeze({ box: Object.freeze([-4600, -800, -26200, -21600]), silt: Object.freeze([0.16, 0.15, 0.11]), weed: Object.freeze([0.07, 0.085, 0.05]),
+export const TC_BED = Object.freeze({ edge: 80, box: Object.freeze([-4600, -800, -26200, -21600]), silt: Object.freeze([0.16, 0.15, 0.11]), weed: Object.freeze([0.07, 0.085, 0.05]),
   cobble: Object.freeze([0.24, 0.22, 0.18]), weedShare: 0.7, cobbleShare: 0.5, deepK: 0.6, deep: Object.freeze([3, 12]), sand: Object.freeze([1.6, 3.6]) });
 export const SILT = Object.freeze({ albedo: [0.20, 0.19, 0.16], band: [12, 25] });
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -138,6 +138,12 @@ export const BED_HASH_WGSL = `fn hash2(p: vec2f) -> vec2f { return fract(sin(vec
 // zone 1: a stone of Fannette's shelf (render/shelfBlocks.js: a granite block, shrunk by its own share, kept by the clusters'
 // share `keep`, with room for its corners inside the cell); elsewhere keep is 1 and the stone is the dome it was
 export const BED_CELL_WGSL = `${SHELF_ZONE_WGSL}${SHELF_KEEP_WGSL}
+// A single sediment boundary for the near meshes and the painted bed. Feather
+// beyond the surveyed box so a camera crossing the shelf sees no straight edge.
+fn cityShelf(p: vec2f) -> f32 {
+  let d = max(vec2f(${TC_BED.box[0]}.0, ${TC_BED.box[2]}.0) - p, p - vec2f(${TC_BED.box[1]}.0, ${TC_BED.box[3]}.0));
+  return 1.0 - smoothstep(0.0, ${TC_BED.edge.toFixed(1)}, max(d.x, d.y));
+}
 struct BedCell { c: vec2f, r: f32, hx: f32, st: f32, keep: f32, zone: f32 }
 fn bedCellAt(id: vec2f, cell: f32, rMin: f32, rMax: f32, salt: f32) -> BedCell {
   let h1 = hash2(id + salt); let h2 = hash2(id + salt + 17.31);
@@ -150,6 +156,7 @@ fn bedCellAt(id: vec2f, cell: f32, rMin: f32, rMax: f32, salt: f32) -> BedCell {
     room = max(cell * 0.5 - r * ${SHELF.fit.toFixed(2)}, 0.0);
   }
   o.c = (id + 0.5) * cell + (h2 - 0.5) * 2.0 * room; o.r = r; o.hx = h1.x; o.st = mix(0.78, 1.22, h2.y);
+  o.keep *= 1.0 - cityShelf(o.c);
   return o;
 }
 fn bedPatchy(pd: vec2f) -> f32 { return smoothstep(0.25, 0.75, (sin(pd.x * 0.021 + 1.3) * sin(pd.y * 0.017 - 0.4) + sin((pd.x + pd.y) * 0.013 + 2.1)) * 0.25 + 0.5); }`;
@@ -360,7 +367,8 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, incomingSun: vec3f, incomingSky
   // Tahoe City's shelf (its region's box): not the white granite sand of the east and west shores but darker silt, cobbles and
   // weed (the 2022 aerial and the photos from the water: olive-brown with darker weed patches and paler cobble, darker with depth),
   // so its shallows read blue-teal near the boat and Tahoe blue beyond; other shores keep the sand (tc is 0 there)
-  let tc = step(${TC_BED.box[0].toFixed(1)}, pb.x) * step(pb.x, ${TC_BED.box[1].toFixed(1)}) * step(${TC_BED.box[2].toFixed(1)}, pb.y) * step(pb.y, ${TC_BED.box[3].toFixed(1)});
+  let tc = cityShelf(pb);
+  rocky *= 1.0 - tc;   // retain the silt, weed and small cobble detail underneath
   var tA = vec3f(0.0);
   if (tc > 0.0) {
     let wv = smoothstep(0.3, 0.7, (sin(pb.x * 0.043 + 0.7) * sin(pb.y * 0.051 - 1.1) + sin((pb.x - pb.y) * 0.029 + 0.4) * 0.6) * 0.3 + 0.5);
@@ -411,7 +419,7 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, incomingSun: vec3f, incomingSky
       bo.shadeC = max(sh12 * (1.0 - b3.m), b3.shadeC * (1.0 - m12));
       bo.contact = max(ct12 * (1.0 - b3.m), b3.contact * (1.0 - m12));
     } else {
-      let dB = BO_DENS * (patchy * 0.5 + 0.5) * (1.0 - smoothstep(BO_D0, BO_D1, dep));
+      let dB = BO_DENS * (1.0 - tc) * (patchy * 0.5 + 0.5) * (1.0 - smoothstep(BO_D0, BO_D1, dep));
       bo = bedLayer(pd, BO_CELL, BO_R0, BO_R1, BO_FLAT, true, 3.7, dB, sunU, 0.0, 1.0);
     }
     var sandA = BSAND; var nSand = vec3f(0.0, 1.0, 0.0);
