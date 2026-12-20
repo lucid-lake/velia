@@ -565,16 +565,22 @@ export function createBoatModels({ device, reg, layout, frameStruct, head, hdrTa
     worker.postMessage({ urls, ...opts, texSize: TEX_SIZE });
   });
 
+  let drawable = true;
   const api = {
-    get ready() { return st.phase === 'resident'; },
+    get ready() { return drawable && st.phase === 'resident'; },
     get queued() { return jobs.length; },
     get set() { return set; },
     stats: st,
     lod,
-    // live: fetch + build in the worker after the first frame; the frame pumps the uploads
-    start(urls, opts) {
+    // Only phones start fetching and uploading during compilation. Keep the
+    // procedural hull until both the upload and the model group are ready.
+    async start(urls, opts, pipelines = null, overlap = false) {
+      if (pipelines && !overlap) await pipelines;
+      drawable = !pipelines;
       st.phase = 'fetching'; st.startMs = now();
-      return request(urls, opts).then(landed, (e) => { st.phase = 'failed'; st.error = String(e?.message ?? e); errors.push(`boat models: ${st.error}`); });
+      const uploadPlan = request(urls, opts).then(landed, (e) => { st.phase = 'failed'; st.error = String(e?.message ?? e); errors.push(`boat models: ${st.error}`); });
+      const [ready] = await Promise.all([pipelines ?? true, uploadPlan]);
+      drawable = ready;
     },
     // a capture: everything before the first frame
     async loadAll(urls, opts) { await api.start(urls, opts); while (jobs.length) api.pump(Infinity); },

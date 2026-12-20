@@ -54,6 +54,16 @@ async function phone(W, H, { tap = true, shots = '' } = {}) {
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript(PERSON); await page.addInitScript(WELCOMED);
   await page.goto(`${BASE}/?hour=13&seed=1&attract=0&pipedelay=${DELAY}`, { waitUntil: 'load' });
+  // Observe before the loading card appears. The fallback hull
+  // must remain until the model pipelines can draw.
+  if (tap) {
+    await page.waitForFunction(() => window.__velia?.stats?.()?.pipelines?.gate?.group === 'towns', null, { timeout: 120000 });
+    const model = await page.evaluate(() => {
+      const r = window.__velia.stats().boat.render;
+      return { phase: r.models.phase, fade: r.fade };
+    });
+    check(model.phase === 'resident' && model.fade === 0, `${name}: boat uploaded during compilation and held until safe to draw (${model.phase}, fade ${model.fade})`);
+  }
   await page.waitForFunction(() => window.__veliaLoading?.state === 'home' && window.__velia?.m4?.front, null, { timeout: 240000 });
   // the cold load's hold (ui/loadWords.js): the card stays hidden under the still, the facts and a phone's advice until the
   // card's layout (Sail's UI chunk) arrives, late in the build; the build card's lines show from then on, for the build's tail

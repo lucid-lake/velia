@@ -682,7 +682,7 @@ export function createTowns({ device, reg, graph, frameBGL, frameBG = null, U = 
   }
   // live: a slice a frame on the frame's encoder's way out, never beside a terrain slice
   graph?.onBeforeSubmit(() => { if (maskBytes && !terrain.queued) pump(); });
-  function load() {
+  function load(pipelines = null) {
     return (loadP ??= (async () => {
       const FILES = far ? TOWN_FILES : TOWN_FILES_BAY;
       const [s, m] = await Promise.all([fetchBytes(FILES.shore.href), fetchBytes(FILES.mask.href)]);
@@ -690,6 +690,9 @@ export function createTowns({ device, reg, graph, frameBGL, frameBG = null, U = 
       // a host (Vite's dev server among them) may send the .gz with Content-Encoding gzip: the browser inflated it already
       const gz = (b) => (b[0] === 0x1f && b[1] === 0x8b ? inflate(b) : b);
       const [sr, mr] = await Promise.all([gz(s), gz(m)]);
+      // A phone fetches and inflates during compilation. Publishing arr also
+      // enables the mirror and shadow draws, so wait for their group here.
+      if (pipelines && !(await pipelines)) return;
       landShore(sr); baseMask = mr; landMask(mr);
       stats.loadMs = +(performance.now() - t0).toFixed(1);
     })().catch((e) => { errors.push(`towns: ${e?.message ?? e}`); }));

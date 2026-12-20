@@ -885,7 +885,7 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
     { binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } }] });
   const glbLayout = device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl, glbBGL] });
   // perf(v2) iOS pipelines: the models' and the instruments' pipelines are one group ('boatModels'), built after the first
-  // frame; the models stream only once it is in (main.js), and every draw of them waits for gm.ready
+  // frame; every draw waits for gm.ready (both the upload and the pipelines)
   const prevGroup = reg.group?.('boatModels'), plan = boatPlan(dims);   // plan: her waterplane, what hides her rig from under the water (render/boatUnder.js)
   const gm = createBoatModels({ device, reg, layout: glbLayout, frameStruct, head: BOAT_HEAD(frameStruct), hdrTarget, msaa, depthFormat, glbBGL, errors, under: under ? (t) => underTwin(t, GLB_UNDER_SWAPS, plan) : null, live: lap });
   // M4: the skipper's instruments (v1's compass card and pedestal pod), drawn with v1's models (group 3: their texture)

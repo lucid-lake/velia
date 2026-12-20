@@ -31,7 +31,9 @@
 // lanes (a desktop's parallel compiler): after the first frame, up to that many pipelines compile at once instead of one at a
 // time (Chrome compiles off the main thread on a pool, so a frame never waits on them; a cold first visit's deferred set took
 // 20 s one by one on an M5 desktop). 1 (the default): one at a time, a macrotask between two, as on a phone.
-export function createPipelineRegistry(device, { errors = [], msaa = null, counts = null, defer = false, delayMs = 0, lanes = 1 } = {}) {
+import { phoneShader } from './phoneShader.js';
+
+export function createPipelineRegistry(device, { errors = [], msaa = null, counts = null, defer = false, delayMs = 0, lanes = 1, phoneLoad = false } = {}) {
   const descs = new Map(), built = new Map(), modules = [];
   const groupOf = new Map(), released = new Set(['core']), groupMs = new Map();   // name → group; the groups built or building; group → its build ms
   let tag = 'core', queue = Promise.resolve(), times = [], loadBuilt = false;   // loadBuilt: buildAll() has taken its list
@@ -50,9 +52,14 @@ export function createPipelineRegistry(device, { errors = [], msaa = null, count
     device.pushErrorScope?.('validation');
     let p = null, err = null;
     const t = now();
-    try { p = d.compute ? await device.createComputePipelineAsync(d) : await device.createRenderPipelineAsync(d); } catch (e) { err = e; }
+    // Close each scope at issue, before another compile or a lake frame can
+    // nest inside it. Validation and compilation can then finish together.
+    let job;
+    try { job = d.compute ? device.createComputePipelineAsync(d) : device.createRenderPipelineAsync(d); } catch (e) { err = e; }
+    const validation = device.popErrorScope?.().catch(() => null);
+    try { p = await job; } catch (e) { err = e; }
     const done = now();
-    const scope = await device.popErrorScope?.().catch(() => null);
+    const scope = await validation;
     return [n, p, err ?? scope, t, done];
   }
   // one pipeline at a time after the first frame, a macrotask between two (the frame's rAF gets its turn)
@@ -85,6 +92,7 @@ export function createPipelineRegistry(device, { errors = [], msaa = null, count
     get counts() { return COUNTS.slice(); },
     get perCount() { return perCount.size; },
     shader(label, code) {
+      if (phoneLoad) code = phoneShader(code);
       const m = device.createShaderModule({ label, code });
       modules.push([label, m, code]);
       return m;
