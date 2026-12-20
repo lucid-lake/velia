@@ -367,3 +367,46 @@ test('item 5: no v2 source builds a pipeline with the blocking call', async () =
     .filter((p) => /\.create(Render|Compute)Pipeline\(/.test(readFileSync(p, 'utf8'))).map((p) => p.slice(root.length + 1));
   assert.deepEqual(hits, []);
 });
+
+test('phone load keeps all entry points and transitive calls, including forward references and comments', () => {
+  const src = '// padding\n'.repeat(410) + `
+fn stray() { if true { unused(); } }
+fn unused() {}
+fn used() { nested // } stray()
+  (); }
+@vertex
+fn vs() { used(); }
+fn nested() {}
+@fragment fn fs() { usedAgain(); }
+fn usedAgain() {}
+@compute @workgroup_size(1) fn cs() { used(); }
+@must_use fn keep() -> f32 { return 1.0; }
+`;
+  const phone = createPipelineRegistry(fakeDevice(), { phoneLoad: true });
+  const result = phone.shader('lake', src).code;
+  assert.doesNotMatch(result, /fn (stray|unused)\(/);
+  for (const line of src.split('\n').filter((l) => /fn (used|vs|nested|fs|cs|keep)/.test(l))) {
+    assert.equal(result.split('\n').indexOf(line), src.split('\n').indexOf(line));
+  }
+  assert.equal(phone.modules()[0].code, result);
+  assert.equal(createPipelineRegistry(fakeDevice()).shader('lake', src).code, src);
+  for (const extra of ['/* nested /* } */ */', 'fn π() {}', 'fn broken() {']) {
+    assert.equal(phone.shader('fallback', src + extra).code, src + extra);
+  }
+});
+
+test('async compiles close their own validation scopes at issue and wait for both results', async () => {
+  let depth = 0, max = 0;
+  const dev = fakeDevice();
+  dev.pushErrorScope = () => { max = Math.max(max, ++depth); };
+  dev.popErrorScope = async () => {
+    depth--;
+    await Promise.resolve();
+    return { message: 'scope failure' };
+  };
+  const reg = createPipelineRegistry(dev);
+  reg.add('hull', {}); reg.add('wake', { compute: {} });
+  await assert.rejects(reg.buildAll(), /hull.*scope failure/);
+  assert.equal(max, 1);
+  assert.equal(depth, 0);
+});

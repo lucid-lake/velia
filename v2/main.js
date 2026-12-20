@@ -385,7 +385,7 @@ async function boot() {
   const raceKitBoot = (raceBoot || !pipesDefer || (buildFirst && feature('extraModes').on)) && flags.boat !== false;
   const raceKitModP = raceKitBoot ? Promise.all([import('./render/raceLines.js'), import('./render/raceProps.js')]) : null;
   const pipeLanes = feature('pipelineLanes').tier === 'four' && !(flags.pipedelay > 0) ? 4 : 1;   // src/core/features.js pipelineLanes: the deferred groups' compiles four at a time (?pipedelay=: one, its emulated slow compiler)
-  const reg = createPipelineRegistry(device, { errors, msaa: P.msaa, counts: msaaCounts, defer: pipesDefer, delayMs: flags.pipedelay > 0 ? flags.pipedelay : 0, lanes: pipeLanes });   // ?pipedelay=: an emulated slow compiler   // #31: the scene's pipelines per sample count
+  const reg = createPipelineRegistry(device, { errors, msaa: P.msaa, counts: msaaCounts, defer: pipesDefer, phoneLoad: buildFirst, delayMs: flags.pipedelay > 0 ? flags.pipedelay : 0, lanes: pipeLanes });
   const inGroup = (g, make) => { const prev = reg.group(g); try { return make(); } finally { reg.group(prev); } };
   // --- the post chain (owner, 2026-11-18; render/bloom.js): the bloom where src/core/features.js 'bloom' is on (3 pipelines, group
   // 'post'; none on a phone), the dither everywhere (?dither=0 off). ?bloom=0|1 and ?bloomk= (its strength, 1 the default) ---
@@ -1839,7 +1839,9 @@ async function boot() {
     if (forest && !forestLoad && !P.headless && cockpitIn) forestLoad = forest.load().catch((e) => errors.push(`forest: ${e?.message ?? e}`)).finally(() => { forestDone = true; });   // M5b: after the first frame; the download never waits for the forest's shaders (its upload needs none; its draw waits for them)
     if (!groundLoad && !P.headless && cockpitIn) landed('ground', groundLoad = ground.load(eye).catch((e) => errors.push(`ground: ${e?.message ?? e}`)));   // M5c: the tiles nearest the eye first, after the first frame; fetched and decoded while the shaders build (their upload waits for the ground's mip pipeline: the pump above)
     if (!nightLoad && !P.headless && cockpitIn && nightLoadDue(sunNow.elevDeg)) nightLoad = night.load();   // M5e: the night's data once the sun is low (never in the first frame's way);: only then (a day page fetched it after the terrain's stream)
-    if (!townsLoad && !P.headless && cockpitIn && pipeQ.has('towns')) { townsLoad = towns.load(); Promise.resolve(townsLoad).catch(() => {}).finally(() => { townsDone = true; }); }   // 10a: after the first frame
+    if (!townsLoad && !P.headless && cockpitIn && (buildFirst || pipeQ.has('towns'))) {
+      townsLoad = towns.load(buildFirst ? pipeQ.ready('towns') : null).finally(() => { townsDone = true; });
+    }
     if (shore && !shoreLoad && !P.headless && cockpitIn) landed('shore', shoreLoad = shore.load().catch((e) => errors.push(`shore: ${e?.message ?? e}`)));   // #56 M3: the baked field after the first frame, not behind the shore's shader (the field is data; only the spray draws with it)
     if (!landmarksLoad && !P.headless && cockpitIn && pipeQ.has('towns')) { landmarksLoad = landmarks.load(); landed('landmarks', landmarksLoad.then(teaHouseLoad)); }
     if (!buildingsLoad && !P.headless && cockpitIn && pipeQ.has('towns')) landed('buildings', buildingsLoad = loadBuildings(startPose.x, startPose.z));   // after the first frame: the sets of the start   // G1, G2: after the first frame; the tea house after them (a desktop)
@@ -2123,9 +2125,7 @@ async function boot() {
   // --- the live loop: wall dt → fixed steps; the governor fed with the GPU time when it exists, else the frame time ---
   let prev = driver.now(); if (driver.test) hook.advance = driver.advance;   // the page test steps the loop
   stream.active = true; stream.startMs = performance.now() - t0;
-  // M3b: the boat's models start after the first frame, beside the terrain's stream (a worker fetches, builds, decodes)
-  // perf/v2-phone-load: both after the cockpit's asset (cockpitGate above)
-  const modelsP = modelOn ? cockpitGate.then(() => pipeQ.ready('boatModels')).then(() => boatR.models.start(modelUrls, modelOpts)) : Promise.resolve();   // perf(v2) iOS pipelines: once their pipelines are built
+  const modelsP = modelOn ? cockpitGate.then(() => boatR.models.start(modelUrls, modelOpts, pipeQ.ready('boatModels'), buildFirst)) : Promise.resolve();
   cockpitGate.then(() => terrain.stream(stages, tBase)).then(async () => {
     await modelsP;
     while (terrain.queued || boatR?.models.queued) await new Promise((r) => setTimeout(r, 16));
