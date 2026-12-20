@@ -23,7 +23,7 @@ import { createBoatContact, CONTACT_LOOKS } from './boatContact.js';
 const REC = 5;   // vec4 per instance record: three rows of her pose, (night, wheel angle, LOD, home: 1 alongside her pier), (the level's screen-door code: render/lodCut.js lodDither, 0 0 0)
 export const WINDOW_LIGHT = Object.freeze({ radiance: 0.14, litShare: 0.78, colour: Object.freeze([1.0, 0.72, 0.42]), home: 0.35 });   // the lit panes at full night; home: their share at her pier between runs (the deck lights dimmed, no running lights)
 const lin = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
-const NAVY = lin(0x1c2340), CREAM = lin(0xefe6d2), BOOT = lin(0x7a1712), WHEEL = lin(0x9a1d16);
+const NAVY = lin(0x1c2340), CREAM = lin(0xefe6d2), WHEEL = lin(0x9a1d16);
 // the two-deck boat's own paint (her operator's photos, reference only): gold stack crowns, a yellow wheel with red buckets
 const GOLD = lin(0xb8862b), WHEEL_YELLOW = lin(0xd8a520);
 // her paint's wear (render/boatLook.js): a working boat's, out every day of the season; her own number for the gelcoat's grain
@@ -36,7 +36,7 @@ const f = (x) => x.toFixed(3);
 // spokes, hub and rims, then its buckets, else dark red), her meshes and her LOD bands
 const ao2 = (S, keys) => keys.map((k) => [S[k].y0, S[k].y1]);
 export const PADDLE_VARIANTS = Object.freeze({
-  '3deck': Object.freeze({ wear: PADDLE_WEAR['3deck'], P: PADDLE, S: SHAPE, WB: WINDOW_BANDS, RD: RAIL_DECKS, cabins: ao2(SHAPE, ['cabin1', 'cabin2', 'pilot']), guardY0: SHAPE.guard.y0, flagY0: SHAPE.flag.y1 - 0.08 - SHAPE.flag.h, dark: false,
+  '3deck': Object.freeze({ wear: PADDLE_WEAR['3deck'], P: PADDLE, S: SHAPE, WB: WINDOW_BANDS, RD: RAIL_DECKS, cabins: ao2(SHAPE, ['cabin1', 'cabin2', 'pilot']), guardY0: SHAPE.guard.y0, flagY0: SHAPE.flag.y1 - 0.08 - SHAPE.flag.h, dark: false, crown: GOLD,
     build: (lod) => buildPaddle({ lod }), lodFor, ride: Object.freeze([17, 4.2]) }),
   '2deck': Object.freeze({ wear: PADDLE_WEAR['2deck'], P: PADDLE_TWO, S: SHAPE_TWO, WB: WINDOW_BANDS_TWO, RD: RAIL_DECKS_TWO, cabins: ao2(SHAPE_TWO, ['cabin1', 'pilot']), guardY0: SHAPE_TWO.rub.y0, flagY0: SHAPE_TWO.flag.y1 - 0.06 - SHAPE_TWO.flag.h, dark: true, crown: GOLD, wheel: Object.freeze([WHEEL_YELLOW, WHEEL]),
     build: (lod) => buildPaddleTwo({ lod }), lodFor: lodForTwo, ride: Object.freeze([7.5, 2.8]) }),
@@ -107,13 +107,13 @@ fn lit(v: PV) -> vec3f {
   var ao = select(1.0, aoWall(lp.y), wall);
   var direct = 1.0;
   switch (v.slot) {
-    case ${SLOT.hull}u: {   // the topsides in her worn white (rust-tea streaks under the scuppers), the dark-red boot top, then the waterline:
+    case ${SLOT.hull}u: {   // the topsides in her worn white (rust-tea streaks under the scuppers), the black boot top, then the waterline:
                             // the wet band, the scum line and the contact tone (render/boatLook.js)
       let streak = smoothstep(0.7, 0.92, blN3(vec3f(lp.z * 3.0, lp.y * 0.5, lp.x * 3.0))) * smoothstep(0.3, 1.2, lp.y) * 0.5;
       var g = pwWhite(lp, ${f(V.guardY0)});
       g.alb = g.alb * (0.95 + 0.05 * hi) * (1.0 - 0.08 * streak) + vec3f(0.03, 0.02, 0.01) * streak;
-      let boot = 1.0 - smoothstep(0.34 - aaY, 0.34 + aaY, lp.y);
-      ${V.dark ? 'g.alb = vec3f(0.035, 0.036, 0.04) * (0.9 + 0.1 * hi) + vec3f(0.02, 0.014, 0.008) * streak; g.rough = 0.42;' : `g.alb = mix(g.alb, ${v3(BOOT, 0.8)} * (0.9 + 0.1 * lo), boot); g.rough = mix(g.rough, 0.5, boot);`}
+      let boot = 1.0 - smoothstep(1.15 - aaY, 1.15 + aaY, lp.y);
+      ${V.dark ? 'g.alb = vec3f(0.035, 0.036, 0.04) * (0.9 + 0.1 * hi) + vec3f(0.02, 0.014, 0.008) * streak; g.rough = 0.42;' : `g.alb = mix(g.alb, vec3f(0.014, 0.019, 0.026) * (0.9 + 0.1 * lo), boot); g.rough = mix(g.rough, 0.5, boot);`}
       g = blWaterline(g, lp, PW_WEAR, PW_OWN, aaY); alb = g.alb; rough = g.rough; spK = g.spK;
       let pe = blPeel(n, v.world, lp, PW_OWN, rough); n = pe.xyz; rough = pe.w;
     }
@@ -121,10 +121,9 @@ fn lit(v: PV) -> vec3f {
       alb = vec3f(0.19, 0.205, 0.195) * (0.93 + 0.07 * lo); rough = 0.83; spK = 0.28;
       ${V.S === SHAPE ? `if (abs(lp.y - ${f(SHAPE.deck3.y1)}) < 0.01) {
         direct = roofLight(lp);
-        let foot = length(vec2f(abs(lp.x) - ${f(SHAPE.stacks.x)}, lp.z - ${f(SHAPE.stacks.z)}));
         let row = ${PROMENADE.rows.map(z => 'abs(lp.z - ' + f(z + PROMENADE.seatDepth / 2) + ')').reduce((a, b) => 'min(' + a + ', ' + b + ')')};
         let bench = max(abs(abs(lp.x) - ${f(PROMENADE.seatX)}) - ${f(PROMENADE.halfSeat)}, row - ${f(PROMENADE.seatDepth / 2)});
-        ao = (0.52 + 0.48 * smoothstep(0.59, 1.06, foot)) * (0.55 + 0.45 * smoothstep(-0.1, 0.18, bench));
+        ao = 0.55 + 0.45 * smoothstep(-0.1, 0.18, bench);
         let plank = abs(fract(lp.x / 0.16) - 0.5);
         alb *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.06, plank)) * (1.0 - smoothstep(0.03, 0.09, pixelX));
       }` : ''}
@@ -136,8 +135,16 @@ fn lit(v: PV) -> vec3f {
     }
     case ${SLOT.skin}u: { alb = select(vec3f(0.32, 0.14, 0.08), vec3f(0.63, 0.34, 0.2), lp.z > 2.9); rough = 0.65; }
     case ${SLOT.cap}u: { alb = select(vec3f(0.044, 0.032, 0.021), vec3f(0.61, 0.54, 0.39), lp.x > 0.0); rough = 0.87; }
+    case ${SLOT.trim}u: { alb = vec3f(0.37,0.018,0.025); rough = 0.45; }
+    case ${SLOT.face}u: { alb = vec3f(.63,.32,.18); rough = .74; }
+    case ${SLOT.tan}u: { alb = vec3f(.28,.113,.068); rough = .75; }
+    case ${SLOT.ochre}u: { alb = vec3f(.91,.39,.045); rough = .8; }
+    case ${SLOT.berry}u: { alb = vec3f(.54,.038,.065); rough = .8; }
+    case ${SLOT.sea}u: { alb = vec3f(.045,.32,.39); rough = .8; }
+    case ${SLOT.night}u: { alb = vec3f(.06,.084,.18); rough = .8; }
+    case ${SLOT.linen}u: { alb = vec3f(.86,.82,.73); rough = .8; }
     case ${SLOT.canvas}u: {
-      alb = vec3f(0.022, 0.079, 0.135) * (0.92 + 0.08 * hi);
+      alb = vec3f(0.48, 0.018, 0.024) * (0.92 + 0.08 * hi);
       rough = 0.85; spK = 0.22;
     }
     case ${SLOT.wood}u: {
@@ -150,15 +157,18 @@ fn lit(v: PV) -> vec3f {
       direct = smoothstep(0.45, 0.94, ao);
       let g = pwWhite(lp, 99.0); alb = g.alb * (0.95 + 0.05 * hi) * (1.0 - 0.12 * seam); rough = g.rough + 0.05 * lo; spK = g.spK;
     }
-    case ${SLOT.window}u: {   // the window bands: panes 1.5 m wide between white mullions; dark glass by day, lit warm at night
-      let pw = 1.5; let fr = fract(u / pw); let d = min(fr, 1.0 - fr) * pw;
+    case ${SLOT.window}u: {   // the window bands: regular panes between white mullions; dark glass by day, lit warm at night
+      let pw = ${V.S === SHAPE ? '1.05' : '1.5'}; let fr = fract(u / pw); let d = min(fr, 1.0 - fr) * pw;
       // At distance a post only contributes its share of the pane.
       let mull = mix(1.0 - smoothstep(0.045 - aaU, 0.045 + aaU, d), 0.09 / pw, smoothstep(0.035, 0.32, aaU));
       // the band's own top and bottom frame (each band's heights: render/paddleWheelerMesh.js WINDOW_BANDS)
       var fy = 9.0;
       ${V.WB.map(([a, b]) => `if (lp.y > ${f(a - 0.05)} && lp.y < ${f(b + 0.05)}) { fy = min(lp.y - ${f(a)}, ${f(b)} - lp.y); }`).join('\n      ')}
       let rim = mix(1.0 - smoothstep(0.06 - aaY, 0.06 + aaY, fy), 0.09, smoothstep(0.03, 0.30, aaY));
-      let frame = max(mull, rim);
+      var frame = max(mull, rim);
+      ${V.S === SHAPE ? `// A service bay at the stern breaks the run of saloon windows.
+      if (lp.y < 4.45 && lp.z > 10.3) { frame = 1.0; }
+      if (lp.y < 7.05 && lp.y > 4.45 && lp.z > 6.2 && lp.z < 8.3) { frame = 1.0; }` : ''}
       // A recessed ribbon of windows sits beneath the continuous deck lip.
       direct = mix(0.18, 0.62, smoothstep(0.0, 0.4, fy));
       ao *= 0.72;
@@ -169,15 +179,16 @@ fn lit(v: PV) -> vec3f {
       emit = ${v3(WINDOW_LIGHT.colour)} * ${WINDOW_LIGHT.radiance.toFixed(2)} * night * on * (0.6 + 0.8 * h2) * (1.0 - frame) * mix(${WINDOW_LIGHT.home.toFixed(2)}, 1.0, run);
     }
     case ${SLOT.rail}u: { alb = pwWhite(lp, 99.0).alb * (0.95 + 0.05 * hi); rough = 0.42; }
-    case ${SLOT.railBand}u: {   // the mid LOD's railing: posts every 1.6 m, a top rail and a mid rail, cut out of a band
+    case ${SLOT.railBand}u: {   // pickets cut out of a band
       var hh = -1.0;
       ${V.RD.map((d) => `if (lp.y > ${f(d - 0.02)} && lp.y < ${f(d + V.S.railH + 0.04)}) { hh = lp.y - ${f(d)}; }`).join('\n      ')}
-      let fr = fract(u / 1.6); let dp = min(fr, 1.0 - fr) * 1.6;
+      let spacing = ${V.S === SHAPE ? '0.23' : '1.6'};
+      let fr = fract(u / spacing); let dp = min(fr, 1.0 - fr) * spacing;
       // A rail thinner than a sample must never expand to fill the whole
       // opening. Reduce it into the fascia as the gap falls below two pixels.
       let fade = 1.0 - smoothstep(0.16, 0.5, aaY);
-      let wy = 0.035 * fade; let wp = 0.025 * fade * (1.0 - smoothstep(0.15, 0.6, aaU));
-      let keep = hh >= 0.0 && fade > 0.0 && (hh > ${f(V.S.railH)} - wy * 2.0 || abs(hh - ${f(V.S.railH / 2)}) < 0.5 * wy || dp < wp);
+      let wy = 0.035 * fade; let wp = ${V.S === SHAPE ? 0.017 : 0.025} * fade * (1.0 - smoothstep(0.15, 0.6, aaU));
+      let keep = hh >= 0.0 && fade > 0.0 && (hh > ${f(V.S.railH)} - wy * 2.0 ${V.S === SHAPE ? "" : "|| abs(hh - 0.5) < 0.5 * wy"} || dp < wp);
       if (!keep) { discard; }
       alb = pwWhite(lp, 99.0).alb; rough = 0.42;
     }
@@ -195,11 +206,9 @@ fn lit(v: PV) -> vec3f {
     case ${SLOT.line}u: {   // double-braid nylon, sun-greyed, the braid's twill
       let braid = abs(fract((lp.x + lp.z) * 70.0 + lp.y * 70.0) - 0.5); alb = vec3f(0.6, 0.58, 0.52) * (0.82 + 0.3 * braid); rough = 0.88; spK = 0.18;
     }
-    case ${SLOT.stack}u: {   // the stacks: white, a dark-red band under the black crown, soot on the top
-      let g = pwWhite(lp, 99.0); alb = g.alb * (0.95 + 0.05 * hi); rough = g.rough;
-      let band = smoothstep(${f(V.S.stacks.y1 - 0.75)} - aaY, ${f(V.S.stacks.y1 - 0.75)} + aaY, lp.y) * (1.0 - smoothstep(${f(V.S.stacks.y1 - 0.35)} - aaY, ${f(V.S.stacks.y1 - 0.35)} + aaY, lp.y));
-      ${V.dark ? 'alb = vec3f(0.03, 0.031, 0.034) * (0.9 + 0.2 * lo);' : `alb = mix(alb, ${v3(BOOT)}, band);`}
-      alb = mix(alb, vec3f(0.1, 0.095, 0.09), smoothstep(${f(V.S.stacks.y1 - 0.3)}, ${f(V.S.stacks.y1)}, lp.y) * 0.8);
+    case ${SLOT.stack}u: {
+      alb = vec3f(0.03, 0.031, 0.034) * (0.9 + 0.2 * lo);
+      rough = 0.54;
     }
     case ${SLOT.under}u: { alb = vec3f(0.66, 0.66, 0.64) * (0.95 + 0.05 * lo); rough = 0.6; ao = select(1.0, 0.62, v.ln.y < -0.5); }   // the decks' undersides (shaded: a deck over them), the roofs
     case ${SLOT.flag}u: {   // a plain flag: navy, a cream stripe across its middle (no ensign, no marks)
@@ -214,7 +223,9 @@ fn lit(v: PV) -> vec3f {
       let g = pwWhite(lp, 99.0); alb = g.alb * (0.95 + 0.05 * hi); rough = g.rough;
       let rub = step(${f(V.guardY0 - 0.01)}, lp.y) * (1.0 - smoothstep(${f(V.guardY0 + 0.13)} - aaY, ${f(V.guardY0 + 0.13)} + aaY, lp.y));
       let belt = select(0.0, 0.46, lp.y > ${f(V.guardY0 + 0.35)} && abs(v.ln.y) < 0.5);
-      alb = mix(alb, ${v3(NAVY)} * 1.2, max(belt, rub));
+      ${V.S === SHAPE ? `if (abs(v.ln.y) < 0.5 && (lp.y > 4.44 || rub > 0.5)) {
+        alb = vec3f(.51,.016,.028) * (.9 + .1 * lo);
+      }` : `alb = mix(alb, ${v3(NAVY)} * 1.2, max(belt, rub));`}
     }
     case ${SLOT.wheel}u: {   // the wheel: worn paint (V.wheel: the 46 m boat's dark red; the two-deck boat's yellow spokes, hub and rims
                              // with red buckets), wet low down (just out of the water)
@@ -253,12 +264,13 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
   const stats = { lod: null, from: null, fade: 1, distM: null, calls: 0, triangles: 0, tier };
   const rows = new Float32Array(12);
   const LV = lodFadeState(), last = { eye: [0, 0], at: [0, 0] };
-  let shown = false;
+  let shown = false, occupied = false;
   const lodIdx = (l) => (l === 'near' ? 0 : l === 'mid' ? 1 : 2);
   function update(S, { eye, heightAt, sunElevDeg = 90, dt = 0 } = {}) {
     shown = false;
     if (!S) { stats.lod = null; stats.from = null; LV.band = null; contact?.commit(0); return; }
     const b = S.boat, d = Math.hypot(b.x - eye[0], b.z - eye[2]);
+    occupied = !b.home || !!b.boarding;
     stats.distM = Math.round(d);
     if (d > drawM) { stats.lod = null; stats.from = null; LV.band = null; contact?.commit(0); return; }
     // a camera cut or her own jump (a respawn, the first birth's shift) takes the level at once
@@ -286,8 +298,9 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
   }
   function drawLevel(pass, c, l, ii) {
     const run = mesh.runs[l];
-    pass.draw(run.count, 1, run.first, ii);
-    c.calls++; c.triangles += run.count / 3; stats.calls++; stats.triangles += run.count / 3;
+    const count = occupied ? run.count : (run.empty ?? run.count);
+    pass.draw(count, 1, run.first, ii);
+    c.calls++; c.triangles += count / 3; stats.calls++; stats.triangles += count / 3;
   }
   function drawContact(pass, c) { if (shown) contact?.draw(pass, c); }
   return { update, draw, drawContact, stats, mesh, variant, get pose() { return shown ? rows : null; } };
