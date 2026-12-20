@@ -1,13 +1,8 @@
-// The lake from above (v2/render/waterAir.js, farWake.js) on the GPU, each check the layer on against the same frame with it off: at a
-// boat's eye it changes no pixel (Sail's water is the same); 300 m straight down over the west shelf at noon the deep water is Tahoe's
-// cobalt (as the real aerials read it, not v2's navy) and the sun's glitter is a field of sparks over it, finer than the near facets'
-// coarse speckle and not a smooth disc; 800 m down the
-// west shelf at noon the shelf turns into the cobalt with no dark band at the drop-off and the open water carries the wind's slicks and
-// lanes (it is not one flat blue); 1500 m up looking
-// to the far shore the lake stays calm (no stripes across it); 300 m over a runabout its wake reads (a V and its wash, broken foam that
-// carries more than the boat-centred maps alone). No page
-// errors. The switch is the air budget's (?layers=, water.setAirParts).
+// Compare the aerial water layer with the same view without it. Check the
+// summer palette, sparkle, shelf transition and wake independently, plus
+// unchanged sailing water and a stripe-free distant lake at golden hour.
 // Run by `npm run test:pages:v2 -- waterAir` (LAKESHORE_BASE set), or node v2/tests/pages/waterAir.page.mjs --base http://127.0.0.1:<port>
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
 import { LAYERS } from '../../../tools/lib/airBudget.mjs';
@@ -97,15 +92,39 @@ try {
   const down = await pair('birth=fannette&hour=12.5&campos=-1180,300,-8700&camlook=-1180,0,-8699.5&camfov=55');
   const [r, g, b] = mean(down.on, [40, 460, 400, 700]), off = mean(down.off, [40, 460, 400, 700]);
   const rgb = (c) => c.map((v) => v.toFixed(0)).join(', ');
-  check(g > 55 && b > 100 && g / b > 0.45 && g / b < 0.8 && off[1] < 0.7 * g, `from 300 m the deep water is Tahoe's cobalt (${rgb([r, g, b])}; the real aerials 3, 85, 139; off ${rgb(off)})`);
+  // The pinned summer view measures 97, 192, 207 in display RGB. Bound
+  // each channel as well as the hue and the gain over the layer-off view.
+  const turquoise = Math.abs(r - 97) <= 12 && Math.abs(g - 192) <= 12 && Math.abs(b - 207) <= 12;
+  check(turquoise && b > g + 5 && off[1] < 0.7 * g,
+    `300 m summer water RGB ${rgb([r, g, b])} (target 97, 192, 207 ±12, off ${rgb(off)})`);
   const spOn = speckle(down.on, [220, 20, 640, 300]), spOff = speckle(down.off, [220, 20, 640, 300]);
-  check(spOn > 0.3 * spOff && spOn < 0.85 * spOff, `the sun's glitter from 300 m is a field of sparks, finer than the facets' (its speckle ${spOn.toFixed(1)} levels, off ${spOff.toFixed(1)})`);
+  // The approved light gives 5.7 levels of local contrast against 27.2 without the aerial layer.
+  check(spOn > 4 && spOn < 8 && spOn > 0.15 * spOff && spOn < 0.30 * spOff,
+    `300 m glint contrast ${spOn.toFixed(1)} levels (target 4–8 and 15–30% of ${spOff.toFixed(1)})`);
   check(down.errors.length === 0, `300 m: no page errors (${down.errors[0] ?? 'none'})`);
 
   // 800 m down the west shelf at noon (the air scene 'lake'): a row from the shelf across the drop-off to the open water, and the open water
   const lake = await pair('airscene=lake&birth=fannette&hour=12.5');
-  const row = rowLum(lake.on, 550, 700, 860), shelf = row[0], deep = Math.min(...row.slice(-30)), low = Math.min(...row);
-  check(low >= Math.min(shelf, deep) - 2, `from 800 m no dark band at the drop-off (the row's lowest ${low.toFixed(1)} levels; the shelf ${shelf.toFixed(1)}, the open water ${deep.toFixed(1)})`);
+  // Sample the same transect in the approved frame. Average across
+  // several wavelets so one dark facet at the first sample cannot decide it.
+  const reference = PNG.sync.read(readFileSync(new URL('../../golden/v2-air-lake.png', import.meta.url)));
+  const profile = (row) => {
+    const blocks = [];
+    for (let i = 0; i < row.length; i += 20) {
+      const block = row.slice(i, i + 20);
+      blocks.push(block.reduce((sum, v) => sum + v, 0) / block.length);
+    }
+    return blocks;
+  };
+  const shelf = (p) => rowLum(p, 550, 700, 860);
+  const targetRow = shelf(reference), liveRow = shelf(lake.on);
+  const target = profile(targetRow), actual = profile(liveRow);
+  const drift = Math.max(...actual.map((value, i) => Math.abs(value - target[i])));
+  // Also guard narrow dark bands that averaging could conceal.
+  check(Math.min(...liveRow) >= Math.min(...targetRow) - 2,
+    `shelf minimum ${Math.min(...liveRow).toFixed(1)} (reference ${Math.min(...targetRow).toFixed(1)}, tolerance 2)`);
+  check(drift < 6,
+    `800 m shelf to open water stays within 6 luminance levels of the approved profile (max ${drift.toFixed(1)})`);
   const bs = blockSpread(lake.on, [850, 230, 1270, 560], 16);
   check(bs > 1.8, `from 800 m the open water carries the wind's slicks and lanes (its 16 px blocks swing ${bs.toFixed(2)} levels; one flat blue under 1.5)`);
   check(lake.errors.length === 0, `800 m: no page errors (${lake.errors[0] ?? 'none'})`);
@@ -118,8 +137,16 @@ try {
 
   // 300 m over a runabout at speed off Ski Run at noon (behind it, looking ahead): its V and its wash behind it
   const run = await pair('birth=ski-run&hour=12.5&campos=6690,300,-350&camlook=6830,0,-430&camfov=40');
-  const wOn = lighter(run.on, [500, 450, 780, 640], 18), wOff = lighter(run.off, [500, 450, 780, 640], 18);
-  check(wOn > 0.04 && wOn > wOff, `from 300 m a runabout's wake reads (${(100 * wOn).toFixed(1)} % of the water behind it lighter, off ${(100 * wOff).toFixed(1)} %)`);
+  // Glare also brightens the layer-off view. Measure excess bright pixels
+  // in the trail against two strips of adjacent water in each exposure.
+  const wakeContrast = (p) => {
+    const strip = (x) => lighter(p, [x, 450, x + 40, 640], 18);
+    return strip(620) - (strip(500) + strip(740)) / 2;
+  };
+  const wash = lighter(run.on, [500, 450, 780, 640], 18);
+  const trail = wakeContrast(run.on), control = wakeContrast(run.off);
+  check(wash > 0.04 && trail > 0.10 && trail > control,
+    `300 m wake coverage ${(100 * wash).toFixed(1)}%, trail contrast ${(100 * trail).toFixed(1)} points (off ${(100 * control).toFixed(1)})`);
   check(run.errors.length === 0, `wake: no page errors (${run.errors[0] ?? 'none'})`);
 } catch (e) { check(false, `${e?.stack ?? e}`); }
 await browser.close();

@@ -3,7 +3,7 @@
 //   the shaded forest (the NW shore under the ridge) within TOL levels a channel of v1's (7,27,30 measured on v1 at the
 //     same pose, v2 before this fix 1,7,21) and its green at least 15 (not black);
 //   the mountain's back side (the W shore, the face turned from the sun) within TOL of v1's (8,28,34; before 1,9,28);
-//   fix(v2) mountains: the W slopes' sunlit granite within 16 of v1's and the peak's snow within 30 (v1's spring snow line);
+//   the sunlit granite matches the warmer summer grade at noon. The former snow cap stays bare in July.
 //   the night (21:36): the terrain shadow's sky light never lights it (the same forest with ?tshadow=0 within 3 levels a
 //     channel); look/v2-night-look (2026-11-15, "never sailing blind") made the night readable on purpose (the
 //     forest 1,6,8 → 5,24,22 with the shadow on or off alike), so the forest stays a silhouette (its luma ≤ 0.7 × the sky's
@@ -19,10 +19,10 @@ const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : proces
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 const W = 1280, H = 720, TOL = 12;
 export const CASES = Object.freeze([
-  { name: 'the shaded forest at 18:30', q: 'hour=18.5&campos=1050,3,-820&camlook=-1071,40,-2941', box: [120, 300, 400, 350], v1: [7, 27, 30] },
-  { name: 'the mountain\'s back side at 18:30', q: 'hour=18.5&campos=1050,3,-820&camlook=-1950,40,-820', box: [400, 300, 600, 350], v1: [8, 28, 34] },
+  { name: 'the shaded forest at 18:30', q: 'hour=18.5&campos=1050,3,-820&camlook=-1071,40,-2941', box: [120, 300, 400, 350], target: [7, 27, 30] },
+  { name: 'the mountain\'s back side at 18:30', q: 'hour=18.5&campos=1050,3,-820&camlook=-1950,40,-820', box: [400, 300, 600, 350], target: [8, 28, 34] },
   // fix(v2) mountains: the W slopes at 13:00 (v2 before: the rock 98,104,98 olive, the peak 110,117,108 bare)
-  { name: 'the sunlit granite at 13:00', q: 'hour=13&campos=1050,3,-820&camlook=-1950,40,-820', box: [600, 180, 660, 200], v1: [123, 122, 116], tol: 16 },
+  { name: 'the sunlit granite at 13:00', q: 'hour=13&campos=1050,3,-820&camlook=-1950,40,-820', box: [600, 180, 660, 200], target: [154, 151, 132], tol: 10 },
   // the July snowline (summer snow only on the high crest, 2,750 m on the map's day): this slope, v1's spring snow cap, is bare rock
   { name: 'the old snow cap\'s slope at 13:00, bare in July', q: 'hour=13&campos=1050,3,-820&camlook=-1950,40,-820', box: [770, 95, 800, 105], bare: true },
 ]);
@@ -47,8 +47,8 @@ try {
   for (const c of CASES) {
     const m = median(await shot(c.q), c.box);
     if (c.bare) { check(Math.min(...m) < 190 && m[1] >= 15, `${c.name}: ${m.join(', ')}, no snow white (min < 190), green ${m[1]} ≥ 15 (not black)`); continue; }
-    const d = Math.max(...m.map((x, i) => Math.abs(x - c.v1[i]))), tol = c.tol ?? TOL;
-    check(d <= tol && m[1] >= 15, `${c.name} ${m.join(', ')} vs v1's ${c.v1.join(', ')}: within ${tol} (max ${d}), green ${m[1]} ≥ 15 (not black)`);
+    const d = Math.max(...m.map((x, i) => Math.abs(x - c.target[i]))), tol = c.tol ?? TOL;
+    check(d <= tol && m[1] >= 15, `${c.name} ${m.join(', ')} vs target ${c.target.join(', ')}: within ${tol} (max ${d}), green ${m[1]} ≥ 15 (not black)`);
   }
   const nightPng = await shot(NIGHT.q), n = median(nightPng, NIGHT.box), sky = median(nightPng, NIGHT.sky);
   const off = median(await shot(`${NIGHT.q}&tshadow=0`), NIGHT.box), dn = Math.max(...n.map((x, i) => Math.abs(x - off[i])));
