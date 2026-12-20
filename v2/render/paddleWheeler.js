@@ -188,7 +188,7 @@ fn lit(v: PV) -> vec3f {
       // opening. Reduce it into the fascia as the gap falls below two pixels.
       let fade = 1.0 - smoothstep(0.16, 0.5, aaY);
       let wy = 0.035 * fade; let wp = ${V.S === SHAPE ? 0.017 : 0.025} * fade * (1.0 - smoothstep(0.15, 0.6, aaU));
-      let keep = hh >= 0.0 && fade > 0.0 && (hh > ${f(V.S.railH)} - wy * 2.0 ${V.S === SHAPE ? "" : "|| abs(hh - 0.5) < 0.5 * wy"} || dp < wp);
+      let keep = hh >= 0.0 && fade > 0.0 && (hh > ${f(V.S.railH)} - wy * 2.0 || abs(hh - ${f(V.S.railH / 2)}) < 0.5 * wy || dp < wp);
       if (!keep) { discard; }
       alb = pwWhite(lp, 99.0).alb; rough = 0.42;
     }
