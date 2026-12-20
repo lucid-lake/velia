@@ -1,3 +1,7 @@
+import { standingGuest } from './deckGuest.js';
+
+const clothes = { face: 42, tan: 40, dark: 45, linen: 46, berry: 47, sea: 48, ochre: 49, night: 50 };
+
 // Cabin coordinates in metres. A seated figure is anchored on the cushion,
 // facing -Z before yaw. Hands are placed at the wheel, lap or well rail.
 export const fabrics = [
@@ -17,9 +21,9 @@ export function tourVisitors(B) {
       }
       return [x+c*a+s*d, y+b*size, z-s*a+c*d];
     };
-    const limb = (a,b,r,r1,m) => B.cyl(a,b,r*size,8,40+m,{r1:r1*size,cap:true});
+    const limb = (a,b,r,r1,m) => B.cyl(a,b,r*size,5,40+m,{r1:r1*size,cap:true});
     const shape = (mat, rings) => B.loft(rings.map(([h,w,r,f]) =>
-      Array.from({length:12},(_,i) => p(w*Math.cos(i*Math.PI/6),h,-f-r*Math.sin(i*Math.PI/6)))),
+      Array.from({length:8},(_,i) => p(w*Math.cos(i*Math.PI/4),h,-f-r*Math.sin(i*Math.PI/4)))),
       40+mat,{capEnd:true});
     const f = lean + .055;
     shape(shirt, [[.04,.16,.12,0],[.17,.15,.118,lean*.2],[.38,.185,.13,lean*.72],
@@ -54,13 +58,13 @@ export function tourVisitors(B) {
       const cuff=shoulder.map((v,i)=>v*0.4+elbow[i]*0.6);
       const hand=standing?p(a*.193,.064,-.445):helm?p(a*.178,.462,-.715):p(a*.12,lean > .14 ? .414:.166,lean>.14?-.535:-.345);
       limb(cuff,elbow,.052,.044,skin);
-      B.ball(elbow,.044*size,40+skin,7);
-      B.ball(shoulder,.079*size,40+shirt,8);
+      B.ball(elbow,.044*size,40+skin,4);
+      B.ball(shoulder,.079*size,40+shirt,5);
       limb(shoulder,cuff,.079,.066,shirt);
       limb(p(a*.079,.692,-f-.081),p(a*.091,.69,-f+.013),.005,.006,5);
       limb(p(a*.084,.69,-f+.009),p(a*.084,.652,-f+.009),.017,.011,skin);
       limb(elbow,hand,.051,.029,skin);
-      B.ball(hand,.042*size,40+skin,6);
+      B.ball(hand,.042*size,40+skin,4);
       limb(p(a*.008,.694,-f-.106),p(a*.084,.697,-f-.084),.024,.021,5);
     }
   }
@@ -73,5 +77,9 @@ export function tourVisitors(B) {
   ]) visitor(side*1.36,1.06,z,side*Math.PI/2+turn,scale,shirt,skin,hair,hat,lean);
   visitor(-.38,1.454,2.065,0,1,9,1,3,6,.203,false,true);
   visitor(.34,1.454,2.065,0,1,8,0,4,null,.173,false,true);
+  // Two at the port bow, clear of the gate and the helm. One looking aft.
+  standingGuest(B, clothes, -.86, .62, -5.04, -.16, 1.03, 2, 'cabin');
+  standingGuest(B, clothes, -1.39, .62, -4.61, -.78, .95, 1, 'cabin');
+  standingGuest(B, clothes, .52, .62, 4.21, 2.45, .98, 0, 'cabin');
   return B.v;
 }

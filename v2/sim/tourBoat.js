@@ -3,7 +3,7 @@
 // sides, a glass viewing panel in the deck, twin outboards) on a tour from her berth at the Tahoe Keys into Emerald Bay and back (the
 // South Lake Tahoe tours' way; TOUR_ROUTE): 11 kn on the open lake, 4 kn in the no-wake water, the bay and its channel (its starboard
 // lane); a first birth places her within the tour she is on to be seen within a minute (birthPhase), a move never does; stopping 4.5 minutes over the
-// clear shallows at the head of the bay (Vikingsholm) and off Fannette Island's west shoal. Her deck stays empty (owner, 2026-11-18).
+// clear shallows at the head of the bay (Vikingsholm) and off Fannette Island's west shoal. The renderer boards visitors away from home.
 // Five clear kayaks ride with her: underway all five towed astern on painters (the paddlers sit at rest in theirs); at a stop the two
 // empty ones lie tied alongside and the three with paddlers (one a tandem pair) cast off and paddle round her on v1's own paddling
 // (src/sim/kayaks/agent.js steerTo + stepHull, v2/sim/kayak-stroke.js strokeStep: the blade held, the hull moving up to it), rest and

@@ -14,18 +14,18 @@ import { tourVisitors } from './tourVisitors.js';
 //   0 white gelcoat (the header, the console, the roof's top)   1 the navy band panels (the cream "VELIA TRAVEL" drawn on them)   2 cream
 //   trim   3 the deck's grey non-skid   4 brushed aluminium (the logs, the posts' bases, the cap rail)   5 dark rubber and metal   6 navy
 //   vinyl (the benches, seams drawn)   7 stainless (rails, cleats, the ladder)   8 the roof's underside (its LED strip glows at night)
-//   9 the kayaks' white rims   10 the kayaks' seats   11 the outboards' charcoal cowlings   12 the all-round white lens   13 the red lens
+//   9 white polymer (kayak rims, radar dome)   10 the kayaks' seats   11 the outboards' charcoal cowlings   12 the all-round white lens   13 the red lens
 //   14 the green lens   15 teak (the swim platform)   16 white vinyl fenders   17 the kayak's LED strip   18 black cord (bungees, lines)
 //   19 the paddles' blades   20 clear polycarbonate (the kayaks' hulls)   21 the smoked side windows and the windscreen   22 the deck's
 //   glass viewing panel   23 navy canvas (the roof's valance, the helm chair's back)   24 the courtesy LED strips under the cap rail
-//   (cool white at night)   25 the viewing well's bottom glass (the cabin's light through it from below, the lake from above)   26 life ring   30 a spot on the water (a quad)
+//   (cool white at night)   25 the viewing well's bottom glass (the cabin's light through it from below, the lake from above)   26 life ring   27 solar cells   30 a spot on the water (a quad)
 // Look round 3 (owner, 2026-11-25: "the glass boat and the pontoon", more appealing): the pontoon's navy canvas valance round the roof's
 // edge with its cream piping (a tour pontoon's canopy skirt), a helm chair, courtesy LED strips along the inside of the band under the cap
 // rail, a weld seam along each log's crown and a stainless keel guard under each nose; the clear kayak's second (inner) skin 5 mm in (two
 // Fresnel surfaces: the shell reads as a thickness, denser where it turns edge-on), its aluminium keel bar under the LED strip and three
 // cross ribs on the bilge (the frame a clear kayak shows through its floor), a bonded flange outside the rim
 export const SLOT = Object.freeze({ white: 0, band: 1, cream: 2, deck: 3, tube: 4, dark: 5, vinyl: 6, steel: 7, roofUnder: 8, rim: 9, seat: 10, cowl: 11, lensW: 12, lensR: 13, lensG: 14,
-  teak: 15, fender: 16, led: 17, cord: 18, blade: 19, clear: 20, window: 21, floor: 22, canvas: 23, courtesy: 24, well: 25, buoy: 26, spot: 30 });
+  teak: 15, fender: 16, led: 17, cord: 18, blade: 19, clear: 20, window: 21, floor: 22, canvas: 23, courtesy: 24, well: 25, buoy: 26, solar: 27, spot: 30 });
 export const SKIN_T = 0.005;   // m: the clear kayak's polycarbonate, the inner skin this far in
 export const VALANCE = Object.freeze({ drop: 0.16, pipe: 0.018 });   // m: the roof's canvas skirt hangs this far; the cream piping's height at its foot
 export const VF = 7;
@@ -117,7 +117,9 @@ export function builder() {
       const P = (a, b) => [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)];
       const a0 = i / seg * Math.PI, a1 = (i + 1) / seg * Math.PI, b0 = j / seg * 2 * Math.PI, b1 = (j + 1) / seg * 2 * Math.PI;
       const n = [P(a0, b0), P(a1, b0), P(a1, b1), P(a0, b1)], q = n.map((d) => [c[0] + d[0] * r, c[1] + d[1] * r, c[2] + d[2] * r]);
-      squad(q[0], q[1], q[2], q[3], n[0], n[1], n[2], n[3], s);
+      // Skip the collapsed triangle at either pole.
+      if (i < seg - 1) { push(q[0], n[0], s); push(q[1], n[1], s); push(q[2], n[2], s); }
+      if (i > 0) { push(q[0], n[0], s); push(q[2], n[2], s); push(q[3], n[3], s); }
     }
   };
   // a loft through rings (each an array of points, the same count, closed), smooth normals from the neighbours
@@ -252,7 +254,25 @@ export function buildPontoon({ lod = 'high' } = {}) {
     const x = side*rw, z = side > 0 ? rz0 : rz1, end = side > 0 ? rz1 : rz0;
     B.quad([x,ry,z],[x,ry+rt,z],[x,ry+rt,end],[x,ry,end],S.white);
   }
+  // Six framed solar modules follow the crown in two banks. Leave the
+  // centre cable run and grab rails clear. Keep the same profile at range.
+  for (const side of [-1, 1]) for (const z of [-2.2, 0, 2.2]) {
+    const x = side * .14, u = side * 1.28;
+    const corners = [[x,z-1.06],[x,z+1.06],[u,z+1.06],[u,z-1.06]];
+    if (side < 0) corners.reverse();
+    const top = corners.map(([w,t]) => [w,roof(w)+.052,t]);
+    const base = corners.map(([w,t]) => [w,roof(w)-.018,t]);
+    B.quad(...top, S.solar);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      B.quad(top[j], top[i], base[i], base[j], S.tube);
+    }
+  }
   if (hi) {
+    // Forward radar dome on its dark plinth.
+    const h = roof(0), z = -3.91;
+    B.cyl([0,h-.02,z],[0,h+.09,z],.185,8,S.dark);
+    B.cyl([0,h+.09,z],[0,h+.23,z],.285,12,S.rim,{r1:.255,cap:true});
     for (const side of [-1,1]) {
       const x = side*rw;
       B.cyl([x,ry+rt*.5,rz0],[x,ry+rt*.5,rz1],rt*.55,8,S.white);
@@ -308,7 +328,7 @@ export function buildPontoon({ lod = 'high' } = {}) {
     B.cyl([1.15, P.deckY + 1.1, -3.64], [1.15, P.deckY + 1.05, -3.5], 0.012, 6, S.steel);
     for (let i = 0; i < 18; i++) { const a0 = i / 18 * 2 * Math.PI, a1 = (i + 1) / 18 * 2 * Math.PI, R = 0.18, cy = P.deckY + 1.1, cz = -3.58; B.cyl([1.15 + Math.cos(a0) * R, cy + Math.sin(a0) * R, cz], [1.15 + Math.cos(a1) * R, cy + Math.sin(a1) * R, cz], 0.016, 5, S.dark); }
     for (let i = 0; i < 3; i++) { const a = i / 3 * 2 * Math.PI + 0.5; B.cyl([1.15, P.deckY + 1.1, -3.58], [1.15 + Math.cos(a) * 0.17, P.deckY + 1.1 + Math.sin(a) * 0.17, -3.58], 0.009, 4, S.steel); }
-    B.cyl([1.42, P.deckY + 0.99, -3.8], [1.42, P.deckY + 1.18, -3.86], 0.012, 5, S.steel); B.ball([1.42, P.deckY + 1.19, -3.86], 0.025, S.dark, 6);
+    B.cyl([1.42, P.deckY + 0.99, -3.8], [1.42, P.deckY + 1.18, -3.86], 0.012, 5, S.steel); B.ball([1.42, P.deckY + 1.19, -3.86], 0.025, S.dark, 4);
     // the glass panel's frame (brushed aluminium) and its waist-high rail with ball ends
     const fy = P.deckY + 0.015;
     B.box(-G.halfW - 0.05, P.deckY, G.z[0] - 0.05, G.halfW + 0.05, fy, G.z[0], S.tube, { bottom: false });
@@ -321,7 +341,7 @@ export function buildPontoon({ lod = 'high' } = {}) {
     B.tube([[-cx, P.deckY + 0.45, cz0], [cx, P.deckY + 0.45, cz0]], rr * 0.8, 6, S.steel); B.tube([[-cx, P.deckY + 0.45, cz1], [cx, P.deckY + 0.45, cz1]], rr * 0.8, 6, S.steel);
     // the bow rail round the open foredeck (on stanchions over the band, the gate's two short rails swing in) and its ball ends
     const by = P.deckY + 0.85, bowPts = [[-0.55, dz0 + 0.02], [-hw + c, dz0 + 0.02], [-hw + 0.02, dz0 + c], [-hw + 0.02, rz0 + 0.3]], bowS = bowPts.map(([x, z]) => [-x, z]);
-    for (const pts of [bowPts, bowS]) { B.tube(pts.map(([x, z]) => [x, by, z]), rr, 8, S.steel); for (const [x, z] of pts) B.cyl([x, b1 + 0.02, z], [x, by, z], rr, 6, S.steel); B.ball([pts[0][0], by, pts[0][1]], 0.03, S.steel, 6); }
+    for (const pts of [bowPts, bowS]) { B.tube(pts.map(([x, z]) => [x, by, z]), rr, 8, S.steel); for (const [x, z] of pts) B.cyl([x, b1 + 0.02, z], [x, by, z], rr, 6, S.steel); B.ball([pts[0][0], by, pts[0][1]], 0.03, S.steel, 4); }
     B.tube([[-0.5, by - 0.02, dz0 + 0.05], [-0.05, by - 0.02, dz0 + 0.18]], rr * 0.9, 6, S.steel); B.tube([[0.5, by - 0.02, dz0 + 0.05], [0.05, by - 0.02, dz0 + 0.18]], rr * 0.9, 6, S.steel);
     // the swim and viewing platform astern (teak slats on an aluminium frame), its stainless ladder down into the water, its grab rails
     const [sx0, sx1] = P.swim.x, [sz0, sz1] = P.swim.z, sy = P.swim.y;
