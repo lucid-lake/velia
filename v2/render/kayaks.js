@@ -445,6 +445,16 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
   }
 ${crewMaterial(CLASSES)}
   var lit = shadeM(v.world, nS, alb, rough, metal, sheen, fabric, skinK);
+  // Local light on tour passengers from the roof and on paddlers from
+  // the strips at their feet. Keep the opposite face in shadow.
+  let lamp = INS[I + 4u];
+  if (lamp.w < 0.0) {
+    let roof = INS[I + 3u].z < -0.5;
+    let up = select(-1., 1., roof);
+    let wrap = clamp(0.36 + 0.64 * up * nS.y, 0., 1.);
+    let reach = select(1. / (1. + 2.8 * v.lp.y * v.lp.y), 1., roof);
+    lit += lamp.rgb * alb * (0.14 + 0.86 * wrap) * reach;
+  }
   // the last 2 cm under the waterline: into the water column's own colour (render/boat.js underwater)
   let d = max(-v.yl, 0.0); let T = exp(-WK * 2.4 * d) * 0.25;
   let column = WUP * (LIGHT.sun.rgb + LIGHT.sky.rgb) / PI * (alb * T + RINF * (1.0 - T));

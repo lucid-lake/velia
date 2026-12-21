@@ -45,7 +45,7 @@ export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, sh
     },
     post(dt, player = null, hour = null) { if (S) { simT += dt; S.post(dt, player, { hour }); } },
     // wakeBusy: another boat holds the vessels' map this frame (the glass boat near the eye): hers stands down (one map on the page)
-    fill(eye, sunElevDeg, { heightAt, race = false, wakeBusy = false, extra = null, dt = 0 } = {}) {
+    fill(eye, sunElevDeg, { heightAt, race = false, wakeBusy = false, extra = null, dt = 0, head = null } = {}) {
       lastEye = eye; active = !race && self.on;
       const boat = active ? S?.boat : null;
       if (VW) {
@@ -64,7 +64,7 @@ export function createPaddlePlugin({ device, reg, frameBGL, frameStruct, sky, sh
         }
       }
       if (!boat) { R.update(null); return; }
-      R.update(S, { eye, heightAt, sunElevDeg, dt });
+      R.update(S, { eye, heightAt, sunElevDeg, dt, head });
     },
     runWater(pass, c) { VW?.run(pass, c); },
     draw(pass, c) { if (S && active) R.draw(pass, c); },

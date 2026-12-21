@@ -37,5 +37,27 @@ export function cabinPose(person, index, time, scale) {
   t.up[2] = -Math.sin(lean);
   t.headYaw = (index === 2 ? -1 : 1) * glance * (helm ? .45 : .86);
   t.headPitch = helm ? -.04 : -.48 + glance * .43;
+  // Notice the kayaks, draw a companion's attention to the water, then
+  // return to the glass. Leave the skipper's grips and everybody's feet set.
+  const ease = u => (u=Math.max(0,Math.min(1,u)),u*u*(3-2*u));
+  const beat = (time + 8.38) % 12.8 - (index === 2 ? .55 : 0);
+  const look = ease((beat-3.3)/.88)*(1-ease((beat-5.45)/1.08));
+  const reach = index===1 ? ease((beat-3.86)/.71)*(1-ease((beat-5.23)/.83)) : 0;
+  if (helm) {
+    t.headYaw -= look*.41;
+    t.headPitch += .06*Math.sin(phase*1.4);
+  } else {
+    const turn = look*(index===1 ? -.81 : -.59);
+    t.across[0]=Math.cos(turn);
+    t.across[2]=Math.sin(turn);
+    t.up[0]=Math.sin(turn)*.19;
+    t.up[1]=Math.cos(lean-.24*look);
+    t.up[2]=-Math.sin(lean-.24*look)*Math.cos(turn);
+    t.headYaw-=.61*look;
+    t.headPitch+=.37*look;
+    t.hands[0][0]=t.hip[0]-.19-.46*reach;
+    t.hands[0][1]=1.58+.41*reach;
+    t.hands[0][2]=1.68+.17*reach;
+  }
   return t;
 }

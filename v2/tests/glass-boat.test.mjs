@@ -457,3 +457,26 @@ test('both pontoon levels carry the same solar banks inside the roof rails', () 
     assert.equal(cells, 6 * 6);
   }
 });
+
+test('glass kayak paddle contacts stay in the water and expire after the stroke', async () => {
+  const { parseKayakAsset } = await import('../render/kayak/asset.js');
+  const { createClips } = await import('../sim/kayak-clip.js');
+  const clips = createClips(await parseKayakAsset(readFileSync(new URL('../assets/kayak/kayak.kyb.gz', import.meta.url))));
+  const t = createTourBoat({ tauS: HEAD + 90, clips });
+  let first, start, solo;
+  for (let i = 1; i <= 180; i++) {
+    t.post(null, DT, i * DT);
+    assert.ok(t.kayaks.every(k => k.ripples.length <= 6 && k.ripples.every(r => r.age < 1.85)));
+    assert.ok(t.kayaks.every(k => k.crew || !k.ripples.length));
+    solo ??= t.kayaks.find(k => k.crew === 1 && k.ripples.length);
+    if (!first && solo) {
+      first = solo.ripples[0];
+      start = [first.x, first.z];
+      assert.ok(Math.hypot(first.x - solo.x, first.z - solo.z) < 1.5);
+    }
+  }
+  assert.ok(first);
+  assert.deepEqual([first.x, first.z], start);
+  assert.ok(!solo.ripples.includes(first));
+  assert.ok(Math.hypot(first.x - solo.x, first.z - solo.z) > 1.5);
+});
