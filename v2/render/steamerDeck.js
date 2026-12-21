@@ -15,9 +15,9 @@ const GROUPS = [
   [-3.74, 4.65, -13, -1.28, .95, 5], [3.7, 4.65, -12.9, 1.7, 1, 2],
   [2.73, 7.25, -9.2, .4, 1.04, 4],
 ];
-export function deckPeople(B, S, near) {
+export function deckPeople(B, S, near, motion) {
   for (const [x, y, z, a, k, style] of GROUPS) {
-    standingGuest(B, S, x, y, z, a, k, style, near ? 'near' : 'mid');
+    standingGuest(B, S, x, y, z, a, k, style, near ? 'near' : 'mid', motion);
   }
 }
 

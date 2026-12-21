@@ -100,7 +100,10 @@ test('the paddle-wheeler\'s look is her hull\'s size: her line, shade and lace r
   assert.ok(wet(P, 0, 0) < 0.6 * wet(P, 0, 1), 'broken along her');
   assert.equal(wgslScope(R, '@fragment fn fs(').expr('let wet = ', {}), 0, 'a runabout: none');
   // the foam carries the ring, the lace and the wet line whole, the bow water by the eye's height
-  const foam = (env) => wgslScope(codeOf('k', CONTACT_LOOKS.small), '@fragment fn fs(').expr('let foam = ', { ring: 0, lace: 0, wet: 0, bow: 0, wash: 0, vf: 1, fw: 0.01, ...env });
+  const small = () => wgslScope(codeOf('k', CONTACT_LOOKS.small), '@fragment fn fs(');
+  const churn = small().expr('let churn = ', {});
+  assert.equal(churn, 0, 'the small craft has no paddle-wheel churn');
+  const foam = (env) => small().expr('let foam = ', { churn, ring: 0, lace: 0, wet: 0, bow: 0, wash: 0, vf: 1, fw: 0.01, ...env });
   near(foam({ lace: 0.3 }), 0.3, 1e-9, 'the lace'); near(foam({ wet: 0.4 }), 0.4, 1e-9, 'the wet line');
   near(foam({ bow: 0.5, vf: 0 }), 0, 1e-9, 'the bow water seen low across the lake: none'); near(foam({ bow: 0.5, vf: 0.5 }), 0.25, 1e-9, 'half');
 });

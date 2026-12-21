@@ -1,3 +1,4 @@
+import { guestMotion, guestShader } from './guestMotion.js';
 // The paddle-wheeler's drawing (v2/sim/paddleWheeler.js, v2/render/paddleWheelerMesh.js): one pipeline, 'paddle-solid' (lit, opaque,
 // declared in the boat effects' group; the kayaks' lighting: render/kayaks.js COMMON). Steady, one draw a frame: the LOD for her
 // distance (near, mid, far; a lite tier never takes near), one instance record. A step between levels cross-fades (paddleWheelerMesh.js
@@ -50,6 +51,7 @@ struct PV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
 @vertex fn vs(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) slot: f32, @builtin(instance_index) ii: u32) -> PV {
   let r0 = PI_[ii * ${REC}u]; let r1 = PI_[ii * ${REC}u + 1u]; let r2 = PI_[ii * ${REC}u + 2u]; let p0 = PI_[ii * ${REC}u + 3u];
   var q = p; var m = n;
+  ${guestShader('PI_', 2*REC)}
   if (slot > ${SLOT.wheel - 0.5}) {   // the wheel: turned about its axle (x through AY, AZ); its buckets sweep aft under the water
     let a = -p0.y; let c = cos(a); let s = sin(a);
     let d = q.yz - vec2f(AY, AZ);
@@ -155,7 +157,10 @@ fn lit(v: PV) -> vec3f {
     case ${SLOT.cabin}u: {   // the cabins' white panels: faint seams every 1.5 m
       let seam = 1.0 - smoothstep(0.0, aaU * 1.2 + 0.006, abs(fract(u / 1.5 + 0.5) - 0.5) * 1.5);
       direct = smoothstep(0.45, 0.94, ao);
-      let g = pwWhite(lp, 99.0); alb = g.alb * (0.95 + 0.05 * hi) * (1.0 - 0.12 * seam); rough = g.rough + 0.05 * lo; spK = g.spK;
+      let g = pwWhite(lp, 99.0);
+      let runnel = smoothstep(.58,.92,blH3(vec3f(floor(u*3.),1.,floor(lp.y/2.6))));
+      let dust = (1.-smoothstep(.0,.38,fract(lp.y/2.6)))*(.2+.8*runnel);
+      alb = mix(g.alb, vec3f(.26,.20,.16),.19*dust+.08*lo) * (0.95 + 0.05 * hi) * (1.0 - 0.12 * seam); rough = g.rough + 0.05 * lo; spK = g.spK;
     }
     case ${SLOT.window}u: {   // the window bands: regular panes between white mullions; dark glass by day, lit warm at night
       let pw = ${V.S === SHAPE ? '1.05' : '1.5'}; let fr = fract(u / pw); let d = min(fr, 1.0 - fr) * pw;
@@ -176,7 +181,11 @@ fn lit(v: PV) -> vec3f {
       let h = blH3(vec3f(pane, level, 7.0)); let h2 = blH3(vec3f(pane * 1.7, level, 3.0));
       let on = step(1.0 - ${WINDOW_LIGHT.litShare.toFixed(2)}, h) * step(0.18, blH3(vec3f(floor(pane / 4.0), level, 11.0)));   // whole cabins dark now and then
       alb = mix(vec3f(0.009, 0.022, 0.032) * (0.72 + h2 * 0.48), pwWhite(lp, 99.0).alb, frame); rough = mix(0.04, 0.4, frame); spK = 1.0;
-      emit = ${v3(WINDOW_LIGHT.colour)} * ${WINDOW_LIGHT.radiance.toFixed(2)} * night * on * (0.6 + 0.8 * h2) * (1.0 - frame) * mix(${WINDOW_LIGHT.home.toFixed(2)}, 1.0, run);
+      // Warm spill through the saloon blinds. Leave individual panes dark.
+      let blind = smoothstep(.03,.19,fy) * (.43+.57*smoothstep(.08,.34,abs(fr-.45)+h2*.26));
+      let glass = vec3f(.019,.027,.031)*(1.-frame)*(.22+h2);
+      alb+=glass;
+      emit = blind * ${v3(WINDOW_LIGHT.colour)} * ${WINDOW_LIGHT.radiance.toFixed(2)} * max(night, .38*run*(1.-smoothstep(.02,.27,F.sun.y))) * on * (0.6 + 0.8 * h2) * (1.0 - frame) * mix(${WINDOW_LIGHT.home.toFixed(2)}, 1.0, run);
     }
     case ${SLOT.rail}u: { alb = pwWhite(lp, 99.0).alb * (0.95 + 0.05 * hi); rough = 0.42; }
     case ${SLOT.railBand}u: {   // pickets cut out of a band
@@ -220,7 +229,10 @@ fn lit(v: PV) -> vec3f {
     case ${SLOT.lensR}u: { alb = vec3f(0.3, 0.035, 0.03); rough = 0.1; emit = vec3f(1.0, 0.22, 0.16) * 6.0 * night * run; }
     case ${SLOT.lensG}u: { alb = vec3f(0.035, 0.26, 0.09); rough = 0.1; emit = vec3f(0.2, 1.0, 0.45) * 6.0 * night * run; }
     case ${SLOT.guard}u: {   // the decks' fascias and the wheel's beams: white, a navy rub strake low on the guards
-      let g = pwWhite(lp, 99.0); alb = g.alb * (0.95 + 0.05 * hi); rough = g.rough;
+      let g = pwWhite(lp, 99.0);
+      let runnel = smoothstep(.58,.92,blH3(vec3f(floor(u*3.),1.,floor(lp.y/2.6))));
+      let dust = (1.-smoothstep(.0,.38,fract(lp.y/2.6)))*(.2+.8*runnel);
+      alb = mix(g.alb, vec3f(.26,.20,.16),.19*dust+.08*lo) * (0.95 + 0.05 * hi); rough = g.rough;
       let rub = step(${f(V.guardY0 - 0.01)}, lp.y) * (1.0 - smoothstep(${f(V.guardY0 + 0.13)} - aaY, ${f(V.guardY0 + 0.13)} + aaY, lp.y));
       let belt = select(0.0, 0.46, lp.y > ${f(V.guardY0 + 0.35)} && abs(v.ln.y) < 0.5);
       ${V.S === SHAPE ? `if (abs(v.ln.y) < 0.5 && (lp.y > 4.44 || rub > 0.5)) {
@@ -246,10 +258,11 @@ ${LOD_CUT_WGSL}@fragment fn fs(v: PV) -> @location(0) vec4f {
 export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full', variant = '3deck' }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const V = PADDLE_VARIANTS[variant] ?? PADDLE_VARIANTS['3deck'];
-  const mesh = V === PADDLE_VARIANTS['3deck'] ? buildPaddleMeshes() : paddleMeshesOf(V);
+  const motion = guestMotion(), base = REC * 4 * 2;
+  const mesh = V === PADDLE_VARIANTS['3deck'] ? buildPaddleMeshes(motion) : paddleMeshesOf(V);
   const vb = device.createBuffer({ label: 'paddle-mesh', size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(vb, 0, mesh.data);
-  const inst = new Float32Array(REC * 4 * 2);   // record 0 the level she takes, record 1 the level she leaves while she fades
+  const inst = new Float32Array(base + motion.length);   // record 0 the level she takes, record 1 the level she leaves while she fades
   const ibuf = device.createBuffer({ label: 'paddle-instance', size: inst.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const bgl = device.createBindGroupLayout({ label: 'paddle', entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'read-only-storage' } },
     { binding: 2, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 3, visibility: FR, sampler: { type: 'comparison' } }, { binding: 4, visibility: FR, buffer: { type: 'uniform' } }] });
@@ -266,7 +279,7 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
   const LV = lodFadeState(), last = { eye: [0, 0], at: [0, 0] };
   let shown = false, occupied = false;
   const lodIdx = (l) => (l === 'near' ? 0 : l === 'mid' ? 1 : 2);
-  function update(S, { eye, heightAt, sunElevDeg = 90, dt = 0 } = {}) {
+  function update(S, { eye, heightAt, sunElevDeg = 90, dt = 0, head = null } = {}) {
     shown = false;
     if (!S) { stats.lod = null; stats.from = null; LV.band = null; contact?.commit(0); return; }
     const b = S.boat, d = Math.hypot(b.x - eye[0], b.z - eye[2]);
@@ -285,7 +298,16 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
     inst.set(rows, 0);
     inst[12] = navLevel(sunElevDeg); inst[13] = b.wheel; inst[14] = lodIdx(LV.band); inst[15] = b.home ? 1 : 0; inst[16] = lodDither(LV, LV.band);
     if (LV.from) { inst.copyWithin(REC * 4, 0, REC * 4); inst[REC * 4 + 14] = lodIdx(LV.from); inst[REC * 4 + 16] = lodDither(LV, LV.from); }
-    device.queue.writeBuffer(ibuf, 0, inst, 0, LV.from ? REC * 8 : REC * 4);
+    const moving = occupied && motion.length && (LV.band === 'near' || LV.from === 'near');
+    if (moving) {
+      let sight = null;
+      if (head && head[1]>.65) {
+        const x=head[0]-b.x, z=head[2]-b.z;
+        if (Math.hypot(x,z)<85) sight = {x:x*Math.cos(b.heading)+z*Math.sin(b.heading), z:z*Math.cos(b.heading)-x*Math.sin(b.heading)};
+      }
+      motion.update(inst,base,S.t ?? 0,sight);
+    }
+    device.queue.writeBuffer(ibuf, 0, inst, 0, moving ? inst.length : LV.from ? REC * 8 : REC * 4);
     if (contact) { const zc = (V.P.bowZ + V.P.transomZ) / 2; contact.set(0, { x: b.x - fx * zc, y: (yb + ys + yS + yP) / 4, z: b.z - fz * zc, heading: b.heading, halfL: (V.P.transomZ - V.P.bowZ) / 2, halfB: V.P.hullBeam / 2, v: b.v }); contact.commit(1); }
     shown = true; stats.lod = LV.band; stats.from = LV.from; stats.fade = +LV.k.toFixed(3); stats.night = +inst[12].toFixed(2); stats.y = +((yb + ys + yS + yP) / 4).toFixed(3);
   }

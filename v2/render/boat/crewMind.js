@@ -99,7 +99,7 @@ export function createCrewMind(K = MIND, seed = 0) {   // seed: a second mind's 
       else if (boatOn && t - st.boatT > K.boat.again && st.gaze.k !== 'boat') { look('boat', Bt.dir, K.boat.lookS[0] + (K.boat.lookS[1] - K.boat.lookS[0]) * hashU(++st.n), 'cue'); st.boatT = t + K.boat.lookS[1]; }
       else if (M && st.gaze.k !== 'mark' && t >= st.markT && st.gaze.why !== 'cue') { const s = K.mark.lookS[0] + (K.mark.lookS[1] - K.mark.lookS[0]) * hashU(++st.n); look('mark', M, s, 'cue'); st.markT = t + s + K.mark.gapS[0] + (K.mark.gapS[1] - K.mark.gapS[0]) * hashU(++st.n); }
       else if ((trimming || luffing) && !c.furled && st.gaze.k !== 'jib' && st.gaze.why !== 'cue' && (K.pin || luffing) && !clash('jib')) look('jib', null, 1.6, 'sheet');
-      else if (t >= st.gaze.until) {
+      else if (t >= st.gaze.until && st.point.k < 0.08) {   // finish indicating before an idle glance (a call or a cue can still interrupt)
         // the look round: weighted, never the same place twice running (a glance away, then back to the luff)
         let k = 'jib';
         if (c.furled || !(K.pin ? trimming || luffing : luffing)) {
@@ -125,7 +125,7 @@ export function createCrewMind(K = MIND, seed = 0) {   // seed: a second mind's 
     if (I.act) {
       I.u = (t - I.t0) / I.dur;
       if (I.u >= 1 || !c.free || pk || bkI) { I.act = null; I.u = 0; I.next = t + K.idle.gap[0] + (K.idle.gap[1] - K.idle.gap[0]) * hashU(++st.n); }
-    } else if (c.free && !pk && !bkI && !(trimming && K.pin) && st.gaze.why !== 'cue' && t >= I.next) {
+    } else if (c.free && !busyLook && st.point.k < 0.08 && !pk && !bkI && !(trimming && K.pin) && st.gaze.why !== 'cue' && t >= I.next) {
       const pool = K.idle.acts.filter((a) => a !== I.last);
       const a = pool[Math.floor(hashU(++st.n) * pool.length) % pool.length];
       const d = K.idle.dur[a];

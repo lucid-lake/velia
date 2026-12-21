@@ -44,8 +44,8 @@ export const BOAT_CONTACT = Object.freeze({ reach: 3.0, floorPx: 4, line: 0.62, 
 // shade nearer the player's, no soft ring: the lace is hers), the kayaks and paddleboards (a dark tuck and shade under their low rails, a hand's ring, a V of broken wavelets off the bow
 // from a cruise's 1.3 m/s at v1's 38° half angle, nothing planing), the glass boat's logs (two 0.64 m tubes)
 export const CONTACT_LOOKS = Object.freeze({
-  paddle: Object.freeze({ ...BOAT_CONTACT, reach: 4.0, line: 0.66, lineM: 0.16, ao: 0.5, aoM: 1.6, wet: 0.6, wetM: 0.07, wetPx: 1.6, ring: 0.22,
-    ringM: Object.freeze([0.3, 1.1]), lace: 2.2, laceM: 2.2, plane: 0 }),
+  paddle: Object.freeze({ ...BOAT_CONTACT, reach: 4.0, line: 0.66, lineM: 0.16, ao: 0.5, aoM: 1.6, wet: 0.25, wetM: 0.05, wetPx: 1.2, ring: 0.14,
+    ringM: Object.freeze([0.3, 1.1]), lace: 1.45, laceM: 1.7, plane: 0, full: 3.15, wash: 0.38, washM: 6, washS: 5.7, bow: 1.24, rollM: .36, wheel: true }),
   sloop: Object.freeze({ ...BOAT_CONTACT, line: 0.68, ao: 0.5, aoM: 1.0, ring: 0, lace: 0.9, plane: 0 }),
   small: Object.freeze({ ...BOAT_CONTACT, reach: 1.0, line: 0.75, lineM: 0.05, px: 2.5, ao: 0.45, aoM: 0.35, ring: 0.3, ringM: Object.freeze([0.04, 0.25]), lace: 0,
     bow: 0.52, spread: 0.781, bowS: 0.6, armL: 0.48, armW: 0.055, roll: 0.25, rollM: 0.05, waves: 1.7, wash: 0, full: 1.3, plane: 0, lift: 0.04, view: Object.freeze([8, 18]),
@@ -56,15 +56,19 @@ export const CONTACT_LOOKS = Object.freeze({
 // half beam as a share of her widest at t (0 the stem, 1 the transom), the shader's own plan (render/boat/hullRim.js, its twin)
 export const STERN_FROM = HERO_PLAN.fromT;
 export { planHalfBeam };
-// vec4 per hull: (x, y, z, heading), (half length, half beam, speed m/s, 0); the hero two more: her rings'
+// vec4 per hull: (x, y, z, heading), (half length, half beam, speed m/s, spray intensity); the hero two more: her rings'
 // events (age s, strength) × 4 (render/heroContact.js RINGS)
 const recOf = (hero) => (hero ? 4 : 2);
 const f = (x) => x.toFixed(3);
 
+// A short, curved fan of spray on each chine, drawn with the water
+// contact in its existing pass. The ordinary six-vertex draw is unchanged
+// for a batch with no near, moving runabouts.
+const FAN_STEPS = 24;
 const CONTACT_WGSL = (fs, stern = 1, hero = null, L = BOAT_CONTACT, REC = recOf(hero)) => `${COMMON(fs)}
 ${BOAT_LOOK_WGSL}${hero ? MENISCUS_WGSL : ''}${!hero && L.lace > 0 ? HULL_BAND_WGSL() : ''}
 @group(2) @binding(0) var<storage, read> BR: array<vec4f>;
-struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) @interpolate(flat) ii: u32 }
+struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) @interpolate(flat) ii: u32, @location(2) sheet: vec3f }
 // her frame: the bow ahead (f), starboard (r); a point's (across, aft) from her centre
 fn axes(h: f32) -> mat2x2f { return mat2x2f(vec2f(cos(h), sin(h)), vec2f(sin(h), -cos(h))); }
 // the quad's reach (m out from her plan): the look's, or floorPx pixels of the water outward at her centre (a far hull's
@@ -83,10 +87,32 @@ fn quadReach(c: vec3f) -> f32 {
   let side = b.y + rc + ${f(L.spread)} * b.z * ${f(L.bowS)} * k;
   let aft = b.x + rc + (${f(L.washM)} + b.z * ${f(L.washS)}) * k;
   var cs = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
-  let c = cs[vi];
+  let c = cs[vi % 6u];
+  o.sheet = vec3f(0.0);
+${!hero && L.plane > 0 ? `  if (vi >= 6u) {
+    if (b.w <= 0.) { o.pos = vec4f(0.,0.,0.,1.); o.world = a.xyz; return o; }
+    let cell = (vi - 6u) / 6u;
+    let sideSign = select(-1.,1.,cell >= ${FAN_STEPS * 2}u);
+    let u = (f32(cell/2u % ${FAN_STEPS}u) + .5 + c.x*.5) / ${f(FAN_STEPS)};
+    let h = .5*(f32(cell%2u) + .5 + .5*c.y);
+    let s = (u * 2.25 - .34) * b.x;
+    let w = smoothstep(0., .32, u) * (1. - smoothstep(.46,1.,u));
+    let spread = (.35 + .84*w)*b.w;
+    let x = sideSign * (b.y*(.48 + .36*smoothstep(.0,.38,u)) + h*spread);
+    let y = -.11 + (.21 + .54*w)*b.w*h + .035*h;
+    let A = axes(a.w);
+    let p = a.xz + A[0]*x - A[1]*(s - b.x + h*.42);
+    o.world = vec3f(p.x, a.y + y, p.y);
+    o.sheet = vec3f(u, h, sideSign);
+    o.pos = F.viewProj * vec4f(o.world,1.);
+    return o;
+  }` : ''}
   let l = vec2f(c.x * side, select(-(b.x + rc), aft, c.y > 0.0));   // (across, aft)
   let A = axes(a.w); let r = A[0]; let fw = A[1];
-  let wp = vec3f(a.x + r.x * l.x - fw.x * l.y, a.y + ${f(L.lift)}, a.z + r.y * l.x - fw.y * l.y);
+  // From overhead, crests can cut flat holes in the lighter boats' prop wash.
+  // Raise the back edge of its carrier as the lens lifts. The fragment still
+  // projects each ray onto the actual waterline, preserving the wash footprint.
+  let wp = vec3f(a.x + r.x * l.x - fw.x * l.y, a.y + ${f(L.lift)}${!hero && L.plane > 0 ? ' + (0.042 + 0.075 * (1. - smoothstep(.62, 1., b.w))) * b.w + (.19 + .5 * step(0.,l.y)) * smoothstep(4.9,7.1,F.cam.y-a.y) * smoothstep(.1,.55,b.w) * (1. - smoothstep(.62,.93,b.w))' : ''}, a.z + r.y * l.x - fw.y * l.y);
   o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; return o;
 }
 @fragment fn fs(v: TV) -> @location(0) vec4f {
@@ -172,14 +198,43 @@ ${!hero && L.plane > 0 ? `  // planing: the roll tears into a spray sheet stream
   let bow = max(bowAlong * rollG, armW * 0.7 * smoothstep(0.3, 0.8, grain)) * ${f(L.bow)} * k * edge;
   let za = z - hl;   // m aft of her transom
   let washL = ${f(L.washM)} + ${f(L.washS)} * sp;
+${!hero && L.plane > 0 ? `  // Fold and entrain the prop wash. The wide eddies travel down the wake,
+  // carrying smaller bubbles with them. Resolve the fine scales only up close.
+  let jet = vec2f(jetU, za - tt * sp * .82);
+  let foamPx = max(fwidth(jet.x), fwidth(jet.y));
+  var grainWash = smoothstep(.40, .83, grain);
+  if (b.w > 0. && foamPx < .068 && za > -hb && abs(x) < hb * 1.3 + .12 * za) {
+    let twist = blN3(vec3f(jet * vec2f(3.2,1.7), tt*.62)) - .5;
+    let curl = jet + vec2f(.21*twist, grain*.20);
+    let eddy = blN3(vec3f(curl*vec2f(11.,6.), tt*.84));
+    let ripple = blN3(vec3f(curl*vec2f(26.,17.) + 2.8*eddy, tt*1.6));
+    let bubble = mix(.5, blN3(vec3f(curl*vec2f(58.,47.) + 2.1*ripple, tt*2.2)), 1.-smoothstep(.008,.035,foamPx));
+    let web = smoothstep(.30,.68,.32*eddy + .41*ripple + .27*bubble + .24*twist);
+    let stream = .27 * exp(-abs(jetU + .23*twist)*1.85) * exp(-max(0.,za)*.32);
+    let density = clamp(.53*grain + .24*eddy + .23*ripple + stream,0.,1.);
+    let propFoam = (.23+.90*web)*smoothstep(.31,.79,density) * (1.-smoothstep(.009,.075,foamPx));
+    grainWash = mix(grainWash, propFoam, b.w*(1.-smoothstep(.015,.068,foamPx)));
+  }` : ''}
   let wash = ${!hero && L.plane > 0 ? 'smoothstep(-0.2 * hb, 0.34 * hb, za + (grain - 0.5) * 0.32)' : 'step(0.0, za)'}
     * (1.0 - smoothstep(0.2 * washL, washL, za)) * (1.0 - smoothstep(0.55 * hb, hb * 1.3 + 0.12 * za, abs(x)))
-    * ${!hero && L.plane > 0 ? 'smoothstep(0.40, 0.83, grain) * mix(1.0, 0.35, smoothstep(0.18, 0.85, za / washL))' : 'smoothstep(0.3, 0.75, grain)'} * ${f(L.wash)} * k * edge;
+    * ${!hero && L.plane > 0 ? 'grainWash * mix(1.0, 0.35, smoothstep(0.18, 0.85, za / washL))' : 'smoothstep(0.3, 0.75, grain)'} * ${f(L.wash)} * k * edge;
   // sub-pixel foam fades to its mean, not to sparkle
 ${L.view ? `  // a small craft's foam fades in with the eye's height over it (v1's bow ripple: seen low across the water a flat V reads as bars)
   let el = degrees(atan2(F.cam.y - a.y, max(length(F.cam.xz - P.xz), 1e-3)));
   let vf = smoothstep(${f(L.view[0])}, ${f(L.view[1])}, el);` : '  let vf = 1.0;'}
-  let foam = clamp(ring + lace + wet + (bow + wash) * vf, 0.0, 0.85) * mix(1.0, 0.45, smoothstep(0.05, 0.4, fw));
+${L.wheel ? `  // The paddle bites behind the transom. Advection keeps each pulse
+  // in the water as the wheel walks forward. Smaller wheel on the north boat.
+  let scale = select(.58,1.,hl>14.);
+  let trail = za/scale - 3.8;
+  let flow = trail - tt*sp/scale;
+  let fold = blN3(vec3f(x*.96,flow*.57,tt*.46));
+  let fleck = blN3(vec3f(x*6.7,flow*4.8,tt*.85));
+  let width = 3.43 + .13*max(trail,0.) + .86*(fold-.5);
+  let paddle = smoothstep(-2.4,-.42,trail)*(1.-smoothstep(1.,washL*.73,trail))*
+    (1.-smoothstep(width*.71,width,abs(x)/scale))*k;
+  let rib = .09*cos(6.4*flow+5.*fold);
+  let churn = paddle*smoothstep(.22,.72,.55*fold+.45*fleck+rib)*.95;` : '  let churn = 0.;'}
+  let foam = clamp(churn + ring + lace + wet + (bow + wash) * vf, 0.0, 0.85) * mix(1.0, 0.45, smoothstep(0.05, 0.4, fw));
   // foam is a bubbly volume, not a flat sheet: it scatters a low sun from the wave's own standing faces too, so its sun term keeps a
   // floor (sunFoor) over the flat surface's cosine while the sun is up; at dusk the arms still read white on the darkening lake
   let up = vec3f(0.0, 1.0, 0.0); let sd = normalize(F.sun.xyz);
@@ -201,7 +256,20 @@ ${hero ? `  // her rings (render/heroContact.js RINGS): each event a front leavi
   let ringD = clamp(rD * rb * ${f(hero.rings.dark)}, 0.0, 0.5); let ringL = clamp(rL * rb * ${f(hero.rings.light)}, 0.0, 0.3);
   let aR = aD + ringD * (1.0 - aD);
   return vec4f(col * foam + ambientAt(up) / PI * ringL * (1.0 - foam), foam + aR * (1.0 - foam));
-}` : `  return vec4f(col * foam, foam + aD * (1.0 - foam))${L.plane > 0 ? ' * overlap' : ''};
+}` : `${L.plane > 0 ? `  if (abs(v.sheet.z) > .5) {
+    // Broken white water near the hull thins and stretches downwind.
+    let uv = v.sheet.xy;
+    let g = vec3f(dot(v.world.xz,A[1]),uv.y,v.sheet.z*19.+tt);
+    let fold = blN3(g*vec3f(2.7,5.,2.1));
+    let froth = blN3(g*vec3f(17.,23.,5.5)+fold*1.8);
+    let mist = blN3(g*vec3f(36.,60.,11.));
+    let a0 = smoothstep(.0,.22,uv.x)*(1.-smoothstep(.42,.99,uv.x));
+    let lip = .19 + .46*fold + .28*froth + .11*mist;
+    let a1 = smoothstep(.0,.20,uv.y)*(1.-smoothstep(lip-.23,lip+.12,uv.y));
+    let alpha = a0*a1*b.w*smoothstep(.10,.69,.43*fold+.41*froth+.29*mist);
+    return vec4f(col * (1.03 + .36*mist) * alpha, alpha);
+  }` : ''}
+  return vec4f(col * foam, foam + aD * (1.0 - foam))${L.plane > 0 ? ' * overlap' : ''};
 }`}`;
 
 export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa = 1, depthFormat = 'depth32float', name, max = 24, stern = 1, look = BOAT_CONTACT, hero = null }) {
@@ -216,14 +284,16 @@ export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdr
     fragment: { module: mod, entryPoint: 'fs', targets: [{ format: hdrTarget.format, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } } }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
   const stats = { shown: 0, calls: 0 };
-  let n = 0;
+  let n = 0, withSpray = false;
   return {
     stats, max,
     set(i, r) {
       if (i >= max) return;
       const o = i * REC * 4;
       data[o] = r.x; data[o + 1] = r.y; data[o + 2] = r.z; data[o + 3] = r.heading;
-      data[o + 4] = r.halfL; data[o + 5] = r.halfB; data[o + 6] = Math.max(0, r.v ?? 0); data[o + 7] = 0;
+      data[o + 4] = r.halfL; data[o + 5] = r.halfB; data[o + 6] = Math.max(0, r.v ?? 0); data[o + 7] = r.spray ?? 0;
+      if (i === 0) withSpray = false;
+      if (data[o + 7] > 0) withSpray = true;
       if (REC > 2) for (let k = 0; k < 8; k++) data[o + 8 + k] = r.rings?.[k] ?? 0;   // the hero's ring events (age, strength) × 4
     },
     commit(count) { n = Math.min(count, max); if (n) device.queue.writeBuffer(buf, 0, data, 0, n * REC * 4); stats.shown = n; },
@@ -231,7 +301,8 @@ export function createBoatContact({ device, reg, frameBGL, frameStruct, sky, hdr
       stats.calls = 0;
       if (!n) return;
       pass.setPipeline(reg.get(pipe)); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
-      pass.draw(6, n, 0, 0); c.calls++; c.triangles += 2 * n; stats.calls = 1;
+      const verts = withSpray ? 6 + FAN_STEPS * 2 * 2 * 6 : 6;
+      pass.draw(verts, n, 0, 0); c.calls++; c.triangles += verts / 3 * n; stats.calls = 1;
     },
   };
 }

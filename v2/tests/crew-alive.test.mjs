@@ -250,3 +250,37 @@ test('the trimmer lifts her chin to check the luff', () => {
   }
   assert.ok(pitch > 0.2, String(pitch));
 });
+
+test('a gust across the stern of the seated trimmer stays over the forward shoulder on either tack', () => {
+  for (const side of [-1, 1]) {
+    const heel = -side * 18 * DEG, P = { heel, pitch: 0, boom: -side * 0.6, rudder: 0, jibSheet: 0.4 };
+    const C = onRail(() => P);
+    let prev = pose(C), yaw = prev.headYaw, pitch = prev.headPitch, peak = 0;
+    for (let i = 0; i < 210; i++) {
+      const dir = [side * Math.cos(heel), -Math.sin(Math.abs(heel)), i % 2 ? 0.025 : -0.025];
+      C.step(1 / 60, { ...P, gust: { dir, ratio: 1.3, inS: 8 - i / 60 } });
+      const T = pose(C);
+      peak = Math.max(peak, Math.hypot(T.headYaw - yaw, T.headPitch - pitch) * 60 / DEG);
+      yaw = T.headYaw; pitch = T.headPitch;
+      if (i === 78) {
+        assert.ok(C.state.mind.point.k > 0.9);
+        assert.ok(side * yaw > 40 * DEG, 'looking around the forward shoulder');
+        assert.ok(Math.abs(pitch) < 13 * DEG, 'the heeled deck does not pull her gaze below the water');
+      }
+    }
+    assert.ok(peak < 156, 'bounded neck rotation: ' + peak);
+  }
+});
+
+test('an overdue idle action cannot replace the gaze while the pointing arm lowers', () => {
+  const M = createCrewMind();
+  M.state.idle.next = 1.51;
+  for (let i = 0; i < 115; i++) {
+    M.step(1 / 60, { free: true, gust: { dir: [-0.6, 0, -0.8], ratio: 1.3, inS: 6 } });
+    if (i > 92) {
+      assert.ok(M.state.point.k > 0.08);
+      assert.equal(M.state.idle.act, null);
+      assert.equal(M.state.gaze.k, 'gust');
+    }
+  }
+});

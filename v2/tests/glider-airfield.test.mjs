@@ -128,3 +128,33 @@ test('the sailplane from the south shore lines up on the runway, launches by win
   G.again(); step();
   assert.equal(G.stats().state, 'winch'); assert.equal(G.stats().winch.state, 'wait');
 });
+
+test('the club apron and taxiway connector stay clear, with four singles on separate stands', () => {
+  for (let a = 2272; a <= 2432; a += 8) {
+    for (const d of [-232, -189, -146]) assert.ok(inClearing(...onRunway(a, d)), `apron at ${a}, ${d}`);
+  }
+  for (let d = -150; d <= -95; d += 5) {
+    for (const a of [2342, 2352, 2362]) assert.ok(inClearing(...onRunway(a, d)), `connector at ${a}, ${d}`);
+  }
+  assert.ok(!inClearing(...onRunway(2250, -380)), 'the adjacent woods remain');
+  const built = airfieldParts({ line: lineup(wind(200)), winch: false, height: ground, glb: craftFile('sailplane') });
+  assert.ok(built.stats.verts < 60000);
+  const { pos } = built.parts.find((p) => p.a === AIRFIELD_LOOK.enamel.a);
+  for (const slot of [-2, -1, 1, 2]) {
+    const [x, z] = onRunway(2352 + 24 * slot, -213.5);
+    let count = 0;
+    for (let i = 0; i < pos.length; i += 3) if (Math.hypot(pos[i] - x, pos[i + 2] - z) < 6) ++count;
+    assert.ok(count > 50, `occupied stand ${slot}`);
+  }
+});
+
+test('north and south approaches are clear of procedural trees along the runway centreline', () => {
+  for (let d = 0; d <= 330; d += 15) {
+    for (const a of [-d, AIRFIELD.lengthM + d]) {
+      for (const b of [-35, 0, 35]) assert.ok(inClearing(...onRunway(a, b)), `aircraft corridor ${a}, ${b}`);
+    }
+  }
+  for (const a of [-250, AIRFIELD.lengthM + 250]) {
+    for (const b of [-180, 180]) assert.ok(!inClearing(...onRunway(a, b)), 'side woods preserved');
+  }
+});

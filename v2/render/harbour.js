@@ -564,6 +564,12 @@ fn weather(part: u32, p: vec3f, n: vec3f, tg: vec2f, s: vec3f, a: vec3f, ao: f32
   let above = p.y - tg.x; let below = eave - p.y;
   let facade = abs(n.y) < 0.35 && (part == ${P.wall}u || part == ${P.trim}u || part == ${P.glass}u || part == ${P.door}u || part == ${P.concrete}u || part == ${P.timber}u);
   let al = dot(p.xz, normalize(vec2f(-n.z, n.x) + vec2f(1e-5)));   // along the wall (m)
+  if (facade && abs(p.x+3070.) < 740. && abs(p.z+24200.) < 420.) {
+    let resin = nz(vec2f(al*3.1,p.y*.36));
+    let shadow = nz(p.xz*.26 + p.y*.19);
+    o.a *= (.67+.39*resin)*vec3f(1.08,1.,.91);
+    o.ao *= .59+.41*shadow;
+  }
   if (facade) {
     // the splash: soil and rain-splash up to about 1.2 m, darker and more brown at the foot, its top edge ragged
     let rag = 0.3 * nz(vec2f(al * 0.9, 3.7)) + 0.15 * nz(vec2f(al * 4.0, 9.1));

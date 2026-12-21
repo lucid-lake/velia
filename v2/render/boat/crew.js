@@ -666,8 +666,12 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
     // GAZE.twist: his hands are on the wheel), the head's own turn within the neck's reach (GAZE.neck); held on, he looks ahead
     QH.hip = T.hip; const d = gazeDir(HM.state.gaze, QH, TC.hip);
     const gy = Math.atan2(d[0], -d[2]), gp = clamp(Math.atan2(d[1], Math.hypot(d[0], d[2])), -0.45, 0.8), calm = 1 - Math.max(hold, 0.6 * firm);
-    const gr = wrap(gy - faceYaw);   // (seated, his eyes against his turned chest)
-    easeHelmHead(gr * calm, gp * calm * (1 - bd), clamp(GAZE.share * gr, -GAZE.twist, GAZE.twist) * calm);   // (his head down under the boom whatever he was looking at)
+    // Under reverse power check over the port shoulder, periodically returning
+    // to the bow for clearance. Keep the same springs and wheel constraints.
+    const backing = st.dock.motoring || P.engine ? smooth(0.08, 0.42, -(P.u ?? 0)) : 0;
+    const checkAft = backing * smooth(-0.72, -0.12, Math.cos(st.t * 1.09 - 2.0));
+    const gr = lerp(wrap(gy - faceYaw), -1.95, checkAft);   // (seated, his eyes against his turned chest)
+    easeHelmHead(gr * calm, lerp(gp, -0.12, checkAft) * calm * (1 - bd), lerp(clamp(GAZE.share * gr, -GAZE.twist, GAZE.twist), -0.48, checkAft) * calm);   // (his head down under the boom whatever he was looking at)
     const yaw = faceYaw + 20 * DEG * (smooth(-0.02, 0.14, T.hands[0][0]) - smooth(-0.02, 0.14, -T.hands[1][0])) * (1 - kt) + HHD.tw;   // (+ the gaze's share: the shoulders after the head, as hers: crew() a + HD.tw)
     T.across[0] = Math.cos(yaw); T.across[2] = Math.sin(yaw);
     T.headLevel = 1; T.headPitch = HHD.p + 0.05 * firm - BD.head * bd; T.headYaw = HHD.y;
@@ -840,7 +844,10 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
           if (pt > 0) {
             // the arm out straight toward it from the forward shoulder; a gust behind her (upwind, over the coaming) is pointed at past
             // her forward shoulder along the rail (no arm reaches behind the back), her chest turned toward it (crew(): the gaze)
-            const d0 = M.point.dir, al = d0[0] * fw[0] + d0[2] * fw[2], dx = d0[0] + fw[0] * Math.max(0, 0.25 - al), dz = d0[2] + fw[2] * Math.max(0, 0.25 - al);
+            const d0 = M.point.dir, al = d0[0] * fw[0] + d0[2] * fw[2];
+            const behind = al < -0.6;
+            const dx = behind ? -0.12 * s : d0[0] + fw[0] * Math.max(0, 0.25 - al);
+            const dz = behind ? -1 : d0[2] + fw[2] * Math.max(0, 0.25 - al);
             const dy = Math.max(d0[1], 0) + 0.15, l = Math.hypot(dx, dy, dz) || 1, sh = [P.hip[0] + fw[0] * 0.04, P.hip[1] + 0.48, z - 0.17];
             to([sh[0] + dx / l * 0.62, sh[1] + dy / l * 0.62, sh[2] + dz / l * 0.62], pt);
             setPole(P, h, 0.5, -0.6, -0.3); setPalm(P, h, 0, -1, 0);
@@ -1186,9 +1193,18 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
     if (st.bduck > 0) { pT -= C.boomDuck.head * st.bduck; if (!st.mv) Q.wf += C.boomDuck.leanDeg * DEG * st.bduck; }
     if (!st.mv && st.at.k === 'rail' && hold < 0.5) {
       const d = gazeDir(st.mind.gaze, Q, TH.hip), f0 = fwdOf(Q.a), r0 = acrossOf(Q.a);
-      const yaw = Math.atan2(d[0] * r0[0] + d[2] * r0[2], d[0] * f0[0] + d[2] * f0[2]);
+      const along = d[0] * f0[0] + d[2] * f0[2];
+      // A gust behind her back is signalled past the forward shoulder.
+      // Keep that shoulder across the atan2 seam, even as the puff shifts.
+      const upwind = st.mind.gaze.k === 'gust' || st.mind.gaze.k === 'upwind';
+      const yaw = upwind && along < -0.6 ? st.at.s * 96 * DEG : Math.atan2(d[0] * r0[0] + d[2] * r0[2], along);
       twT = clamp((0.35 + 0.25 * st.mind.point.k) * yaw, -0.6, 0.6) * (1 - st.hike * (1 - st.mind.point.k)); yT = yaw;   // hiking, her hand on the coaming behind her: the chest stays square
-      if (!st.bduck) pT = clamp(Math.atan2(d[1], Math.hypot(d[0], d[2])), -0.5, 0.75);
+      if (!st.bduck) {
+        // The rig levels her head independently of the deck. Measure elevation
+        // against that same up vector so a roll does not pull her chin down.
+        const up = upOf(b.hp - heel, b.ht + M.pitch, T.headUp);
+        pT = clamp(Math.asin(clamp(d[0] * up[0] + d[1] * up[1] + d[2] * up[2], -1, 1)), -0.42, 0.62);
+      }
     }
     easeHead(yT, pT, twT);
     const a = Q.a + HD.tw, fwd = fwdOf(a); T.across = acrossOf(a); T.footFwd = fwdOf(Q.fa);
@@ -1228,13 +1244,17 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
   // the head's turn and the chest's twist toward the gaze: critically damped springs on the clock (a second read in one frame: the same)
   const HD = { t: -1, y: 0, yv: 0, p: 0, pv: 0, tw: 0, twv: 0 };
   function easeHead(yT, pT, twT) {
-    const hy = clamp(yT - HD.tw, -1.35, 1.35);
-    if (HD.t < 0) { HD.t = st.t; HD.y = hy; HD.p = pT; HD.tw = twT; return; }
+    const neck = 65 * DEG, hy = clamp(yT - twT, -neck, neck);
+    if (HD.t < 0) { HD.t = st.t; HD.yv = HD.pv = HD.twv = 0; HD.y = hy; HD.p = pT; HD.tw = twT; return; }
     const dt = Math.min(0.1, st.t - HD.t); if (!(dt > 0)) return; HD.t = st.t;
-    const n = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / n, wh = 9, wt = st.mv ? 7 : 3.6;   // (least turn: getting up to go, her chest squares to her way quickly)
+    const n = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / n, wh = 7, wt = st.mv ? 7 : 3.6;   // (least turn: getting up to go, her chest squares to her way quickly)
     for (let i = 0; i < n; i++) {
-      HD.yv += (wh * wh * (clamp(yT - HD.tw, -1.35, 1.35) - HD.y) - 2 * wh * HD.yv) * h; HD.y += HD.yv * h;
-      HD.pv += (wh * wh * (pT - HD.p) - 2 * wh * HD.pv) * h; HD.p += HD.pv * h;
+      HD.yv += (wh * wh * (clamp(yT - HD.tw, -neck, neck) - HD.y) - 2 * wh * HD.yv) * h;
+      HD.pv += (wh * wh * (pT - HD.p) - 2 * wh * HD.pv) * h;
+      // Limit the combined nod and turn, retaining the spring's deceleration.
+      const rate = Math.hypot(HD.yv, HD.pv);
+      if (rate > 155 * DEG) { const k = 155 * DEG / rate; HD.yv *= k; HD.pv *= k; }
+      HD.y += HD.yv * h; HD.p += HD.pv * h;
       HD.twv += (wt * wt * (twT - HD.tw) - 2 * wt * HD.twv) * h; HD.tw += HD.twv * h;
     }
   }

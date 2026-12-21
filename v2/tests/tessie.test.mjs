@@ -251,3 +251,27 @@ test('M2 effects: drops at the break and off her back, gone once they land; her 
   assert.ok(tessieGain(5) > tessieGain(40) && tessieGain(40) > tessieGain(300), 'her sound fades with distance');
   assert.ok(tessiePan({ x: 10, z: 0 }, { x: 0, z: 0, yaw: 0 }) > 0.9 && tessiePan({ x: -10, z: 0 }, { x: 0, z: 0, yaw: 0 }) < -0.9, 'and comes from her side');
 });
+
+test('Tessie shadow follows a sloping bottom at both edges of the ribbon', () => {
+  const bedAt = (x, z) => -8 + 1.8 * Math.sin(0.48 * x + 0.24 * z);
+  const t = createTessie({ seed: 2, depthAt: (x, z) => -bedAt(x, z) });
+  const fx = createTessieFx({ bedAt });
+  t.cue();
+  const b = { x: 0, z: 0, heading: 0, speed: 2.5 };
+  let slope = false;
+  for (let k = 0; k < 900 && !slope; k++) {
+    b.z -= b.speed / 30;
+    t.step(1 / 30, { playing: true, boat: { ...b }, view: view(b) });
+    fx.step(1 / 30, t.state, [0.3, 0.8, 0.2]);
+    const p = fx.shadow;
+    for (let i = 0; i < fx.nShadow * 8; i += 8) {
+      if (p[i + 3] <= 0) continue;
+      for (const j of [i, i + 4]) {
+        const clearance = p[j + 1] - bedAt(p[j], p[j + 2]);
+        assert.ok(clearance > 0 && clearance < 0.1, 'each edge stays just above the rock');
+      }
+      if (Math.abs(p[i + 1] - p[i + 5]) > 0.15) slope = true;
+    }
+  }
+  assert.ok(slope, 'the active shadow crossed a slope');
+});

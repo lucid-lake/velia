@@ -43,9 +43,10 @@ export const HELI = {
     },
     'audio.late': (h, c, audio) => h.setAudio(audio),
     'camera.sail': (h, c, pose, dt, input) => h.look(dt, pose, input),   // the look up at a passing helicopter (Sail's follow camera)
-    'fill.boats': (h, c, f) => h.fill(f.eye, f.sun.elevDeg, { race: f.race, view: f.view }),
+    'fill.boats': (h, c, f) => h.fill(f.eye, f.sun.elevDeg, { race: f.race, view: f.view, launch: c.plugins.get('crew')?.launch }),
     'night.lights': (h, c, n, out, o) => (o.on && !c.regatta?.on ? n + h.lights(out, n * 8, { sunElevDeg: o.sunElevDeg }) : n),
     'scene.solid2': (h, c, pass, cc, s) => { if (!s.race && !s.uw && c.PG.boatfx) h.draw(pass, cc); },
+    'scene.mirror': (h, c, pass, cc, s) => { if (c.L.water && !s.race && !s.uw && c.PG.boatfx) h.drawMirror(pass, cc); },
     'scene.clear': (h, c, pass, cc, s) => { if (!s.race && !s.uw && c.PG.boatfx) h.drawRotors(pass, cc); },
     // held while the menu card is up (the scene is behind the chart: the first pass counts from the player's first look), then
     // placed again for where and when the player sets out

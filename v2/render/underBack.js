@@ -12,8 +12,7 @@
 //                the side its view ray starts on, the side of the real (wavy) surface its point LENS.m along the view is on (the
 //                surface's height and two slopes at the lens, F.under, and a small moving ripple). So with the eye at the waterline
 //                the frame is half and half, the line across the view rising and falling with the swell, the above-water pixels by the
-//                air's path and the below-water pixels by the water's, at every camera height; no switch, no wipe. A thin dark meniscus
-//                and a 1 px bright edge mark the line. No droplets, no blur, no flash (no lens effects in play). The virtual
+//                air's path and the below-water pixels by the water's, at every camera height; no switch, no wipe. Surface curvature bends the image where the two views meet. No droplets, no blur, no flash (no lens effects in play). The virtual
 //                lens (LENS.m) stands in for a camera housing: the eye's ray is judged a hand ahead of it, so the split shows over
 //                about ±0.5 m of the eye's height (a real lens would show it over millimetres: a switch). Abyssal Garden keeps its eye
 //                1.2 m under the surface and web-ocean above it (neither crosses); the per-pixel side test is ours.
@@ -23,7 +22,7 @@ import { UNDER_WGSL } from './underMedium.js';
 import { FULLSCREEN } from './shaders.js';
 
 export const SPLIT_IDLE = 60;   // frames without the split before its targets are freed (1 s at 60 fps; a swim along the band's edge keeps them)
-export const LENS = Object.freeze({ m: 1.0, band: 1.5, ripple: 0.025, meniscusPx: 2.0 });   // m along the view (the virtual lens); m of eye height the split runs within; m of ripple; px
+export const LENS = Object.freeze({ m: 0.63, band: 1.5, ripple: 0.036, meniscusPx: 3.5 });   // m along the view (the virtual lens); m of eye height the split runs within; m of ripple; px
 
 // the waterline on the lens (the CPU's twin of the shader's test, for the tests): the point m along the unit view dir from the eye against
 // the surface (height h, slopes sx, sz at the lens) → the signed height of the point over the surface (m; < 0: the pixel takes the water's path)
@@ -58,19 +57,25 @@ fn lensF(ndc: vec2f) -> f32 {
   let p = F.cam.xyz + d * LENS_M;
   let rx = p.x - F.cam.x; let rz = p.z - F.cam.z;
   let rip = LENS_RIP * (sin(p.x * 5.1 + F.cam.w * 2.3) * 0.6 + sin(p.z * 3.7 - F.cam.w * 1.7 + p.x * 1.9) * 0.4);
-  return p.y - (F.under.y + F.under.z * rx + F.under.w * rz + rip);
+  return p.y - (F.under.y + F.under.z * rx + F.under.w * rz + rip + .012*sin(18.*p.x + 7.*p.z - F.cam.w*3.3) + .004*sin(39.*p.z - 26.*p.x + F.cam.w*4.2));
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let f = lensF(v.ndc);
   let px = f / max(fwidth(f), 1e-6);           // the pixel's distance to the line (px; < 0 under it)
   let mainWater = F.underK.x > 0.5;            // the side the frame was drawn for
-  let pixWater = px < 0.0;
+
   var c = vec4f(0.0);
-  if (pixWater != mainWater) { c = vec4f(textureLoad(tOther, vec2i(v.pos.xy), 0).rgb, 1.0); }   // the other side's drawing
-  // the meniscus: a thin dark band along the line, a 1 px bright edge on its air side
-  let dark = (1.0 - smoothstep(0.0, LENS_MEN, abs(px))) * 0.7;
-  let edge = (1.0 - smoothstep(0.0, 1.0, abs(px - 1.5))) * 0.25;
-  c = vec4f(c.rgb * (1.0 - dark) + vec3f(edge), max(c.a, max(dark, edge)));
+  // Refract the other view near the meniscus. Fall off over an angular
+  // distance so a higher resolution does not sharpen into a drawn line.
+  let size = vec2f(textureDimensions(tOther));
+  let bend = exp(-abs(f)*96.);
+  let normal = normalize(vec2f(dpdx(f),dpdy(f)) + vec2f(1e-8));
+  let fringe = smoothstep(-.75,.75,select(px,-px,!mainWater));
+  let at = clamp(v.pos.xy + normal*sign(f)*bend*size.y*.007,vec2f(0.),size-1.);
+  let other = textureLoad(tOther,vec2i(at),0).rgb;
+  let wet = bend*(.13+.17*smoothstep(0.,.66,abs(normal.x)));
+  let seam = .17*(1.-smoothstep(0.,LENS_MEN,abs(px)));
+  c = vec4f(other*(1.-wet-seam)*fringe,fringe+(1.-fringe)*(wet+seam));
   return c;
 }`;
 

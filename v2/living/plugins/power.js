@@ -42,7 +42,7 @@ export const POWER_BOATS = {
     },
     'audio.late': (p, c, audio) => p.setAudio(audio),
     'compute.water': (p, c, pass, cc) => { if (c.PG.boatfx) p.runWater(pass, cc); },   // their own map (only when the paddle-wheeler has none)
-    'fill.boats': (p, c, f) => p.fill(f.eye, { focal: f.focal, heightAt: (x, z) => c.water.heightAt(x, z), race: f.race, spectators: f.race && c.regatta?.placeRace && c.feature('anchoredBoats').on ? spectatorBoats(c.regatta.placeRace.id, (x, z) => c.windField.dirAt(x, z, c.clock.t)) : null, wakeBusy: !!c.plugins.get('tour')?.wakeStats?.on || !!c.plugins.get('paddle')?.hasWake }),
+    'fill.boats': (p, c, f) => p.fill(f.eye, { focal: f.focal, heightAt: (x, z, options) => c.water.heightAt(x, z, options), time: c.clock.t, race: f.race, spectators: f.race && c.regatta?.placeRace && c.feature('anchoredBoats').on ? spectatorBoats(c.regatta.placeRace.id, (x, z) => c.windField.dirAt(x, z, c.clock.t)) : null, wakeBusy: !!c.plugins.get('tour')?.wakeStats?.on || !!c.plugins.get('paddle')?.hasWake }),
     'scene.solid3': (p, c, pass, cc, s) => { if (c.PG.boatfx) p.draw(pass, cc); },   // in a race: the spectators only (fill's race list)
     'scene.water': (p, c, pass, cc, s) => { if (c.PG.boatfx && c.L.water && !s.uw) p.drawContact(pass, cc); },   // their contact with the surface
     'night.lights': (p, c, n, out, o) => (o.on && p.sim ? n + p.sim.lights(out, n * 8, { sunElevDeg: o.sunElevDeg, heightAt: o.heightAt }) : n),   // the boats at anchor's riding lights (0 by day)

@@ -212,6 +212,12 @@ ${SLOTS.map((s, k) => `fn hBil${k}(fx0: f32, fz0: f32, w: f32, h: f32) -> f32 {
 }`).join('\n')}
 // metres above the lake surface (negative: the lake bed); the finest held level, blended into the next over BLEND texels.
 // The level loop unrolled (each level's own texture, no switch): the same arithmetic in the same order as the loop
+// Surveyed flat lake levels in metres above Tahoe. The footprint bounds exclude other flats.
+fn alpineWaterDelta(p: vec2f, y: f32) -> f32 {
+  if (all(abs(p-vec2f(740.,1550.)) < vec2f(930.,960.))) { return abs(y-73.34); }
+  if (all(abs(p-vec2f(3400.,5200.)) < vec2f(1500.,2300.))) { return abs(y-46.70); }
+  return 1.;
+}
 fn terrainHeight(x: f32, z: f32) -> f32 {
   var acc = 0.0; var left = 1.0; let last = u32(TU.hs.z);
 ${SLOTS.map((s, k) => `  if (${k}u <= last) {
@@ -634,12 +640,12 @@ fn isleGranite(p: vec3f, steep: f32, dist: f32, fp: f32, snow: f32, A: ptr<funct
   G = G * (0.72 + 0.4 * vnoise(p.xz / 6.0 + vec2f(p.y * 0.15, 4.1))) * (0.8 + 0.3 * vnoise(p.xz / 22.0 + vec2f(9.3, p.y * 0.05)));
   let streak = smoothstep(0.35, 1.2, steep) * smoothstep(0.55, 0.9, vnoise(vec2f((p.x + p.z) * 0.8, p.y * 0.09)));
   // the big blocks (7 m: the photos' faces from the water), each its own facet and tone, split by wide dark joints seen from 300 m
-  let bq0 = p.xz / 7.0 + vec2f(p.y * 0.55 + 31.0, -p.y * 0.33);
+  let bq0 = p.xz / 7.0 + vec2f(p.y * 0.15 + 31.0, -p.y * 0.12);
   let bq = bq0 + (vec2f(vnoise(bq0 * 0.8 + vec2f(3.1, 0.0)), vnoise(bq0 * 0.8 + vec2f(0.0, 5.7))) - 0.5) * 0.8;
   let bc = isleCell(bq);
   let bigCrack = (1.0 - smoothstep(0.03, 0.13, bc.gap)) * mix(1.0, 0.25, gentle) * smoothstep(0.3, 0.55, vnoise(bq * 0.6 + vec2f(1.0, 13.0)));
   let bE = smoothstep(0.0, 0.12, bc.gap);   // the block's own tone and lean ease to the mean at its edge (above)
-  G = G * mix(1.0, 0.8 + 0.3 * bc.id, (1.0 - 0.6 * gentle) * bE) * (1.0 - 0.55 * bigCrack);
+  G = G * mix(1.0, 0.8 + 0.3 * bc.id, (1.0 - 0.6 * gentle) * bE) * (1.0 - 0.37 * bigCrack);
   G = G * (1.0 - 0.32 * streak) * edge * (1.0 - 0.6 * crack * (1.0 - 0.65 * near));
   G = G * clamp(0.75 + 0.5 * dot(a, vec3f(0.3, 0.55, 0.15)) / 0.16, 0.7, 1.2);   // a little of the photo's light and dark (shade of the crowns)
   // the shoreline's boulders, bleached by the lake's rise and fall: a pale band in the first 2 m over the water
@@ -659,7 +665,10 @@ fn isleGranite(p: vec3f, steep: f32, dist: f32, fp: f32, snow: f32, A: ptr<funct
     flake += (vnoise(p.zx * 13.0 + vec2f(p.y * 8.1, p.y * 6.7)) - 0.5) * resolve;
   }
   let g = isleCover(photoCover, steep, p.y, near, grit * 0.7 + flake * 0.3);
-  G *= 1.0 + 0.22 * (grit - 0.5) + 0.34 * (flake - 0.5);
+  G *= 1.0 + 0.43 * (grit - 0.5) + 0.62 * (flake - 0.5);
+  // Contact under the summit masonry, feathering from the footprint over the granite.
+  let edgeM = max(abs(p.x - 2.0), abs(p.z)) - 2.44;
+  G *= 0.60 + 0.40 * smoothstep(0.0, 0.6, edgeM);
   let shrubC = G_SHRUB * (0.55 + 0.8 * vnoise(p.xz / 1.3)) * (0.8 + 0.4 * vnoise(p.xz / 4.0 + vec2f(1.3, 8.2)));   // clumps, darker hearts
   *A = mix(a, mix(G, shrubC, g), k);
   // each boulder's dome: the face tilts out from its centre (the gap's slope), strongest near, none on the green
@@ -815,11 +824,24 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let elev = h + TU.season2.w;
     // the summer snow (v2/terrain/snow.js): the day's line (TU.season.x: 3,000 m in July), north faces and the bake's
     // gullies lower (never under the line − 250 m), patchy, none past 1 − n.y ≈ 0.32–0.5 (the cliffs stay granite)
-    let snow = snowCover(elev, n, m.n.w, p.xz, TU.season.x, fp);   // fp: the pixel's footprint: far, the snow's share of it
+    var snow = snowCover(elev, n, m.n.w, p.xz, TU.season.x, fp);   // fp: the pixel's footprint: far, the snow's share of it
     // the air drape (air mode: render/ground.js loadDrape): where it has landed it carries the ground's colour, its crowns and their gaps
     // as flown; the air floor and the canopy's crowns stay off it (below), the detail's grain rides on it near the eye
     var dr = vec4f(0.0);
     if (M.grid.y > 0.5) { dr = drapeAt(p, px.xz, py.xz, n.y); }
+    // From above the cirques the smooth elevation grid can bury whole
+    // outcrops. Recover exposed rock from the surveyed air photo at the
+    // melting edge. Keep complete cover in the bowls and the distant bake.
+    let firn = dr.w * smoothstep(0.0,0.28,snow) * (1.0-smoothstep(3.5,11.0,fp));
+    if (firn > 0.0) {
+      let joint = vnoise3(p/vec3f(25.0,11.0,22.0));
+      let talus = vnoise3(p/vec3f(6.0,3.6,5.0)) * (1.0-smoothstep(0.85,3.2,fp));
+      let windward = smoothstep(0.14,0.7,steep);
+      let rock = 1.0-smoothstep(0.025,0.275,dot(dr.rgb,vec3f(0.21,0.72,0.07)));
+      let retreat = smoothstep(0.03,0.64,0.48*joint+0.26*talus+0.35*rock+0.27*windward-0.34*snow);
+      snow *= 1.0-firn*retreat*(0.69+0.22*windward);
+      n = normalize(n+firn*snow*vec3f(0.063*talus,0.024*joint,0.057*joint));
+    }
     let dw = dr.w * smoothstep(-0.5, 0.15, h) * (1.0 - snow);
     let top = ph.w * smoothstep(-0.5, 0.15, h) * (1.0 - snow) * M.detail.y;
     // the forest share here: the bake's (the cover) or the photo's class where it has landed
@@ -1123,6 +1145,12 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // the air drape over all of the above: the photo's colour (its crowns, the gaps between, the roads and roofs as flown), the detail's grain near the eye
     let grainD = mix(grainK, vec3f(1.0), smoothstep(0.42, 0.62, steep) * smoothstep(${DRAPE_RELIGHT.weave[0].toFixed(2)}, ${DRAPE_RELIGHT.weave[1].toFixed(2)}, fp));   // (no weave on a steep face: DRAPE_RELIGHT)
     A = mix(A, dr.rgb * ${DRAPE.albedo.toFixed(3)} * grainD, dw);
+    // The airborne survey predates the club. Keep its pavement visible across drape tiers.
+    if (fieldK > 0.0 && snow < 0.5) {
+      let fieldFootprint = min(length(px), length(py));
+      fieldRunway(p.xz, fieldFootprint, &A);
+      clubPaving(p.xz, fieldFootprint, &A);
+    }
     // From altitude the drape can hide all slope detail. Preserve the
     // surveyed albedo and use two world scales for jointed granite. Work
     // in 3D so the strata continue around steep faces. Fade before aliasing.
@@ -1184,6 +1212,13 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       let cut = (0.5 - smoothstep(-0.27, 0.21, split)) * (1.0 - smoothstep(5.0, 19.0, fp));
       A *= 1.0 + alpine * (0.48 * block - 0.26 * cut);
       n = normalize(n + alpine * vec3f(0.42 * block, 0.0, 0.22 * cut));
+    }
+    // Pine duff and dappled light on the sloping lawn in front of Vikingsholm.
+    let grove = (1.0 - smoothstep(32.,60.,distance(p.xz,vec2f(-528.,208.)))) * smoothstep(.55,1.95,p.y) * (1.-snow);
+    if (grove > 0.) {
+      let duff = vnoise(p.xz * .28) + .38 * vnoise(p.xz * 1.46);
+      A = mix(A, vec3f(.145,.091,.054), .52 * grove * smoothstep(.63,1.09,duff));
+      A *= 1. - grove * (.12 + .52 * smoothstep(.32,.86,duff));
     }
     // fix(v2) mountains: v1's far ground (src/core/farLook.js albedoK, src/terrain-mesh.js depthTint): darker past 6–18 km
     // (never the snow), a little richer and darker within 0.6–2.2 km, toward the deep slate past 2.5–14 km
@@ -1340,6 +1375,29 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
         }
       }
     }
+    // Cascade and Fallen Leaf are level patches in the elevation survey, above Tahoe's
+    // wave mesh. Sample a soft sky reflection instead of relighting the aerial tile seams.
+    let levelDelta = alpineWaterDelta(p.xz,h);
+    if (levelDelta < .48 && snow < 0.5) {
+      let mask = (1.0-smoothstep(.14,.48,levelDelta)) * smoothstep(.981,.999,m.n.y);
+      let q = p.xz+vec2f(1.8,-.62)*F.cam.w;
+      let ripple = (vnoise(q*vec2f(.073,.32))-.5)*(1.0-smoothstep(1.,6.,fp));
+      let streak = vnoise(q*vec2f(.009,.038))-.5;
+      let gust = vnoise(q*.006)-.5;
+      let viewDir = normalize(F.cam.xyz-p);
+      let waveNormal = normalize(vec3f(.041*streak+.04*ripple,1.,.014*gust+.062*ripple));
+      let reflected = reflect(-viewDir,waveNormal);
+      let sk = landSky(vec3f(0.,1.,0.),LAND_SKY.x,LAND_SKY.z)/PI;
+      let key = stormKeyOver(cloudAt(reflected),reflected);
+      // Compress the reflected cloud contrast over wind-roughened water.
+      let skyBase = sk * vec3f(.72,.91,1.2);
+      let surface = mix(skyBase,skyBase*key.a+key.rgb,.22);
+      let fresnel = .052+.32*pow(1.-clamp(dot(waveNormal,viewDir),0.,1.),4.0);
+      let light = sunAt(h,s) * cloudLandLight(p,s);
+      let deep = vec3f(.009,.039,.069) * (sk + light * max(s.y,0.) / PI);
+      let shine = pow(max(0.,dot(reflected,s)),440.) * (.085+.15*ripple);
+      col = mix(col,(deep+surface*fresnel+shine*light) * (1.+.22*ripple+.14*streak+.1*gust), mask);
+    }
   }
   var out = select(aerialLand(col, v.pos.xy, p), aerial(col, v.pos.xy, p), h < 0.0);   // fix(v2) mountains: the land's air as v1's (the bed under the water keeps the full air)
   out *= mix(vec3f(1.0), ${v3(LAND_LOOK.farRock.tint)}, farRock * smoothstep(${Math.sin(LAND_LOOK.farRock.dayDeg[0] * Math.PI / 180).toFixed(4)}, ${Math.sin(LAND_LOOK.farRock.dayDeg[1] * Math.PI / 180).toFixed(4)}, s.y));   // the far crest's rock filter
@@ -1432,6 +1490,26 @@ fn bedUnder(p: vec3f, A0: vec3f, nBed: vec3f, s: vec3f, fp: f32) -> vec3f {
   let ck = causticStrength(dep, s.y) * M.bed2.w;
   let entry = solarEntry(pd, dep, sunU);
   if (ck > 0.0) { caust = mix(1.0, waveCaustic(entry, dep, blur), ck); }
+  // Coarse drift deposits, scattered dark grit and quartz. Filter out crystals smaller than a pixel.
+  let nearBed = 1.0 - smoothstep(0.019, 0.058, fp);
+  if (nearBed > 0.0) {
+    let q = pd + vec2f(0.28, -0.31) * p.y;
+    let drift = vnoise(q * 1.7) * 0.6 + vnoise(q * 5.2) * 0.4;
+    let chips = vnoise(q * 19.0 + vec2f(5.3, 0.3));
+    let grit = vnoise(q * 78.0);
+    let fines = 1.0 - smoothstep(0.004, 0.018, fp);
+    let gravel = mix(0.35, 1.0, smoothstep(0.27, 0.73, drift));
+    let flecks = (grit - 0.5) * 0.75 * fines - smoothstep(0.57, 0.82, chips) * 0.54;
+    albedo *= 1.0 + nearBed * ((drift - 0.5) * 0.48 + gravel * flecks);
+    // Dark gravel and organic fines collect in pockets on the Fannette shelf.
+    if (abs(p.x-58.0)<7.0 && abs(p.z)<17.0) {
+      let shelfUV = p.xz + (drift-.5)*.63;
+      let toe = min(distance(shelfUV,vec2f(56.88,-2.88)),distance(shelfUV,vec2f(59.42,-2.42)));
+      let bed = min(distance(shelfUV,vec2f(58.,1.8)),distance(shelfUV,vec2f(58.7,5.1)));
+      let shade = 1.-smoothstep(.38,1.82,min(toe,bed));
+      albedo *= 1.0 - nearBed * (shade*.56 + smoothstep(.53,.79,chips)*.19*shade);
+    }
+  }
   let eSun = 0.98 * LIGHT.sun.rgb * shadowAt1(mix(p, entry, wDet)) * exp(-WK * dep / sunDownY);
   let eSky = 0.98 * umSkyE() * exp(-WK * dep * 1.2);
   return albedo / PI * (eSky * amb + eSun * dirF * caust) * umKeep();
@@ -1445,7 +1523,15 @@ fn bedUnder(p: vec3f, A0: vec3f, nBed: vec3f, s: vec3f, fp: f32) -> vec3f {
   let fpIso = max(length(px - Vf * dot(px, Vf)), length(py - Vf * dot(py, Vf)));
   let m = terrainMaterial(p.x, p.z, fpIso / 3.0);
   let n = normalize(m.n.xyz);
-  let A = m.a.rgb * m.a.rgb;
+  var A = m.a.rgb * m.a.rgb;
+  // Soft contact of the partly silted-in barge with the sloping lake floor.
+  let rel = p.xz - vec2f(859.4,86.6);
+  if (dot(rel,rel)<380.) {
+    let along = dot(rel,vec2f(.56,-.82849));
+    let across = dot(rel,vec2f(.82849,.56));
+    let edge = max(abs(along)-15.8,abs(across+.45)-4.45);
+    A *= mix(.21,1.,smoothstep(-.45,.67,edge));
+  }
   let fp = fpIso / max(abs(dot(n, Vf)), 0.3);
   return vec4f(umFog(bedUnder(p, A, n, normalize(F.sun.xyz), fp), p), 1.0);
 }`;

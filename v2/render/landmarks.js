@@ -145,8 +145,21 @@ ${MINDEN_GROUND}
     let blocks = mxNoise3(vec3f(p.x * 2.2, p.y * 3.5, p.z * 2.2));
     let mortar = select(smoothstep(0.55, 0.7, fract(p.y * 3.2) + blocks * 0.15), 0.0, tea);   // the tea house's stones are each a stone: no painted courses across them
     A = mix(mix(v.b.rgb, v.a.rgb, smoothstep(-0.4, 0.5, blocks)), vec3f(${MORTAR.map((x) => x.toFixed(6)).join(', ')}), mortar * 0.35);
+    // Broken granite at the island summit. The foot below the floor is darker and more weathered.
+    if (kind0 == 5u && distance(p.xz, vec2f(2.0, 0.0)) < 5.0) {
+      let fp = max(length(dpdx(p)), length(dpdy(p)));
+      let chips = mxNoise3(p * 10.8) * (1.0 - smoothstep(0.04, 0.14, fp));
+      let grain = mxNoise3(p * 44.0) * (1.0 - smoothstep(0.012, 0.038, fp));
+      let foot = 1.0 - smoothstep(27.5, 28.28, p.y + blocks * 0.26);
+      A *= (0.93 + 0.24 * blocks + 0.28 * chips + 0.35 * grain) * (1.0 - 0.39 * foot);
+      A = max(A, vec3f(0.002));
+      n = normalize(n + vec3f(chips, grain, -chips) * 0.14);
+    }
   } else if (kind == 8u) {   // granite boulders laid in light mortar: irregular stones about 0.5 m (cells on the wall's face), each its own tone
-    let h = vec2f(p.x * n.z - p.z * n.x + p.x * abs(n.y), p.y + p.z * abs(n.y)) / 0.5;
+    var h = vec2f(p.x * n.z - p.z * n.x + p.x * abs(n.y), p.y + p.z * abs(n.y)) / 0.5;
+    // Fieldstone fractures interrupt the long straight mortar joints.
+    let chipped = vec2f(mxNoise(h*2.7), mxNoise(h.yx*3.2));
+    h += 0.136 * chipped;
     let c0 = floor(h); var d1 = 9.0; var d2 = 9.0; var cid = vec2f(0.0);
     for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
       let c = c0 + vec2f(f32(i), f32(j));
@@ -158,8 +171,11 @@ ${MINDEN_GROUND}
     let tone = fract(sin(dot(cid, vec2f(12.9898, 78.233))) * 43758.55);
     let rust = smoothstep(0.86, 0.9, fract(tone * 7.31));   // a few rust-tan stones among the grey (the photos' iron-stained granite)
     let stone = mix(mix(v.b.rgb, v.a.rgb, tone), mix(v.b.rgb, v.a.rgb, tone) * vec3f(1.25, 1.02, 0.72), rust) * (0.9 + 0.15 * mxNoise3(p * 3.0));
-    let joint = 1.0 - smoothstep(0.04, 0.1, d2 - d1);
-    A = mix(mix(v.b.rgb, v.a.rgb, 0.5), mix(stone, vec3f(${MORTAR.map((x) => x.toFixed(6)).join(', ')}), joint * 0.6), sharp);
+    let joint = 1.0 - smoothstep(0.016, 0.1, d2 - d1);
+    let edge = 1.0 - smoothstep(0.04, 0.24, d2 - d1);
+    let tangent = vec3f(n.z,0.,-n.x);
+    n = normalize(n + sharp * (tangent * (chipped.x*.38 + .14*(tone-.5)) + vec3f(0.,chipped.y*.45+.24*edge,0.)));
+    A = mix(mix(v.b.rgb, v.a.rgb, 0.5), mix(stone, vec3f(${MORTAR.map((x) => x.toFixed(6)).join(', ')}), joint * 0.26) * (1.0 - 0.36 * edge), sharp);
     A = mix(A, vec3f(${MORTAR.map((x) => x.toFixed(6)).join(', ')}), 0.08 * (1.0 - sharp));   // far off: the joints' mean
     A *= weathered(p, p.x * n.z - p.z * n.x, sharp);
   } else if (kind == 7u) {   // hewn logs: courses about 0.26 m, each its own tone and grain, rounded to a dark groove between them
@@ -201,6 +217,39 @@ ${MINDEN_GROUND}
     alpha = 0.6;
   } else if (kind == ${CONTACT.kind}u) {   // a prop's contact shadow (CONTACT): dark, soft to its rim
     alpha = v.b.w * (1.0 - smoothstep(${CONTACT.fall[0].toFixed(2)}, ${CONTACT.fall[1].toFixed(2)}, length(v.uv)));
+  }
+  // Vikingsholm. Tree-filtered skylight across the lake facade. Work in
+  // metres so the silvered shakes and the stains stay fixed under a pan.
+  if (tea && distance(p.xz, vec2f(-549.,217.)) < 54.) {
+    let across = dot(p.xz - vec2f(-549.,217.),vec2f(.4354,.9002));
+    let wall = dot(p.xz - vec2f(-549.,217.),vec2f(.9002,-.4354));
+    let q = vec2f(across, p.y + wall * .45);
+    let dap = mxNoise(q*.31) + .58*mxNoise(q*.81) + .33*mxNoise(q*2.7);
+    let canopyLight = smoothstep(-.22,.48,dap);
+    let drip = mxNoise(q * vec2f(4.2,.24));
+    let wear = mxNoise3(p*3.3);
+    let base = smoothstep(3.5,6.35,p.y + .58*wear);
+    let eaves = 1.-smoothstep(9.68,11.54,p.y+.28*drip);
+    if (kind == 10u) {
+      // The packed footpath crosses the same tree shade as the lawn.
+      A *= .33 + .14 * mxNoise(p.xz*1.6);
+    } else if (kind == 8u) {
+      A *= mix(vec3f(.44,.49,.35),vec3f(1.23,1.18,1.09),base);
+      A *= (0.59 + .41*eaves) * (1.0 + .32*drip + .32*wear);
+    } else if (kind == 11u) {
+      let grain = mxNoise(vec2f(across*6.,p.y*.89));
+      A *= vec3f(1.56,1.50,1.39) * (1. + .46*grain + .41*wear);
+      A *= .58 + .42 * smoothstep(10.9,12.6,p.y + .45*drip);
+    } else if (kind == 7u || kind0 == 6u) {
+      let glass = v.b.w > 0.49 && v.b.w < .51;
+      if (glass) {
+        A *= vec3f(.36,.45,.49) * (.76 + .6*wear);
+      } else {
+        let ash = dot(A,vec3f(.3,.6,.1));
+        A = mix(A,vec3f(ash),.37) * (.62 + .28*drip + .22*wear);
+      }
+    }
+    A *= (.74 + .48*canopyLight) * (1.0 + .19 * mxNoise3(p*13.));
   }
   var col: vec3f; if (tea) { col = litTea(p, n, A, v.b.w, v.pos.xy); } else { col = lit(p, n, A, v.b.w, v.pos.xy); }
   if (kind == ${CONTACT.kind}u) { col = vec3f(0.0); }   // a shadow only takes light away (the ground behind it keeps its own haze)

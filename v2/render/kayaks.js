@@ -149,7 +149,7 @@ fn finish(col: vec3f, px: vec2f, world: vec3f) -> vec4f {
 // slots, v2/assets/kayak/kayak.kyb.gz bones: the clavicles, upper and lower arms; the thighs and calves). The hands, the face
 // and the neck stay skin. An instance asks for it with the hull colour's spare alpha (INS[4].w: KIT.kayak 1 the kayaker's
 // tee and shorts, KIT.sailing 2 the kit); kayakers never set it, so they draw as before, bit for bit
-export const KIT = Object.freeze({ kayak: 1, sailing: 2 });
+export const KIT = Object.freeze({ kayak: 1, sailing: 2, launch: 3 });
 export const KIT_SLOTS = Object.freeze({ sleeve: Object.freeze([7, 8, 9, 31, 32, 33]), trouser: Object.freeze([55, 56, 60, 61]) });
 // the kit's weights of one vertex from its slots and weights (the WGSL's kitOf, mirrored for the tests): [sleeve, trouser] in 0–1
 export function kitWeights(j, w) {
@@ -263,6 +263,10 @@ fn skinVs(p: vec4f, n: vec4f, j: vec4u, w: vec4f, c: vec4u, ii: u32, flip: bool)
   var o: KV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn;
   // rp: the point from the eye, the rows' turn and their offset from the eye summed apart, so the cloth's bump reads small numbers
   o.rp = select(vec3f(dot(r0.xyz, kp), dot(r1.xyz, kp), dot(r2.xyz, kp)) + (vec3f(r0.w, r1.w, r2.w) - F.cam.xyz), wp - F.cam.xyz, flip);
+  if (INS[ii * ${IREC}u + 4u].w > 2.5 && !flip) {
+    let rel = F.viewProj * vec4f(o.rp,0.0);
+    o.pos = vec4f(rel.xy,o.pos.z,rel.w);
+  }
   // the waterline: the kayak's own (its frame's draft), or the world's water level (a capsize: the hull rolled far, the
   // paddler in the water; INS[3].z set, .w the level)
   let i3 = INS[ii * ${IREC}u + 3u];
@@ -305,6 +309,14 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
   let col = v.c;
   let nF = normalize(select(-v.n, v.n, ff));
   sunVis = 1.0;   // every paddler sees the whole sun (the hang glider's pilot's twin swaps this line: render/gliderPilot.js)
+  if (INS[I + 3u].z < -0.5) {
+    let sun = normalize(F.sun.xyz);
+    let ray = INS[I].xyz*sun.x + INS[I+1u].xyz*sun.y + INS[I+2u].xyz*sun.z;
+    let hit = v.lp + ray * ((INS[I+3u].w - v.lp.y) / max(0.01, ray.y));
+    let roof = INS[I+12u].xyz;
+    let gap = max(abs(hit.x)-roof.x, max(roof.y-hit.z, hit.z-roof.z));
+    sunVis *= smoothstep(-0.04, 0.04, gap);
+  }
   var nS = nF;   // the shading normal (the sailing kit creases it)
   var alb = vec3f(0.5); var rough = 0.6; var metal = 0.0; var sheen = 0.0; var fabric = 0.0; var skinK = 0.0;
   switch (v.cls) {
@@ -437,6 +449,30 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
   }
 ${crewMaterial(CLASSES)}
   var lit = shadeM(v.world, nS, alb, rough, metal, sheen, fabric, skinK);
+  // Local light on tour passengers from the roof and on paddlers from
+  // the strips at their feet. Keep the opposite face in shadow.
+  let lamp = INS[I + 4u];
+  if (lamp.w < 0.0) {
+    let roof = INS[I + 3u].z < -0.5;
+    let up = select(-1., 1., roof);
+    let wrap = clamp(0.36 + 0.64 * up * nS.y, 0., 1.);
+    let reach = select(1. / (1. + 2.8 * v.lp.y * v.lp.y), 1., roof);
+    lit += lamp.rgb * alb * (0.14 + 0.86 * wrap) * reach;
+  }
+  // A launch worker or balloon passenger. The cap, gunwale and burner
+  // affect the figure in local metres. INS[12].xy are unused without tights.
+  if (lamp.w > 2.5) {
+    let heat = INS[I+12u].x;
+    let rider = INS[I+12u].y > 0.5;
+    let cap = smoothstep(1.48,1.62,v.lp.y)*(1.0-smoothstep(1.67,1.77,v.lp.y));
+    let body = 0.54+0.46*smoothstep(0.04,0.36,v.lp.y);
+    let cover = select(1.0,0.26+0.74*smoothstep(0.88,1.26,v.lp.y),rider);
+    let cloth = 1.0+0.18*(vnoise3(v.bp*54.0)-0.5);
+    lit *= body*cloth*cover*(1.0-0.38*cap)*0.83;
+    let rim = pow(1.0-abs(dot(nS,normalize(F.cam.xyz-v.world))),3.0);
+    let reflected = ambientAt(vec3f(0.0,1.0,0.0))*vec3f(0.15,0.18,0.22);
+    lit += (alb*reflected*(1.0+rim)*0.39+alb*heat*vec3f(1.82,0.66,0.12)*max(0.0,nS.y))*cover;
+  }
   // the last 2 cm under the waterline: into the water column's own colour (render/boat.js underwater)
   let d = max(-v.yl, 0.0); let T = exp(-WK * 2.4 * d) * 0.25;
   let column = WUP * (LIGHT.sun.rgb + LIGHT.sky.rgb) / PI * (alb * T + RINF * (1.0 - T));

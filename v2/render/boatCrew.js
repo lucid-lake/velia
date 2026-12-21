@@ -15,7 +15,7 @@ import { createFigureRig } from './figureRig.js';
 import { CREW_EYE_Y } from './boat/crewMaterial.js';
 import { createBoatCrew, crewShown, CREW_NEAR } from './boat/crew.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
-import { linear } from '../sim/kayaks.js';
+import { kayakColours, linear } from '../sim/kayaks.js';
 
 // the two looks (fixed: the same people every sail), dressed as a summer crew on the lake (July, 15-17 kn; 2026-12-02: the
 // shell and the graphite salopettes read as rubber leggings): a technical long-sleeved sun shirt (UPF knit) in a muted signal colour
@@ -38,7 +38,29 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
   const lim = CREW_DRAW[tier] ?? CREW_DRAW.full;
   const C = createBoatCrew();
   const looks = { helm: { ...pickLook(CREW_LOOKS.helm.seed, CREW_LOOKS.helm.o), ...CREW_LOOKS.helm.kit }, crew: { ...pickLook(CREW_LOOKS.crew.seed, CREW_LOOKS.crew.o), ...CREW_LOOKS.crew.kit } };
+  // A rival reuses the base actor with a different shirt and PFD.
+  // Spectators can also share an actor seed. Cache by the actual outfit.
+  const palettes = new WeakMap();
+  function paletteOf(look) {
+    if (!palettes.has(look)) palettes.set(look, kayakColours({ colour: 'yellow', look }));
+    return palettes.get(look);
+  }
   const WHO = ['helm', 'crew'];
+  const maxPairs = tier === 'full' ? 6 : 1;
+  const crews = new Map();
+  const colours = ['#476777','#954633','#286866','#d2bd81','#435288'];
+  function pairFor(id) {
+    if (!crews.has(id)) {
+      let k = 0;
+      for (const ch of String(id)) k = (k*31 + ch.charCodeAt(0)) >>> 0;
+      const tint = (role, offset) => {
+        const top = colours[(k + offset) % colours.length];
+        return { ...looks[role], top, pfd: top };
+      };
+      crews.set(id,{ motion:createBoatCrew(), outfits:{ helm:tint('helm',0), crew:tint('crew',2) } });
+    }
+    return crews.get(id);
+  }
   let rig = null, rigClips = null, pal = null, ins = null, insU = null, palBuf = null, insBuf = null, bg = null, bgl = null, bgLights = null;
   const rows = new Float32Array(12), figs = [];
   const stats = { tier, figures: 0, calls: 0, triangles: 0, side: 0, cross: -1, hold: 0, at: '', work: 0, hidden: '', us: 0, gaze: '', helmGaze: '', helmAct: '', beat: '', act: '', tail: 0, gust: '', boat: '' };
@@ -50,7 +72,7 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
     if (rig && rigClips === clips && bg && bgl === share.skinBGL && bgLights === L) return true;
     if (!(rig && rigClips === clips)) {
       rig = createFigureRig(kayakRender.json, clips); rigClips = clips;
-      pal = new Float32Array(2 * SLOTS * 12); ins = new Float32Array(2 * IREC * 4); insU = new Uint32Array(ins.buffer);
+      pal = new Float32Array(maxPairs * 2 * SLOTS * 12); ins = new Float32Array(maxPairs * 2 * IREC * 4); insU = new Uint32Array(ins.buffer);
       palBuf = device.createBuffer({ label: 'crew-palette', size: pal.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       insBuf = device.createBuffer({ label: 'crew-instances', size: ins.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     }
@@ -88,20 +110,37 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
     if (why) { stats.hidden = why; perfAdd(c0); return; }
     const share = kayakRender?.share, clips = kayakRender?.clips;
     if (!ensure(share, clips, frame.lights)) { stats.hidden = 'asset'; return; }
-    // the hull's rows (column-major mat4 → three rows of a 3 × 4)
-    for (let r = 0; r < 3; r++) { rows[r * 4] = M[r]; rows[r * 4 + 1] = M[4 + r]; rows[r * 4 + 2] = M[8 + r]; rows[r * 4 + 3] = M[12 + r]; }
-    const px = 1.75 * focal / Math.max(1, d);   // a standing figure's height on screen
-    for (let i = 0; i < 2; i++) {
-      const lk = looks[WHO[i]], sc = rig.scale(lk.sex);
-      rig.pose(lk.sex, C.targets(WHO[i], sc), pal, i * SLOTS * 12);
-      share.writeInst(i, rows, i * SLOTS, -1, share.colours({ colour: 'yellow', look: lk }), null, ins, insU);
-      const o = i * IREC * 4, cut = CREW_LOOKS[WHO[i]].cut;
-      ins[o + 19] = KIT.sailing;   // the sailing kit (kayaks.js KIT): the sun shirt's sleeves, the shorts or trousers over the figure's bare limbs
-      ins[o + 51] = CREW_EYE_Y[lk.sex];
-      ins[o + 23] = cut.shirtHem; ins[o + 27] = cut.cuff; ins[o + 31] = cut.hem; ins[o + 35] = cut.knee; ins[o + 39] = cut.elbow;   // INS[5..9].w: the kit's cut
-      const tl = CREW_LOOKS[WHO[i]].kit.tights;   // a base layer under the shorts: its colour in the spare INS[12] (no paddle on board), its hem in INS[10].w
-      ins[o + 43] = tl ? cut.tights : 0; if (tl) { const c = linear(tl); ins[o + 48] = c[0]; ins[o + 49] = c[1]; ins[o + 50] = c[2]; }
-      figs.push({ part: lk.sex, detail: px > lim.detailPx });
+    function addPair(M, d, motion, outfits) {
+      // the hull's rows (column-major mat4 → three rows of a 3 × 4)
+      for (let r = 0; r < 3; r++) { rows[r * 4] = M[r]; rows[r * 4 + 1] = M[4 + r]; rows[r * 4 + 2] = M[8 + r]; rows[r * 4 + 3] = M[12 + r]; }
+      const px = 1.75 * focal / Math.max(1, d);   // a standing figure's height on screen
+      for (let j = 0; j < 2; j++) {
+        const i = figs.length;
+        const lk = outfits[WHO[j]], sc = rig.scale(lk.sex);
+        rig.pose(lk.sex, motion.targets(WHO[j], sc), pal, i * SLOTS * 12);
+        share.writeInst(i, rows, i * SLOTS, -1, paletteOf(lk), null, ins, insU);
+        const o = i * IREC * 4, cut = CREW_LOOKS[WHO[j]].cut;
+        ins[o + 19] = KIT.sailing;   // the sailing kit (kayaks.js KIT): the sun shirt's sleeves, the shorts or trousers over the figure's bare limbs
+        ins[o + 51] = CREW_EYE_Y[lk.sex];
+        ins[o + 23] = cut.shirtHem; ins[o + 27] = cut.cuff; ins[o + 31] = cut.hem; ins[o + 35] = cut.knee; ins[o + 39] = cut.elbow;   // INS[5..9].w: the kit's cut
+        const tl = CREW_LOOKS[WHO[j]].kit.tights;   // a base layer under the shorts: its colour in the spare INS[12] (no paddle on board), its hem in INS[10].w
+        ins[o + 43] = tl ? cut.tights : 0; if (tl) { const c = linear(tl); ins[o + 48] = c[0]; ins[o + 49] = c[1]; ins[o + 50] = c[2]; }
+        figs.push({ part: lk.sex, detail: motion === C && px > lim.detailPx });
+      }
+    }
+    addPair(M, d, C, looks);
+    if (!frame.fleet) crews.clear();
+    else if (maxPairs > 1) {
+      for (const hull of frame.fleet) {
+        if (figs.length >= maxPairs * 2) break;
+        const p = hull.pose, dist = Math.hypot(eye[0]-p.x, eye[2]-p.z);
+        // The long lens can still resolve sailors across the whole starting line.
+        if (dist > 260 || (dist > 110 && 1.75 * focal < 18 * dist) || p.bare || !hull.boat) continue;
+        const { motion, outfits } = pairFor(hull.boat);
+        motion.step(dt, { heel:p.heel, pitch:p.pitch, heave:p.heave, rudder:p.rudderAngle,
+          boom:p.boomAngle, jibFill:p.jibFill, u:3, sheet:0, awa:-p.boomAngle });
+        addPair(hull.Mroot, dist, motion, outfits);
+      }
     }
     tail = C.tail();   // after the pose: her hand where it is drawn
     perfAdd(c0);

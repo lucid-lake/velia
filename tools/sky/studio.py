@@ -172,7 +172,7 @@ def people():
         cap.add([i for i,c in enumerate(d['classes']) if c==15],.18,'REPLACE')
         mod.vertex_group=cap.name
         mod.vertex_group_factor=2.0
-        mod.ratio=(990 if len(group)<3 else 1960)/len(mesh.polygons)
+        mod.ratio=(990 if len(group)<3 else 985)/len(mesh.polygons)
         print("Reducing", o.name,flush=True)
         bpy.ops.object.modifier_apply(modifier=mod.name)
         o.location.z=foot-min(v.co.z for v in o.data.vertices)
@@ -199,18 +199,20 @@ def deck():
         pipe('Hose',[(s*.74,.46,.41),(s*.81,.54,1.1),(s*.57,.39,2.36),(s*.25,0,2.3)],.018,'242731',root)
         pipe('Cylinder',[(s*.66,.32,.13),(s*.66,.32,.88)],.145,'939E9C',root,10)
         pipe('Valve',[(s*.66,.32,.87),(s*.66,.32,.96)],.043,'DF873A',root)
+    # Extended handle under the pilot's left burner.
+    pipe('Control grip',[(-.13,0,2.15),(-.067,.32,2.06)],.023,'A62721',root,n=4)
     # Coiled lines on aft lockers. Wind the coil inward on the lid.
     lines=[]
     for s in (-1,1):
         line=[]
-        for i in range(57):
-            a=i*pi/7
-            r=.33-.0037*i
-            line.append((s*1.95+r*cos(a),-5.48+r*sin(a),1.666))
+        for i in range(28):
+            a=i*pi/5
+            r=.33-.0068*i
+            line.append((s*2.61+r*cos(a),-11.9+r*sin(a),4.383))
         lines.append(pipe('Recovery line',line,.023,'DED0A3',n=4))
     game_mesh([basket,envelope]+[o for o in root.children if o.name.startswith(('Control','Hose','Cylinder','Valve'))],
               'sierra',14700)
-    game_mesh([boat,*lines],'tender',7800)
+    game_mesh([boat,*lines],'tender',11400)
     # Shape controls for the final inflation and the gathered fabric before pack-up.
     # The skirt stays on its cables. The folded bag is a separate stowed asset.
     envelope.shape_key_add(name='Upright',from_mix=False)
@@ -221,7 +223,7 @@ def deck():
             x,y,z=v.co
             t=max(0,(z-3.55)/23.03)
             a=math.atan2(y,x)
-            k=1-collapse*min(1,t*6)*(.92+.06*cos(12*a))
+            k=1-collapse*min(1,t*6)*(.92+.06*cos(8*a))
             key.data[i].co=(x*k,y*k-6*t*collapse,3.55+(z-3.55)*(1-collapse*.78)+.26*t*collapse*sin(6*a))
     for label,value,expected in [('Gathered',1.,10.4),('Filling',1.,20.1),('Filling',0.,26.58)]:
         key=envelope.data.shape_keys.key_blocks[label]
@@ -242,9 +244,9 @@ def deck():
         bag.append(pipe('Grip',[(x,-.12,.75),(x,-.078,.81),(x,.078,.81),(x,.12,.75)],.018,'292E34'))
     game_mesh(bag,'stowed',1800)
     for o in bag:
-        o.location=(0,-2.2,1.17)
+        o.location=(0,-2.2,3.85)
         o.hide_render=o.hide_viewport=True
-    root.location=(0,-2.2,1.17)
+    root.location=(0,-2.2,3.85)
     # Burner intensity is a custom property in the Blender master.
     root['burn']=1.
     for i in (-.25,.25):

@@ -14,6 +14,7 @@
 //                water the lake draws), the nearest boat that matters (closest approach), the marina's state; WORLD frame
 //   W.draw(pass, c)   W.prime()   W.stats()
 //   her crossings are keyed on the rig, the least turn (render/boat/crew.js TURN)
+import { createLaunchCrew } from '../render/launchCrew.js';
 import { createBoatCrewRender } from '../render/boatCrew.js';
 import { GK_CREW } from '../sim/gennakerCrew.js';
 
@@ -73,6 +74,7 @@ export function createCrewPlugin({ device, reg, sky, shadow, kayaks, tier = 'ful
   const ask = () => (asking ??= kayaks.loadAsset().catch((e) => { errors.push(`crew: ${e?.message ?? e}`); return null; }));
   const self = {
     on: true, render: R,
+    launch: tier === 'full' ? createLaunchCrew({device,reg,sky,shadow,kayakRender:kayaks.render}) : null,
     rate: 1,   // the living clock's share (a film at the game's 2 x pace sets 0.5 so the people keep real time, as live)
     step(dt) { due += dt * self.rate; },
     fill({ frame, eye, focal, helmK = 0, action = 0, world = null }) {

@@ -100,7 +100,7 @@ export const SKY_FLOATS = SKY_START + (SKY_LAYOUT.wings + SKY_LAYOUT.sortie) * S
 const LEVELS = ['-mid', '-far', ''];
 const WING_KEYS = Array.from({ length: SKY_LAYOUT.wings }, (_, i) => 'wing' + i);
 // Instance lane z selects the local material model without another draw.
-export const SURFACE = Object.freeze({ wing: 0, tender: 1, balloon: 2 });
+export const SURFACE = Object.freeze({ wing: 0, tender: 1, balloon: 2, handlers: 3, riders: 4 });
 const ASSEMBLIES = [
   { name: 'tender', actor: 'boat', surface: SURFACE.tender, crew: 'deckhands', range: 1850 },
   { name: 'sierra', actor: 'basket', surface: SURFACE.balloon, crew: 'passengers', range: 3400 },
@@ -119,7 +119,7 @@ function levelFor(d, previous, lite) {
 export function createTraffic(device, fetchFn, lite, now = () => performance.now()) {
   const cache = new Map(), list = [], levels = new Map();
   const stats = { calls: 0, lines: 0, triangles: 0, bytes: 0, dropped: 0, errors: [] };
-  let flight = null, sortie = null;
+  let flight = null, sortie = null, mirrors = 0, contact = -1, launch = null;
   function upload(entry, data) {
     const vb = device.createBuffer({ label: entry.key, size: data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     try {
@@ -225,6 +225,7 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
     inst[offset + 12] = heat;
     inst[offset + 13] = inflation;
     inst[offset + 14] = surface;
+    inst[offset + 15] = surface === SURFACE.tender ? p.v ?? 0 : 0;
     list.push(mesh);
     stats.calls++;
     if (mesh.cords) stats.lines++;
@@ -251,14 +252,22 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
     }
     if (!mesh) return;
     if (airborne) add(inst, mesh, p, part.surface, sortie.heat, sortie.inflation);
-    else add(inst, mesh, p, part.surface);
-    if (level === '' && mesh.key === name) add(inst, request(crew), p);
+    else add(inst, mesh, p, part.surface, sortie.basket.y - p.y);
+    if (!airborne && !lite && d < 234 && eye[1] < 85) contact = SKY_LAYOUT.tours + list.length - 1;
+    if (!lite && d < 360 && eye[1] < 90 && !sortie.folded) mirrors |= 1 << (list.length - 1);
+    if (level === '' && mesh.key === name) {
+      if (launch?.add(sortie, airborne, d)) return;
+      add(inst, request(crew), p, airborne ? SURFACE.riders : SURFACE.handlers, airborne ? sortie.heat : sortie.basket.y - p.y);
+    }
   }
 
   return {
     stats,
-    update(eye, inst, activity) {
+    update(eye, inst, activity, crewRenderer = null) {
+      launch = crewRenderer;
+      launch?.begin();
       list.length = stats.calls = stats.lines = stats.triangles = stats.dropped = 0;
+      mirrors = 0; contact = -1;
       sync(activity);
       if (!eye) return;
       if (flight) for (const p of flight.peers) {
@@ -274,6 +283,18 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
         add(inst, wing?.near ? wing.close : wing, p.pose, SURFACE.wing, cloth);
       }
       if (sortie?.on) for (const part of ASSEMBLIES) assembly(eye, inst, part);
+    },
+    get contact() { return contact; },
+    get mirrors() { return mirrors; },
+    drawMirror(pass, c) {
+      for (let i = 0; i < list.length; i++) {
+        if (!(mirrors & (1 << i))) continue;
+        const m = list[i];
+        pass.setVertexBuffer(0, m.vb);
+        pass.draw(m.count, 1, m.first ?? 0, SKY_LAYOUT.tours + i);
+        c.calls++;
+        c.triangles += m.count / 3;
+      }
     },
     drawLines(pass, c) {
       for (let i = 0; i < list.length; i++) {
@@ -293,6 +314,7 @@ export function createTraffic(device, fetchFn, lite, now = () => performance.now
         c.calls++;
         c.triangles += m.count / 3;
       }
+      launch?.draw(pass, c);
     },
   };
 }

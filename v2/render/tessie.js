@@ -384,7 +384,8 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   let freck = step(0.93, hash3(fc)) * (1.0 - smoothstep(0.18, 0.34, length(fq))) * fineK * (0.4 + 0.6 * side);
   alb = mix(alb, SKIN_FRECK, freck * 0.8);
   // the scutes: worn keratin on their crests, a shade greyer and lighter; dark crevices between them
-  alb = mix(alb, alb * 0.55 + vec3f(0.035, 0.034, 0.030), smoothstep(0.35, 0.95, sc) * 0.7);
+  let wear = smoothstep(0.31, 0.93, sc) * (0.48 + 0.33 * blot);
+  alb = mix(alb, vec3f(0.18, 0.154, 0.108), wear);
   alb = alb * mix(1.0, 0.75, (1.0 - smoothstep(0.0, 0.05, sc)) * step(0.001, scuteH(rp + vec3f(0.06, 0.0, 0.0)) + scuteH(rp - vec3f(0.06, 0.0, 0.0))));
   // the throat and belly: pale and warm, the edge mottled (a crocodile's countershading)
   let belly = 1.0 - smoothstep(-0.55, -0.15, nr.y + 0.25 * (vnoise3(rp * 2.3) - 0.5));
@@ -416,7 +417,10 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   }
   else if (isFin(m)) { alb = alb * 0.85; rough = 0.6; }
   // wet: a film near the waterline, in drip streaks and just after she surfaces, drying over seconds; a lake animal's skin stays damp
-  let h = v.oy;
+  // Wetting runs in a broken band. A slow neck lift leaves mostly clear water.
+  let churnV = TU.r.z;
+  let flow = vnoise3(vec3f(v.world.xz * 4.7, TU.p.w * 1.65));
+  let h = v.oy - (flow - .5) * (.064 + .045 * churnV);
   let wl = 1.0 - smoothstep(0.0, 0.45, h);
   let drip = smoothstep(0.60, 0.78, vnoise3(vec3f(rp.x * 7.0, rp.y * 0.7 - TU.p.w * 0.25, rp.z * 7.0))) * smoothstep(0.0, 0.5, h);
   let fresh = exp(-TU.p.z / 24.0);
@@ -431,24 +435,28 @@ fn material(v: BV, nW: vec3f, sharp: f32) -> Mat {   // sharp: the image's share
   // Thin runoff breaks up the broad wet reflection on the lifted neck.
   let runoff = drip * fineK * wet * (1.0 - smoothstep(1.2, 3.8, rp.x));
   if (part < 0.2) {
-    o.rough = mix(o.rough, 0.105, runoff * 0.58);
+    // Break the reflection on newly exposed hide, keeping the thin rivulets glossy.
+    let hide = vnoise3(rp * 17.0) - 0.5;
+    let exposed = smoothstep(0.0, 0.4, h);
+    o.rough = mix(o.rough + exposed * (0.089 + 0.14 * hide), 0.13, runoff * 0.48);
+    o.alb *= 1.0 + 0.48 * hide * fineK * exposed;
     o.n = normalize(mix(o.n, nW, runoff * 0.42));
   }
   // the water she pushes: on the faces toward her head a ragged band of churned white climbs her skin at the waterline (a bow
   // wave against a swimming seal's or a sea lion's chest), a clear sheet of water above it running back and down; low on her lee
   let fh = normalize(vec3f(-fr.t.x, 0.0, -fr.t.z) + vec3f(1e-4, 0.0, 0.0));
-  let push = smoothstep(-0.35, 0.75, dot(nW, fh)) * TOUCH_K;
+  let push = smoothstep(-0.35, 0.75, dot(nW, fh)) * TOUCH_K * churnV;
   let tw = TU.p.w;
   let wn = vnoise3(vec3f(rp.x * 5.0 + tw * 1.3, rp.y * 8.0 - tw * 2.2, rp.z * 5.0));
-  let bandH = (0.03 + 0.15 * push) * (0.5 + 1.0 * wn);
+  let bandH = (0.014 + 0.125 * push) * (0.5 + 1.0 * wn);
   let churnB = (1.0 - smoothstep(0.3 * bandH, bandH, h)) * smoothstep(-0.15, -0.02, h);
   let sheet = (1.0 - smoothstep(bandH, bandH + 0.15 + 0.3 * push, h)) * smoothstep(-0.1, 0.0, h);
   // the churn torn into froth: bubbles and lace, streaks running down her skin, whitest at the water
   let f1 = vnoise3(vec3f(rp.x * 18.0, rp.y * 30.0 - tw * 5.0, rp.z * 18.0)); let f2 = vnoise3(vec3f(rp.x * 40.0 + tw, rp.y * 40.0, rp.z * 40.0));
-  let fl = smoothstep(0.42, 0.62, f1 * 0.6 + f2 * 0.4 + 0.35 * (1.0 - smoothstep(0.0, bandH, h)));
+  let fl = smoothstep(.55,.81,f1*.48 + f2*.24 + flow*.28 + .09*push);
   if (part < 0.5) {
-    o.wet = max(o.wet, sheet); o.rough = mix(o.rough, 0.06, sheet);
-    let fo = churnB * fl * sharp;
+    o.wet = max(o.wet, sheet); o.rough = mix(o.rough, .135 + .086 * flow, sheet);
+    let fo = churnB * fl * sharp * (.12 + .82*churnV) * (.44 + .56*push);
     o.alb = mix(o.alb, vec3f(0.62, 0.66, 0.66), fo); o.rough = mix(o.rough, 0.5, fo); o.wet = mix(o.wet, 0.3, fo);
   }
   return o;
@@ -524,7 +532,7 @@ fn underwater(v: BV, M: Mat, d: f32) -> UwC {
   // the water she stirs (a swimming body churns the top of the lake: bubbles and the wash's turbulence): within STIR_D of the
   // surface her image clouds into a pale, churned green, so the water round a hump is never clear glass; deeper, the clear lake
   let churn = 0.55 + 0.7 * vnoise3(vec3f(v.world.x * 1.4, v.world.z * 1.4 + F.cam.w * 0.6, F.cam.w * 0.9));
-  let aer = clamp(STIR_A * (1.0 - smoothstep(0.0, STIR_D, d)) * churn, 0.0, 0.94);
+  let aer = clamp(STIR_A * (.21 + .79 * TU.r.z) * (1.0 - smoothstep(0.0, STIR_D, d)) * churn, 0.0, 0.94);
   let lake = finish(c.column, v.pos.xy, behind);   // the lake's own body where she is hidden
   let lakeNear = finish(c.column, v.pos.xy, drawn);   // the same at her own distance (the stirred cover: through the far point's air the dusk haze drew a salmon band at her waterline)
   let seen = finish(c.lit, v.pos.xy, drawn) * img + lake * (1.0 - img);
@@ -576,7 +584,9 @@ const UB_RIM = ${UNDER_BODY.rim.toFixed(3)}; const UB_FWD = ${UNDER_BODY.fwd.toF
 @fragment fn fsUnder(v: BV, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let nW = normalize(select(-v.n, v.n, ff));
   let d = max(-v.world.y, 0.0);
-  let M = material(v, nW, select(1.0, exp(-UM_IMG * distance(v.world, F.cam.xyz) * 1.5), d > 0.0));
+  // The medium already removes contrast through umFog. Only soften the
+  // high frequencies here, so the ridges and blotches survive the dive.
+  let M = material(v, nW, select(1.0, exp(-UM_IMG * distance(v.world, F.cam.xyz) * 0.38), d > 0.0));
   let s = normalize(F.sun.xyz);
   if (d <= 0.0) { return vec4f(shade(v.world, M), 1.0); }   // over the water: behind the surface (its window)
   // 2c (she read as a near-silhouette): the light of the window above her caught on her back and round her edges (the
@@ -600,8 +610,18 @@ const UB_RIM = ${UNDER_BODY.rim.toFixed(3)}; const UB_FWD = ${UNDER_BODY.fwd.toF
   // Use their perturbed normals and the irradiance at her actual depth.
   let reflected = reflect(-V,M.n);
   let window = smoothstep(0.48,0.86,reflected.y);
-  let glint = umEd(d) / PI * window * (0.042 + 0.12*pow(1.0-ndv,3.0)) * umKeep();
-  let lit = umLit(M.alb * UB_ALB, M.n, d, shadowAt(v.world, max(dot(nW, s), 0.0)) * caust) + rim + sheen + glint;
+  let grazing = pow(1.0-ndv,3.0);
+  // Wet hide reflects less light under water. The small cornea still catches the bright window.
+  let eye = v.m.b > 0.5 && v.m.b < 0.8;
+  let glint = umEd(d) / PI * window * (select(0.014, 0.135, eye) + 0.065 * grazing) * umKeep();
+  let grain = vnoise3(v.rest * 19.0) - 0.5;
+  let scales = vnoise3(v.rest * vec3f(5.0, 9.0, 9.0)) - 0.5;
+  let relief = 1.0 - smoothstep(0.015, 0.06, length(fwidth(v.rest)));
+  let skin = 1.0 + select((grain * 0.57 + scales * 0.48) * relief, 0.0, eye);
+  let sunCatch = pow(max(dot(M.n, normalize(V + su)), 0.0), select(32.0, 145.0, eye));
+  let visibility = shadowAt(v.world, max(dot(nW, s), 0.0));
+  let highlight = sunCatch * visibility * umEd(d) * umKeep() / PI * select(0.035, 0.5, eye);
+  let lit = umLit(M.alb * UB_ALB * skin, M.n, d, visibility * caust) + rim + sheen * skin * 0.55 + glint + highlight;
   return vec4f(umFog(lit, v.world), 1.0);
 }`;
 
@@ -623,7 +643,9 @@ fn fxNoise(p: vec3f) -> f32 {   // smooth value noise (the mist's torn edge: no 
 struct SV { @builtin(position) pos: vec4f, @location(0) a: f32, @location(1) u: f32 }
 @vertex fn vsShadow(@builtin(vertex_index) vi: u32) -> SV {
   let seg = vi / 6u; let k = vi % 6u;
-  let side = select(0u, 1u, k == 1u || k == 4u || k == 5u); let next = select(0u, 1u, k == 2u || k == 4u || k == 5u);
+  // Two complete triangles per bed segment, sharing the right-to-left diagonal.
+  let side = select(0u, 1u, k == 1u || k == 4u || k == 5u);
+  let next = select(0u, 1u, k == 2u || k == 3u || k == 5u);
   let q = FXB[${FX_SH}u + (seg + next) * 2u + side];
   // on the bed as the bed is seen (render/underwater.js): drawn where the refracted eye ray lands on it; its contrast lost to
   // the weather's turbidity down the sun to the bed and up the view (the clear water's own fade is the CPU's: living/tessie-fx.js),
@@ -632,7 +654,10 @@ struct SV { @builtin(position) pos: vec4f, @location(0) a: f32, @location(1) u: 
   let dep = max(-q.y, 0.0);
   let turb = uwScatter() - UW_BIG;
   let lost = F.storm.y * exp(-turb * (dep / uwSunDownY() + max(distance(q.xyz, ap.air), dep)));
-  var o: SV; o.pos = F.viewProj * vec4f(ap.p, 1.0); o.a = q.w * lost; o.u = select(-1.0, 1.0, side == 1u); return o;
+  // An underwater eye sees the bed directly, with the shadow fading into the surrounding water.
+  let wet = F.underK.x > 0.5;
+  let transmission = select(lost, F.storm.y * exp(-uwScatter() * distance(q.xyz, F.cam.xyz)), wet);
+  var o: SV; o.pos = F.viewProj * vec4f(select(ap.p, q.xyz, wet), 1.0); o.a = q.w * transmission; o.u = select(-1.0, 1.0, side == 1u); return o;
 }
 @fragment fn fsShadow(v: SV) -> @location(0) vec4f {
   let a = v.a * (1.0 - smoothstep(0.25, 1.0, abs(v.u)));
@@ -897,6 +922,7 @@ export function createTessieRender({ device, reg, frameBGL, frameStruct, sky, sh
       for (let i = 0; i < SPINE_N; i++) tu[i * 8 + 3] = 1;
       const o = SPINE_N * 8; tu[o] = asset.L; tu[o + 1] = SPINE_N; tu[o + 2] = st.wetAge; tu[o + 3] = st.t; tu[o + 4] = Number.isFinite(bedDepth) ? Math.max(0, bedDepth) : 30; tu[o + 5] = st.played ? 1 : 0;
       tu[o + 6] = st.paddle?.phase ?? 0; tu[o + 7] = st.paddle?.amp ?? 0; tu[o + 8] = st.gape ?? 0;   // played: the player swims her (her wet back); the paddle and the gape (0 for a sighting)
+      tu[o + 10] = Math.min(1, Math.abs(st.nose?.speed ?? 0) / 8);
       tu[o + 9] = lifeCalm(st.nose?.speed);   // her calm: the full breath at a drift
       device.queue.writeBuffer(ubuf, 0, tu);
       if (!waterLive) return;

@@ -142,7 +142,18 @@ fn umBack(dir: vec3f) -> vec3f {
   let sig = umSigma(d0);
   let a = max(sig - WK * dir.y, vec3f(0.01));
   let t = select(1e4, d0 / max(dir.y, 1e-3), dir.y > 0.0);
-  return umLinf(dir, d0) * sig / a * (1.0 - exp(-a * t));
+  let transmission = exp(-a*t);
+  var light = umLinf(dir, d0) * sig / a * (1.0 - transmission);
+  // The near plane can clip away a wave between the eye and the lens.
+  // At grazing incidence that boundary totally reflects the deeper water.
+  // Integrating only the short upward water path leaves a black wedge.
+  if (F.underK.y > .5 && dir.y > 0. && dir.y < .68) {
+    let reflected = vec3f(dir.x,-dir.y,dir.z);
+    let farSig = umSigma(d0);
+    let reflectedWater = umLinf(reflected,d0)*farSig/(farSig-WK*reflected.y);
+    light += transmission * reflectedWater * (1. - smoothstep(.56,.68,dir.y));
+  }
+  return light;
 }
 // the light on a surface of albedo alb and normal n at depth d (sunVis: its share of the sun, the shadow): the sun down the refracted
 // ray on its own normal, the sky's light from above (Snell's window: a flank or a belly gets little), the upwelling from below

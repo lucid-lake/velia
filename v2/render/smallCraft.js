@@ -10,7 +10,7 @@
 //   SC.drawContact(pass, c)               after the water: each craft's contact with it (render/boatContact.js; desktop and tablet)
 import { COMMON } from './kayaks.js';
 import { buildCraftMeshes, VF, SLOT, DRAW_M, lodFor, JET, kitOf, craftKey, KIT_DIMS } from './smallCraftMesh.js';
-import { HELM, HULLS as RB_HULLS } from './runaboutMesh.js';   // HELM: the kits with an open helm (the cruiser's and the pontoon's skippers are not drawn)
+import { CRUISER_BENCH, HELM, HULLS as RB_HULLS } from './runaboutMesh.js';   // HELM: the kits with an open helm (the cruiser's and the pontoon's skippers are not drawn)
 import { RB_WGSL } from './runaboutShade.js';
 import { BOAT_LOOK_WGSL, wearOfRow } from './boatLook.js';
 import { createBoatContact } from './boatContact.js';
@@ -21,6 +21,7 @@ import { IREC, SLOTS } from './kayaks.js';
 
 const REC = 7;      // vec4 per instance: three rows of her pose, (hull rgb, duck), (stripe rgb, kind 0 runabout / 1 jet ski), (the rider's lean, its pivot y, z, 1: the kayakers' figure drawn in place of hers), (her wear, her own number, 0, 0)
 export const CRAFT_FIG = Object.freeze({ max: 3, px: 40, detailPx: 160 });   // the skippers and riders drawn as the kayakers' figure while their craft is ≥ px long on screen
+const WAKE_WATER = Object.freeze({ depthM: 0.28, filterM: 5.6, coarse: true });
 const WET_CUT = 0.35;   // a planing hull's share of her length (each half) clear of the water at her bow
 const MAX_DEFAULT = 24;     // instances by default (a region's traffic, its docked craft and its boats at anchor)
 // her ride on the drawn water (H her length and beam): the mean of the water under her ends and sides (`water`), lifted a little planing
@@ -28,10 +29,24 @@ const MAX_DEFAULT = 24;     // instances by default (a region's traffic, its doc
 // following the water more than the paddle-wheeler, planing she skims; the sim's trim and heel on top
 export function ridePose(b, H, heightAt, out = {}) {
   const fx = Math.sin(b.heading), fz = -Math.cos(b.heading), L2 = H.L * 0.4, B2 = H.B * 0.4;
-  const yb = heightAt(b.x + fx * L2, b.z + fz * L2), ys = heightAt(b.x - fx * L2, b.z - fz * L2), yS = heightAt(b.x - fz * B2, b.z + fx * B2), yP = heightAt(b.x + fz * B2, b.z - fx * B2);
-  const ride = 1 - 0.5 * (b.plane ?? 0);
-  out.water = (yb + ys + yS + yP) / 4; out.y = out.water + 0.1 * (b.plane ?? 0);
-  out.pitch = Math.atan2(yb - ys, 2 * L2) * 0.8 * ride + (b.trim ?? 0); out.roll = Math.atan2(yS - yP, 2 * B2) * 0.7 * ride - (b.heel ?? 0);
+  const kit = b.kind === 'power' ? kitOf(b.row) : null;
+  const loaded = kit === 'wake' || kit === 'bowrider';
+  const plane = b.plane ?? 0;
+  // A planing launch responds to the swell under its footprint, not the surface ripples.
+  const opt = kit === 'wake' && b.v > 0 ? WAKE_WATER : null;
+  const yb = heightAt(b.x + fx * L2, b.z + fz * L2, opt), ys = heightAt(b.x - fx * L2, b.z - fz * L2, opt);
+  const yS = heightAt(b.x - fz * B2, b.z + fx * B2, opt), yP = heightAt(b.x + fz * B2, b.z - fx * B2, opt);
+  const ride = 1 - (loaded ? .21 : .5) * plane;
+  out.water = (yb + ys + yS + yP) / 4; out.y = out.water + .1 * plane;
+  if (loaded && b.v > 0) {
+    const under = (yS + yP) * .5;
+    out.water += (under - out.water) * .46 * plane;
+    const squat = Math.min(1, b.v / 5);
+    // Lift builds as the bow settles off the hump. A nose-high launch still squats aft.
+    const lift = .073 - .04 * Math.min(1, Math.max(0, ((b.trim ?? 0) - .05) / .04));
+    out.y = out.water + (kit === 'wake' ? lift * plane - .04 * squat : .025 * plane - .076 * squat);
+  }
+  out.pitch = Math.atan2(yb - ys, 2 * L2) * 0.8 * ride + (b.trim ?? 0) * (loaded ? 1 - .18 * plane : 1); out.roll = Math.atan2(yS - yP, 2 * B2) * 0.7 * ride - (b.heel ?? 0);
   return out;
 }
 const f = (x) => x.toFixed(3);
@@ -165,6 +180,35 @@ fn litC(v: CV) -> vec3f {
         g = blWaterline(g, lp, wear, own, aaY);
         let pe = blPeel(n, v.world, lp, own, g.rough); n = pe.xyz;
         alb = g.alb; rough = pe.w; spK = g.spK;
+        if (!jet) {
+          // Chine in the reflected water, a lifted hand-laid accent and
+          // the uneven mineral line where the boat rests at the dock.
+          let stain = blN3(lp * vec3f(6.,16.,3.) + own);
+          let chine = lp.y - .19 - .034*pow(max(0.,-lp.z),2.);
+          let paint = smoothstep(-.015-aaY,.01+aaY,chine);
+          let pin = 1. - smoothstep(.006,.014+aaY,abs(chine-.042));
+          let rake = lp.y - .38 + .18*lp.z;
+          let slash = (1.-smoothstep(.025,.035+aaY,abs(rake))) * smoothstep(.22,.48,lp.y);
+          alb = mix(p1.rgb*.57,alb,paint);
+          // Sun chalks the topsides. Fender rub and small knocks interrupt
+          // the pinstripe along the sheer, with runnels below the rail.
+          let fender = blN3(vec3f(lp.z*2.7, lp.y*3.4, own*73. + lp.x));
+          let chalk = blN3(lp*vec3f(2.4,4.8,1.2) + own*11.);
+          let scuff = blN3(lp*vec3f(9.,155.,4.2) + own*36.);
+          let runs = blN3(lp*vec3f(8.,9.2,39.) + own*13.);
+          let edgeWear = smoothstep(.47,.81,fender) * smoothstep(.53,.83,scuff);
+          let rub = smoothstep(.32,.49,lp.y) * edgeWear;
+          alb = mix(alb,p1.rgb*.72,(.64*pin+.41*slash)*(.02/(aaY+.02))*(1.-edgeWear));
+          let fade = (.02+.28*smoothstep(.22,.77,chalk))*(.55+.48*wear);
+          alb = mix(alb, vec3f(.19,.205,.21), fade + .4*rub);
+          alb = mix(alb, vec3f(.44,.39,.31), .35*rub);
+          alb *= 1. - .18*smoothstep(.55,.83,runs)*smoothstep(.23,.7,lp.y);
+          alb *= 1. - .28*smoothstep(.49,.86,fender)*(1.-smoothstep(.05,.36,lp.y));
+          alb *= (.64+.36*smoothstep(.02,.31,lp.y))*(.91+.16*stain);
+          alb = mix(alb,vec3f(.142,.102,.063),.62*(1.-smoothstep(.025,.095,lp.y+.048*stain)));
+          spK *= .73;
+          rough = max(rough,.33+.17*chalk+.14*rub);
+        }
         if (jet) {
           alb = mix(alb, p0.rgb, 0.22 * (1.0 - band));
           rough = 0.24 + 0.09 * band;
@@ -215,21 +259,31 @@ fn litC(v: CV) -> vec3f {
       alb = mix(alb, vec3f(0.018, 0.024, 0.032), inset);
       rough = 0.22 + 0.18 * panel; spK = 0.95;
     }
-    case ${SLOT.mat}u: { alb = vec3f(0.019, 0.025, 0.03); rough = 0.86; spK = 0.22; }
+    case ${SLOT.mat}u: { alb = vec3f(0.019, 0.025, 0.03);
+      if (lp.z > 3.49 && lp.y > .29 && lp.y < .36 && lp.z < 4.12) {
+        alb = vec3f(.19, .119, .063) * (.64 + .56 * blN3(lp * vec3f(1.8, 20., 68.)));
+      }
+      rough = 0.86; spK = 0.22; }
     case ${SLOT.helmet}u: { alb = vec3f(0.86, 0.86, 0.84); rough = 0.2; spK = 1.0; }
     case ${SLOT.glove}u: { alb = vec3f(0.05, 0.05, 0.06); rough = 0.7; spK = 0.3; }
-    case ${SLOT.glass}u: { alb = vec3f(0.068, 0.128, 0.147); rough = 0.145; metal = 0.12; spK = 1.0; }   // smoked acrylic
+    case ${SLOT.glass}u: {
+      let haze = blN3(lp*vec3f(21.,2.,19.));
+      alb = mix(vec3f(.011,.029,.041),vec3f(.048,.096,.102),smoothstep(.65,1.16,lp.y))*(.78+.38*haze);
+      rough = .17+.09*haze; metal = .27; spK = .89;
+    }   // smoked acrylic
     case ${SLOT.seat}u: {   // cream marine vinyl, yellowed and greyed by its summers, each cushion its own run
       alb = vec3f(0.8, 0.76, 0.67) * (0.94 + 0.08 * blH3(floor(lp * vec3f(1.2, 3.0, 1.6)) + vec3f(own * 7.0)));
       alb = mix(alb, mix(vec3f(0.52, 0.47, 0.37), vec3f(0.4, 0.38, 0.33), step(0.6, own)), min(1.0, wear * 0.9)) * (0.9 + 0.12 * blN3(lp * 5.0)); rough = 0.55; spK = 0.5;
-      if (classic) {
+      if (!jet) {
         // Stitched channels. Fade the relief once a seam is subpixel.
         let channel = lp.x / 0.105;
         let span = max(fwidth(channel), 0.001);
         let seam = abs(fract(channel + 0.5) - 0.5);
         let groove = (1.0 - smoothstep(0.012, 0.08 + span * 0.4, seam)) * (1.0 - smoothstep(0.2, 0.65, span));
         alb *= vec3f(0.89, 0.8, 0.66) * (1.0 - 0.35 * groove);
-        rough = 0.46 + groove * 0.24;
+        let worn = blN3(lp * vec3f(13.,7.,5.) + own * 31.);
+        alb *= mix(vec3f(.62,.54,.45),vec3f(1.04),smoothstep(.12,.75,worn));
+        rough = .51 + groove*.19 + worn*.1;
       }
       // Wrapped bolster inserts with a narrow welt in the boat's trim.
       let width = max(fwidth(lp.y), 0.001);
@@ -246,7 +300,17 @@ fn litC(v: CV) -> vec3f {
         rough = 0.61; spK = 0.39;
       }
     }
-    case ${SLOT.dark}u: { alb = vec3f(0.035, 0.036, 0.04); rough = 0.35; spK = 0.9; }
+    case ${SLOT.dark}u: {
+      alb = vec3f(.035,.036,.04); rough = .35; spK = .9;
+      if (!jet && !classic && lp.y > 1.1) {
+        // Abraded powder coat at the grips and collars of the tow tower.
+        let dull = blN3(lp*vec3f(16.,5.,16.) + own*13.);
+        let grip = 1.-smoothstep(.04,.32,abs(lp.y-1.63));
+        let nick = smoothstep(.62,.87,blN3(lp*vec3f(31.,135.,31.)));
+        alb += (.033*dull+.19*nick*(.4+grip))*vec3f(.94,.97,1.);
+        rough += .25*dull; spK *= .63;
+      }
+    }
     case ${SLOT.metal}u: { let m = blStainless(lp, wear, own); alb = m.alb; rough = m.rough; metal = m.metal; spK = m.spK; }
     case ${SLOT.rider}u: { alb = vec3f(0.08, 0.13, 0.24) * (0.9 + 0.2 * blH3(floor(lp * 30.0))); rough = 0.85; spK = 0.3; }   // a navy shirt
     case ${SLOT.skin}u: { alb = vec3f(0.55, 0.38, 0.28); rough = 0.6; spK = 0.4; }
@@ -257,10 +321,14 @@ fn litC(v: CV) -> vec3f {
   }
   var cover = vec2f(1.0);
   let cockpit = v.slot == ${SLOT.seat}u || v.slot == ${SLOT.liner}u || v.slot == ${SLOT.deck}u;
-  if ((jet && v.slot < ${SLOT.rider}u) || (classic && cockpit)) {
+  if ((jet && v.slot < ${SLOT.rider}u) || cockpit) {
     let i = v.ii * ${REC}u;
     let sun = F.sun.x * CI[i].xyz + F.sun.y * CI[i + 1u].xyz + F.sun.z * CI[i + 2u].xyz;
     cover = craftCover(lp, normalize(sun), jet, classic);
+    if (p6.w > .5 && cockpit) {
+      let d = lp.xz + sun.xz * (1.03-lp.y)/max(.1,sun.y) - vec2f(-.6,.09);
+      cover.x *= .24+.76*smoothstep(.13,.34,length(d));
+    }
   }
   return shadeC(v.world, n, alb, rough, metal, spK, cover);
 }
@@ -288,7 +356,9 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
   const stats = { shown: 0, calls: 0, triangles: 0, groups: {}, tier };
   const lods = new Map(), colours = new Map(), wears = new Map(), rows = new Float32Array(12);
   // the skippers and riders near: the kayakers' own figure (render/kayaks.js share), posed from the craft's helm (render/figureRig.js)
-  const FMAX = CRAFT_FIG.max;
+  // Two extra seats at most. Reserve the original driver slots even if
+  // the first runabout is nearest the camera.
+  const FMAX = CRAFT_FIG.max + 2;
   let rig = null, rigClips = null, figPal = null, figIns = null, figInsU = null, figPalBuf = null, figInsBuf = null, figBG = null, figBGL = null;
   const figs = [], looks = new Map(), frows = new Float32Array(12);
   const ensureFigs = (share, clips) => {
@@ -328,9 +398,41 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
     }
     return T;
   }
+  const passenger = (kit, guest, sc, turn) => {
+    const { seat, sole } = HELM[kit] ?? CRUISER_BENCH;
+    // Both buckets share a pedestal height. Bench runs across station 0.8.
+    const x = !seat ? -.22 : guest ? .24 : -seat[0];
+    const z = !seat ? CRUISER_BENCH.z : guest ? KIT_DIMS[kit].L * .30 : seat[2];
+    const y = guest ? sole - .03 : sole;
+    return {
+      hip: [x, y + .46, z - .04], up: [0, .998, -.065], across: [1,0,0],
+      hands: [[x-.17,y+.58,z-.34],[x+.16,y+.58,z-.31]],
+      elbowPole: [[-.72,-.65,.2],[.72,-.65,.2]],
+      feet: [[x-.145,y+.08*sc,z-.46],[x+.14,y+.08*sc,z-.54]],
+      kneePole: [[-.14,.8,-1],[.14,.8,-1]], headLevel: .9,
+      headYaw: turn, headPitch: guest ? .025 : -.05, armReach: 1, footTurn: .14,
+    };
+  };
   const groups = [];   // [{ run, first, count }] this frame
   let nFig = 0;
-  function update(boats, { eye, heightAt, focal = 1000 } = {}) {
+  // Two damped stages for heave and attitude. Keep instantaneous water for contact foam.
+  const motion = new WeakMap();
+  function underway(b, P, t) {
+    const state = motion.get(b), dt = t - state?.t;
+    if (!state || dt < 0 || dt > 0.25) {
+      motion.set(b, { t, mid: { ...P }, pose: { ...P } });
+      return P;
+    }
+    state.t = t;
+    const a = -Math.expm1(-dt / 0.095);
+    for (const k of ['y', 'pitch', 'roll']) {
+      state.mid[k] += a * (P[k] - state.mid[k]);
+      state.pose[k] += a * (state.mid[k] - state.pose[k]);
+    }
+    state.pose.water = P.water;
+    return state.pose;
+  }
+  function update(boats, { eye, heightAt, focal = 1000, time } = {}) {
     groups.length = 0; stats.groups = {}; nFig = 0; figs.length = 0; stats.figures = 0;
     if (!boats?.length) { stats.shown = 0; contact?.commit(0); return; }
     const share = kayakRender?.share, clips = kayakRender?.clips, figOk = tier === 'full' && ensureFigs(share, clips);   // a lite tier (a phone, a tablet, L2-L3) keeps the procedural figure
@@ -341,7 +443,7 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
       const lod = lodFor(b.kind, d, lods.get(b.id) ?? null, { noL0: tier !== 'full' }); lods.set(b.id, lod);
       const key = craftKey(b.kind, kitOf(b.row), lod); if (!buckets.has(key)) buckets.set(key, []); buckets.get(key).push(b);
     }
-    let n = 0;
+    let n = 0, guests = 0;
     for (const key of runKeys) {
       const list = buckets.get(key); if (!list) continue;
       const first = n;
@@ -349,13 +451,17 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
         if (n >= MAX) break;
         const kit = kitOf(b.row), H = b.kind === 'power' ? KIT_DIMS[kit] : JET, near = b.kind === 'power' ? lods.get(b.id) <= 1 : lods.get(b.id) === 'near';
         const fx = Math.sin(b.heading), fz = -Math.cos(b.heading);
-        const P = b.pose ?? ridePose(b, H, heightAt, ride);
+        let P = b.pose ?? ridePose(b, H, heightAt, ride);
+        if (!b.pose && kit === 'wake' && b.v > 0 && Number.isFinite(time)) P = underway(b, P, time);
         poseRows({ x: b.x, y: P.y, z: b.z, yaw: -b.heading, pitch: P.pitch, roll: P.roll }, rows);
         const o = n * REC * 4; inst.set(rows, o);
         // her contact on the plane she wets: planing, her bow rides clear and only her aft run is in the lake (wetCut of her length
         // off the bow), so the bow wave starts where her hull meets the water, not a metre ahead of it under her lifted forefoot
-        const cut = WET_CUT * (b.plane ?? 0) * H.L / 2;
-        rec.x = b.x - fx * cut; rec.y = P.water; rec.z = b.z - fz * cut; rec.heading = b.heading; rec.halfL = H.L / 2 - cut; rec.halfB = H.B / 2; rec.v = b.v ?? 0; contact?.set(n, rec);
+        const loaded = b.kind === 'power' && (kit === 'wake' || kit === 'bowrider');
+        const cut = (loaded ? .23 : WET_CUT) * (b.plane ?? 0) * H.L / 2;
+        rec.x = b.x - fx * cut; rec.y = P.water; rec.z = b.z - fz * cut; rec.heading = b.heading; rec.halfL = H.L / 2 - cut; rec.halfB = H.B / 2; rec.v = b.v ?? 0;
+        rec.spray = loaded && near ? Math.min(1, Math.max(0, (rec.v - 3) / 5)) : 0;
+        contact?.set(n, rec);
         let c = colours.get(b.id); if (!c) colours.set(b.id, c = { hull: lin(b.row?.hull ?? '#f3f1ea'), stripe: lin(b.row?.stripe ?? '#1d3557') });
         inst[o + 12] = c.hull[0]; inst[o + 13] = c.hull[1]; inst[o + 14] = c.hull[2]; inst[o + 15] = b.duck ?? 0;
         inst[o + 16] = c.stripe[0]; inst[o + 17] = c.stripe[1]; inst[o + 18] = c.stripe[2]; inst[o + 19] = b.kind === 'jetski' ? 1 : 0;
@@ -365,9 +471,9 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
         inst[o + 24] = w[0]; inst[o + 25] = w[1]; inst[o + 26] = kit === 'classic' ? 1 : 0; inst[o + 27] = 0;
         // near and big enough: the kayakers' figure at her helm (hers folds away in the shader)
         const px = H.L * focal / Math.max(1, Math.hypot(b.x - eye[0], b.z - eye[2]));
-        if (figOk && near && nFig < FMAX && px >= CRAFT_FIG.px && !b.docked && (b.kind === 'jetski' || HELM[kit])) {
+        if (figOk && near && nFig - guests < CRAFT_FIG.max && px >= CRAFT_FIG.px && (b.committee || ((!b.docked || b.spectator) && (b.kind === 'jetski' || HELM[kit])))) {
           const lk = lookOf(b), sc = rig.scale(lk.sex), base = nFig * SLOTS, duck = b.duck ?? 0;
-          rig.pose(lk.sex, targets(b.kind, kit, sc, duck), figPal, base * 12);
+          rig.pose(lk.sex, b.committee ? passenger(kit, 0, sc, .68) : targets(b.kind, kit, sc, duck), figPal, base * 12);
           if (b.kind === 'jetski' && b.lean) {   // her lean into the turn about the seat (the shader's own turn for her figure)
             const c0 = Math.cos(-b.lean), s0 = Math.sin(-b.lean), py = JET.seatTop;
             for (let k = 0; k < SLOTS - 1; k++) {
@@ -378,6 +484,19 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
           share.writeInst(nFig, rows, base, -1, share.colours({ colour: 'yellow', look: lk }), null, figIns, figInsU);
           figs.push({ part: lk.sex, detail: px > CRAFT_FIG.detailPx }); nFig++;
           inst[o + 23] = 1;
+          if ((kit === 'wake' || kit === 'bowrider') && px >= 95 && lods.get(b.id) === 0) {
+            const before = guests;
+            for (let j = 0; j < (kit === 'wake' ? 2 : 1) && guests < 2 && nFig < FMAX; j++) {
+              const guest = lookOf({ id: b.id + '-guest-' + j });
+              const index = nFig * SLOTS;
+              const turn = (j ? -.43 : .29) + .1*Math.sin(.17*b.x + .08*b.z);
+              rig.pose(guest.sex, passenger(kit, j, rig.scale(guest.sex), turn), figPal, index*12);
+              share.writeInst(nFig, rows, index, -1, share.colours({ colour: 'blue', look: guest }), null, figIns, figInsU);
+              figs.push({ part: guest.sex, detail: px > 300 });
+              nFig++; guests++;
+            }
+            if (guests > before) inst[o + 27] = 1;
+          }
         }
         n++;
       }

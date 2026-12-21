@@ -86,9 +86,11 @@ const H8 = ${H8}u;
   let s = stars[i];
   let t = clk[3]; let dt = clk[1];
   let born = s.p.w; let burn = s.c.w; let age = t - born;
-  if (!(age > 0.0 && age - dt < burn)) { return; }
+  // The vertex pass sees age zero. Seed recycled slots on that same tick,
+  // allowing for float rounding of the previous clock near the end of the show.
+  if (!(age >= 0.0 && age - dt < burn)) { return; }
   let h = min(dt, age);
-  ${trails ? 'if (age - dt <= 0.0) { for (var j = 0u; j < H8; j++) { hist[i * H8 + j] = vec4f(s.p.xyz, born); } }' : ''}
+  ${trails ? 'if (age - dt <= 0.0000611) { for (var j = 0u; j < H8; j++) { hist[i * H8 + j] = vec4f(s.p.xyz, born); } }' : ''}
   var vel = s.v.xyz;
   let kickAge = s.k.w;
   if (kickAge > 0.0 && age >= kickAge && age - h < kickAge) { vel += s.k.xyz; }
@@ -155,9 +157,9 @@ fn histAt(i: u32, k: f32) -> vec4f { return hist[i * H8 + (u32(k) % H8)]; }
     let lastIdx = floor(min(max(age, 0.0), burn) / interval);
     let jb = min(j + RS, f32(H8));
     var q0 = histAt(i, clamp(lastIdx - j + 1.0, 0.0, lastIdx));
-    if (j < 0.5 && headOn > 0.5) { q0 = vec4f(s.p.xyz, t); }
+    if (q0.w < born || q0.w > t || (j < 0.5 && headOn > 0.5)) { q0 = vec4f(s.p.xyz, t); }
     var qb = histAt(i, clamp(lastIdx - jb + 1.0, 0.0, lastIdx));
-    if (jb < 0.5 && headOn > 0.5) { qb = vec4f(s.p.xyz, t); }
+    if (qb.w < born || qb.w > t || (jb < 0.5 && headOn > 0.5)) { qb = vec4f(s.p.xyz, t); }
     let qa = q0;
     let p0 = q0.xyz; let tn = normalize(qa.xyz - qb.xyz + vec3f(0.0, 1e-4, 0.0));
     let d0 = length(p0 - cam); let vw = (p0 - cam) / d0;

@@ -84,14 +84,15 @@ export function createHeliPlugin({ device, reg, frameBGL, frameStruct, sky, shad
       }
       S.post(dt, ctx);
     },
-    fill(eye, sunElevDeg, { race = false, view = null } = {}) {
+    fill(eye, sunElevDeg, { race = false, view = null, launch = null } = {}) {
       lastEye = eye; active = !race && self.on;
       if (!S || !active) { R.update(null); sound?.update(null, eye); return; }
-      R.update(S.helis, { eye, sunElevDeg, activity: self.traffic });
+      R.update(S.helis, { eye, sunElevDeg, activity: self.traffic, launch });
       if (R.traffic.stats.calls) burner?.(self.traffic?.balloon, eye, view);
       sound?.update(R.stats.ready ? S.helis : null, eye, view ? [view[0], view[4], view[8]] : null);
     },
     draw(pass, c) { if (S && active) R.draw(pass, c); },
+    drawMirror(pass, c) { if (S && active) R.drawMirror(pass, c); },
     drawRotors(pass, c) { if (S && active) R.drawRotors(pass, c); },
     lights(out, o, opts) { return S && active && R.stats.ready ? S.lights(out, o, { ...opts, eye: lastEye }) : 0; },
     stats() {
