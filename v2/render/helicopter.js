@@ -102,80 +102,50 @@ struct HV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   return o;
 }
 fn hh3(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-// Six ivory lupine spikes around the envelope. Both the reflection and the
-// direct pass sample the same dye in local space so it stays on the cloth.
-// Seven narrow leaflets radiate from a single joint on each stem.
-fn palmate(v:vec2f, a:f32, aa:f32) -> f32 {
-  let theta=atan2(v.x,v.y)+a;
-  let ray=clamp(round(theta/0.697),-3.0,3.0);
-  let u=theta-ray*0.697;
-  let along=length(v)*cos(u);
-  let l=1.0-0.042*ray*ray;
-  let w=0.155*sin(PI*pow(clamp(along/l,0.0,1.0),1.29));
-  let k=max(abs(length(v)*sin(u))-w,max(-along,along-l));
-  return 1.0-smoothstep(-aa,aa,k);
+// Printed lupines sit in the fabric coordinates, shared by direct light and reflection.
+fn leafFan(p:vec2f, aa:f32)->f32 {
+  let angle=atan2(p.x,p.y);
+  let arc=angle-round(angle*7./(2.*PI))*(2.*PI/7.);
+  let d=length(p);
+  let along=d*cos(arc);
+  let edge=abs(d*sin(arc))-.191*sin(PI*pow(clamp(along,0.,1.),1.16));
+  return 1.-smoothstep(-aa,aa,max(edge,max(-along,along-1.)));
 }
-fn lupine(input:vec3f,q:vec2f,aa:f32)->vec3f{
-  let h=q.y;
-
-  let baseH=7.56;
-  let len=5.05;
-  let t=clamp((h-baseH)/len,0.0,1.0);
-  let lean=(0.43*t*t+0.21*sin(h*0.6)-0.17);
-  let x=q.x-lean;
-  let stem=(1.0-smoothstep(.14-aa,.14+aa,abs(x)))*smoothstep(4.53,5.02,h)*(1.0-smoothstep(.76,.96,t));
-  let leaf=vec3f(0.009,0.133,0.048);
-  var ink=mix(input,leaf,stem);
-  let count=6.0;
-  let row=min(count-1.0,floor(t*count));
-  let k=row/(count-1.0);
-  let rowH=len/count;
-  let cy=(h-baseH-rowH*(0.5+row))/rowH;
-  let width=1.30*(1.0-0.26*k-0.41*k*k);
-  let side=select(-1.0,1.0,x>0.0);
-  let u=abs(x)/width;
-  let s=side*(0.14+0.07*sin(row*2.7));
-  let space=aa/rowH;
-  let velvet=vec3f(.103,.154,.107);
-  let shade=vec3f(.735,.647,.768);
-  let ivory=vec3f(.985,.964,.809);
-  let bud=mix(shade,ivory,k*.73+.12*side+.07);
-  let middle=1.0-smoothstep(.64-space,.64+space,max(u,abs((h-baseH-len*.5)/len)*1.23));
-  ink=mix(ink,velvet,middle);
-  // A pair of overlapping wing petals under a raised central banner.
-  let center=cy-s-0.67*(u-.55);
-  let outline=length(vec2f((u-.53)/.55,center/.528))+.13*abs(center);
-  let tip=1.0-smoothstep(1.0-space,1.0+space,outline);
-  ink=mix(ink,velvet,1.0-smoothstep(1.095-space,1.095+space,outline));
-  let tone=mix(velvet,bud,.18+.82*smoothstep(-.43,.08,center));
-  ink=mix(ink,tone,tip);
-  let sway=.143*sin(row*2.94+1.0);
-  let boss=length(vec2f((x/width+sway)/.422,(cy+.061)/.487));
-  let banner=1.0-smoothstep(1.0-space,1.0+space,boss);
-  ink=mix(ink,mix(bud,ivory,.50+.09+.87*cy),banner);
-  let fleckD=abs((x/width+sway)/.272)+abs((cy-.024+0.18*abs(x/width+sway))/.239);
-  let eye=vec3f(.88,.559,.093);
-  ink=mix(ink,eye,(1.0-smoothstep(.87-space,1.0+space,fleckD))*(1.0-smoothstep(.64,.95,k)));
-  let crown=length(vec2f(x/.25,(h-baseH-len+.035)/.56));
-  ink=mix(ink,ivory,1.0-smoothstep(.96-space,1.0+space,crown));
-  return ink;
+// A paired row of pointed petals. The stalk and the gold ground remain
+// visible between rows, including on the shaded side of the envelope.
+fn lupinePetal(p:vec2f,w:f32,aa:f32)->f32 {
+  let u=abs(p.x)/w;
+  let y=p.y-.49*(u-.5);
+  let edge=abs(y)-.349*sin(PI*pow(clamp(u,0.,1.),1.15));
+  return 1.-smoothstep(-aa,aa,max(edge,max(-u,u-1.)*w));
 }
 fn balloonDye(p:vec3f,base:vec3f,px:f32)->vec3f {
   let h=p.y;
-  let tile=atan2(p.x,-p.z)*(3.0/PI);
-  let z=(fract(tile+.5)-.5)*8.4;
-  let aa=clamp(0.014+0.62*px,0.01,0.26);
-  var dye=mix(vec3f(.62,.29,.018),vec3f(.70,.806,.0001),smoothstep(4.23,4.35,h));
-  if (h>13.5) { return dye*(0.65+0.35*base.r); }
-  dye=lupine(dye,vec2f(z,h),aa);
-  if (h>8.2) { return dye*(0.65+0.35*base.r); }
-  let u=z;
-  let fan1=palmate(vec2f(u-1.69,(h-6.57)*1.29)/1.83,-0.47,aa*.67);
-  let fan2=palmate(vec2f(-u-1.48,(h-5.9)*1.39)/1.61,-0.56,aa*.76);
-  let joint=1.0-smoothstep(.10-aa,.10+aa,abs(h-5.0-.83*abs(u))+.8*max(0.,abs(u)-1.68));
-  dye=mix(dye,vec3f(.01,.126,.066),max(fan1,joint));
-  dye=mix(dye,vec3f(.018,.237,.098),fan2);
-  return dye*(0.65+0.35*base.r);
+  let aa=clamp(.011+.58*px,.013,.22);
+  let cloth=.65+.35*base.r;
+  var dye=mix(vec3f(.54,.26,.065),vec3f(1.,.622,.0001),smoothstep(5.44-aa,5.44+aa,h));
+  if (h<5.44 || h>13.32) { return dye*cloth; }
+  let tile=atan2(p.x,-p.z)*(5./PI)+.05;
+  let x=(fract(tile+.5)-.5)*5.25;
+  let green=vec3f(.019,.113,.011);
+  let stem=1.-smoothstep(.117-aa,.117+aa,abs(x));
+  dye=mix(dye,green,stem*(1.-smoothstep(12.31,12.68,h)));
+  if(h<8.55) {
+    let side=select(-1.,1.,x>0.);
+    let y=h-.17*side;
+    let branch=1.-smoothstep(.076-aa,.076+aa,abs(y-6.2-.68*abs(x))+.86*max(0.,abs(x)-1.23));
+    let foliage=leafFan(vec2f(abs(x)-1.22,y-7.03)/.95,aa);
+    dye=mix(dye,green,max(branch,foliage));
+  }
+  if (h>7.92) {
+    let row=clamp(round((h-8.57)/.715),0.,5.);
+    let width=1.34-.086*row-.015*row*row;
+    let pair=lupinePetal(vec2f(x,h-8.57-row*.715),width,aa);
+    let bud=1.-smoothstep(-aa,aa,abs(x)-.267*sin(PI*clamp((h-12.32)/.68,0.,1.)));
+    let purple=mix(vec3f(.083,.009,.086),vec3f(.159,.025,.157),smoothstep(8.,13.,h));
+    dye=mix(dye,purple,max(pair,bud*smoothstep(12.31,12.48,h)*(1.-smoothstep(12.92,13.02,h))));
+  }
+  return dye*cloth;
 }
 // Project the launch boat and envelope through the lake. Clamp the
 // depth at the water, so crests and hulls occlude the reflected image.

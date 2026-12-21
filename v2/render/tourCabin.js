@@ -18,6 +18,8 @@ export function cabinPoses() {
     const targets = {
       hip: [x, helm ? 1.39 : 1.52, z], up: [0, 1, 0], across: [1, 0, 0],
       hands: pair(sign => helm ? [x + sign * .16, 1.91, -4.01] : [x + sign * .19, 1.58, 1.68]),
+      openHands: [!helm, !helm],
+      palm: helm ? undefined : [[0, -1, 0], [0, -1, 0]],
       elbowPole: pair(sign => [sign * .7, -.7, .3]),
       feet: pair(sign => [x + sign * .135, sex === 'female' ? .674 : .691, helm ? z - .39 : z + sign * .065]),
       kneePole: pair(sign => [sign * .18, helm ? .8 : .1, -1]),
@@ -55,9 +57,9 @@ export function cabinPose(person, index, time, scale) {
     t.up[2]=-Math.sin(lean-.24*look)*Math.cos(turn);
     t.headYaw-=.61*look;
     t.headPitch+=.37*look;
-    t.hands[0][0]=t.hip[0]-.19-.46*reach;
-    t.hands[0][1]=1.58+.41*reach;
-    t.hands[0][2]=1.68+.17*reach;
+    t.hands[0][0]=t.hip[0]-.19-.41*reach;
+    t.hands[0][1]=1.58+.33*reach;
+    t.hands[0][2]=1.68+.085*reach;
   }
   return t;
 }

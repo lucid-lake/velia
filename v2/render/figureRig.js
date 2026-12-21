@@ -17,6 +17,7 @@
 //                         thighs, the clavicle reaching toward a far target)
 //     elbowPrev [[l], [r]]  scratch the rig writes each elbow's chosen way into (zeros to start): read next frame, so of two ways out the
 //                         elbow keeps its own
+//     openHands [l, r]    use the open bind fingers instead of the paddler grip for the indicated side
 //     palm [[l], [r]]     the way each palm faces (a grip's surface); the turn about the forearm is split between the forearm bone and
 //                         the wrist, within pronation's range; none: the palm faces the elbow's own bending plane
 //     feet [[l], [r]]     each ankle's target                kneePole [[l], [r]]   the way each knee points
@@ -349,7 +350,7 @@ export function createFigureRig(json, clips = null) {
       put(out, o + A.b * 12, R2, s, J[A.b], mid, db2, k);
       put(HAND, 0, Rh, s, J[A.c], end);   // the wrist straight in bend: the hand follows the forearm, turned by its share of the palm's turn
       for (let q = 0; q < 12; q++) out[o + A.h * 12 + q] = HAND[q];
-      if (A.rel) A.fingers.forEach((b, n) => mul34(HAND, A.rel[n], out, o + b * 12));
+      if (A.rel && !T.openHands?.[i]) A.fingers.forEach((b, n) => mul34(HAND, A.rel[n], out, o + b * 12));
       else for (const b of A.fingers) for (let q = 0; q < 12; q++) out[o + b * 12 + q] = HAND[q];
     }
     // the kayak's paddle (its own slot) folded away: this craft draws its own

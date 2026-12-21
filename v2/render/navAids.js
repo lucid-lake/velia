@@ -320,7 +320,7 @@ fn textAt(u: f32, v: f32, g: vec4i, n: i32) -> bool {
   else if (v.slot < 4.5) { col = mix(v.col, vec3f(0.9), 0.35) * 0.55; rough = 0.15; spec = 1.2; }   // the lantern's tinted lens
   else if (v.slot < 5.5) { col = vec3f(0.11, 0.085, 0.07); rough = 0.7; spec = 0.15; }              // the galvanised chain, rusted
   else if (v.slot < 6.5) { col = vec3f(0.86, 0.13, 0.012); rough = 0.8; spec = 0.05; }                // the dan buoy's flag (orange, the pin end's; linear)
-  else if (v.slot < 7.5) { col = vec3f(0.78, 0.76, 0.68); rough = 0.75; spec = 0.1; }                 // the anchor line (braided, off-white)
+  else if (v.slot < 7.5) { col = vec3f(0.092, 0.079, 0.057); rough = 0.92; spec = 0.018; }                 // the anchor line (wet braid)
   else if (v.slot > 8.5) { col = vec3f(0.012, 0.075, 0.33) * (0.92 + 0.08 * seed); rough = 0.3; spec = 0.7; }   // the mooring ball's blue band (linear; a marine blue)
   else {   // the number band: green for a mark left to port, red to starboard (label ≥ 100), the white disc and its number on two faces
     col = select(vec3f(0.004, 0.16, 0.035), vec3f(0.5, 0.01, 0.008), label >= 100); rough = 0.3; spec = 0.7;   // linear
@@ -404,6 +404,15 @@ fn textAt(u: f32, v: f32, g: vec4i, n: i32) -> bool {
   let fres = 0.05 + 0.6 * pow(1.0 - nv, 4.0);
   let diffuse = LIGHT.sky.rgb * (0.8 + 0.3 * n.y) + LIGHT.sun.rgb * nl;   // the sky and the bright lake's bounce on the sides (a buoy's shade side reads its colour)
   let rgb = col * diffuse / PI + LIGHT.sun.rgb * hl * select(0.15, 0.4, race) + LIGHT.sky.rgb * (fres + 0.03 * max(n.y, 0.0)) * spec * 0.25 + emit;
+  if (v.slot > 6.5 && v.slot < 7.5 && F.cam.y > 0.) {
+    // The thin submerged braid loses contrast with depth and at grazing
+    // angles. Suppress surface glints without changing an underwater view.
+    let depth = max(-v.w.y, 0.);
+    let path = depth / max(.32, V.y);
+    let light = exp(-vec3f(.63, .36, .21) * path);
+    let fibre = col * diffuse / PI * light;
+    return vec4f(mix(rgb, fibre, smoothstep(0., .18, depth)), 1.);
+  }
   return vec4f(rgb, 1.0);
 }`;
 };

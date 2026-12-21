@@ -71,3 +71,17 @@ test('the captain and observers keep hands on the wheel or rail and feet on the 
     }
   }
 });
+
+test('an open guest hand releases just its fingers and leaves the other grip and both wrists fixed', () => {
+  for (const sex of J.sexes) {
+    const P = supPose({ u: .35, side: 1, roll: 0 });
+    const pose = openHands => rig.pose(sex, {
+      hip: P.hip, up: P.up, across: P.across, hands: P.hand, feet: P.ankle, openHands,
+    }, new Float32Array(J.slots * 12));
+    const joint = (pal, name) => pal.slice(bi(name)*12, (bi(name)+1)*12);
+    const grip = pose(undefined), open = pose([true, false]);
+    for (const name of ['hand_l', 'hand_r', 'index_02_r']) assert.deepEqual(joint(open, name), joint(grip, name));
+    assert.notDeepEqual(joint(open, 'index_02_l'), joint(grip, 'index_02_l'));
+    assert.deepEqual(joint(open, 'index_02_l'), joint(open, 'hand_l'));
+  }
+});
