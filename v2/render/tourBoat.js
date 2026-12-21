@@ -1,3 +1,6 @@
+import { guestMotion, guestShader } from './guestMotion.js';
+import { createFigureRig } from './figureRig.js';
+import { cabinPose, cabinPoses } from './tourCabin.js';
 import { fabrics } from './tourVisitors.js';
 // The glass boat's drawing (v2/sim/tourBoat.js, v2/render/tourBoatMesh.js): "Velia Travel" and her clear kayaks.
 // Two pipelines from one shader, declared at load in the boat effects' group (render/kayaks.js's lighting: its COMMON):
@@ -33,11 +36,11 @@ import { WARP_WGSL, IMAGE_SCATTER } from './bed.js';
 import { underPipe } from './underState.js';
 import { createBoatContact, CONTACT_LOOKS } from './boatContact.js';
 
-const MAX_FIGURES = 4;                 // the paddlers drawn at full detail (the fleet's MAX_FULL)
+const MAX_FIGURES = 4 + 3;   // four paddlers, skipper and two visitors at the well
 const MAX_INST = 1 + 5 + 160;          // the pontoon, the kayaks, the spots
 const FIGURE_PX = 14;                  // a kayak this long on screen or more carries its paddlers (px)
 const KAYAK_DRAW_M = 900, SPOT_DRAW_M = 1200, MIRROR_M = 450;   // m: her mirror in the water drawn within MIRROR_M of the eye
-export const LED = Object.freeze({ pool: 0.03, hull: 0.3, deck: 0.35, under: 0.01, poolR: 2.2, cabin: 0.012, courtesy: 0.6, spill: 0.004 });   // the night LEDs' radiances and the pool's radius (m, over 1 m of water); cabin: the roof strip's warm fill under the roof; spill: the cabin's light on the water beside her
+export const LED = Object.freeze({ pool: 0.058, hull: 0.029, deck: 0.35, under: 0.01, poolR: 2.2, cabin: 0.012, courtesy: 0.6, spill: 0.009 });   // the night LEDs' radiances and the pool's radius (m, over 1 m of water); cabin: the roof strip's warm fill under the roof; spill: the cabin's light on the water beside her
 // her logs' waterline in her frame: from the nose cone's foot to the tail's cap (z, m) and its half width at the waterline (a 0.32 m
 // tube whose centre rides 4 cm up)
 const LOGS = Object.freeze({ z: Object.freeze([PONTOON.deckZ[0] + 0.1, PONTOON.deckZ[1] + 0.35]), halfB: PONTOON.tubeR });
@@ -85,15 +88,12 @@ struct TV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   @location(4) @interpolate(flat) inst: u32, @location(5) lat: f32 }   // lat: the mirror's sideways shift (ripLat), m
 fn place(p: vec3f, n: vec3f, slot: f32, ii: u32, flip: bool) -> TV {
   let r0 = TI[ii * ${REC}u]; let r1 = TI[ii * ${REC}u + 1u]; let r2 = TI[ii * ${REC}u + 2u];
-  var q = p;
-  if (slot >= 40.0 && slot < 52.0) {
-    let t = F.cam.w * 1.7 + p.z * 2.0 + p.x;
-    q.z += smoothstep(1.4, 1.95, p.y) * (0.012 * sin(t) + 0.009 * sin(t*0.36));
-  }
-  let p4 = vec4f(q, 1.0); let n4 = vec4f(n, 0.0);
+  var q = p; var m = n;
+  ${guestShader('TI', MAX_INST*REC)}
+  let p4 = vec4f(q, 1.0); let n4 = vec4f(m, 0.0);
   var wp = vec3f(dot(r0, p4), dot(r1, p4), dot(r2, p4)); var wn = vec3f(dot(r0, n4), dot(r1, n4), dot(r2, n4));
   if (flip) { wp.y = -wp.y; wn.y = -wn.y; }
-  var o: TV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = p; o.slot = u32(slot + 0.5); o.inst = ii; return o;
+  var o: TV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = q; o.slot = u32(slot + 0.5); o.inst = ii; return o;
 }
 @vertex fn vs(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) slot: f32, @builtin(instance_index) ii: u32) -> TV { return place(p, n, slot, ii, false); }
 // her mirror's points sent across the view by the ripples (ripLat m along ripAcross): the facet at the surface point under the reflected
@@ -182,19 +182,32 @@ fn solidLit(v: TV, ff: bool) -> vec3f {
       if (kind == 0u && lp.y > ${(PONTOON.roofY - 0.02).toFixed(2)} && n.y > 0.8) {
         // The crosswise seams sit over the supports. Filter at grazing angles.
         let seam = abs(fract(lp.z / 1.62 + 0.5) - 0.5) * 1.62;
-        alb *= vec3f(0.77,0.81,0.83) * (1.0 - 0.38 * (1.0 - smoothstep(0.0,0.014+aaS,seam)) * 0.014/(0.014+aaS));
+        alb *= vec3f(0.47,0.49,0.48) * (.76+.36*lo+.12*hi) * (1.0 - 0.38 * (1.0 - smoothstep(0.0,0.014+aaS,seam)) * 0.014/(0.014+aaS));
         rough = 0.43 + 0.06 * lo; spK = 0.58;
       }
     }
     case ${SLOT.band}u: {   // the navy panels: a clear-coated paint, faded on top, scuffed where fenders and kayaks rub; the name in cream
-      alb = ${v3(NAVY)} * (0.92 + 0.12 * lo) * mix(1.0, 1.25, smoothstep(0.3, 0.9, n.y));
+      // Rolled aluminium panels. Chalk gathers below the top rail, with runoff along the uprights.
+      let joint = abs(fract(lp.z / 1.62 + .5) - .5) * 1.62;
+      let runoff = vn3(lp * vec3f(7.,1.8,38.));
+      let fade = smoothstep(.57,1.11,lp.y + .135 * (lo-.5));
+      alb = mix(${v3(NAVY)}, vec3f(.029,.128,.176), fade) * (.67 + .41*lo + .24*runoff);
+      alb *= .58 + .42*smoothstep(.0,.16, joint+.065*runoff);
+      let ridge = abs(lp.y - .79);
+      alb *= 1. - .45 * smoothstep(.195,.257,ridge);
+      alb += vec3f(.06,.067,.071) * (1.-smoothstep(.002,.012,abs(ridge-.181)));
       let scuff = smoothstep(0.78, 0.95, vn3(vec3f(lp.z * 2.0, lp.y * 30.0, lp.x * 2.0))) * (1.0 - smoothstep(0.3, 0.75, lp.y));
       alb = mix(alb, vec3f(0.11, 0.115, 0.13), scuff * 0.5);
-      rough = 0.2 + 0.15 * lo + 0.3 * scuff; spK = 0.85;
+      rough = 0.42 + 0.17 * lo + 0.22 * scuff; spK = 0.55;
+      let strip = (1.-smoothstep(.009,.019 + aaS, joint)) * .027/(.027+aaS);
+      alb = mix(alb,vec3f(.21,.22,.22),strip);
+      metal = .55*strip;
       if (abs(lp.x) > ${(PONTOON.beam / 2 - 0.02).toFixed(3)}) {
         let sgn = select(-1.0, 1.0, lp.x < 0.0);   // read bow to stern on each side
         let ink = nameInk(sgn * (lp.z - ${PONTOON.text.zc.toFixed(3)}) / unit, (lp.y - ${PONTOON.text.yc.toFixed(3)}) / unit, aaN * 0.8 + 0.06);
-        alb = mix(alb, ${v3(CREAM, 0.86)} * (0.94 + 0.06 * hi), ink); rough = mix(rough, 0.32, ink);
+        alb = mix(alb, ${v3(CREAM, 0.65)} * (.74 + .2*hi + .18*lo), ink);
+        rough = mix(rough, .51, ink);
+        metal *= 1.-ink;
       }
       // the waterline's scum line along the band's foot (where the wakes slap)
       alb = mix(alb, vec3f(0.16, 0.16, 0.13), (1.0 - smoothstep(${PONTOON.band[0].toFixed(3)}, ${(PONTOON.band[0] + 0.06).toFixed(3)}, lp.y)) * 0.5);
@@ -211,8 +224,26 @@ fn solidLit(v: TV, ff: bool) -> vec3f {
       alb = vec3f(0.66, 0.665, 0.67) * (0.9 + 0.1 * grain) * (0.94 + 0.06 * lo); metal = 0.9; rough = 0.36 + 0.14 * grain;
       if (kind == 0u && lp.y > ${PONTOON.band[1].toFixed(2)}) { rough = 0.2 + 0.08 * grain; }   // the posts and rails above the band: a crisp highlight along each (wiped, not oxidised)
       if (kind == 0u) {
-        let wet = 1.0 - smoothstep(0.0, 0.12, lp.y); let stain = 1.0 - smoothstep(0.03, 0.22, lp.y);
-        alb = mix(alb, vec3f(0.23, 0.22, 0.15), stain * 0.55); metal = mix(metal, 0.4, stain); rough = mix(rough, 0.12, wet);
+        if (lp.y < .37) {
+          // Mineral tide mark on each float, dark under the skirt. Weld rings interrupt the brushed finish.
+          let scale = vn3(lp * vec3f(14.,5.,11.));
+          let height = lp.y + .074*(scale-.5) + .042*(lo-.5) + .026*(hi-.5);
+          let wet = 1. - smoothstep(.018,.10,height);
+          let oxide = 1. - smoothstep(.092,.165,height);
+          let ring = abs(fract(lp.z / 2.44 + .5) - .5) * 2.44;
+          let weld = (1.-smoothstep(.008,.026+aaS,ring)) * .032/(.032+aaS);
+          alb = mix(vec3f(.46,.45,.41), vec3f(.18,.123,.062), oxide) * (.63+.41*grain+.36*scale);
+          alb *= (.52+.48*smoothstep(.0,.06,ring)) * (1.-.54*smoothstep(.23,.36,lp.y));
+          alb += vec3f(.29) * weld;
+          alb *= .19 + .81*smoothstep(-.01,.14,lp.y);
+          metal = mix(.56,.23,oxide);
+          rough = mix(.45+.2*scale,.23,wet);
+          spK = .57 + .29*weld;
+        } else {
+          spK = .72;
+          rough = max(rough,.32);
+          alb *= .69+.25*lo;
+        }
       }
     }
     case ${SLOT.dark}u: { alb = vec3f(0.035, 0.036, 0.04) * (0.9 + 0.2 * lo); rough = 0.55; }
@@ -230,7 +261,17 @@ fn solidLit(v: TV, ff: bool) -> vec3f {
     }
     case ${SLOT.rim}u: { alb = vec3f(0.8, 0.8, 0.78) * (0.93 + 0.07 * hi); rough = 0.38; spK = 0.8; }   // white polymer on the kayak rim and radar dome
     case ${SLOT.seat}u: { alb = vec3f(0.045, 0.047, 0.05) * (0.9 + 0.2 * lo); rough = 0.65; }
-    case ${SLOT.cowl}u: { alb = vec3f(0.05, 0.052, 0.056) * (0.95 + 0.1 * lo); rough = 0.2 + 0.1 * hi; spK = 1.1; }   // charcoal clear coat
+    case ${SLOT.cowl}u: { // Graphite cowl. The intake slots and the service seam wrap around the housing.
+      let gasket = 1. - smoothstep(.008,.021,abs(lp.y-1.016));
+      let intake = smoothstep(1.29,1.306,lp.y) * (1.-smoothstep(1.385,1.4,lp.y));
+      let vents = intake * smoothstep(-.15,.4,sin(175.*lp.y)) * smoothstep(5.64,5.70,lp.z);
+      let pin = 1. - smoothstep(.006,.017,abs(lp.y-1.07));
+      alb = mix(vec3f(.028,.035,.045),vec3f(.32,.34,.37),pin) * (.83 + .19*lo);
+      alb *= (1.-.86*vents)*(1.-.83*gasket);
+      rough = .19 + .1*hi + .46*vents;
+      metal = .21;
+      spK = (1.-.74*vents)*(1.-.58*gasket);
+    }
     case ${SLOT.lensW}u: { alb = vec3f(0.55); rough = 0.1; emit = vec3f(1.0, 0.95, 0.85) * 6.0 * night; }
     case ${SLOT.lensR}u: { alb = vec3f(0.3, 0.035, 0.03); rough = 0.1; emit = vec3f(1.0, 0.22, 0.16) * 6.0 * night; }
     case ${SLOT.lensG}u: { alb = vec3f(0.035, 0.26, 0.09); rough = 0.1; emit = vec3f(0.2, 1.0, 0.45) * 6.0 * night; }
@@ -239,13 +280,22 @@ fn solidLit(v: TV, ff: bool) -> vec3f {
       alb = mix(vec3f(0.30, 0.19, 0.10), vec3f(0.42, 0.40, 0.36), 0.35 + 0.25 * lo) * (0.82 + 0.25 * g); rough = 0.75; spK = 0.5;
     }
     case ${SLOT.buoy}u: { alb = vec3f(0.95,0.105,0.012); rough = 0.58; }
-    case ${SLOT.fender}u: { alb = vec3f(0.8, 0.8, 0.78) * (1.0 - 0.25 * (1.0 - smoothstep(0.3, 0.45, lp.y))); rough = 0.42; }
-    case ${SLOT.led}u: { alb = vec3f(0.08, 0.09, 0.1); rough = 0.3; emit = p1.rgb * night * ${(LED.hull * 3).toFixed(2)}; }   // the kayak's LED strip
+    case ${SLOT.fender}u: {
+      // Reinforced end caps, sun-bleached vinyl and grime on the contact side.
+      let center = .435 + select(.065, -.035, lp.z > 0.);
+      let d = abs(lp.y-center);
+      let rub = vn3(lp * vec3f(23.,47.,13.));
+      alb = mix(vec3f(.51,.47,.38),${v3(NAVY)},smoothstep(.139,.15,d));
+      alb *= (.48 + .45*lo + .33*rub) * (.65+.35*smoothstep(1.92,2.07,abs(lp.x)));
+      rough = .62; spK = .41;
+    }
+    case ${SLOT.led}u: { alb = vec3f(0.08, 0.09, 0.1); rough = 0.3; emit = p1.rgb * night * ${(LED.hull * 7).toFixed(2)}; }   // the kayak's LED strip
     case ${SLOT.cord}u: { alb = vec3f(0.03, 0.03, 0.032); rough = 0.8; spK = 0.4; }
     case ${SLOT.blade}u: { alb = vec3f(0.03, 0.04, 0.07); rough = 0.35; }
     case ${SLOT.canvas}u: {   // navy acrylic canvas: a soft weave, faded on the sun side, the cream piping along the valance's foot
       let weave = vn3(vec3f(lp.x * 160.0, lp.y * 160.0, lp.z * 160.0));
-      alb = ${v3(NAVY, 1.15)} * (0.9 + 0.14 * lo) * (0.96 + 0.08 * weave); rough = 0.9; spK = 0.25;
+      let exposed = vn3(lp*vec3f(1.,2.,6.));
+      alb = mix(${v3(NAVY, 1.15)},vec3f(.036,.069,.091),.42*exposed) * (.65 + .56*lo) * (0.96 + 0.08 * weave); rough = 0.9; spK = 0.25;
       let foot = ${(PONTOON.roofY + 0.005 - VALANCE.drop).toFixed(3)};
       let pipe = 1.0 - smoothstep(${VALANCE.pipe.toFixed(3)}, ${(VALANCE.pipe + 0.008).toFixed(3)}, lp.y - foot);
       alb = mix(alb, ${v3(CREAM, 0.8)}, pipe * step(foot - 0.001, lp.y)); rough = mix(rough, 0.5, pipe);
@@ -290,12 +340,18 @@ fn solidLit(v: TV, ff: bool) -> vec3f {
     // the roof's outline, the outer sides too, took 0.4-0.75 of the sky)
     let nLoc = toLocal(I, n);
     let outward = nLoc.x * sign(lp.x) > 0.35 || abs(nLoc.z) > 0.6;
-    if (inside && !outward) {
-      skyK *= mix(0.4, 0.75, smoothstep(1.2, 1.9, abs(lp.x)));
+    // Passengers receive the roof shadow on both sides. Shade the sides of
+    // each figure by the angle to the closest strip of cabin lights.
+    let guest = v.slot >= 40u;
+    if (inside && (!outward || guest)) {
+      skyK *= mix(0.31, 0.68, smoothstep(1.2, 1.9, abs(lp.x)));
       // at night the roof's warm strip and the courtesy strips light the cabin: the deck, the benches and the inner faces take a warm
       // fill that falls off toward the deck's middle (a lit tour boat on dark water), the deck's edge a touch cooler from the courtesy strips
       let edge = smoothstep(0.6, 1.5, abs(lp.x));
-      let fill = mix(0.45, 1.0, edge) * (0.6 + 0.4 * smoothstep(0.0, 1.6, lp.y - ${PONTOON.deckY.toFixed(2)}));
+      let lamps = .5 + .5*cos((lp.z + .81)*3.8785);
+      let toLamp = normalize(vec3f(1.69 * sign(lp.x) - lp.x, 2.79 - lp.y, 0.25));
+      let incident = select(1.,.22 + .95*max(0.,dot(nLoc,toLamp)),guest);
+      let fill = incident * (.17 + .83*lamps*lamps) * mix(0.45, 1.0, edge) * (0.6 + 0.4 * smoothstep(0.0, 1.6, lp.y - ${PONTOON.deckY.toFixed(2)}));
       emit += alb * mix(vec3f(1.0, 0.8, 0.58), vec3f(0.8, 0.9, 1.0), 0.35 * edge * (1.0 - smoothstep(0.2, 0.6, lp.y - ${PONTOON.deckY.toFixed(2)}))) * ${LED.cabin.toFixed(3)} * night * fill;
     }
   }
@@ -332,7 +388,15 @@ struct TMOut { @location(0) c: vec4f, @builtin(frag_depth) depth: f32 }
   let fres = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
   // the ripples break it: a moving shimmer across it (bands along the view, two scales), deeper parts fainter
   let rip = 0.55 + 0.45 * vn3(vec3f(v.world.x * 0.9, F.cam.w * 0.8, v.world.z * 0.9 + v.world.y * 3.0)) * vn3(vec3f(v.world.x * 3.1 + F.cam.w * 1.3, 0.0, v.world.z * 3.1));
-  var a = fres * 0.6 * exp(-src.world.y / 3.0) * rip;
+  // Break the roof strip into short glints on the actual reflecting
+  // footprint. Taller objects span a wider range of reflected directions.
+  let facet = vn3(vec3f(S.xz * 4.2, F.cam.w * 1.2));
+  let sway = smoothstep(0.35, 0.71, facet);
+  let spread = smoothstep(0.35, 2.8, F.wind.x) * smoothstep(0.1, 1.6, -v.world.y);
+  let blur = mix(1., 0.28 * sway * sway, spread);
+  let fine = vn3(vec3f(S.xz * vec2f(11.,23.),F.cam.w * 2.1));
+  let water = smoothstep(.36,.82,.47*facet+.53*fine) * smoothstep(.0,.14,-v.world.y);
+  var a = fres * 0.6 * exp(-src.world.y / 3.0) * rip * blur * mix(1., water, smoothstep(.6, 2.8, F.wind.x));
   if (onPost(v.lp)) { let ac = ripAcross(v.world); a *= postBreak(ripLat(vec3f(v.world.x - ac.x * v.lat, v.world.y, v.world.z - ac.y * v.lat)) - v.lat); }
   var o: TMOut; o.c = vec4f(col * a, a); o.depth = cp.z / cp.w; return o;
 }
@@ -511,10 +575,24 @@ fn finishClear(rgb: vec3f, a: f32, px: vec2f, world: vec3f) -> vec4f {
       return finishClear(vec3f(0.0), p1.x * (1.0 - smoothstep(1.0 - p1.y, 1.0, r)), v.pos.xy, v.world);
     }
     if (r2 > 1.0) { discard; }
+    if (kind == 6u) {   // light from the hull caught by the paddle eddy
+      let age = p1.w;
+      let dist = sqrt(r2) + 0.039 * (noiseS(v.world.xz * 9. + 0.5 * age) - 0.5);
+      let d = dist - (0.054 + 0.46 * pow(age, 0.78));
+      let wave = 0.5 + 0.5 * cos(73. * d);
+      let front = exp(-d*d * (69. + 125. * exp(-age)));
+      let glint = smoothstep(0.12,0.86, noiseS(v.world.xz * 17. + age));
+      let foam = (1. - smoothstep(0., 0.27, dist)) * exp(-7. * age);
+      let strength = (wave * wave * front + foam) * (0.18 + 0.82 * glint) * (1. - smoothstep(.12,1.85,age));
+      return finishClear(p1.rgb * strength, 0.10 * strength, v.pos.xy, v.world);
+    }
     if (kind == 2u) {   // a light's pool on the water and the bed under it (additive): a bright core right under the hull, a wide soft halo
+      // Wavelets focus the transmitted light as the hull passes over them.
+      let t = F.cam.w;
+      let ripples = noiseS(v.world.xz * vec2f(1.7, 3.7) + vec2f(0.32, -0.73) * t);
       let core = exp(-r2 * 22.0);
       let f = exp(-r2 * 4.0) * (1.0 - r2) * (1.0 - r2) + 0.9 * core * (1.0 - r2);
-      return finishClear(mix(p1.rgb, vec3f(dot(p1.rgb, vec3f(0.3333))) * 1.15, 0.35 * core) * p1.w * f, 0.0, v.pos.xy, v.world);
+      return finishClear(mix(p1.rgb, vec3f(dot(p1.rgb, vec3f(0.3333))) * 1.15, 0.18 * core) * p1.w * f * (0.47 + 0.54 * ripples + .44 * noiseS(v.world.xz * vec2f(4.,16.) - vec2f(.6,1.5)*t)), 0.0, v.pos.xy, v.world);
     }
     if (kind == 3u) {   // the wake's foam: a soft patch, broken by noise, lit as the water's white is
       let s = normalize(F.sun.xyz);
@@ -549,12 +627,12 @@ fn finishClear(rgb: vec3f, a: f32, px: vec2f, world: vec3f) -> vec4f {
     rgb += a * (ambientAt(n) + eSun * nl * 0.3) / PI * mix(vec3f(0.14, 0.18, 0.19), vec3f(0.22, 0.34, 0.3), edge) + (eSun * nl / PI) * vec3f(0.05, 0.06, 0.06) * scr;   // the shell's milky body, lit (the photos: a pale ghost of the hull over the bed), greener along the edge
     rgb += skyRadiance(R) * (waterEdge * 0.16);
     // its LED strip's light in the shell: brightest low and edge-on (the polycarbonate carries it like a light pipe)
-    rgb += p1.rgb * p0.y * ${LED.hull.toFixed(2)} * (0.25 + 1.3 * edge) * (1.0 - smoothstep(p0.z, p0.z + 0.3, lp.y));
+    rgb += p1.rgb * p0.y * ${LED.hull.toFixed(3)} * (0.08 + 0.96 * edge + 0.44 * waterEdge) * (1.0 - smoothstep(p0.z, p0.z + 0.3, lp.y));
   } else if (v.slot == ${SLOT.window}u) {   // smoked glass: a dark bronze tint (the benches read through it), the sky's reflection at a slant, the warm cabin glowing through it at night
     a = clamp(0.23 + 0.66 * fres, 0.0, 0.92);
     rgb = skyMirror(R) * (0.025 + 0.9 * fres) + ggxSpec(n, V, s, 0.06, vec3f(0.04)) * eSun * 1.3 + a * ambientAt(n) * vec3f(0.012, 0.011, 0.009);
     let paneTop = smoothstep(${(PONTOON.band[1] + 0.1).toFixed(2)}, ${PONTOON.winTop.toFixed(2)}, lp.y);   // lit from the roof's strip: brighter up the pane
-    rgb += vec3f(1.0, 0.78, 0.5) * p0.y * ${(LED.cabin * 1.1).toFixed(3)} * (0.55 + 0.45 * paneTop) * (0.6 + 0.4 * (1.0 - fres));
+    rgb += vec3f(1.0, 0.78, 0.5) * p0.y * ${(LED.cabin * 0.2).toFixed(4)} * ((.065 + .88 * paneTop * paneTop) * (.7 - .32*cos(lp.z*3.8785))) * (0.6 + 0.4 * (1.0 - fres));
   } else {   // the deck's glass panel (her underwater lights under it at night)
     a = clamp(0.12 + 0.6 * fres, 0.0, 0.8);
     rgb = skyRadiance(R) * fres + ggxSpec(n, V, s, 0.07, vec3f(0.05)) * eSun + vec3f(0.35, 0.75, 1.0) * p0.y * ${(LED.under * 0.3).toFixed(2)};
@@ -601,11 +679,12 @@ export const tourUnderWgsl = (fs) => {
 
 export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', kayakRender = null, mirrors = false, mirrorKayaks = false, under = false, contact = false, caustics = null }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
-  const mesh = buildTourMeshes();
+  const motion = guestMotion(), base = MAX_INST * REC * 4;
+  const mesh = buildTourMeshes(motion);
   const vb = device.createBuffer({ label: 'tour-mesh', size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(vb, 0, mesh.data);
-  const ibuf = device.createBuffer({ label: 'tour-instances', size: MAX_INST * REC * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-  const inst = new Float32Array(MAX_INST * REC * 4);
+  const ibuf = device.createBuffer({ label: 'tour-instances', size: (base + motion.length)*4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  const inst = new Float32Array(base + motion.length);
   const shEntries = [{ binding: 2, visibility: FR, texture: { sampleType: 'depth' } }, { binding: 3, visibility: FR, sampler: { type: 'comparison' } }, { binding: 4, visibility: FR, buffer: { type: 'uniform' } }];
   const shRes = [{ binding: 2, resource: shadow.view }, { binding: 3, resource: shadow.sampler }, { binding: 4, resource: { buffer: shadow.buffer } }];
   const bgl = device.createBindGroupLayout({ label: 'tour', entries: [{ binding: 0, visibility: VX | FR, buffer: { type: 'read-only-storage' } }, ...shEntries] });
@@ -661,6 +740,8 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
   let figPal = null, figIns = null, figInsU = null, figPalBuf = null, figInsBuf = null, figBG = null, figBGL = null;
   const figs = [];   // this frame's: { part, inst, detail }
   const tmpRows = new Float32Array(12);
+  const cabin = cabinPoses();
+  let cabinRig = null, cabinClips = null, aboard = 0;
   const ensureFigs = (share) => {
     if (figBG && figBGL === share.skinBGL) return true;
     figPal = new Float32Array(MAX_FIGURES * SLOTS * 12); figIns = new Float32Array(MAX_FIGURES * IREC * 4); figInsU = new Uint32Array(figIns.buffer);
@@ -670,19 +751,26 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     figBG = device.createBindGroup({ layout: share.skinBGL, entries: [{ binding: 0, resource: { buffer: figPalBuf } }, { binding: 1, resource: { buffer: figInsBuf } }, ...shRes, { binding: 5, resource: { buffer: share.afloat } }] });
     return true;
   };
-  const stats = { pontoon: null, kayaks: 0, figures: 0, spots: 0, calls: 0, triangles: 0, solidTris: 0, clearTris: 0, pipe: null, well: null };   // pipe, well: the pontoon's and its viewing well's pipelines last drawn (the twin while the eye is under; well null at the low model)
+  const stats = { pontoon: null, kayaks: 0, figures: 0, aboard: 0, spots: 0, calls: 0, triangles: 0, solidTris: 0, clearTris: 0, pipe: null, well: null };   // pipe, well: the pontoon's and its viewing well's pipelines last drawn (the twin while the eye is under; well null at the low model)
   let occupied = false;
   let nSolid = 0, nKayak = 0, nEmpty = 0, nSolo = 0, nSpot = 0, hiLod = true, shown = false;
   const put = (i, rows, p0, p1) => { const o = i * REC * 4; inst.set(rows, o); inst[o + 12] = p0[0]; inst[o + 13] = p0[1]; inst[o + 14] = p0[2]; inst[o + 15] = p0[3]; inst[o + 16] = p1[0]; inst[o + 17] = p1[1]; inst[o + 18] = p1[2]; inst[o + 19] = p1[3]; };
   // a flat spot on the water at (x, z): rx across, rz along its heading h (rad), lifted lift m over the drawn water
   const spotRows = (x, y, z, h, rx, rz) => { const fx = Math.sin(h), fz = -Math.cos(h); return [-fz * rx, 0, fx * rz, x, 0, 1, 0, y, fx * rx, 0, fz * rz, z]; };
   const P0 = [0, 0, 0, 0], P1 = [0, 0, 0, 0];
-  // the LED's underglow on a paddler at night: the kayaks' skin shader is shared (its lighting is render/kayaks.js's alone), so the
-  // glow from below is carried in the paddler's colours: each garment and the skin lean toward the LED's hue by the night's level
-  const lit = (c, led, k) => { if (!(k > 0)) return c; const o = {}; for (const key of Object.keys(c)) { const v = c[key], l = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; o[key] = [v[0] + (led[0] * (l + 0.05) * 1.6 - v[0]) * k, v[1] + (led[1] * (l + 0.05) * 1.6 - v[1]) * k, v[2] + (led[2] * (l + 0.05) * 1.6 - v[2]) * k]; } return o; };
+  // Tour figures draw separately from their hulls. Slot 4 carries incident
+  // light in place of hull paint. Its negative w distinguishes a local lamp.
+  function lamp(i, rgb, level) {
+    if (level <= 0) return;
+    const o = i * IREC * 4 + 16;
+    for (let j = 0; j < 3; j++) figIns[o + j] = rgb[j] * level;
+    figIns[o + 3] = -1;
+  }
+  const warm = [1, 0.63, 0.33];
 
-  function update(T, { eye, heightAt, sunElevDeg = 90, sun = [0, 1, 0], depthAt = () => 10, focalPx = 1000, clips = null, lite = false, on = true, mapWake = false }) {
+  function update(T, { simT = 0, eye, heightAt, sunElevDeg = 90, sun = [0, 1, 0], depthAt = () => 10, focalPx = 1000, clips = null, lite = false, on = true, mapWake = false }) {
     nSolid = nKayak = nEmpty = nSolo = nSpot = 0; figs.length = 0; shown = false;
+    aboard = stats.aboard = 0;
     CT?.commit(0);
     if (!T || !on || !T.active) { stats.pontoon = null; stats.kayaks = stats.figures = stats.spots = 0; return; }
     const b = T.boat, bx = b.x + b.ox, bz = b.z + b.oz, d = Math.hypot(bx - eye[0], bz - eye[2]);
@@ -697,6 +785,31 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     poseRows({ x: bx, y: (yb + ys + yS + yP) / 4, z: bz, yaw: -b.heading, pitch: Math.atan2(yb - ys, 2 * L2) * 0.5, roll: Math.atan2(yS - yP, 2 * B2) * 0.5 - (b.heel ?? 0) }, tmpRows);   // heel: Tessie's knock (+ starboard down)
     P0[0] = 0; P0[1] = night; P0[2] = 0; P0[3] = Math.max(0, depthAt(bx, bz)); P1[0] = P1[1] = P1[2] = P1[3] = 0;   // p0.w: the lake's depth under her (m: the bed seen through her well's glass)
     put(0, tmpRows, P0, P1); nSolid = 1;
+    const skin = kayakRender?.share;
+    if (hiLod && occupied && d < 35 && clips && skin && kayakRender.json && ensureFigs(skin)) {
+      if (cabinClips !== clips) {
+        cabinRig = createFigureRig(kayakRender.json, clips);
+        cabinClips = clips;
+      }
+      for (const person of cabin) {
+        const { look } = person, base = aboard * SLOTS;
+        const targets = cabinPose(person, aboard, simT, cabinRig.scale(look.sex));
+        cabinRig.pose(look.sex, targets, figPal, base * 12);
+        person.colours ??= skin.colours({ colour: 'yellow', look });
+        skin.writeInst(aboard, tmpRows, base, -1, person.colours, null, figIns, figInsU);
+        // Negative clip mode marks a passenger under a roof. The paddle
+        // is folded away, leaving its blade colour available for the bounds.
+        lamp(aboard, warm, LED.cabin * night * 3.1);
+        const offset = aboard * IREC * 4;
+        figIns[offset + 14] = -1;
+        figIns[offset + 15] = PONTOON.roofY;
+        figIns[offset + 48] = PONTOON.roofHalfW;
+        figIns[offset + 49] = PONTOON.roofZ[0];
+        figIns[offset + 50] = PONTOON.roofZ[1];
+        figs.push({ part: look.sex, detail: d < 14 });
+        aboard++;
+      }
+    }
     if (CT) {   // her two logs on the water she rides (their waterline from the nose cone's foot to the tail's cap)
       const zc = (LOGS.z[0] + LOGS.z[1]) / 2, y = (yb + ys + yS + yP) / 4;
       Object.assign(ctRec, { y, heading: b.heading, halfL: (LOGS.z[1] - LOGS.z[0]) / 2, halfB: LOGS.halfB, v: b.v ?? 0 });
@@ -722,12 +835,14 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
         if (k.st) k.st.body.roll = -0.9 * roll;
         clips.pose(look.sex, k.a.w, k.a.phase, figPal.subarray(base * 12, (base + SLOTS) * 12), k.st?.body ?? null);
         const px = K.length * focalPx / Math.max(1, dk), detail = px > 120;
-        share.writeInst(figs.length, tmpRows, base, 0.11, lit(share.colours({ colour: 'yellow', look }), k.led, 0.45 * night), null, figIns, figInsU);
+        share.writeInst(figs.length, tmpRows, base, 0.11, share.colours({ colour: 'yellow', look }), null, figIns, figInsU);
+        lamp(figs.length, k.led, LED.hull * night * 4.0);
         figs.push({ part: look.sex, detail });
         if (k.crew === 2 && figs.length < MAX_FIGURES) {   // the tandem's bow paddler: the same stroke, in the forward seat
           const r = tmpRows.slice(), dzs = K.seats[1] - K.seats[0];
           r[3] += r[2] * dzs; r[7] += r[6] * dzs; r[11] += r[10] * dzs;
-          share.writeInst(figs.length, r, base, 0.11, lit(share.colours({ colour: 'yellow', look: k.look2 }), k.led, 0.45 * night), null, figIns, figInsU);
+          share.writeInst(figs.length, r, base, 0.11, share.colours({ colour: 'yellow', look: k.look2 }), null, figIns, figInsU);
+          lamp(figs.length, k.led, LED.hull * night * 4.0);
           figs.push({ part: look.sex, detail });
         }
       }
@@ -756,6 +871,13 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
           const dep = Math.max(0.5, depthAt(k.x, k.z)), R = LED.poolR * (0.7 + 0.35 * Math.min(8, dep)), I = LED.pool * night * Math.exp(-0.09 * Math.min(20, dep)) * (1.4 / (0.7 + 0.35 * Math.min(8, dep))) ** 2;
           spot(k.x, k.z, k.heading, R * 0.75, R * 1.15, 2, k.led[0] * I, k.led[1] * I, k.led[2] * I, 1);
         }
+        if (!lite) for (const k of T.kayaks) {
+          if (!k.free || Math.hypot(k.x - eye[0], k.z - eye[2]) > 40) continue;
+          const intensity = LED.pool * night * 0.145;
+          for (const r of k.ripples) {
+            spot(r.x, r.z, k.heading, 1, 1, 6, (0.16+k.led[0])*intensity, (0.16+k.led[1])*intensity, (0.16+k.led[2])*intensity, r.age);
+          }
+        }
         const dep = Math.max(0.5, depthAt(bx, bz)), R = 5.5 * (0.8 + 0.2 * Math.min(8, dep)), I = LED.under * night * Math.exp(-0.09 * Math.min(20, dep));
         spot(bx, bz, b.heading, R * 0.7, R * 1.3, 2, 0.30 * I, 0.72 * I, 1.0 * I, 1);
         // the lit cabin's warm spill on the water along each side (the roof strip and the courtesy strips through her open sides)
@@ -774,9 +896,11 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
       }
     }
     nSpot = si - slot;
-    device.queue.writeBuffer(ibuf, 0, inst, 0, si * REC * 4);
+    const moving = occupied && hiLod;
+    if (moving) motion.update(inst, base, simT);
+    device.queue.writeBuffer(ibuf, 0, inst, 0, moving ? inst.length : si * REC * 4);
     if (figs.length) { device.queue.writeBuffer(figPalBuf, 0, figPal, 0, figs.length * SLOTS * 12); device.queue.writeBuffer(figInsBuf, 0, figIns, 0, figs.length * IREC * 4); }
-    stats.pontoon = hiLod ? 'high' : 'low'; stats.kayaks = nKayak; stats.figures = figs.length; stats.spots = nSpot; stats.distM = Math.round(d);
+    stats.pontoon = hiLod ? 'high' : 'low'; stats.kayaks = nKayak; stats.figures = figs.length - aboard; stats.aboard = aboard; stats.spots = nSpot; stats.distM = Math.round(d);
   }
   const R = mesh.runs;
   function drawSolid(pass, c, { figures = true } = {}) {
@@ -784,11 +908,11 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     let calls = 0, tris = 0;
     const pontoonPipe = underPipe(reg, 'tour-solid');   // under the water: the pontoon's twin; her kayaks' frames keep the solid
     pass.setPipeline(reg.get(pontoonPipe)); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
-    // The visitor range immediately precedes the detailed hull.
     const run = hiLod ? R.hi : R.lo;
     const riders = figures && occupied && hiLod && pontoonPipe === 'tour-solid';
-    const count = run.count + (riders ? R.visitors.count : 0);
-    pass.draw(count, 1, riders ? R.visitors.first : run.first, 0);
+    const skip = aboard ? mesh.rigCount : 0;
+    const count = run.count + (riders ? R.visitors.count - skip : 0);
+    pass.draw(count, 1, riders ? R.visitors.first + skip : run.first, 0);
     calls++; tris += count / 3;
     // the high model's viewing well: on the twin under the water; over it, what shows through the deck's opening (no water inside it)
     stats.well = hiLod ? (pontoonPipe === 'tour-solid' ? 'tour-well' : pontoonPipe) : null;
@@ -803,7 +927,17 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     const share = kayakRender?.share;
     if (figures && figs.length && share) {
       pass.setPipeline(reg.get('kayak-skin')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, figBG); pass.setVertexBuffer(0, share.vb); pass.setIndexBuffer(share.ib, 'uint16');
-      for (let i = 0; i < figs.length; i++) { const p = share.parts[figs[i].part], cnt = figs[i].detail ? p.indexCount : p.coreIndexCount ?? p.indexCount; pass.drawIndexed(cnt, 1, p.firstIndex, p.firstVertex, i); calls++; tris += cnt / 3; }
+      // Adjacent people with the same mesh share a draw. Each instance
+      // still reads its own palette, clothing and hull transform.
+      for (let i = pontoonPipe === 'tour-solid' ? 0 : aboard; i < figs.length;) {
+        const { part, detail } = figs[i], p = share.parts[part];
+        const cnt = detail ? p.indexCount : p.coreIndexCount ?? p.indexCount;
+        let end = i + 1;
+        while (end < figs.length && figs[end].part === part && figs[end].detail === detail) end++;
+        pass.drawIndexed(cnt, end - i, p.firstIndex, p.firstVertex, i);
+        calls++; tris += (end - i) * cnt / 3;
+        i = end;
+      }
     }
     c.calls += calls; c.triangles += tris; stats.solidTris = tris; stats.calls = calls;
   }
@@ -824,7 +958,7 @@ export function createTourBoatRender({ device, reg, frameBGL, frameStruct, sky, 
     const share = kayakRender?.share;
     if (mirrorKayaks && figs.length && share && reg.has?.('kayak-skin-mirror')) {
       pass.setPipeline(reg.get('kayak-skin-mirror')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, figBG); pass.setVertexBuffer(0, share.vb); pass.setIndexBuffer(share.ib, 'uint16');
-      for (let i = 0; i < figs.length; i++) { const p = share.parts[figs[i].part], cnt = p.coreIndexCount ?? p.indexCount; pass.drawIndexed(cnt, 1, p.firstIndex, p.firstVertex, i); c.calls++; c.triangles += cnt / 3; }
+      for (let i = aboard; i < figs.length; i++) { const p = share.parts[figs[i].part], cnt = p.coreIndexCount ?? p.indexCount; pass.drawIndexed(cnt, 1, p.firstIndex, p.firstVertex, i); c.calls++; c.triangles += cnt / 3; }
     }
     stats.mirror = (stats.mirror ?? 0) + 1;
   }

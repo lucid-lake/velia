@@ -51,3 +51,23 @@ test('the figure faces the bow (−z) and its left hand is to port', () => {
   const l = at(pal, bi('upperarm_l'), joints[bi('upperarm_l')]), r = at(pal, bi('upperarm_r'), joints[bi('upperarm_r')]);
   assert.ok(l[0] < 0 && r[0] > 0, `the left shoulder to port (${l[0].toFixed(2)}, ${r[0].toFixed(2)})`);
 });
+
+test('the captain and observers keep hands on the wheel or rail and feet on the deck through a full glance', async () => {
+  const { cabinPoses, cabinPose } = await import('../render/tourCabin.js');
+  const cabin = cabinPoses();
+  assert.equal(cabin.length, 3);
+  const pal = new Float32Array(J.slots * 12);
+  for (const [i, person] of cabin.entries()) {
+    const sex = person.look.sex, joints = J.figures[sex].joints;
+    const point = name => at(pal, bi(name), joints[bi(name)]);
+    for (const time of [0, 1, 3, 5, 8, 10, 12]) {
+      const targets = cabinPose(person, i, time, rig.scale(sex));
+      rig.pose(sex, targets, pal);
+      assert.ok(pal.every(Number.isFinite));
+      for (const [h, side] of ['l', 'r'].entries()) {
+        assert.ok(dist(point(`hand_${side}`), targets.hands[h]) < .01);
+        assert.ok(Math.abs(point(`ball_leaf_${side}`)[1] - .62) < .01);
+      }
+    }
+  }
+});

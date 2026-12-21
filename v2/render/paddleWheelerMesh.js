@@ -199,7 +199,7 @@ function promenade(G, lod) {
 // One LOD's mesh (Float32Array of VF-float vertices).
 export function buildPaddle({ lod = 'near' } = {}) { return buildLevel(lod).vertices; }
 
-function buildLevel(lod) {
+function buildLevel(lod, motion) {
   const G = geo(), { B } = G;
   const near = lod === 'near', far = lod === 'far';
   const S = SHAPE;
@@ -314,14 +314,14 @@ function buildLevel(lod) {
   const empty = B.v.length / VF;
   if (!far) {
     for (const side of [-1, 1]) passengers(B, side, near);
-    deckPeople(B, SLOT, near);
+    deckPeople(B, SLOT, near, motion);
   }
   return { vertices: new Float32Array(B.v), empty };
 }
 
 // every LOD, one vertex set: { data, runs: { near, mid, far: { first, count } } }
-export function buildPaddleMeshes() {
-  const parts = ['near', 'mid', 'far'].map(lod => ({ lod, ...buildLevel(lod) }));
+export function buildPaddleMeshes(motion) {
+  const parts = ['near', 'mid', 'far'].map(lod => ({ lod, ...buildLevel(lod, motion) }));
   const data = new Float32Array(parts.reduce((n, p) => n + p.vertices.length, 0)), runs = {};
   let offset = 0;
   for (const { lod, vertices, empty } of parts) {

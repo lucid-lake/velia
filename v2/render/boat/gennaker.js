@@ -80,7 +80,9 @@ export function gennakerPoint(u, v, d, t, out = [0, 0, 0]) {
   const depth = GK_DRAW.depth * Math.hypot(cx, ry - ly, cz) * (0.08 + 0.92 * fill) * (1 + 0.1 * d.bang);
   const off = depth * camber(u);
   out[0] = lerp(lx, rx, u) + nxS * off;
-  out[1] = lerp(ly, ry, u) + off * 0.15;
+  // A round foot between fixed tack and clew. Fade out before the belly.
+  const roundFoot = 0.32 * fill * Math.sin(Math.PI * u) * (1 - vy) ** 5;
+  out[1] = lerp(ly, ry, u) + off * 0.15 - roundFoot;
   out[2] = lerp(lz, rz, u) + nzS * off;
   return out;
 }

@@ -634,12 +634,12 @@ fn isleGranite(p: vec3f, steep: f32, dist: f32, fp: f32, snow: f32, A: ptr<funct
   G = G * (0.72 + 0.4 * vnoise(p.xz / 6.0 + vec2f(p.y * 0.15, 4.1))) * (0.8 + 0.3 * vnoise(p.xz / 22.0 + vec2f(9.3, p.y * 0.05)));
   let streak = smoothstep(0.35, 1.2, steep) * smoothstep(0.55, 0.9, vnoise(vec2f((p.x + p.z) * 0.8, p.y * 0.09)));
   // the big blocks (7 m: the photos' faces from the water), each its own facet and tone, split by wide dark joints seen from 300 m
-  let bq0 = p.xz / 7.0 + vec2f(p.y * 0.55 + 31.0, -p.y * 0.33);
+  let bq0 = p.xz / 7.0 + vec2f(p.y * 0.15 + 31.0, -p.y * 0.12);
   let bq = bq0 + (vec2f(vnoise(bq0 * 0.8 + vec2f(3.1, 0.0)), vnoise(bq0 * 0.8 + vec2f(0.0, 5.7))) - 0.5) * 0.8;
   let bc = isleCell(bq);
   let bigCrack = (1.0 - smoothstep(0.03, 0.13, bc.gap)) * mix(1.0, 0.25, gentle) * smoothstep(0.3, 0.55, vnoise(bq * 0.6 + vec2f(1.0, 13.0)));
   let bE = smoothstep(0.0, 0.12, bc.gap);   // the block's own tone and lean ease to the mean at its edge (above)
-  G = G * mix(1.0, 0.8 + 0.3 * bc.id, (1.0 - 0.6 * gentle) * bE) * (1.0 - 0.55 * bigCrack);
+  G = G * mix(1.0, 0.8 + 0.3 * bc.id, (1.0 - 0.6 * gentle) * bE) * (1.0 - 0.37 * bigCrack);
   G = G * (1.0 - 0.32 * streak) * edge * (1.0 - 0.6 * crack * (1.0 - 0.65 * near));
   G = G * clamp(0.75 + 0.5 * dot(a, vec3f(0.3, 0.55, 0.15)) / 0.16, 0.7, 1.2);   // a little of the photo's light and dark (shade of the crowns)
   // the shoreline's boulders, bleached by the lake's rise and fall: a pale band in the first 2 m over the water
@@ -659,7 +659,10 @@ fn isleGranite(p: vec3f, steep: f32, dist: f32, fp: f32, snow: f32, A: ptr<funct
     flake += (vnoise(p.zx * 13.0 + vec2f(p.y * 8.1, p.y * 6.7)) - 0.5) * resolve;
   }
   let g = isleCover(photoCover, steep, p.y, near, grit * 0.7 + flake * 0.3);
-  G *= 1.0 + 0.22 * (grit - 0.5) + 0.34 * (flake - 0.5);
+  G *= 1.0 + 0.43 * (grit - 0.5) + 0.62 * (flake - 0.5);
+  // Contact under the summit masonry, feathering from the footprint over the granite.
+  let edgeM = max(abs(p.x - 2.0), abs(p.z)) - 2.44;
+  G *= 0.60 + 0.40 * smoothstep(0.0, 0.6, edgeM);
   let shrubC = G_SHRUB * (0.55 + 0.8 * vnoise(p.xz / 1.3)) * (0.8 + 0.4 * vnoise(p.xz / 4.0 + vec2f(1.3, 8.2)));   // clumps, darker hearts
   *A = mix(a, mix(G, shrubC, g), k);
   // each boulder's dome: the face tilts out from its centre (the gap's slope), strongest near, none on the green
@@ -1185,6 +1188,13 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       A *= 1.0 + alpine * (0.48 * block - 0.26 * cut);
       n = normalize(n + alpine * vec3f(0.42 * block, 0.0, 0.22 * cut));
     }
+    // Pine duff and dappled light on the sloping lawn in front of Vikingsholm.
+    let grove = (1.0 - smoothstep(32.,60.,distance(p.xz,vec2f(-528.,208.)))) * smoothstep(.55,1.95,p.y) * (1.-snow);
+    if (grove > 0.) {
+      let duff = vnoise(p.xz * .28) + .38 * vnoise(p.xz * 1.46);
+      A = mix(A, vec3f(.145,.091,.054), .52 * grove * smoothstep(.63,1.09,duff));
+      A *= 1. - grove * (.12 + .52 * smoothstep(.32,.86,duff));
+    }
     // fix(v2) mountains: v1's far ground (src/core/farLook.js albedoK, src/terrain-mesh.js depthTint): darker past 6–18 km
     // (never the snow), a little richer and darker within 0.6–2.2 km, toward the deep slate past 2.5–14 km
     A *= mix(1.0, ${LAND_LOOK.albedoK.toFixed(3)}, smoothstep(${LAND_LOOK.albedoNear.toFixed(1)}, ${LAND_LOOK.albedoFar.toFixed(1)}, dist) * (1.0 - snow));
@@ -1432,6 +1442,26 @@ fn bedUnder(p: vec3f, A0: vec3f, nBed: vec3f, s: vec3f, fp: f32) -> vec3f {
   let ck = causticStrength(dep, s.y) * M.bed2.w;
   let entry = solarEntry(pd, dep, sunU);
   if (ck > 0.0) { caust = mix(1.0, waveCaustic(entry, dep, blur), ck); }
+  // Coarse drift deposits, scattered dark grit and quartz. Filter out crystals smaller than a pixel.
+  let nearBed = 1.0 - smoothstep(0.019, 0.058, fp);
+  if (nearBed > 0.0) {
+    let q = pd + vec2f(0.28, -0.31) * p.y;
+    let drift = vnoise(q * 1.7) * 0.6 + vnoise(q * 5.2) * 0.4;
+    let chips = vnoise(q * 19.0 + vec2f(5.3, 0.3));
+    let grit = vnoise(q * 78.0);
+    let fines = 1.0 - smoothstep(0.004, 0.018, fp);
+    let gravel = mix(0.35, 1.0, smoothstep(0.27, 0.73, drift));
+    let flecks = (grit - 0.5) * 0.75 * fines - smoothstep(0.57, 0.82, chips) * 0.54;
+    albedo *= 1.0 + nearBed * ((drift - 0.5) * 0.48 + gravel * flecks);
+    // Dark gravel and organic fines collect in pockets on the Fannette shelf.
+    if (abs(p.x-58.0)<7.0 && abs(p.z)<17.0) {
+      let shelfUV = p.xz + (drift-.5)*.63;
+      let toe = min(distance(shelfUV,vec2f(56.88,-2.88)),distance(shelfUV,vec2f(59.42,-2.42)));
+      let bed = min(distance(shelfUV,vec2f(58.,1.8)),distance(shelfUV,vec2f(58.7,5.1)));
+      let shade = 1.-smoothstep(.38,1.82,min(toe,bed));
+      albedo *= 1.0 - nearBed * (shade*.56 + smoothstep(.53,.79,chips)*.19*shade);
+    }
+  }
   let eSun = 0.98 * LIGHT.sun.rgb * shadowAt1(mix(p, entry, wDet)) * exp(-WK * dep / sunDownY);
   let eSky = 0.98 * umSkyE() * exp(-WK * dep * 1.2);
   return albedo / PI * (eSky * amb + eSun * dirF * caust) * umKeep();
@@ -1445,7 +1475,15 @@ fn bedUnder(p: vec3f, A0: vec3f, nBed: vec3f, s: vec3f, fp: f32) -> vec3f {
   let fpIso = max(length(px - Vf * dot(px, Vf)), length(py - Vf * dot(py, Vf)));
   let m = terrainMaterial(p.x, p.z, fpIso / 3.0);
   let n = normalize(m.n.xyz);
-  let A = m.a.rgb * m.a.rgb;
+  var A = m.a.rgb * m.a.rgb;
+  // Soft contact of the partly silted-in barge with the sloping lake floor.
+  let rel = p.xz - vec2f(859.4,86.6);
+  if (dot(rel,rel)<380.) {
+    let along = dot(rel,vec2f(.56,-.82849));
+    let across = dot(rel,vec2f(.82849,.56));
+    let edge = max(abs(along)-15.8,abs(across+.45)-4.45);
+    A *= mix(.21,1.,smoothstep(-.45,.67,edge));
+  }
   let fp = fpIso / max(abs(dot(n, Vf)), 0.3);
   return vec4f(umFog(bedUnder(p, A, n, normalize(F.sun.xyz), fp), p), 1.0);
 }`;

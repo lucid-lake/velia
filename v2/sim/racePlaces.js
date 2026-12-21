@@ -115,6 +115,19 @@ export const PLACE_RACES = Object.freeze([
 ]);
 
 const byId = new Map(PLACE_RACES.map((r) => [r.id, r]));
+// Standalone North Shore race. Its gates are in the Tahoe City terrain
+// level. Keep the two Emerald Bay cups and their progression unchanged.
+byId.set('wednesday-sail', freeze({
+  id: 'wednesday-sail', cup: null, name: 'Wednesday off Tahoe City',
+  line: 'Race across the shelf outside the moorings, then reach back along the town.',
+  hour: 18, rivals: 5, hooks: [], needs: [],
+  start: { a: [-2210, -23652], b: [-2290, -23508] },
+  legs: [
+    { to: 'M1', kind: 'mark', at: [-2670, -23800], rounding: 'starboard' },
+    { to: 'M2', kind: 'mark', at: [-2450, -24140], rounding: 'starboard' },
+  ],
+  finish: { centre: [-1830, -23790], lengthM: 155 },
+}));
 export const isPlace = (id) => typeof id === 'string' && byId.has(id);
 export const placeOf = (id) => byId.get(id) ?? null;
 

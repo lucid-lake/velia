@@ -7,6 +7,11 @@
 //   spectatorBoats(raceId, windFromDeg(x, z)) → the renderer's boats ({ id, kind, row, x, z, heading, docked })
 const S = (kit, at, hull, stripe) => Object.freeze({ kit, at: Object.freeze(at), hull, stripe });
 export const SPECTATORS = Object.freeze({
+  'wednesday-sail': Object.freeze([
+    S('wake', [-2250, -23382], '#29465c', '#ffedcd'),
+    S('bowrider', [-2360, -23414], '#eee3cc', '#7a3030'),
+    S('bowrider', [-2470, -23536], '#12394c', '#d2ac72'),
+  ]),
   'tea-house-run': Object.freeze([S('bowrider', [-90, 190], '#f3f1ea', '#1d3557'), S('pontoon', [-90, 260], '#e9e6dc', '#2f5d50'), S('wake', [-20, 200], '#3a3d40', '#c9c4b6')]),
   'pass-the-channel': Object.freeze([S('bowrider', [1406, -880], '#f4f2ec', '#8e2a1e'), S('pontoon', [1216, -1060], '#ece9df', '#1f4e79'), S('bowrider', [1376, -810], '#f2f0e9', '#14344f')]),
   'tessies-deep': Object.freeze([S('bowrider', [110, -250], '#f3f1ea', '#5b1f1a'), S('pontoon', [-30, -130], '#e9e6dc', '#7a2e1f'), S('wake', [170, -290], '#3a3d40', '#c9c4b6')]),
@@ -16,6 +21,6 @@ export const SPECTATORS = Object.freeze({
 });
 export const spectatorsOf = (id) => SPECTATORS[id] ?? [];
 export function spectatorBoats(id, windFromDeg = () => 270) {
-  return spectatorsOf(id).map((s, i) => ({ id: `spectator-${id}-${i}`, kind: 'power', row: { kit: s.kit, hull: s.hull, stripe: s.stripe }, x: s.at[0], z: s.at[1],
+  return spectatorsOf(id).map((s, i) => ({ id: `spectator-${id}-${i}`, kind: 'power', spectator: id === 'wednesday-sail', row: { kit: s.kit, hull: s.hull, stripe: s.stripe }, x: s.at[0], z: s.at[1],
     heading: (windFromDeg(s.at[0], s.at[1]) + 8 * (i - 1)) * Math.PI / 180, v: 0, plane: 0, trim: 0, heel: 0, docked: true }));
 }

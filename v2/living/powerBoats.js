@@ -11,22 +11,49 @@ import { createPowerTraffic, roosterTail, POWER } from './powerTraffic.js';
 import { createKayakSplash } from './kayaks-splash.js';
 import { mulberry32 } from '../../src/sim/core/rng.js';
 import { createSmallCraftRender } from '../render/smallCraft.js';
+import { KIT_DIMS, kitOf } from '../render/smallCraftMesh.js';
 import { createVesselWake, VESSEL } from '../render/vesselWake.js';
 import { createPowerSound } from './powerBoats-sound.js';
 
 export const WAKE_M = 900;   // m: their wakes are written while one is this near the eye
 
+// Break the two chine sheets into airborne droplets with a share of
+// the hull's velocity. Use the existing pool and the local wave height.
+export function chineSpray(b, dt, rnd, spawn, heightAt) {
+  if (b.kind !== 'power') return;
+  const kit = kitOf(b.row);
+  if ((kit !== 'wake' && kit !== 'bowrider') || b.docked || b.v <= 3 || dt <= 0) return;
+  const fx = Math.sin(b.heading), fz = -Math.cos(b.heading);
+  const k = Math.min(1, (b.v - 3) / 5), { L, B } = KIT_DIMS[kit];
+  const count = Math.floor(850 * k * Math.min(.06, dt) + rnd());
+  for (let side = -1; side <= 1; side += 2) {
+    const water = heightAt(b.x - side * fz * B * .5, b.z + side * fx * B * .5);
+    for (let i = side < 0 ? 0 : 1; i < count; i += 2) {
+      const f = L * (.21 - .44 * rnd()) - rnd() * b.v * dt;
+      const r = side * B * (.44 + .1 * rnd());
+      const out = side * (.55 + 1.6 * rnd()) * k;
+      const along = b.v * (.18 + .47 * rnd());
+      const up = (.64 + 1.97 * rnd()) * k;
+      const bead = rnd();
+      spawn(b.x + fx*f - fz*r, water+.04, b.z + fz*f + fx*r,
+        fx*along - fz*out, up, fz*along + fx*out, .002 + .009*bead*bead, .52, water);
+    }
+  }
+}
+
 export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier = 'full', rows = [], cast = undefined, anchored = true, wake = null, ownWake = false, headless = false, kayaks = null }) {
   if (!rows.some((r) => r.kind === 'power' || r.kind === 'jetski')) return null;
   const R = createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, tier: tier === 'full' ? 'full' : 'lite', kayakRender: kayaks?.render ?? null });   // kayaks: the kayaks' plug-in (its figure for the skippers near)
   const VW = ownWake && tier === 'full' ? createVesselWake({ device, reg, wake, name: 'power-wake' }) : null;
-  const SP = createKayakSplash({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, label: 'craft-spray', max: 400, colour: [0.9, 0.93, 0.95], rough: 0.3 });
+  const SP = createKayakSplash({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, label: 'craft-spray', max: 400, colour: [0.9, 0.93, 0.95], rough: 0.3, white: .96, minPx: .56 });
   const EMPTY = { splash: [], tips: null };
+  let sprayRng = mulberry32(2), sampleWater = null;
   let rnd = mulberry32(1), lastFocal = 1000;
   let T = null, sound = null, simT = 0, active = true, specOn = false, lastEye = [0, 0, 0];
   const self = {
     on: true, render: R, get sim() { return T; },
     attach({ seed = 1, hour = 13, birth = null, depthAt = () => 20, onBump = null } = {}) {
+      sprayRng = mulberry32(seed ^ 27911);
       T = createPowerTraffic({ rows, cast, seed, hour, birth, depthAt, tier, anchored, onBump });
       rnd = mulberry32((Math.imul(seed | 0, 2654435761) + 77) >>> 0);
       import('../assets/towns/piers.json').then((m) => T.setPiers?.((m.default ?? m).piers ?? [])).catch(() => {});   // the piers kept clear of (the page's own file)
@@ -35,7 +62,15 @@ export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, sha
     post(S, dt, t, o) {
       if (!T) return;
       simT += dt; T.post(S, dt, t, o);
-      if (dt > 0) { for (const b of T.boats) if (b.live && b.kind === 'jetski') roosterTail(b, dt, rnd, SP.sim.spawn); SP.step(dt, EMPTY); }   // the rooster tail, then the droplets fly
+      if (dt > 0) {
+        for (const b of T.boats) {
+          if (!b.live) continue;
+          if (b.kind === 'jetski') roosterTail(b, dt, rnd, SP.sim.spawn);
+          else if (sampleWater && Math.hypot(b.x - lastEye[0], b.z - lastEye[2]) < 65)
+            chineSpray(b, dt, sprayRng, SP.sim.spawn, sampleWater);
+        }
+        SP.step(dt, EMPTY);
+      }
     },
     // the wakes of the boats near the eye: the nearest is the map's focus (render/vesselWake.js), the others inside its box ride along
     wakeEmitters(eye) {
@@ -56,13 +91,14 @@ export function createPowerPlugin({ device, reg, frameBGL, frameStruct, sky, sha
       return { emitters: em, focus: { x: f.x, z: f.z, fx: Math.sin(f.heading), fz: -Math.cos(f.heading) }, d: fd };
     },
     // spectators: in a place race, the boats anchored outside its course (v2/regatta/spectators.js): drawn, never stepped
-    fill(eye, { heightAt, race = false, wakeBusy = false, focal = lastFocal, spectators = null } = {}) {
+    fill(eye, { heightAt, time, race = false, wakeBusy = false, focal = lastFocal, spectators = null } = {}) {
       lastEye = eye; active = !race && self.on; lastFocal = focal; specOn = race && self.on && !!spectators?.length;
+      sampleWater = active && tier === 'full' ? heightAt : null;
       SP.fill(active ? focal : 0);
-      if (specOn) { R.update(spectators, { eye, heightAt, focal }); if (VW && !wakeBusy) VW.update(null, null); return; }
+      if (specOn) { R.update(spectators, { eye, heightAt, focal, time }); if (VW && !wakeBusy) VW.update(null, null); return; }
       if (!T || !active) { R.update([]); if (VW) { if (wakeBusy) VW.pause(); else VW.update(null, null); } return; }
       const live = T.live;
-      R.update(T.drawn, { eye, heightAt, focal });   // under way, at anchor, and made fast at their own docks
+      R.update(T.drawn, { eye, heightAt, focal, time });   // under way, at anchor, and made fast at their own docks
       if (VW) { const w = wakeBusy ? null : self.wakeEmitters(eye); if (wakeBusy) VW.pause(); else VW.update(w ? w.emitters : null, w ? w.focus : null, simT); }
       sound?.update(live, eye);
     },

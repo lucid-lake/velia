@@ -6,6 +6,7 @@ export const CREW_EYE_Y = Object.freeze({ male: 1.6986, female: 1.6561 });
 export const crewMaterial = (classes) => `
   let eyeY = INS[I + 12u].w;
   if (eyeY > 1.5 && INS[I + 4u].w > 1.5) {
+    rimGlow = SLOOP_RIM;
     let maleFit = eyeY > 1.68;
     let x = abs(v.bp.x);
     let y = v.bp.y;
@@ -40,6 +41,10 @@ export const crewMaterial = (classes) => `
     } else if (v.cls == ${classes.paddler_pfd}u) {
       // A pair of pale shoulder strips on the back and a buckle on
       // each side of the zip. Keep the existing side webbing clear.
+      // Broad pressure folds in the jacket above the webbing.
+      let clothFold = col.y * 43.0 + 2.1 * sin(col.x * 9.7) + col.x * 4.3;
+      let tuck = (0.5 + 0.5 * cos(clothFold)) * (1.0 - smoothstep(0.3, 0.65, col.y));
+      alb *= 0.94 - 0.18 * tuck * tuck;
       let centre = abs(col.x - 0.5);
       let strips = (1.0 - smoothstep(0.016, 0.022, abs(centre - 0.081))) *
         smoothstep(0.59, 0.62, col.y) * (1.0 - smoothstep(0.85, 0.88, col.y));

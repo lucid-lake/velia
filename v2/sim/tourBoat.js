@@ -359,7 +359,7 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
   // her wake's record and her kayaks' (render/vesselWake.js): every TRAIL.dt s, kept TRAIL.keep s (the kayaks' TRAIL.kayakKeep s)
   const trail = []; let trailT = 0, vPrev = boat.v;
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  for (const k of kayaks) { k.trail = []; k.px = k.x; k.pz = k.z; }
+  for (const k of kayaks) { k.trail = []; k.ripples = []; k.px = k.x; k.pz = k.z; }
   // the wake's points: her stern every 0.8 s while making way (newest first), each { x, z, age, v, dx, dz }
   const wake = [], WAKE_N = 36, WAKE_DT = 0.8;
   let wakeT = 0, active = true, ticks = 0, laid = false, others = null;
@@ -454,6 +454,12 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
       const o = strokeStep(k.st, a, dt);
       a.v += (o.F - F0) / HULL.M * dt; a.r += o.M / HULL.I * dt;
       a.phase = k.st.ph; k.events = o.events;
+      // Remember paddle contacts in lake coordinates while the hull moves on.
+      for (const e of o.events) {
+        if (e.type !== 'catch' && e.type !== 'exit') continue;
+        const [x, , z] = e.at, c = Math.cos(a.heading), s = Math.sin(a.heading);
+        k.ripples.push({ x: a.x + c * x - s * z, z: a.z + s * x + c * z, age: 0 });
+      }
     }
     k.x = a.x; k.z = a.z; k.heading = a.heading;
     if (back) { const p = painterOf(k, 1); if (Math.hypot(p.ax - k.x, p.az - k.z) < p.L + P.tieM) { k.free = false; stats.tiedOn++; k.vx = 0; k.vz = 0; } }
@@ -497,6 +503,10 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
     ticks++;
     const wf = windFromDeg(boat.x, boat.z);
     if (!laid) { laid = true; layKayaks(wf); }
+    for (const k of kayaks) {
+      for (const r of k.ripples) r.age += dt;
+      while (k.ripples.length && (k.ripples[0].age >= 1.85 || k.ripples.length > 5)) k.ripples.shift();
+    }
     steer(dt, S);
     // the circles' stations from her place; her drawn place moves with their mean offset (a bump shoves her a little)
     const fx = Math.sin(boat.heading), fz = -Math.cos(boat.heading), bs = bodies.bodies;
@@ -571,7 +581,7 @@ export function createTourBoat({ route = TOUR_ROUTE, depthAt = () => 10, onBump 
       const i = Math.max(0, loop.stops.findIndex((x) => x.id === stop)), st = loop.stops[i], p = pointAt(loop, st.s + 1);
       Object.assign(boat, { x: st.at[0], z: st.at[1], heading: Math.atan2(p.dx, -p.dz), v: 0, s: (st.s + 0.5) % loop.length, mode: 'run', stop: null, stopIdxAt: i, stopIdx: (i + 1) % loop.stops.length,
         stopLeft: 0, lat: 0, latSide: 0, clearT: 0, yieldT: 0, yielding: false, slow: 1, ox: 0, oz: 0, home: false, due: null });
-      spread = 0; for (const k of kayaks) { k.free = false; k.goal = null; k.trail.length = 0; }
+      spread = 0; for (const k of kayaks) { k.free = false; k.goal = null; k.trail.length = 0; k.ripples.length = 0; }
       wake.length = 0; trail.length = 0; wakeT = 0; trailT = 0; vPrev = 0; laid = false; ticks = 0;
       holdLeft = Math.max(0, holdS); active = true;
       for (let t = 0; t < preS && holdLeft <= 0; t += 0.1) this.post(null, 0.1, t);

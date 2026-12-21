@@ -9,6 +9,9 @@ const sinD = (deg) => Math.sin(deg * Math.PI / 180).toFixed(5);
 // rimGlow: the share of the glow's rim and back light a surface takes (the sky's fill stays whole); a pipeline lowers it where the
 // glow would light a matte or dark material as if the whole sky were the sunset's band (render/gliderLook.js CRAFT_RIM)
 export const DUSK_RIM_WGSL = `
+// Deck and sailing kit see only a narrow band of bright horizon. Keep the
+// ordinary sky fill and direct sun, including the boat's own shadows.
+const SLOOP_RIM = 0.15;
 var<private> rimGlow: f32 = 1.0;
 fn duskRim(n: vec3f) -> vec3f {
   let s = normalize(F.sun.xyz);

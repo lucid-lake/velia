@@ -354,8 +354,10 @@ export function buildPontoon({ lod = 'high' } = {}) {
     for (const [x, z] of [[hw - 0.12, -4.0], [-hw + 0.12, -4.0], [hw - 0.12, 4.2], [-hw + 0.12, 4.2], [hw - 0.12, 0.6], [-hw + 0.12, 0.6]]) cleat(x, z, Math.sign(x));
     for (const [sx, z] of [[1, -2.3], [1, 2.1], [-1, -2.3], [-1, 2.1]]) {
       const x = sx * (hw + 0.11);
-      B.tube([[sx * hw, b1 + 0.01, z], [x, b1 - 0.05, z], [x, 0.66, z]], 0.005, 4, S.cord);
-      B.loft([0, 1, 2, 3, 4, 5, 6].map((k) => { const yy = 0.66 - k * 0.075, rr2 = 0.09 * Math.sqrt(Math.max(0.05, 1 - ((k - 3) / 3.3) ** 4)); return Array.from({ length: 8 }, (_, i) => { const th = i / 8 * 2 * Math.PI; return [x + Math.cos(th) * rr2, yy, z + Math.sin(th) * rr2]; }); }), S.fender, { capEnd: true });
+      // Bow and stern fenders hang from separate lines with different lengths.
+      const top = 0.66 + (z > 0 ? -0.035 : 0.065);
+      B.tube([[sx * (hw - 0.026), b1 - 0.074, z], [sx * hw, b1 + 0.045, z], [x, b1 - 0.05, z], [x, top, z]], 0.011, 4, S.cord);
+      B.loft([0, 1, 2, 3, 4, 5, 6].map((k) => { const yy = top - k * 0.075, rr2 = 0.09 * Math.sqrt(Math.max(0.05, 1 - ((k - 3) / 3.3) ** 4)); return Array.from({ length: 8 }, (_, i) => { const th = i / 8 * 2 * Math.PI; return [x + Math.cos(th) * rr2, yy, z + Math.sin(th) * rr2 + k * (z > 0 ? 0.006 : -0.011)]; }); }), S.fender, { capEnd: true });
     }
     // her lights: the sidelights in their black housings on the bow rail's corners (red to port, green to starboard), the all-round
     // white on its pole over the roof's after edge
@@ -483,11 +485,11 @@ function buildSpot() {
   return new Float32Array(B.v);
 }
 // every mesh, one vertex set: { data, runs: { name: { first, count } } }
-export function buildTourMeshes() {
-  const range = {};
-  const parts = { visitors: tourVisitors(builder()), hi: buildPontoon({ lod: 'high' }), well: buildWell(), lo: buildPontoon({ lod: 'low' }), glass: buildPontoonGlass(), shell: buildKayakShell(), frame: buildKayakFrame({ range }), framePaddle: buildKayakFrame({ paddle: true }), spot: buildSpot() };
+export function buildTourMeshes(motion) {
+  const range = { motion };
+  const parts = { visitors: tourVisitors(builder(), range), hi: buildPontoon({ lod: 'high' }), well: buildWell(), lo: buildPontoon({ lod: 'low' }), glass: buildPontoonGlass(), shell: buildKayakShell(), frame: buildKayakFrame({ range }), framePaddle: buildKayakFrame({ paddle: true }), spot: buildSpot() };
   const total = Object.values(parts).reduce((n, a) => n + a.length, 0), data = new Float32Array(total), runs = {};
   let o = 0;
   for (const [k, a] of Object.entries(parts)) { data.set(a, o); runs[k] = { first: o / VF, count: a.length / VF }; o += a.length; }
-  return { data, runs, soloCount: range.soloCount };
+  return { data, runs, rigCount: range.rigCount, soloCount: range.soloCount };
 }

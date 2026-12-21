@@ -2,7 +2,7 @@
 // only: a static import here would put the crew in the main chunk (v2/tests/crew-chunk.test.mjs).
 
 // the player's sloop crewed (living/crew.js): the helmsman and the crew on the kayaks' figure and skin pipeline,
-// in every mode the boat sails (a race too: only her own, the rivals have none); hidden in the Helm view (src/core/features.js crew)
+// in every mode the boat sails (nearby rivals share the rig on full detail); hidden in the Helm view (src/core/features.js crew)
 // what the crew can see (living/crew.js senseCrew): the boat, the wind field, the boats near her (the paddle-wheeler, the lake's
 // sailboats, the runabouts, the race's rivals) and the marina's tackle
 const CREW_WORLD = new WeakMap();
@@ -40,7 +40,9 @@ export const CREW_ROW = {
   create: (c, mod) => mod?.createCrewPlugin({ device: c.device, reg: c.reg, sky: c.sky, shadow: c.shadow, kayaks: c.plugins.get('kayaks'), tier: c.feature('crew').tier, errors: c.errors, headless: !!c.P.headless }),
   at: {
     'fill.living': (w, c, f) => {
-      w.fill({ frame: c.boatR && c.L.boat ? c.boatR.crewFrame : null, eye: f.eye, focal: f.focal, helmK: c.m4?.views?.k ?? 0, action: Math.max(c.m4?.views?.actionK ?? 0, c.cruise?.on ? c.cruise.actionK ?? 0 : 0), world: crewWorld(c) });   // action: the Action camera's share (its pole stands nearer than the on-board cut)
+      const frame = c.boatR && c.L.boat ? c.boatR.crewFrame : null;
+      if (frame) frame.fleet = c.regatta?.on && c.regatta.placeRace?.id === 'wednesday-sail' ? c.boatR.crewHulls : null;
+      w.fill({ frame, eye: f.eye, focal: f.focal, helmK: c.m4?.views?.k ?? 0, action: Math.max(c.m4?.views?.actionK ?? 0, c.cruise?.on ? c.cruise.actionK ?? 0 : 0), world: crewWorld(c) });   // action: the Action camera's share (its pole stands nearer than the on-board cut)
       c.boatR?.setCrewTail?.(w.tail);   // her hand on the jib sheet's tail: the boat draws the line next frame
     },
     'sim.living': (w, c, dt) => w.step(dt),   // people on the living clock (the kayakers' rule: real time, not Sail's 2 x)

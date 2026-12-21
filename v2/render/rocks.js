@@ -288,6 +288,9 @@ fn heights4(p: vec2f, dx: vec4f, dz: vec4f) -> vec4f {
 }
 fn slopeAt(x: f32, z: f32) -> f32 { let h = heights4(vec2f(x, z), vec4f(2.0, -2.0, 0.0, 0.0), vec4f(0.0, 0.0, 2.0, -2.0)); return length(vec2f(h.x - h.y, h.z - h.w)) / 4.0; }
 fn inZone(x: f32, z: f32) -> bool {
+  // Exclude procedural boulders that would grow through Barge II.
+  let rel = vec2f(x - 859.4, z - 86.6);
+  if (abs(dot(rel,vec2f(.56,-.82849))) < 18.6 && abs(dot(rel,vec2f(.82849,.56))) < 6.8) { return true; }
   for (var q = 0; q < 64; q++) { let zq = ZN[q]; if (zq.z > 0.0 && dot(vec2f(x, z) - zq.xy, vec2f(x, z) - zq.xy) < zq.z * zq.z) { return true; } }
   return false;
 }
@@ -503,6 +506,11 @@ ${AIR_GRANITE_WGSL}
   var A = mix(T0, T1, vnoise(p.xz * 1.3 + p.y * 0.7) * 0.6 + v.tone * 0.4);
   A = mix(A, A * 0.45, smoothstep(0.85, 0.9, v.tone));
   A *= mix(0.55, 1.0, smoothstep(0.0, 0.5, p.y));
+  if (dot(p.xz,p.xz) < 10000.0 && p.y >= 0.0) {
+    let q = p.xz + vec2f(0.64, -0.31) * p.y;
+    let exposure = 1.0 - smoothstep(60.0, 140.0, distance(p, F.cam.xyz));
+    A *= 1.0 + exposure * (0.58 * (vnoise(q*4.8)-0.5) + 0.67 * (vnoise(q*16.2)-0.5) - 0.12);
+  }
   let nl = max(dot(n, s), 0.0);
   let shadow = shadowAt(p, nl);
   let eSky = LIGHT.sky.rgb;
@@ -740,6 +748,19 @@ ${UNDER_WGSL}
   var A = graniteAlbedo(tone, n.y, vnoise(p.xz * 0.9 + tone * 7.0)) * (vnoise(p.xz * 1.7 + p.y * 1.3) * 0.3 + 0.85);
   if (v.blk.x > 0.5) { n = blockFace(v); A = shelfRock(p, n, v.lp, u32(v.blk.y), tone, shelfNear(p, v.blk.z)); }
   let d = -p.y;
+  // Follow the tilted faces with a mineral pattern in world metres. Fade the finer grains first.
+  let footprint = max(length(dpdx(p)), length(dpdy(p)));
+  let close = 1.0 - smoothstep(0.025, 0.09, footprint);
+  if (close > 0.0) {
+    let q = p.xz + vec2f(-0.73, 0.49) * p.y;
+    let seam = vnoise(q * 3.2 + tone) + 0.22 * vnoise(q * 14.0);
+    let crystal = vnoise(q * 44.0) - 0.5;
+    let fleck = vnoise((p.xy + p.z * 0.63) * 91.0) - 0.5;
+    let fine = 1.0 - smoothstep(0.005, 0.021, footprint);
+    let grains = (0.76 * crystal + 0.94 * fleck) * fine;
+    A *= 1.0 + close * (grains + 0.48 * (seam - 0.61) - 0.25 * (1.0 - smoothstep(0.0, 0.055, abs(seam - 0.38))));
+    n = normalize(n + close * fine * vec3f(fleck, -crystal, crystal) * 0.25);
+  }
   let entry = solarEntry(p.xz, d, umSunU());
   let shadow = shadowAt(entry, max(dot(n, s), 0.0));
   var caust = 1.0;
