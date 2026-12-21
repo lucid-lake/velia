@@ -349,14 +349,14 @@ fn boatCol(v: PV, n: vec3f, alb0: vec3f, tau: f32) -> vec3f {
 fn clothAmb(e: vec3f, k: f32, d: f32) -> vec3f { let l = dot(e, vec3f(0.2126, 0.7152, 0.0722)); return mix(e, vec3f(l), d) * k; }`;
 
 
-export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', water = null, tier = 'full' }) {
+export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', water = null, kayakRender = null, tier = 'full' }) {
   const meshes = buildPropMeshes();
   const heightAt = water ? (x, z) => water.heightAt(x, z) : null;
   // the committee boats (the start's, a place race's finish): the cruiser kit alone, at most two
   const craft = createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat,
-    tier: tier === 'full' ? 'full' : 'lite', name: 'race-craft', kits: ['cruiser'], jetski: false, max: 2 });
+    tier: tier === 'full' ? 'full' : 'lite', name: 'race-craft', kayakRender, kits: ['cruiser'], jetski: false, max: 2 });
   const boats = [0, 1].map((i) => ({ id: `committee-${i}`, kind: 'power', row: { kit: 'cruiser', hull: '#f4f0ec', stripe: COMMITTEE_STRIPE },
-    x: 0, z: 0, heading: 0, v: 0, plane: 0, trim: 0, heel: 0, docked: true, pose: { water: 0, y: 0, pitch: 0, roll: 0 } }));
+    x: 0, z: 0, heading: 0, v: 0, plane: 0, trim: 0, heel: 0, docked: true, committee: !!kayakRender, pose: { water: 0, y: 0, pitch: 0, roll: 0 } }));
   const shown = [];
   const runs = {}; let total = 0;
   for (const k of PROP_KINDS) { runs[k] = { first: total, count: meshes[k].length / VF }; total += meshes[k].length / VF; }
@@ -470,7 +470,7 @@ export function createRaceProps({ device, reg, frameBGL, frameBG, U, frameStruct
       sink?.raceEnd();
       upload();
     },
-    // the committee boats' levels and records at this frame's eye (focal: px, for the figures she never carries: docked)
+    // the committee boats' levels and records at this frame's eye (focal: px, for the seated race official)
     fillCraft(eye, focal = 1000) {
       craft.update(stats.active ? shown : [], { eye, focal });   // each boat carries her pose (put's)
       stats.committee = craft.stats.shown;

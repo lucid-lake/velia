@@ -147,10 +147,9 @@ fn gelcoat(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, s: ptr<function, Surf>) 
 // and without the cruiser's yellowing, streaks and scuffs, and two stripes under the sheer that follow it (d: the depth under the
 // sheer line, baked in uv.x): a gold cove line and a thin cream pinstripe. All edges 6 mm soft: crisp at any distance
 const LIV_BOOT0 = 0.028; const LIV_BOOT1 = 0.118; const LIV_COVE = 0.19; const LIV_COVE_W = 0.030; const LIV_PIN = 0.248; const LIV_PIN_W = 0.011; const LIV_E = 0.006;
-// the race hull's polished gelcoat (fix/hull-gloss): base and clear-coat roughness. Real gloss gelcoat (F0 0.04-0.05) shows a
-// compact sun glint and a clear mirror; the old 0.10 / 0.05 sat on the GGX floor (a2 1e-4), whose long tail spread a soft white
-// haze over the navy round the sun's mirror point (the transom at a low sun)
-const HULL_GLOSS = vec2f(0.06, 0.03);
+// Keep the sun glint compact and share reflectance with the polish. Two near-mirror
+// lobes stacked the same low sun twice and bleached the navy topsides.
+const HULL_GLOSS = vec2f(0.18, 0.10);
 const LIV_CREAM = vec3f(0.80, 0.77, 0.70); const LIV_GOLD = vec3f(0.62, 0.41, 0.12);
 // side: a side face (the boot top and the stripes); the topsides' colour also takes the counter's downward faces under the transom
 // (boat/models.js hullSkin), so the stern overhang reads navy, not a pale faceted wedge of the gelcoat under it
@@ -168,14 +167,21 @@ fn livery(lp: vec3f, nl: vec3f, vc: vec3f, scale: f32, d: f32, tint: f32, hw: f3
   if (tint > 0.5) {
     let gloss = 1.0 + noise3(lp * vec3f(0.55, 0.9, 0.42) + 3.1) * 0.05;   // the coat's faint unevenness (gelcoat's drift)
     a = mix(a, tintOf(tint) * gloss, tops);
-    (*s).rough = mix((*s).rough, HULL_GLOSS.x, tops); (*s).coat = mix((*s).coat, 0.78, tops); (*s).coatRough = mix((*s).coatRough, HULL_GLOSS.y, tops);
+    (*s).f0s *= 1.0 - 0.18 * tops;   // the polished fraction already reflects at the outer surface
+    (*s).rough = mix((*s).rough, HULL_GLOSS.x, tops); (*s).coat = mix((*s).coat, 0.18, tops); (*s).coatRough = mix((*s).coatRough, HULL_GLOSS.y, tops);
     (*s).lake = tops;   // the close chase camera (2026-11-27): a gloss navy hull seen from astern mirrors the water under the horizon, not a flat horizon sky
   }
   a = mix(a, LIV_CREAM, boot);
   a = mix(a, LIV_GOLD, cove);
   a = mix(a, LIV_CREAM, pin);
-  (*s).alb = a;
-  (*s).rough = mix((*s).rough, 0.14, max(boot, max(cove, pin)));
+  // Sun-faded clear coat. Fender rub and rinse marks run vertically,
+  // anchored to the hull. Filter fine detail before it goes sub-pixel.
+  let polish = n01(lp * vec3f(1.7, 3.5, 1.27));
+  let runs = smoothstep(0.46, 0.84, n01(lp * vec3f(13.0, 1.2, 11.0))) * (1.0 - smoothstep(0.018, 0.055, aaY));
+  let wear = tops * (0.54 * polish + 0.46 * runs);
+  (*s).alb = mix(a, vec3f(0.17, 0.164, 0.15), wear * 0.055);
+  (*s).coatRough += 0.10 * wear;
+  (*s).rough = mix((*s).rough, 0.21, max(boot, max(cove, pin))) + wear * 0.085;
   // the waterline (HULL_WATERLINE): the wet band to its ragged top, a little darker low down, glossy; then, on the live line (the
   // lap climbing and falling on her boot top), the contact tone, the dark water's shade and the wet strip, and the water's colour under it
   let lap = ${HULL_WATERLINE.wetM[0].toFixed(3)} + ${(HULL_WATERLINE.wetM[1] - HULL_WATERLINE.wetM[0]).toFixed(3)} * n01(vec3f(lp.z * 3.0, 0.0, 1.7));
@@ -356,7 +362,7 @@ fn shadeSurf(s: Surf, nW0: vec3f, cW0: vec3f, world: vec3f, yl: f32, px: vec2f, 
   let sd = normalize(F.sun.xyz);
   let nl = max(dot(nW, sd), 0.0);
   let crest = crestLit(world, sd) * cloudSunAt(world, sd);
-  rimGlow = mix(0.20, 1.0, crest);
+  rimGlow = SLOOP_RIM * mix(0.20, 1.0, crest);
   let eSun = sunPerp() * crest * shadowAt(world, nl);
   let eSky = ambientAt(nW);
   var rough = clamp(s.rough, 0.04, 1.0); let metal = clamp(s.metal, 0.0, 1.0);
@@ -458,7 +464,7 @@ ${SHADE_FN}
   var R = reflect(-V, nW); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let nl = abs(dot(nW, sd));
   let crest = crestLit(v.world, sd) * cloudSunAt(v.world, sd);
-  rimGlow = mix(0.20, 1.0, crest);
+  rimGlow = SLOOP_RIM * mix(0.20, 1.0, crest);
   let lit = s.alb / PI * (sunPerp() * crest * shadowAt(v.world, nl) * nl + ambientAt(nW)) * a;
   let refl = skyMirror(R) * fres * (1.0 - 0.7 * specRough(s.rough, nW)) + ggxSpec(nW, V, sd, max(s.rough, 0.04), vec3f(0.04)) * sunPerp() * crest + moonSpecAt(nW, V, s.rough, vec3f(0.04));
   var Tair = vec3f(1.0); let inS = aerialParts(v.pos.xy, v.world, &Tair);

@@ -21,7 +21,7 @@ import { HERO_PLAN, heroCentre, heroHalfL } from './boat/hullRim.js';
 // distance; dark, light: its crest's darkening and the faint sky light just outside it; fadeV: m/s over which her speed drops
 // them (the fronts are drawn in her frame, so under way they would ride along with her as stripes; the wake map draws the water
 // off her side there)
-export const RINGS = Object.freeze({ n: 4, minV: 0.004, vRef: 0.03, speed: 0.4, life: 3.5, width: Object.freeze([0.035, 0.02]), fallM: 1.4, dark: 0.35, light: 0.3, fadeV: Object.freeze([0.3, 0.9]) });
+export const RINGS = Object.freeze({ n: 4, minV: 0.004, vRef: 0.03, speed: 0.4, life: 3.5, width: Object.freeze([0.035, 0.02]), fallM: 1.4, dark: 0.24, light: 0.059, fadeV: Object.freeze([0.3, 0.9]) });
 // the ring events from her motion: step(t, rel, pitch, sp) once a frame (t s, rel her heave over the mean drawn water m, pitch rad,
 // sp her speed m/s) → out (Float32Array(8): (age s, strength) × 4, newest first; strength 0: none)
 export function createRings(R = RINGS, halfL = 3.48) {

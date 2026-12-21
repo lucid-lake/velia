@@ -136,8 +136,9 @@ import { createMooredCraft } from './render/mooredCraft.js';   // the south shor
 import MOORED_FLEET from './assets/towns/moored.json';
 import { rowsOf as mooredRows } from './sim/mooredFleet.js';
 import { createMooredBodies } from './sim/mooredBodies.js';   // the moored fleet as bodies: the player's hull bumps them, the traffic keeps clear
-import { setsFor as buildingSets } from './towns/buildings.js';   // 10a: the piers, the harbour, the ski runs and the Hwy 89 cut (render/towns.js)
-import { shoreSetsFor, startStandOf } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
+import { createTownStream } from './towns/streamSets.js';
+import { createUnderSites } from './render/underSites.js';
+import { startStandOf } from './towns/format.js';   // the south shore's piers: their own file, loaded on a start or a move into the south
 import { createLandmarks } from './render/landmarks.js';   // the ruin, Vikingsholm, the waterfall and the lawn's flag (render/landmarks.js)
 import { createSeamanship, piersOf, hullToWorld } from './sim/seamanship.js';
 import { createSailOut, SAIL_OUT } from './sim/sailOut.js';   // the marina's way out: the harbour pilot motors her out to open water (src/core/features.js sailOut)
@@ -314,18 +315,17 @@ async function boot() {
   lmStart('manifests');
   const manifestsP = fetchManifests([CURRENT_WATERS.terrain.full, CURRENT_WATERS.terrain.phone], tBase, { tell: (k, v) => window.__veliaLoading?.tell?.(k, v) });
   manifestsP.then(() => lmEnd('manifests'), () => {});
-  // the start's detail level (owner, 2026-11-24: every birthplace outside the bay loads when it is selected; v2/terrain/region.js):
-  // a start at a birthplace whose region row declares a `level` fetches that level (its manifest and photo manifest now, with the
-  // lake's) and streams it in the bay's slot; every other start streams the bay's, as before. The fireworks evening's own start
-  // (the bay) wins over a remembered pick (showStart below), and Regatta keeps its own: both start on the bay's level
-  // The show's window: a Sail start with no chosen place (a first visit) takes the show's own start in the bay (showStart below), so it
-  // loads the bay's level; a saved pick or ?birth= wins over the show. A page opened in Cruise starts at the player's own pick, else at
-  // Cruise's own start in the bay (cruiseBirth below: never a first visit's row, never a slip), so only that pick moves its level
+  // Pick detail for the starting place. On a first visit the show or
+  // cruise can supply its own start. The north race loads Tahoe City.
   const levelBirth0 = resolveStart({ flags, settings: pageSettings(), waters: CURRENT_WATERS, seed: birthSeed });
   const levelBerth = !!levelBirth0 && !!listBirthplaces(CURRENT_WATERS).find((r) => r.id === levelBirth0.id)?.berth;
   const showTakes = !cruiseBoot && !raceBoot && flags.birth == null && (!levelBirth0 || levelBirth0.source === 'first') && feature('fireworks').on && showOn(flags, isHighlightDay(CURRENT_WATERS)) && inShowScene(P.hour, flags.fwt != null);
   const levelBirth = cruiseBoot && levelBirth0 && (levelBirth0.source === 'first' || levelBerth) ? null : levelBirth0;
-  const startLvl = startRegionLevel({ waters: CURRENT_WATERS, birth: levelBirth, race: raceBoot, show: showTakes });
+  const northRace = raceBoot && flags.course === 'wednesday-sail';
+  // Keep marina scenery on the North Shore course, outside its racing area.
+  const showWaterfront = () => !regatta?.on || (northRace && regatta.placeRace?.id === flags.course);
+  const startLvl = northRace ? startRegionLevel({ waters: CURRENT_WATERS, birth: { id: 'tahoe-city' } })
+    : startRegionLevel({ waters: CURRENT_WATERS, birth: levelBirth, race: raceBoot, show: showTakes });
   const regionP = startLvl ? fetchLevel(startLvl, pickVariant(flags), tBase, fetch, CURRENT_WATERS.terrain.dir) : null;
   regionP?.catch(() => {});
   // --- the scene's shared state ---
@@ -546,24 +546,13 @@ async function boot() {
   // loads its region's detail only when it is picked), with the south's own night lights
   const buildings = feature('buildings').on ? inGroup('towns', () => createBuildings({ device, reg, frameBGL, frameStruct, sky, shadow: tshadow, terrain, hdrTarget, msaa: P.msaa, depthFormat, errors, lite: feature('buildingsTier').tier === 'lite', onYard: (cells) => { yards.b = cells; pushYard(); } })) : null;
   let buildingsLoad = null;
-  const setsAsked = new Set();   // the building and pier sets asked for so far (each fetched once)
-  const loadBuildings = (x, z) => {
-    const shoreIds = shoreSetsFor(x, z), sets = buildings ? buildingSets(x, z) : [];
-    for (const id of [...shoreIds, ...sets]) setsAsked.add(id);
-    const piers = towns.loadSets(shoreIds);   // the south shore's piers (a phone too: no buildings there, the piers stay)
-    if (!buildings) return piers;
-    const p = buildings.load(sets);
-    if (sets.includes('south') && !setsAsked.has('lights-south')) { setsAsked.add('lights-south'); night.addLights(new URL('./assets/night/lights-south.bin', import.meta.url)); }
-    return Promise.all([p, piers]);
-  };
-  // the whole lake (src/core/features.js lakeHalf): on a tablet or a desktop the half ahead's building set and piers stream in as she
-  // sails into their box (checked every 2 s, a set fetched once, its draw added when it lands); a phone holds its start's half only
+  const { load: loadBuildings, approach } = createTownStream({ buildings, towns, night });
   const lakeBoth = feature('lakeHalf').tier === 'both';
   const streamHalf = () => {
-    let s = null; try { s = B?.state; } catch { /* the boat is made later in the load */ }
-    if (!lakeBoth || !buildingsLoad || !s || !Number.isFinite(s.x)) return;
-    const want = [...shoreSetsFor(s.x, s.z), ...(buildings ? buildingSets(s.x, s.z) : [])];
-    if (want.some((id) => !setsAsked.has(id))) loadBuildings(s.x, s.z);
+    if (!buildingsLoad) return;
+    let state;
+    try { state = B?.state; } catch { return; }   // the boat is constructed later
+    approach(state);
   };
   if (!P.headless && lakeBoth) setInterval(streamHalf, 2000);
   // Fannette Island's tea house (owner, 2026-11-18: desktop only; src/core/features.js teaHouse): its mesh is its own chunk, fetched
@@ -666,7 +655,7 @@ async function boot() {
   let raceLines = null, raceProps = null, raceKitP = null, raceKitG = null;
   const raceKit = (boot = false) => (raceKitP ??= (flags.boat === false ? Promise.resolve(null) : (raceKitG = boot ? RACE_PIPE : 'raceKit', raceKitModP ?? Promise.all([import('./render/raceLines.js'), import('./render/raceProps.js')])).then(async ([{ createRaceLines }, { createRaceProps }]) => {
     const g = raceKitG, a = { device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa: P.msaa, depthFormat };
-    const lines = inGroup(g, () => createRaceLines(a)), props = inGroup(g, () => createRaceProps({ ...a, shadow: tshadow, water, tier: feature('powerBoats').tier }));
+    const lines = inGroup(g, () => createRaceLines(a)), props = inGroup(g, () => createRaceProps({ ...a, kayakRender: northRace ? plug('kayaks')?.render : null, shadow: tshadow, water, tier: feature('powerBoats').tier }));
     if (!boot) await reg.release(g);
     raceLines = lines; raceProps = props;
     props.setMarkSink?.(navAidsFx);   // the race marks on the channel buoys' pipeline (render/navAids.js; the race fixes round 2)
@@ -713,12 +702,16 @@ async function boot() {
   const PG = { post: !pipesDefer, rocks: !pipesDefer, forest: !pipesDefer, fireworks: !pipesDefer, night: !pipesDefer, storm: !pipesDefer, regatta: !pipesDefer, boatfx: !pipesDefer, kayaks: !pipesDefer, tessie: !pipesDefer, sweep: !pipesDefer };
   let pgAll = !pipesDefer;
   const readPG = () => { if (pgAll) return; let all = true; for (const g of Object.keys(PG)) { PG[g] = PG[g] || reg.ready(g); all &&= PG[g]; } pgAll = all; };
-  graph.addPass({ name: 'forest', kind: 'compute', run(pass, ctx, c) { if (PG.forest) forest?.run(pass, c); if (rocksOn()) rocks.run(pass, c); plugins.run('compute.forest', pass, c); if (L.towns && !regatta?.on) buildings?.run(pass, c); } });   // the fireworks: v1's star step   // M5b: its one-offs, then the cull; M5c: the boulders' scatter and cull
+  graph.addPass({ name: 'forest', kind: 'compute', run(pass, ctx, c) { if (PG.forest) forest?.run(pass, c); if (rocksOn()) rocks.run(pass, c); plugins.run('compute.forest', pass, c); if (L.towns && showWaterfront()) buildings?.run(pass, c); } });   // the fireworks: v1's star step   // M5b: its one-offs, then the cull; M5c: the boulders' scatter and cull
   graph.addPass({ name: 'scene', target: 'hdr', clear: [0, 0, 0, 1], depth: true, depthStore: () => ((storm.weather.on > 0.5 && bowNow() > 0) || plugins.some('scene.depth') || cloudsNear?.active || (UNDER_STATE.on && underLight?.wantsDepth()) ? 'store' : 'discard'), draw: sceneDraw });   // phase 2b: the shafts read the depth (only while the eye is under)
   if (feature('hdrResolve').on) createToneResolve({ device, reg, graph, frameBGL, frameBG, offset: () => U.byteOffset });
   const cloudsNear = feature('nearClouds').on && cloudMode !== 'off' ? createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruct, sky, clouds, graph, counts: msaaCounts }) : null;   // air mode's near cloud march
   if (cockpit?.peek) { graph.addPass({ name: 'ck-peek', kind: 'custom', encode(enc, ctx, c, ts) { const r = cockpit.peek.encode(enc, ts); if (r) c.calls += 1; return r; } }); graph.onResize((t) => cockpit.peek.source(t.resolveView, t.w, t.h)); if (graph.targets.resolveView) cockpit.peek.source(graph.targets.resolveView, graph.targets.w, graph.targets.h); }   // the binoculars' eyepieces: the frame's centre for the next frame's cockpit (render/cockpit.js PEEK)
   const S = { race: false, uw: false };   // the plug-ins' draw slots: this pass's race and eye-under (living/lakePlugins.js)
+  const drawSites = underTier === 'full' ? createUnderSites({
+    errors, device, graph, frameBGL, sky, frameStruct, hdrTarget, depthFormat,
+    height: (x, z) => terrain.field.height(x, z),
+  }) : null;
   function sceneDraw(pass, ctx, c) {
     pass.setBindGroup(0, frameBG, [U.byteOffset]);
     if (L.cockpit && !cruise?.on) m4.drawOpaque(pass, c);    // M4: the cockpit first (its depth sits in front of the world: the world behind it is never shaded); Cruise has none (v1: Sail's station comes with the hand-over)
@@ -726,25 +719,26 @@ async function boot() {
     const uw = UNDER_STATE.on;                               // phase 2a: the eye under the water (each draw with a twin picks it itself: render/underState.js)
     if (L.terrain) terrain.draw(pass, c);                    // the land, and the lake bed through its water column
     if (L.rocks && rocksOn()) rocks.draw(pass, c);                        // M5c: the boulders, opaque, one indirect draw
-    if (L.towns && !regatta?.on && !uw) towns.draw(pass, c);        // 10a: the piers and the breakwaters (opaque, before the water)
-    if (L.towns && !regatta?.on && !uw) harbourR.draw(pass, c);     // the harbour in detail (near it): docks, piles, cleats, walls, the shore, her lines
-    if (L.towns && !regatta?.on) moored.draw(pass, c);       // the moored fleet: the slips' and the buoy fields' boats (opaque, before the water)
+    if (L.towns && showWaterfront() && !uw) towns.draw(pass, c);        // 10a: the piers and the breakwaters (opaque, before the water)
+    if (L.towns && showWaterfront() && !uw) harbourR.draw(pass, c);     // the harbour in detail (near it): docks, piles, cleats, walls, the shore, her lines
+    if (L.towns && showWaterfront()) moored.draw(pass, c);       // the moored fleet: the slips' and the buoy fields' boats (opaque, before the water)
     if (L.towns && !uw) landmarks.draw(pass, c, { flags: !regatta?.on });   // the ruin, Vikingsholm; the flag's pole and cloth (not in a race)
     if (L.towns && !uw) granite?.draw(pass, c);                      // the granite boulders (a region that opts in: Sand Harbor)
-    if (L.towns && !regatta?.on && !uw) buildings?.draw(pass, c);   // the buildings, the towers, the gondola, the marina's boats (one draw; a race cuts them with the towns)
+    if (L.towns && showWaterfront() && !uw) buildings?.draw(pass, c);   // the buildings, the towers, the gondola, the marina's boats (one draw; a race cuts them with the towns)
     if (L.forest && PG.forest && !uw) forest.draw(pass, c);                      // M5b: the trees, opaque (alpha to coverage), one indirect draw
     if (L.boat) boatR.draw(pass, c);                         // the sloop, opaque: the water's blend then covers its hull below the waterline (v1's order)
     if (L.boat && PG.boatfx) anchorGear?.draw(pass, c);      // the anchor, the chain's links, the windlass (desktop and tablet)
     if (L.boat && PG.boatfx) anchorFx?.draw(pass, c);        // the anchor seen: the splash's droplets, opaque (nothing while none fly)
     const race = !!regatta?.on;                              // Regatta: the race cuts the kayaks, the birds, the fireworks and the town detail (owner 2026-11-14)
     S.race = race; S.uw = uw;
+    drawSites?.(pass, c, eye, uw, player.played);
     plugins.run('scene.solid', pass, c, S);                  // kayaks, then Tessie: opaque, before the water (her shadow on the bed, her drops) (living/lakePlugins.js)
     plugins.run('scene.solid2', pass, c, S);                 // birds: the snag and the flock, opaque (a dithered fade); the fireworks' barges, tugs and patrol boats (their evening only)
     if (PG.boatfx) navAidsFx?.draw(pass, c);                               // channel markers: the buoys (opaque, before the water; nothing while none is near)
     if ((race || raceProps?.active || raceProps?.stats.lake) && PG.regatta) raceProps?.draw(pass, c); // Regatta: the committee boat, the pin, the marks, the computer boats (opaque, before the water); U15: Sail's practice marks
     plugins.run('scene.solid3', pass, c, S);                 // the glass boat: the pontoon, the kayaks' rims and seats, her paddlers (opaque, before the water)
     if (L.water) water.draw(pass, c, terrain.waterBindGroup);     // the surface, blended over the bed (premultiplied: its Fresnel share)
-    if (L.water && L.towns && !regatta?.on && !uw) moored.drawContact(pass, c);   // the moored fleet's contact with the surface: the waterline's dark line, the low topsides in it, a ring of ripples
+    if (L.water && L.towns && showWaterfront() && !uw) moored.drawContact(pass, c);   // the moored fleet's contact with the surface: the waterline's dark line, the low topsides in it, a ring of ripples
     if (L.water && !uw && PG.regatta) raceProps?.drawContact(pass, c);
     plugins.run('scene.water', pass, c, S);                  // birds: the low birds' soft shadows on the water; the glass boat's mirror in the surface (its Fresnel share: Tessie's way)
     if (boatR && L.boat && L.water && B && !uw) boatR.drawMirror(pass, c, { eye, helm: Math.hypot(eye[0] - B.state.x, eye[2] - B.state.z) < 7 });
@@ -1620,9 +1614,9 @@ async function boot() {
     if (rocks) { const d = B ? stoneRegion.at(B.state.x, B.state.z) : stoneRegion.at(eye[0], eye[2]); if (d) rocks.setRegion(d); }   //: a new region set re-places the bed's stones
     rocks?.update(eye, viewProj, 0.5 * h / Math.tan(0.5 * fovDeg * DEG));
     harbourR.update(eye, viewProj, harbourFrame(eye, 0.5 * h / Math.tan(0.5 * fovDeg * DEG)));   // Lakeside Marina: its level for the eye's distance
-    moored.update({ eye, viewProj, t: clock.t, dt: mooredT == null ? 0 : Math.max(0, clock.t - mooredT), windFromDeg: (x, z, t) => windField.dirAt(x, z, t), waterAt: (x, z) => water.heightAt(x, z, { coarse: true }), on: mooredOn && L.towns && !regatta?.on, bodies: mooredBodies, hide: plug('power')?.sim?.away() ?? null }); mooredT = clock.t;   // the moored fleet near the eye, on the drawn water
+    moored.update({ eye, viewProj, t: clock.t, dt: mooredT == null ? 0 : Math.max(0, clock.t - mooredT), windFromDeg: (x, z, t) => windField.dirAt(x, z, t), waterAt: (x, z) => water.heightAt(x, z, { coarse: true }), on: mooredOn && L.towns && showWaterfront(), bodies: mooredBodies, hide: plug('power')?.sim?.away() ?? null }); mooredT = clock.t;   // the moored fleet near the eye, on the drawn water
     towns.update(eye, viewProj);   // 10a: the shore's chunks in range and view
-    buildings?.update(eye, viewProj);   // the buildings' chunks in range and view (their list rewritten only when the kept set changes)
+    buildings?.update(eye, viewProj, clock.t);   // the buildings' chunks in range and view (their list rewritten only when the kept set changes)
     granite?.update(eye);   // the granite boulders' LOD buckets (rewritten only when the eye moves)
     landmarks.update({ wind: windField, windT: clock.t, waveT: livingNow(), flagsOn: !regatta?.on });   // G1: the waterfall's clock; G2: the flags from the local wind on the scene's clock (v1's ctx.t: 5 Hz a flag, eased)
     // M5e: the moon (v2/sim/moon.js), the night's levels (v2/sim/night.js), the night record and the boat's lights

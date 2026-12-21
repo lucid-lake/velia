@@ -40,6 +40,10 @@ const WELLS = {
   wake: [{ u0: 0.08, u1: 0.28, depth: 0.52, cap: 0.13 }, { u0: 0.335, u1: 0.84, depth: 0.64, cap: 0.14 }],
   cruiser: [{ u0: 0.47, u1: 0.9, depth: 0.55, cap: 0.16 }],
 };
+// Seat and sole of the race official on the cruiser's aft bench (cruiserKit).
+export const CRUISER_BENCH = Object.freeze({
+  z: zAt(HULLS.cruiser, .88), sole: hullAt(HULLS.cruiser, .88).ys - WELLS.cruiser[0].depth,
+});
 // each kit's length and beam (m, the mesh's) and its shader band (the cruiser's boot stripe over the water; none on the others)
 export const DIMS = Object.freeze(Object.fromEntries(Object.keys(HULL_OF).map((k) => {
   const H = HULLS[HULL_OF[k]];
@@ -401,10 +405,18 @@ function wakeGear(B, H, lod) {
   }
   if (lod < 3) B.cyl([-xt, yTop, zt], [xt, yTop, zt], 0.05, seg, SLOT.dark);
   if (lod === 0) B.box(-0.5, yTop + 0.03, zt - 0.32, 0.5, yTop + 0.07, zt + 0.12, SLOT.dark);
-  if (lod >= 2) { if (lod === 2) B.box(-1.0, 0.2, H.L / 2, 1.0, 0.28, H.L / 2 + 0.72, SLOT.deck, { bottom: false }); return yTop; }
+  if (lod >= 2) { if (lod === 2) B.box(-0.95, 0.27, H.L / 2, 0.95, 0.355, H.L / 2 + 0.61, SLOT.mat, { bottom: false }); return yTop; }
   const qs = hullAt(H, 0.92); pillow(B, [0, qs.ys + 0.12, zAt(H, 0.92)], [qs.hb - 0.25, 0.1, 0.24], SLOT.seat, { e: 5, n: lod === 0 ? 16 : 8, m: lod === 0 ? 6 : 3, pipe: lod === 0 ? SLOT.seatDark : null });
-  B.box(-1.05, 0.2, H.L / 2, 1.05, 0.28, H.L / 2 + 0.75, SLOT.deck);
-  B.box(-1.0, 0.281, H.L / 2 + 0.05, 1.0, 0.285, H.L / 2 + 0.7, SLOT.mat);
+  // Inboard swim step. Taper the aft corners around the folded ladder.
+  const stern = H.L / 2;
+  for (const x of [-0.77, -0.35, 0.35, 0.77]) {
+    B.cyl([x, 0.082, stern - 0.025], [x, 0.285, stern + 0.49], 0.021, 5, SLOT.metal);
+    B.box(x - 0.026, 0.25, stern - 0.025, x + 0.026, 0.31, stern + 0.575, SLOT.dark);
+  }
+  for (const [i, w] of [1.025, 1.02, 1.005, 0.978, 0.922, 0.823].entries()) {
+    const z = stern + i * 0.102;
+    B.box(-w, 0.3, z, w, 0.351, z + 0.094, SLOT.mat);
+  }
   return yTop;
 }
 
@@ -506,7 +518,7 @@ export function buildRunabout(kit, { lod = 0, use = 'moored' } = {}) {
   if (kit === 'cruiser' || classic) sterndrive(B, H, lod);
   else if (kit !== 'wake') outboard(B, H, lod);
   if (lod < 2) hardware(B, H, lod, { rails: open && !classic && kit !== 'cruiser',
-    ladderX: kit === 'wake' || kit === 'cruiser' ? -0.75 : -0.72, ladderY: kit === 'wake' ? 0.25 : kit === 'cruiser' ? 0.27 : 0.24, poleU: kit === 'cruiser' ? 0.9 : 0.95 });
+    ladderX: kit === 'wake' || kit === 'cruiser' ? -0.75 : -0.72, ladderY: kit === 'wake' ? 0.32 : kit === 'cruiser' ? 0.27 : 0.24, poleU: kit === 'cruiser' ? 0.9 : 0.95 });
   if (lod < 2 && !classic && kit !== 'wake' && kit !== 'cruiser') for (const sx of [-1, 1]) {   // the outboard boat's stern steps either side of the motor
     const x0 = sx * 0.42, x1 = sx * 1.0, z0 = H.L / 2 - 0.02, z1 = H.L / 2 + 0.36, y0 = 0.1, y1 = 0.24, lo = Math.min(x0, x1), hi = Math.max(x0, x1);
     B.box(lo, y0, z0, hi, y1, z1, SLOT.hull, { top: false }); B.quad([lo, y1, z0], [lo, y1, z1], [hi, y1, z1], [hi, y1, z0], SLOT.deck);

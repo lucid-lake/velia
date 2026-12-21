@@ -25,7 +25,7 @@ export const heroHalfL = (dims = DEFAULT_DIMS) => dims.HULL.lwl / 2 - HERO_PLAN.
 // hull everywhere: the cut where the water meets her stays at one height); out: m off her side where it is back on the sea; dip and
 // dipD: m the water sinks under her middle, from dipD[0] to dipD[1] m inside her plan (hidden by her hull); lip: the narrow lip's
 // height and fall-off (m), slope only, in the fragment; reach: m round her plan past which nothing is read (the bound)
-export const HULL_RIM = Object.freeze({ lift: 0.04, flat: 0.15, out: 1.4, dip: 0.04, dipD: Object.freeze([0.6, 1.0]), lip: Object.freeze([0.02, 0.12]), reach: 2.5 });
+export const HULL_RIM = Object.freeze({ lift: 0.02, flat: 0.15, out: 1.24, dip: 0.04, dipD: Object.freeze([0.6, 1.0]), lip: Object.freeze([0.015, 0.073]), reach: 2.5 });
 
 const ss = (e0, e1, x) => { const k = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
 // her plan's half beam as a share of halfB at t (0 the stem, 1 the transom), for a stern share
