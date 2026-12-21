@@ -16,4 +16,12 @@ const U = RUNWAY_U, V = [-U[1], U[0]];
 export const onRunway = (along, across = 0) => [RUNWAY.a[0] + U[0] * along + V[0] * across, RUNWAY.a[1] + U[1] * along + V[1] * across];
 
 export const FIELD = Object.freeze({ clearM: 110, yard: Object.freeze({ a: Object.freeze([2336, -238]), b: Object.freeze([2400, -240]), r: 30 }) });
-export const fieldClearings = () => [{ a: onRunway(0), b: onRunway(RUNWAY_LEN), r: FIELD.clearM }, { a: onRunway(...FIELD.yard.a), b: onRunway(...FIELD.yard.b), r: FIELD.yard.r }];
+// Keep the gliding club connected to the taxiway. Two overlapping strips
+// leave room for parked aircraft and an unobstructed helicopter departure.
+export const fieldClearings = () => [
+  // Keep the approach and departure axes free of canopy beyond the thresholds.
+  { a: onRunway(-330), b: onRunway(0), r: 55 },
+  { a: onRunway(RUNWAY_LEN), b: onRunway(RUNWAY_LEN + 330), r: 55 },
+  { a: onRunway(2280, -187), b: onRunway(2420, -187), r: 65 },
+  { a: onRunway(2290, -125), b: onRunway(2420, -125), r: 41 },
+  { a: onRunway(0), b: onRunway(RUNWAY_LEN), r: FIELD.clearM }, { a: onRunway(...FIELD.yard.a), b: onRunway(...FIELD.yard.b), r: FIELD.yard.r }];

@@ -499,7 +499,7 @@ ${TOWNS_READ}
   let r = inst[PL.first + i];
   let y = terrainHeight(r.x, r.y);
   var p = bitcast<u32>(r.w);
-  p = select(p | (1u << 23u), p & ~(1u << 23u), y < ${LIDAR_MIN_Y.toFixed(2)} || twKeepOutR(r.x, r.y, f32((p >> 10u) & 255u) * 0.1));   // 10a: v1's keepOut (the lidar branch of scatterTrees)
+  p = select(p | (1u << 23u), p & ~(1u << 23u), y < ${LIDAR_MIN_Y.toFixed(2)} || alpineWaterDelta(r.xy,y) < 0.3 || twKeepOutR(r.x, r.y, f32((p >> 10u) & 255u) * 0.1));   // 10a: v1's keepOut (the lidar branch of scatterTrees)
   inst[PL.first + i] = vec4f(r.x, r.y, y, bitcast<f32>(p));
 }`;
 
@@ -524,7 +524,7 @@ const PER = ${R.n * R.n}u; const TWR = ${R.tw}u; const NR = ${R.n}u;
   let ci = i32(ti * NR + c % NR); let cj = i32(tj * NR + c / NR);
   var rec = scatter(ci, cj);
   // 10a: v1's keepOut and the runs' thinning (scatterTrees: towns.keepOut, towns.treeDensity)
-  if (rec.w != 0.0 && (twKeepOutR(rec.x, rec.y, f32((bitcast<u32>(rec.w) >> 10u) & 255u) * 0.1) || cellHash(ci, cj, 9) >= twSkiKeep(rec.x, rec.y))) { rec = vec4f(rec.x, rec.y, 0.0, 0.0); }
+  if (rec.w != 0.0 && (alpineWaterDelta(rec.xy,rec.z) < 0.3 || twKeepOutR(rec.x, rec.y, f32((bitcast<u32>(rec.w) >> 10u) & 255u) * 0.1) || cellHash(ci, cj, 9) >= twSkiKeep(rec.x, rec.y))) { rec = vec4f(rec.x, rec.y, 0.0, 0.0); }
   inst[SC.base + i] = rec;
 }`;
 

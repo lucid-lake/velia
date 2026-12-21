@@ -120,6 +120,60 @@ fn twN(q: vec2f) -> f32 { return vnoise(q) * 2.0 - 1.0; }
 // the runway's paint (format.js RUNWAY) at p: its share of the pixel (0 off the runway), each mark box-filtered over the footprint fp
 const RW_L = ${Math.hypot(RUNWAY.b[0] - RUNWAY.a[0], RUNWAY.b[1] - RUNWAY.a[1]).toFixed(2)};
 fn rwBand(d: f32, hw: f32, fp: f32) -> f32 { let f = max(fp, 0.05); return clamp((min(d + hw, 0.5 * f) - max(d - hw, -0.5 * f)) / f, 0.0, 1.0); }
+// The club yard and its spur to the parallel taxiway. Evaluate in runway
+// metres on the terrain itself so the paint follows the apron at every LOD.
+// Keep the pavement and markings aligned with the physical runway at all drape levels.
+fn fieldRunway(p: vec2f, fp: f32, A: ptr<function, vec3f>) {
+  let origin = vec2f(${RUNWAY.a[0].toFixed(1)}, ${RUNWAY.a[1].toFixed(1)});
+  let dir = (vec2f(${RUNWAY.b[0].toFixed(1)}, ${RUNWAY.b[1].toFixed(1)}) - origin) / RW_L;
+  let u = dot(p-origin, dir);
+  let v = dot(p-origin, vec2f(-dir.y, dir.x));
+  let f = clamp(fp, 0.025, 3.0);
+  let edge = max(abs(v) - ${(RUNWAY.w/2).toFixed(2)}, max(-u,u-RW_L));
+  if (edge > f) { return; }
+  let grain = twN(p*1.09) + twN(p*5.38)*(1.0-smoothstep(.06,.23,f));
+  let wear = twN(p*.026) + twN(vec2f(u*.14,v*.39));
+  let rubber = (1.0-smoothstep(1.15,4.8,abs(abs(v)-2.6+0.45*grain)))*(1.0-smoothstep(170.,550.,abs(min(u,RW_L-u)-320.)));
+  let strip = vec3f(.105,.102,.099) * (1.0 + .065*wear + .11*grain - .34*rubber);
+  let ink = ${v3(RUNWAY.paint)} * (.9 + .09*wear + .14*grain - .15*rubber);
+  let surface = mix(strip, ink, runwayPaint(p, f));
+  *A = mix(*A, surface, 1.0-smoothstep(-f,f,edge));
+}
+fn clubPaving(p: vec2f, fp: f32, A: ptr<function, vec3f>) {
+  let origin = vec2f(${RUNWAY.a[0].toFixed(1)}, ${RUNWAY.a[1].toFixed(1)});
+  let dir = (vec2f(${RUNWAY.b[0].toFixed(1)}, ${RUNWAY.b[1].toFixed(1)}) - origin) / RW_L;
+  let q = vec2f(dot(p-origin, dir), dot(p-origin, vec2f(-dir.y, dir.x)));
+  let r = q - vec2f(2352.0,-189.0);
+  if (abs(r.x)>109.0 || abs(r.y)>98.0) { return; }
+  let f = clamp(fp, 0.05, 2.0);
+  let d = abs(r) - vec2f(77.0,43.0);
+  let ramp = length(max(d, vec2f(0.0))) + min(max(d.x,d.y),0.0) - 3.0;
+  // Flare the connector into the parallel taxiway and blend into the survey texture.
+  let turn = smoothstep(72.0,94.0,r.y);
+  let spur = max(abs(r.x)-10.5-10.0*turn, abs(r.y-66.0)-28.0);
+  let mask = (1.0 - smoothstep(-f, f, min(ramp, spur))) * (1.0 - smoothstep(81.0,94.0,r.y));
+  if (mask <= 0.0) { return; }
+  let cell = r / 6.0;
+  let seam = abs(fract(cell) - vec2f(0.5)) * 6.0;
+  let slab = 0.9 + 0.18 * vnoise(floor(cell)*2.19);
+  let wear = 0.9 + 0.12 * twN(p*0.14) + 0.06 * twN(p*0.85) + 0.04 * twN(p*4.7);
+  let joint = rwBand(min(seam.x,seam.y),0.035,f);
+  var surf = mix(vec3f(0.096,0.095,0.093),vec3f(.206,.193,.168)*slab*(1.0-0.49*joint),1.0-smoothstep(-0.7,0.0,ramp));
+  let pad = r - vec2f(-26.0,15.0);
+  let disk = length(pad);
+  surf = mix(surf, vec3f(.069,.074,.074), 1.0-smoothstep(13.0-f,13.0+f,disk));
+  let letter = max(rwBand(abs(pad.y)-2.5,0.48,f)*rwBand(pad.x,4.15,f),rwBand(pad.x,0.50,f)*rwBand(pad.y,2.5,f));
+  let white = max(letter,rwBand(disk-10.5,0.29,f));
+  let stand = r.x-24.0*round(r.x/24.0);
+  let lines = max(rwBand(r.x,0.16,f)*rwBand(r.y-47.0,47.0,f), rwBand(r.y,0.16,f)*rwBand(r.x,68.0,f));
+  let bays = max(rwBand(stand,0.12,f)*rwBand(r.y+12.5,12.5,f),rwBand(r.y+25.0,0.16,f)*rwBand(stand,3.0,f));
+  let edge = rwBand(abs(r.x)-9.25-10.0*turn,0.115,f)*rwBand(r.y-69.0,22.0,f);
+  let yellow = max(max(lines, bays),edge);
+  surf = mix(surf,vec3f(.84,.54,.045),yellow);
+  surf = mix(surf,vec3f(.82,.8,.72),white);
+  *A = mix(*A,surf*wear,mask);
+  twPaved = max(twPaved,mask);
+}
 fn runwayPaint(xz: vec2f, fp: f32) -> f32 {
   let a = vec2f(${RUNWAY.a[0].toFixed(1)}, ${RUNWAY.a[1].toFixed(1)}); let ax = (vec2f(${RUNWAY.b[0].toFixed(1)}, ${RUNWAY.b[1].toFixed(1)}) - a) / RW_L;
   let q = xz - a; let u = dot(q, ax); let v = dot(q, vec2f(-ax.y, ax.x));

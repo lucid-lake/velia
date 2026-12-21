@@ -11,6 +11,7 @@
 //   airfieldParts({ line, height, glb, winch }) → { parts, stats: { verts, triangles } }   line: sim/glider/airfield.js lineup's;
 //     height(x, z): the ground (m over the lake); glb: the sailplane's model (an ArrayBuffer); winch: a winch launch uses the runway
 //     (the truck at line.winch), false: the truck parked in the yard
+import { dressRamp, RAMP_LOOK } from './clubRamp.js';
 import { AIRFIELD, onRunway } from '../sim/glider/airfield.js';
 import { readModel } from './craftModels.js';
 import { SLOT, VF } from './gliderMesh.js';
@@ -22,6 +23,7 @@ const KIND = 6;   // the landmarks' neutral plain (render/landmarks.js litTea): 
 // trailers' gelcoat and bare aluminium; the sailplanes' gelcoat, tyres and canopy covers; the winch truck's faded olive cab, its steel
 // drum and cage; the ropes; the sailplanes' contact shadow (render/landmarks.js CONTACT: its darkness in rough)
 export const AIRFIELD_LOOK = Object.freeze({
+  ...RAMP_LOOK,
   clad: { a: 0x6f695e, rough: 0.75 }, rib: { a: 0x625d53, rough: 0.75 }, roof: { a: 0x434547, rough: 0.8 }, door: { a: 0x66655f, rough: 0.65 },
   inside: { a: 0x18191a, rough: 1 }, apron: { a: 0x6e6b65, rough: 0.95 }, plinth: { a: 0x5a5852, rough: 0.95 },
   trailerA: { a: 0xa9a59b, rough: 0.5 }, trailerB: { a: 0x8d908e, rough: 0.4 }, trailerC: { a: 0x9f9a8e, rough: 0.55 }, seam: { a: 0x45433e, rough: 0.6 },
@@ -113,8 +115,7 @@ export function airfieldParts({ line, height, glb, winch = true }) {
     quad('inside', [W(0, hw - 0.2, doorTop), W(hl, hw - 0.2, doorTop), W(hl, -hw + 0.2, H.eaveM), W(0, -hw + 0.2, H.eaveM)], [0, -1, 0]);
     quad('inside', [W(0, hw - 0.2, 0), W(0, -hw + 0.2, 0), W(0, -hw + 0.2, H.eaveM), W(0, hw - 0.2, H.eaveM)], [f[0], 0, f[1]]);
     quad('inside', [W(hl - 0.2, -hw + 0.2, 0), W(hl - 0.2, hw - 0.2, 0), W(hl - 0.2, hw - 0.2, H.eaveM), W(hl - 0.2, -hw + 0.2, H.eaveM)], [-f[0], 0, -f[1]]);
-    const ap = W(0, hw + 7, 0);
-    drape('apron', ap[0], ap[2], north, hl + 2, 7);
+    // The apron is terrain paint, avoiding z-fighting with a separate slab.
   }
 
   // ---- the trailers: nose east, side by side north of the hangar ----
@@ -228,6 +229,7 @@ export function airfieldParts({ line, height, glb, winch = true }) {
       cyl('tyre', [p[0] - s[0] * 0.17, y + 0.5, p[1] - s[1] * 0.17], [p[0] + s[0] * 0.17, y + 0.5, p[1] + s[1] * 0.17], 0.5, 14);
     }
   }
+  dressRamp({ ground, north, quad, tube, box, cyl, drape, cross, unit });
   const out = [...parts.values()];
   return { parts: out, stats: { verts: out.reduce((n, p) => n + p.pos.length / 3, 0), triangles: out.reduce((n, p) => n + p.idx.length / 3, 0) } };
 }

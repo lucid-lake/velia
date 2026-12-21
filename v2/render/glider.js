@@ -1974,7 +1974,13 @@ fn glassN(p: vec3f) -> vec3f {
     let hit = v.lp + ray * ((v.lp.y + 0.112) / max(-ray.y, 0.001));
     let rail = (1.0 - smoothstep(0.004, 0.037, abs(abs(hit.x) - 0.292)))
              * (1.0 - smoothstep(0.30, 0.37, abs(hit.z + 1.415))) * smoothstep(0.03, 0.2, -ray.y);
-    let deck = mix(low, tubLit * (0.075 + 0.24 * rim + 0.18 * rings), face);
+    // The shrouded instruments receive skylight through the acrylic and a
+    // little cabin bounce. Direct sunlight on the pale tub overlights the
+    // instrument reflections, especially over dark water at a steep pitch.
+    let panelUp = normalize(vec3f(GI[0].y, GI[1].y, GI[2].y));
+    let panelFill = ambientAt(panelUp) * ${f(COCKPIT_SUN.glass)}
+      + sunPerp() * max(dot(panelUp, s), 0.0) * ${f(COCKPIT_BOUNCE.k)};
+    let deck = mix(low, panelFill / PI * (0.018 + 0.043 * rim + 0.031 * rings), face);
     let cockpitRefl = mix(deck + tubLit * (0.62 * rail), env * 0.22, lookUp);
     let glare = pow(max(dot(-V, s), 0.0), 6.0) * 0.10 * sunVis;
     // the pane's own read from the seat: the sky mirrored faintly where the bubble turns away (a soft gradient toward the sills and the
