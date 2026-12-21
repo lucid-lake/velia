@@ -8,7 +8,10 @@
 //   a phone       ?profile=form:phone: no buildings, no fetch of their files
 // Run by `npm run test:pages:v2` (LAKESHORE_BASE set), or node v2/tests/pages/buildings.page.mjs --base http://127.0.0.1:<port>
 import { chromium } from 'playwright-core';
-import { groundBox } from '../../towns/buildings.js';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { liftLine } from '../../render/heavenly.js';
+import { decodeBuildings, groundBox, instanceArray, INST_FLOATS, MODE } from '../../towns/buildings.js';
 
 const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
@@ -33,17 +36,28 @@ try {
     check(s.b.drawn > 500 && s.b.draws >= 1 && s.b.draws <= 2, `at most two instanced draws (near, far): ${s.b.drawn} boxes in ${s.b.chunks} chunks`);
     check(s.pipelines.afterFirstFrame === 0, `0 pipelines after the first frame (${s.pipelines.total} in all)`);
     // the GPU's grounding against the CPU's twin on the page's drawn ground
+    // The lake set comes first. Heavenly reshapes the absolute-height
+    // crossarms in the instance buffer, while rec() returns the baked asset.
+    const lake = decodeBuildings(gunzipSync(readFileSync(new URL('../../assets/towns/buildings-lake.vbd.gz', import.meta.url))));
+    const packed = new Float32Array(instanceArray(lake).buffer);
+    const line = liftLine(lake, packed);
+    check(line?.heads.length === 16, 'the lake set has all 16 Heavenly tower heads');
     const rows = await page.evaluate(async () => {
       const B = window.__velia.buildings, T = window.__velia.terrain, g = await B.readGround(), out = [];
       for (let k = 0; k < g.length; k += Math.max(1, Math.floor(g.length / 300))) {
         const r = B.rec(g[k].i), ca = Math.cos(r.yaw), sa = Math.sin(r.yaw), pts = [[r.x, r.z]];
         for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pts.push([r.x + u * r.len / 2 * ca + v * r.wid / 2 * sa, r.z - u * r.len / 2 * sa + v * r.wid / 2 * ca]);
-        out.push({ r, base: g[k].base, top: g[k].top, h: pts.map(([x, z]) => [x, z, T.field.height(x, z)]) });
+        out.push({ i: g[k].i, r, base: g[k].base, top: g[k].top, h: pts.map(([x, z]) => [x, z, T.field.height(x, z)]) });
       }
       return out;
     });
     let worst = 0, n = 0, worstRow = null;
     for (const row of rows) {
+      if (row.r.set === 'lake' && row.r.mode === MODE.abs) {
+        const offset = row.i * INST_FLOATS;
+        row.r.y = packed[offset + 1];
+        row.r.h = packed[offset + 6];
+      }
       const H = new Map(row.h.map(([x, z, y]) => [`${x.toFixed(3)},${z.toFixed(3)}`, y]));
       const [b, t] = groundBox((x, z) => H.get(`${x.toFixed(3)},${z.toFixed(3)}`) ?? NaN, row.r);
       if (!Number.isFinite(b)) continue;

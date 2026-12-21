@@ -68,9 +68,21 @@ try {
         while (a > 0 && amber(a - 1)) a--;
         while (b + 1 < W && amber(b + 1)) b++;
       }
-      const edge = (x, outside) => (red(x, y) - 150) / (red(x, y) - Math.min(150, red(outside, y)));
+      // Measure the half-contrast width against each side's local background.
+      // A fixed red cutoff counts illuminated terrain in the antialiased edge.
+      let peak = 0;
+      for (let x = a; x >= 0 && x <= b; x++) peak = Math.max(peak, red(x, y));
+      const edge = (x, step) => {
+        const background = [2, 3, 4].map(i => red(x + step * i, y)).sort((l, r) => l - r)[1];
+        const half = Math.max(150, (background + peak) / 2);
+        let inner = x;
+        while (inner >= a && inner <= b && red(inner, y) < half) inner -= step;
+        if (inner < a || inner > b) return NaN;
+        const hi = red(inner, y), lo = Math.min(half, red(inner + step, y));
+        return (hi - half) / Math.max(1, hi - lo) - Math.abs(inner - x);
+      };
       if (a >= 0) for (let x = a + 1; x < b; x++) if (Math.max(...px(x)) < 255) { light += luma(px(x)); under++; }
-      return { px: a < 0 ? 0 : b - a + edge(a, a - 1) + edge(b, b + 1), want: (ringM * p.fy) / p.zf, light, under, at: [x0, y] };
+      return { px: a < 0 ? 0 : b - a + edge(a, -1) + edge(b, 1), want: (ringM * p.fy) / p.zf, light, under, at: [x0, y] };
     });
   };
   const near = (await place(30), await read());

@@ -157,7 +157,9 @@ try {
     check(res.shown && /of 6/.test(res.text) && /Time \d+:\d\d\.\d/.test(res.text) && /Tip/i.test(res.text) && /Race again/.test(res.text) && /Home/.test(res.text) && (res.st.result?.place > 3 ? res.st.result.medal == null : !!res.st.result?.medal),   // a medal for the podium only (6 boats: 4th has none)
       `the results card: ${JSON.stringify(res.text.replace(/\s+/g, ' ').slice(0, 160))} (${JSON.stringify(res.st.result)})`);
     await page.click('#rg .res .again');
-    await page.waitForTimeout(300);
+    // At 8× the clock can advance several seconds during a fixed delay.
+    await page.waitForFunction(() => document.querySelector('#rg .res')?.hidden &&
+      window.__velia.regatta.r.state().me.status === 'prestart', null, { timeout: 5000 });
     const b = await R(page), hidden = await page.evaluate(() => document.querySelector('#rg .res')?.hidden);
     check(hidden && b.st.clock < -40 && b.st.me.status === 'prestart' && b.below > 25 && b.st.helper === true, `Race again: back in the box (${b.st.clock.toFixed(1)} s, ${b.below?.toFixed(0)} m below the line, the card gone)`);
     check(!errors.length, `no page errors (${errors.slice(0, 2).join(' | ')})`);

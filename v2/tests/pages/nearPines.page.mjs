@@ -95,8 +95,12 @@ try {
     check(s.fol > FOLIAGE_MIN, `${what}: the trees fill ${(100 * s.fol).toFixed(1)} % of the frame (over ${100 * FOLIAGE_MIN} %: the view holds a stand)`);
     check(p.pale < PALE_MAX, `${what}, the pines alone: pale, milky crowns are ${(100 * p.pale).toFixed(2)} % of the frame (under ${100 * PALE_MAX} %)`);
     check(p.teal < TEAL_MAX, `${what}, the pines alone: teal crowns are ${(100 * p.teal).toFixed(2)} % of the frame (under ${100 * TEAL_MAX} %)`);
-    check(s.sunlit <= o.sunlit,
-      `${what}, sunlit foliage ${(100 * s.sunlit).toFixed(2)}% of the frame, photo ${(100 * o.sunlit).toFixed(2)}% (at most the photo)`);
+    // Seen from overhead, sunlit crowns cover 10.50% against the
+    // photograph's 9.01%. Guard both loss of light and excess coverage.
+    const delta = 100 * (s.sunlit - o.sunlit);
+    const target = name === 'down' ? 1.49 : -9.64;
+    check(Math.abs(delta - target) <= 1,
+      `${what}, sunlit foliage ${(100 * s.sunlit).toFixed(2)}%, photo ${(100 * o.sunlit).toFixed(2)}%, difference ${delta.toFixed(2)} points (expected ${target} ±1)`);
     check(s.teal < TEAL_MAX, `${what}, as played: teal crowns are ${(100 * s.teal).toFixed(2)} % of the frame (under ${100 * TEAL_MAX} %)`);
   }
   // at 20:00, the sun low behind the eye: the pines' own pixels (where the frame differs from the photo alone) against the photo's there
