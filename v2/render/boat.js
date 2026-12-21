@@ -642,26 +642,26 @@ ${LIGHT_FN}
 struct V { @builtin(position) pos: vec4f, @location(0) col: vec3f, @location(1) cover: f32, @location(2) side: f32, @location(3) world: vec3f }
 @vertex fn vs(@location(0) p: vec3f, @location(1) o: vec3f, @location(2) side: f32, @location(3) diam: f32, @location(4) c: vec3f) -> V {
   let wp = M.m * vec4f(p, 1.0); let wo = M.m * vec4f(o, 1.0);
-  var clip = F.viewProj * wp; let clipO = F.viewProj * wo;
+  let clip = F.viewProj * wp; let clipO = F.viewProj * wo;
   let aspect = F.res.x / F.res.y;
-  let a = clip.xy / clip.w; let b = clipO.xy / clipO.w;
-  let dir = normalize((b - a) * vec2f(aspect, 1.0) + vec2f(1e-6, 0.0));
+  // Homogeneous direction and width keep a rope crossing the eye plane from flipping or flaring.
+  let along = clipO.xy * clip.w - clip.xy * clipO.w;
+  let dir = normalize(along * vec2f(aspect, 1.0) + vec2f(1e-6, 0.0));
   let nrm = vec2f(-dir.y, dir.x) / vec2f(aspect, 1.0);
-  // #20: a negative diameter is a detail line (the telltales, the vane, the flag): at least 2.2 px wide and opaque, so a
-  // 25 mm yarn still reads at the follow camera on a phone; a rope keeps its true width and fades under a pixel
-  let det = diam < 0.0;
-  let px = abs(diam) * M.p.x / max(clip.w, 1e-3);   // the rope's projected diameter in pixels (M.p.x: the focal length in px)
-  let drawn = max(px, select(1.0, 2.2, det));
-  let off = nrm * (drawn / F.res.y) * side * clip.w;
-  var v: V; v.pos = vec4f(clip.xy + off, clip.zw); v.col = c; v.cover = select(min(px / drawn, 1.0), max(min(px / drawn, 1.0), 0.9), det); v.side = side; v.world = wp.xyz; return v;
+  // Negative diameters mark telltales with a 2.2 px minimum. Real ropes fade below one pixel.
+  let det = diam < 0.0; let actual = abs(diam) * M.p.x;
+  let width = max(actual, select(1.0, 2.2, det) * clip.w);
+  let cover = clamp(actual / max(width, 1e-6), select(0., .9, det), 1.);
+  let off = nrm * (width / F.res.y) * side;
+  return V(vec4f(clip.xy + off, clip.zw), c, cover, side, wp.xyz);
 }
 @fragment fn fs(v: V) -> @location(0) vec4f {
-  let s = normalize(F.sun.xyz);
   let round = sqrt(max(1.0 - v.side * v.side, 0.0)) * 0.45 + 0.55;
   let e = (sunPerp() * 0.5 * shadowAt(v.world, 0.5) + LIGHT.sky.rgb) / PI;
   var Tair = vec3f(1.0);
   let inS = aerialParts(v.pos.xy, v.world, &Tair);
-  let col = v.col * round * e * Tair + inS;
+  // A soft fibre rim reflects the colour of the incident light at grazing angles.
+  let col = (v.col * round + vec3f(.055 * (1. - round))) * e * Tair + inS;
   return vec4f(col * v.cover, v.cover);   // premultiplied
 }
 // #20: a jib telltale behind the cloth (drawn where the depth says something is in front): its shadow through the sail, 42 %
@@ -882,8 +882,6 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
   const blend = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
   reg.add('boat-ribbon', { layout, vertex: { module: mRib, entryPoint: 'vs', buffers: [f3(0), f3(1), f1(2), f1(3), f3(4)] }, fragment: { module: mRib, entryPoint: 'fs', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
-  // #20: the details (telltales, vane, flag) write their depth: drawn before the water and the sky, which would cover any
-  // line over the lake or the sky (the ropes are mostly over the cloth and the hull, the vane and the leech yarns are not)
   // perf(v2) iOS pipelines: the details and the jib's yarns through the cloth are a group ('boatDetail', after the first
   // frame); the rigging's lines ('boat-ribbon') draw from the first
   // the ropes' contact shade (boat/deckRopes.js): the solid's vertex stage, the colour multiplied into what is there; no depth written
@@ -1312,7 +1310,8 @@ export function createBoat({ device, reg, frameBGL, frameBG, U, frameStruct = wg
         pass.setIndexBuffer(s.idx, 'uint16'); pass.drawIndexed(s.g.index.length); c.calls++; c.triangles += s.g.triangles; drawnTriangles += s.g.triangles;
       }
       if (R.indices) {
-        pass.setPipeline(reg.get('boat-ribbon'));
+        // Near, write depth before sky and water. Keep the distant ropes' subpixel blend.
+        pass.setPipeline(reg.get(ropeLive && ropeState.near && detailIn() ? 'boat-detail' : 'boat-ribbon'));
         pass.setBindGroup(2, bg, [SLOT.rig * STRIDE]);
         pass.setVertexBuffer(0, ribbon.pos); pass.setVertexBuffer(1, ribbon.oth); pass.setVertexBuffer(2, ribbon.side); pass.setVertexBuffer(3, ribbon.diam); pass.setVertexBuffer(4, ribbon.col);
         pass.setIndexBuffer(ribbon.idx, 'uint32'); pass.drawIndexed(R.indices); c.calls++; c.triangles += R.indices / 3; drawnTriangles += R.indices / 3;

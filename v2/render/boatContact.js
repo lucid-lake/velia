@@ -46,7 +46,7 @@ export const BOAT_CONTACT = Object.freeze({ reach: 3.0, floorPx: 4, line: 0.62, 
 export const CONTACT_LOOKS = Object.freeze({
   paddle: Object.freeze({ ...BOAT_CONTACT, reach: 4.0, line: 0.66, lineM: 0.16, ao: 0.5, aoM: 1.6, wet: 0.25, wetM: 0.05, wetPx: 1.2, ring: 0.14,
     ringM: Object.freeze([0.3, 1.1]), lace: 1.45, laceM: 1.7, plane: 0, full: 3.15, wash: 0.38, washM: 6, washS: 5.7, bow: 1.24, rollM: .36, wheel: true }),
-  sloop: Object.freeze({ ...BOAT_CONTACT, line: 0.68, ao: 0.5, aoM: 1.0, ring: 0, lace: 0.9, plane: 0 }),
+  sloop: Object.freeze({ ...BOAT_CONTACT, displacement: true, line: 0.68, ao: 0.5, aoM: 1.0, ring: 0, lace: 0.9, plane: 0 }),
   small: Object.freeze({ ...BOAT_CONTACT, reach: 1.0, line: 0.75, lineM: 0.05, px: 2.5, ao: 0.45, aoM: 0.35, ring: 0.3, ringM: Object.freeze([0.04, 0.25]), lace: 0,
     bow: 0.52, spread: 0.781, bowS: 0.6, armL: 0.48, armW: 0.055, roll: 0.25, rollM: 0.05, waves: 1.7, wash: 0, full: 1.3, plane: 0, lift: 0.04, view: Object.freeze([8, 18]),
     endM: 0.06 }),
@@ -215,9 +215,21 @@ ${!hero && L.plane > 0 ? `  // Fold and entrain the prop wash. The wide eddies t
     let propFoam = (.23+.90*web)*smoothstep(.31,.79,density) * (1.-smoothstep(.009,.075,foamPx));
     grainWash = mix(grainWash, propFoam, b.w*(1.-smoothstep(.015,.068,foamPx)));
   }` : ''}
-  let wash = ${!hero && L.plane > 0 ? 'smoothstep(-0.2 * hb, 0.34 * hb, za + (grain - 0.5) * 0.32)' : 'step(0.0, za)'}
+${L.displacement ? `  // The sloop sheds two ragged seams off its quarters. Across the flat
+  // transom both dist and z are constant. Use the lake coordinates instead
+  // so a patch stays behind as the stern moves on.
+  let age = max(za, 0.0) / washL;
+  let fold = blN3(vec3f(P.xz * 1.45, tt * .43));
+  let fine = blN3(vec3f(P.xz * 5.7 + vec2f(fold, -fold) * 1.5, tt * 1.1));
+  let width = (.22 + age * .52) * hb;
+  let seam = abs(abs(x + (fold - .5) * .55) - (.53 + age * .57) * hb);
+  let crest = 1.0 - smoothstep(.0, width, seam);
+  let bubbles = smoothstep(.31, .83, .39 * fold + .42 * fine + .19 * n);
+  let wash = smoothstep(.0, .37, za + .22 * (fold - .5))
+    * (1.0 - smoothstep(.04, .98, age)) * (1.0 - smoothstep(.58 * hb, hb * 1.32 + .11 * za, abs(x)))
+    * (.18 + .82 * crest) * (.13 + .87 * bubbles) * ${f(L.wash)} * k * edge;` : `  let wash = ${!hero && L.plane > 0 ? 'smoothstep(-0.2 * hb, 0.34 * hb, za + (grain - 0.5) * 0.32)' : 'step(0.0, za)'}
     * (1.0 - smoothstep(0.2 * washL, washL, za)) * (1.0 - smoothstep(0.55 * hb, hb * 1.3 + 0.12 * za, abs(x)))
-    * ${!hero && L.plane > 0 ? 'grainWash * mix(1.0, 0.35, smoothstep(0.18, 0.85, za / washL))' : 'smoothstep(0.3, 0.75, grain)'} * ${f(L.wash)} * k * edge;
+    * ${!hero && L.plane > 0 ? 'grainWash * mix(1.0, 0.35, smoothstep(0.18, 0.85, za / washL))' : 'smoothstep(0.3, 0.75, grain)'} * ${f(L.wash)} * k * edge;`}
   // sub-pixel foam fades to its mean, not to sparkle
 ${L.view ? `  // a small craft's foam fades in with the eye's height over it (v1's bow ripple: seen low across the water a flat V reads as bars)
   let el = degrees(atan2(F.cam.y - a.y, max(length(F.cam.xz - P.xz), 1e-3)));
