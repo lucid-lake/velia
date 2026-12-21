@@ -212,6 +212,12 @@ ${SLOTS.map((s, k) => `fn hBil${k}(fx0: f32, fz0: f32, w: f32, h: f32) -> f32 {
 }`).join('\n')}
 // metres above the lake surface (negative: the lake bed); the finest held level, blended into the next over BLEND texels.
 // The level loop unrolled (each level's own texture, no switch): the same arithmetic in the same order as the loop
+// Surveyed flat lake levels in metres above Tahoe. The footprint bounds exclude other flats.
+fn alpineWaterDelta(p: vec2f, y: f32) -> f32 {
+  if (all(abs(p-vec2f(740.,1550.)) < vec2f(930.,960.))) { return abs(y-73.34); }
+  if (all(abs(p-vec2f(3400.,5200.)) < vec2f(1500.,2300.))) { return abs(y-46.70); }
+  return 1.;
+}
 fn terrainHeight(x: f32, z: f32) -> f32 {
   var acc = 0.0; var left = 1.0; let last = u32(TU.hs.z);
 ${SLOTS.map((s, k) => `  if (${k}u <= last) {
@@ -1139,6 +1145,12 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     // the air drape over all of the above: the photo's colour (its crowns, the gaps between, the roads and roofs as flown), the detail's grain near the eye
     let grainD = mix(grainK, vec3f(1.0), smoothstep(0.42, 0.62, steep) * smoothstep(${DRAPE_RELIGHT.weave[0].toFixed(2)}, ${DRAPE_RELIGHT.weave[1].toFixed(2)}, fp));   // (no weave on a steep face: DRAPE_RELIGHT)
     A = mix(A, dr.rgb * ${DRAPE.albedo.toFixed(3)} * grainD, dw);
+    // The airborne survey predates the club. Keep its pavement visible across drape tiers.
+    if (fieldK > 0.0 && snow < 0.5) {
+      let fieldFootprint = min(length(px), length(py));
+      fieldRunway(p.xz, fieldFootprint, &A);
+      clubPaving(p.xz, fieldFootprint, &A);
+    }
     // From altitude the drape can hide all slope detail. Preserve the
     // surveyed albedo and use two world scales for jointed granite. Work
     // in 3D so the strata continue around steep faces. Fade before aliasing.
@@ -1362,6 +1374,29 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
           col = mix(col, depthTintTree(Ac * Ec * mix(1.0, ${NIGHT.treeNight.toFixed(2)}, clamp(F.night.x, 0.0, 1.0)) / PI, p), wc);   // feat/v2-night-clouds: the far canopy as the crowns (NIGHT.treeNight)
         }
       }
+    }
+    // Cascade and Fallen Leaf are level patches in the elevation survey, above Tahoe's
+    // wave mesh. Sample a soft sky reflection instead of relighting the aerial tile seams.
+    let levelDelta = alpineWaterDelta(p.xz,h);
+    if (levelDelta < .48 && snow < 0.5) {
+      let mask = (1.0-smoothstep(.14,.48,levelDelta)) * smoothstep(.981,.999,m.n.y);
+      let q = p.xz+vec2f(1.8,-.62)*F.cam.w;
+      let ripple = (vnoise(q*vec2f(.073,.32))-.5)*(1.0-smoothstep(1.,6.,fp));
+      let streak = vnoise(q*vec2f(.009,.038))-.5;
+      let gust = vnoise(q*.006)-.5;
+      let viewDir = normalize(F.cam.xyz-p);
+      let waveNormal = normalize(vec3f(.041*streak+.04*ripple,1.,.014*gust+.062*ripple));
+      let reflected = reflect(-viewDir,waveNormal);
+      let sk = landSky(vec3f(0.,1.,0.),LAND_SKY.x,LAND_SKY.z)/PI;
+      let key = stormKeyOver(cloudAt(reflected),reflected);
+      // Compress the reflected cloud contrast over wind-roughened water.
+      let skyBase = sk * vec3f(.72,.91,1.2);
+      let surface = mix(skyBase,skyBase*key.a+key.rgb,.22);
+      let fresnel = .052+.32*pow(1.-clamp(dot(waveNormal,viewDir),0.,1.),4.0);
+      let light = sunAt(h,s) * cloudLandLight(p,s);
+      let deep = vec3f(.009,.039,.069) * (sk + light * max(s.y,0.) / PI);
+      let shine = pow(max(0.,dot(reflected,s)),440.) * (.085+.15*ripple);
+      col = mix(col,(deep+surface*fresnel+shine*light) * (1.+.22*ripple+.14*streak+.1*gust), mask);
     }
   }
   var out = select(aerialLand(col, v.pos.xy, p), aerial(col, v.pos.xy, p), h < 0.0);   // fix(v2) mountains: the land's air as v1's (the bed under the water keeps the full air)
