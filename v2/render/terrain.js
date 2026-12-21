@@ -818,11 +818,24 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     let elev = h + TU.season2.w;
     // the summer snow (v2/terrain/snow.js): the day's line (TU.season.x: 3,000 m in July), north faces and the bake's
     // gullies lower (never under the line − 250 m), patchy, none past 1 − n.y ≈ 0.32–0.5 (the cliffs stay granite)
-    let snow = snowCover(elev, n, m.n.w, p.xz, TU.season.x, fp);   // fp: the pixel's footprint: far, the snow's share of it
+    var snow = snowCover(elev, n, m.n.w, p.xz, TU.season.x, fp);   // fp: the pixel's footprint: far, the snow's share of it
     // the air drape (air mode: render/ground.js loadDrape): where it has landed it carries the ground's colour, its crowns and their gaps
     // as flown; the air floor and the canopy's crowns stay off it (below), the detail's grain rides on it near the eye
     var dr = vec4f(0.0);
     if (M.grid.y > 0.5) { dr = drapeAt(p, px.xz, py.xz, n.y); }
+    // From above the cirques the smooth elevation grid can bury whole
+    // outcrops. Recover exposed rock from the surveyed air photo at the
+    // melting edge. Keep complete cover in the bowls and the distant bake.
+    let firn = dr.w * smoothstep(0.0,0.28,snow) * (1.0-smoothstep(3.5,11.0,fp));
+    if (firn > 0.0) {
+      let joint = vnoise3(p/vec3f(25.0,11.0,22.0));
+      let talus = vnoise3(p/vec3f(6.0,3.6,5.0)) * (1.0-smoothstep(0.85,3.2,fp));
+      let windward = smoothstep(0.14,0.7,steep);
+      let rock = 1.0-smoothstep(0.025,0.275,dot(dr.rgb,vec3f(0.21,0.72,0.07)));
+      let retreat = smoothstep(0.03,0.64,0.48*joint+0.26*talus+0.35*rock+0.27*windward-0.34*snow);
+      snow *= 1.0-firn*retreat*(0.69+0.22*windward);
+      n = normalize(n+firn*snow*vec3f(0.063*talus,0.024*joint,0.057*joint));
+    }
     let dw = dr.w * smoothstep(-0.5, 0.15, h) * (1.0 - snow);
     let top = ph.w * smoothstep(-0.5, 0.15, h) * (1.0 - snow) * M.detail.y;
     // the forest share here: the bake's (the cover) or the photo's class where it has landed

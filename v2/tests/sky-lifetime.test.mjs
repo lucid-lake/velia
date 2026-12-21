@@ -112,10 +112,13 @@ test('the maximum scene fits the shared buffer and never writes a tour record', 
   assert.equal(SKY_START + render.stats.calls * STRIDE, data.length);
   assert.ok(data.subarray(0, SKY_START).every(x => x === 17));
   const surfaces = Array.from({ length: render.stats.calls }, (_, i) => data[SKY_START + i * STRIDE + 14]);
-  assert.deepEqual(surfaces, [0, 0, SURFACE.tender, 0, SURFACE.balloon, 0]);
+  assert.deepEqual(surfaces, [0, 0, SURFACE.tender, SURFACE.handlers, SURFACE.balloon, SURFACE.riders]);
   const draws = [];
   render.draw({ setVertexBuffer() {}, draw(n, k, first, id) { draws.push(id); } }, { calls: 0, triangles: 0 });
   assert.deepEqual(draws, [4, 5, 6, 7, 8, 9]);
+  const reflected = [];
+  render.drawMirror({ setVertexBuffer() {}, draw(n, k, first, id) { reflected.push(id); } }, { calls: 0, triangles: 0 });
+  assert.deepEqual(reflected, [6, 8]);
   s.flight = null;
   render.update(eye, data, s);
   assert.equal(device.live.size, SKY_LAYOUT.sortie);

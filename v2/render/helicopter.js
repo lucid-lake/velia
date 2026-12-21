@@ -1,3 +1,4 @@
+import { LAUNCH_FINISH, LAUNCH_CONTACT } from './launchFinish.js';
 import { SURFACE, createTraffic, SKY_LAYOUT, SKY_FLOATS, SKY_START, STRIDE } from './skyTraffic.js';
 // The sightseeing helicopters' drawing (v2/sim/helicopter.js, v2/render/helicopterMesh.js): two pipelines,
 //   'heli-solid'  lit, opaque: the body (one draw a helicopter: the LOD for its distance). White paint under a clear coat (the sky's
@@ -44,6 +45,32 @@ struct HV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
     let a = -HI[ii * ${REC}u + 3u].x; let c = cos(a); let s = sin(a);
     p = vec3f(pIn.x * c - pIn.z * s, pIn.y, pIn.x * s + pIn.z * c); n = vec3f(nIn.x * c - nIn.z * s, nIn.y, nIn.x * s + nIn.z * c);
   }
+  let actor = HI[ii * ${REC}u + 3u];
+  if (sl >= 256u && actor.z >= ${f(SURFACE.handlers)}) {
+    // Feet stay planted as the handlers lean into the catch and signal release.
+    let crew = actor.z == ${f(SURFACE.handlers)};
+    let height = p.y - select(0.13,3.85,crew);
+    let side = sign(p.x);
+    let phase = F.cam.w*1.48 + side*1.8 + select(0.0,1.7,p.z>8.0);
+    let signal = crew && p.z<5.0 && side<0.0;
+    let lean = select(0.0,0.115*(1.0-smoothstep(3.85,5.6,actor.x)), crew && p.z<5.0);
+    p.x += (0.039*sin(phase)-side*lean)*smoothstep(0.09,1.65,height);
+    p.z += 0.044*cos(phase*0.67)*smoothstep(0.38,1.59,height);
+    if (crew && p.z<5.0) {
+      let look = smoothstep(0.0,2.0,actor.x-3.85);
+      p.x += side*0.08*look*smoothstep(1.47,1.8,height);
+    }
+    if (signal) {
+      p.z += 0.145*sin(F.cam.w*4.2)*smoothstep(1.57,1.86,height)*smoothstep(0.16,0.28,abs(pIn.z-2.42));
+    }
+  }
+  // The blue pilot jets build into a rippling flame inside the skirt.
+  if (sl >= 256u && actor.z == ${f(SURFACE.balloon)} && p.y>2.665 && p.y<3.55 && abs(p.z)<0.2) {
+    let t = (p.y - 2.67)/0.85;
+    let pulse = sin(F.cam.w*28.0 + p.x*9.1);
+    p.y = 2.67 + t * actor.x * (0.78+0.09*pulse);
+    p.x += t * actor.x * pulse*0.043;
+  }
   if (sl >= 256u && p.y > 3.55) {
     let inflate = HI[ii * ${REC}u + 3u].y;
     p = vec3f(p.x * sqrt(inflate), 3.55 + (p.y - 3.55) * inflate, p.z * sqrt(inflate));
@@ -51,6 +78,12 @@ struct HV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let p4 = vec4f(p, 1.0); let n4 = vec4f(n, 0.0);
   let wp = vec3f(dot(r0, p4), dot(r1, p4), dot(r2, p4)); let wn = vec3f(dot(r0, n4), dot(r1, n4), dot(r2, n4));
   var o: HV; o.pos = F.viewProj * vec4f(wp, 1.0); o.world = wp; o.n = wn; o.lp = p; o.slot = sl; o.inst = ii;
+  if (sl >= 256u) {
+    // Keep the local metre offsets separate at distant launch sites.
+    let delta = vec3f(dot(r0.xyz,p),dot(r1.xyz,p),dot(r2.xyz,p));
+    let clip = F.viewProj * vec4f((vec3f(r0.w,r1.w,r2.w)-F.cam.xyz)+delta,0.0);
+    o.pos = vec4f(clip.xy,o.pos.z,clip.w);
+  }
   if (sl >= 128u && sl < 160u) {
     // Project the tangent at this endpoint, then extrude in pixels.
     // A small footprint gives fractional coverage even with MSAA off.
@@ -69,6 +102,130 @@ struct HV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   return o;
 }
 fn hh3(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+// Six ivory lupine spikes around the envelope. Both the reflection and the
+// direct pass sample the same dye in local space so it stays on the cloth.
+// Seven narrow leaflets radiate from a single joint on each stem.
+fn palmate(v:vec2f, a:f32, aa:f32) -> f32 {
+  let theta=atan2(v.x,v.y)+a;
+  let ray=clamp(round(theta/0.697),-3.0,3.0);
+  let u=theta-ray*0.697;
+  let along=length(v)*cos(u);
+  let l=1.0-0.042*ray*ray;
+  let w=0.155*sin(PI*pow(clamp(along/l,0.0,1.0),1.29));
+  let k=max(abs(length(v)*sin(u))-w,max(-along,along-l));
+  return 1.0-smoothstep(-aa,aa,k);
+}
+fn lupine(input:vec3f,q:vec2f,aa:f32)->vec3f{
+  let h=q.y;
+
+  let baseH=7.56;
+  let len=5.05;
+  let t=clamp((h-baseH)/len,0.0,1.0);
+  let lean=(0.43*t*t+0.21*sin(h*0.6)-0.17);
+  let x=q.x-lean;
+  let stem=(1.0-smoothstep(.14-aa,.14+aa,abs(x)))*smoothstep(4.53,5.02,h)*(1.0-smoothstep(.76,.96,t));
+  let leaf=vec3f(0.009,0.133,0.048);
+  var ink=mix(input,leaf,stem);
+  let count=6.0;
+  let row=min(count-1.0,floor(t*count));
+  let k=row/(count-1.0);
+  let rowH=len/count;
+  let cy=(h-baseH-rowH*(0.5+row))/rowH;
+  let width=1.30*(1.0-0.26*k-0.41*k*k);
+  let side=select(-1.0,1.0,x>0.0);
+  let u=abs(x)/width;
+  let s=side*(0.14+0.07*sin(row*2.7));
+  let space=aa/rowH;
+  let velvet=vec3f(.103,.154,.107);
+  let shade=vec3f(.735,.647,.768);
+  let ivory=vec3f(.985,.964,.809);
+  let bud=mix(shade,ivory,k*.73+.12*side+.07);
+  let middle=1.0-smoothstep(.64-space,.64+space,max(u,abs((h-baseH-len*.5)/len)*1.23));
+  ink=mix(ink,velvet,middle);
+  // A pair of overlapping wing petals under a raised central banner.
+  let center=cy-s-0.67*(u-.55);
+  let outline=length(vec2f((u-.53)/.55,center/.528))+.13*abs(center);
+  let tip=1.0-smoothstep(1.0-space,1.0+space,outline);
+  ink=mix(ink,velvet,1.0-smoothstep(1.095-space,1.095+space,outline));
+  let tone=mix(velvet,bud,.18+.82*smoothstep(-.43,.08,center));
+  ink=mix(ink,tone,tip);
+  let sway=.143*sin(row*2.94+1.0);
+  let boss=length(vec2f((x/width+sway)/.422,(cy+.061)/.487));
+  let banner=1.0-smoothstep(1.0-space,1.0+space,boss);
+  ink=mix(ink,mix(bud,ivory,.50+.09+.87*cy),banner);
+  let fleckD=abs((x/width+sway)/.272)+abs((cy-.024+0.18*abs(x/width+sway))/.239);
+  let eye=vec3f(.88,.559,.093);
+  ink=mix(ink,eye,(1.0-smoothstep(.87-space,1.0+space,fleckD))*(1.0-smoothstep(.64,.95,k)));
+  let crown=length(vec2f(x/.25,(h-baseH-len+.035)/.56));
+  ink=mix(ink,ivory,1.0-smoothstep(.96-space,1.0+space,crown));
+  return ink;
+}
+fn balloonDye(p:vec3f,base:vec3f,px:f32)->vec3f {
+  let h=p.y;
+  let tile=atan2(p.x,-p.z)*(3.0/PI);
+  let z=(fract(tile+.5)-.5)*8.4;
+  let aa=clamp(0.014+0.62*px,0.01,0.26);
+  var dye=mix(vec3f(.62,.29,.018),vec3f(.70,.806,.0001),smoothstep(4.23,4.35,h));
+  if (h>13.5) { return dye*(0.65+0.35*base.r); }
+  dye=lupine(dye,vec2f(z,h),aa);
+  if (h>8.2) { return dye*(0.65+0.35*base.r); }
+  let u=z;
+  let fan1=palmate(vec2f(u-1.69,(h-6.57)*1.29)/1.83,-0.47,aa*.67);
+  let fan2=palmate(vec2f(-u-1.48,(h-5.9)*1.39)/1.61,-0.56,aa*.76);
+  let joint=1.0-smoothstep(.10-aa,.10+aa,abs(h-5.0-.83*abs(u))+.8*max(0.,abs(u)-1.68));
+  dye=mix(dye,vec3f(.01,.126,.066),max(fan1,joint));
+  dye=mix(dye,vec3f(.018,.237,.098),fan2);
+  return dye*(0.65+0.35*base.r);
+}
+// Project the launch boat and envelope through the lake. Clamp the
+// depth at the water, so crests and hulls occlude the reflected image.
+@vertex fn vsLake(@location(0) pIn: vec3f, @location(1) n: vec3f, @location(2) slot: f32, @builtin(instance_index) i: u32) -> HV {
+  let ib = i * ${REC}u;
+  let r0 = HI[ib]; let r1 = HI[ib+1u]; let r2 = HI[ib+2u];
+  let f = HI[ib+3u].y;
+  let p = vec4f(select(pIn,vec3f(pIn.x*sqrt(f),3.55+(pIn.y-3.55)*f,pIn.z*sqrt(f)),pIn.y>3.55),1.0);
+  let q = vec3f(dot(r0,p),-dot(r1,p),dot(r2,p));
+  let ray = q-F.cam.xyz;
+  let S = F.cam.xz+ray.xz*F.cam.y/max(0.001,-ray.y);
+  let phase = dot(S,vec2f(1.37,2.22)) - F.cam.w*2.2;
+  let slope = 0.014*sin(phase)+0.007*sin(dot(S,vec2f(-3.12,0.78))+F.cam.w*2.57);
+  let axis = normalize(vec2f(-ray.z,ray.x)+vec2f(0.00001));
+  let shift = -q.y*slope*1.6*axis;
+  var o: HV;
+  o.world = q+vec3f(shift.x,0.0,shift.y);
+  o.n = vec3f(dot(r0.xyz,n),-dot(r1.xyz,n),dot(r2.xyz,n));
+  o.pos = F.viewProj*vec4f(o.world,1.0);
+  let rgb = vec3f((vec3u(u32(slot+0.5)-256u)>>vec3u(0,7,14)) & vec3u(127))/127.0;
+  o.lp = rgb*rgb; o.inst = i; o.slot = u32(slot);
+  return o;
+}
+struct SkyLake { @location(0) col: vec4f, @builtin(frag_depth) depth: f32 }
+@fragment fn fsLake(v: HV) -> SkyLake {
+  let ray = v.world-F.cam.xyz;
+  let D = normalize(ray);
+  if (v.world.y > -0.01 || dot(v.n,D)>0.0) { discard; }
+  let S = F.cam.xyz+ray*((F.cam.y-0.10)/max(-ray.y,0.001));
+  let cp = F.viewProj * vec4f(S,1.0);
+  let n = normalize(v.n*vec3f(1.0,-1.0,1.0));
+  let u = dot(n,normalize(F.sun.xyz));
+  let fabric = HI[v.inst*${REC}u+3u].z == ${f(SURFACE.balloon)};
+  sunVis = crestLit(v.world,normalize(F.sun.xyz))*cloudSunAt(v.world,normalize(F.sun.xyz));
+  let light = ambientAt(n)+sunPerp()*(max(0.0,u)+select(0.0,0.07+0.32*max(-u,0.0),fabric));
+  var pigment = v.lp;
+  let ib = v.inst*${REC}u;
+  if (fabric && HI[ib+3u].w<0.5) {
+    let q = v.world*vec3f(1,-1,1)-vec3f(HI[ib].w,HI[ib+1u].w,HI[ib+2u].w);
+    let lp = q.x*HI[ib].xyz+q.y*HI[ib+1u].xyz+q.z*HI[ib+2u].xyz;
+    if(lp.y>3.55) {pigment=balloonDye(lp,pigment,0.08);}
+  }
+  let col = finish(pigment*light*0.68/PI,v.pos.xy,v.world).rgb;
+  let phase = dot(S.xz,vec2f(4.9,3.5))-3.4*F.cam.w;
+  let wave = sin(phase)+0.76*sin(dot(S.xz,vec2f(1.6,-7.1))+4.1*F.cam.w);
+  let fres = 0.021+0.979*pow(1.0-abs(D.y),5.0);
+  let calm = 1.0-smoothstep(1.0,6.0,F.wind.x);
+  let a = fres*mix(0.19,0.91,calm)*(0.34+0.66*smoothstep(-0.8,0.27,wave))*exp(v.world.y*0.008);
+  var o: SkyLake; o.col=vec4f(col*a,a); o.depth=cp.z/cp.w; return o;
+}
 fn hn3(p: vec3f) -> f32 {
   let i = floor(p); let fr = fract(p); let u = fr * fr * (3.0 - 2.0 * fr);
   return mix(mix(mix(hh3(i), hh3(i + vec3f(1, 0, 0)), u.x), mix(hh3(i + vec3f(0, 1, 0)), hh3(i + vec3f(1, 1, 0)), u.x), u.y),
@@ -134,6 +291,8 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
   if (q < 0.0) { return 1.0; }
   let t = (-b + sqrt(q)) / a; return select(1.0, 1.0 - smoothstep(-0.2, 0.25, q / a) * 0.92, t > 0.0);
 }
+${LAUNCH_FINISH}
+${LAUNCH_CONTACT}
 @fragment fn fsSolid(v: HV, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let lp = v.lp; let ib = v.inst * ${REC}u; let p3 = HI[ib + 3u];
   let r0 = HI[ib].xyz; let r1 = HI[ib + 1u].xyz; let r2 = HI[ib + 2u].xyz;
@@ -141,6 +300,7 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
   let V = normalize(F.cam.xyz - v.world); let dist = length(F.cam.xyz - v.world);
   var n = normalize(v.n); if (dot(n, V) < 0.0) { n = -n; }
   let sW = normalize(F.sun.xyz); let sL = normalize(sW.x * r0 + sW.y * r1 + sW.z * r2);
+  let pixelM = length(fwidth(v.world));
   let aa = max(length(fwidth(lp)), 1e-4);   // a pixel's size on the skin (m)
   sunVis = shadowAt(v.world, abs(dot(n,sW))) * crestLit(v.world,sW) * cloudSunAt(v.world,sW);
   if (v.slot >= 256u) {
@@ -160,32 +320,64 @@ fn cabinShadow(lp: vec3f, sL: vec3f) -> f32 {
       }
     } else if (p3.z == ${f(SURFACE.balloon)}) {
       if (local.y > 3.55) {
-        // 24 sewn gores. Tapes interrupt transmission, tangential folds
+        // 16 sewn gores. Tapes interrupt transmission, tangential folds
         // vary the density, and burner light falls off above the throat.
         let az = atan2(local.z,local.x);
-        let fold = abs(sin(12.0 * az));
+        let fold = abs(sin(8.0 * az));
         let seam = 1.0 - smoothstep(0.015,0.12,fold);
         let weave = hn3(local * vec3f(1.4,4.0,1.4));
-        let fabric = lp * (0.54 + 0.11*fold + 0.09*weave - 0.14*seam);
-        let back = max(-dot(sW,n),0.0) * (0.17 - 0.11*seam);
-        let fire = p3.x * exp(-0.28 * abs(local.y - 5.6));
-        radiance = fabric * ((ambientAt(n) + direct*(diffuse+back))/PI + fire*vec3f(4.2,1.25,0.24));
+        // Weathering follows individual gores and sewn cross panels. The
+        // skirt gets exhaust deposits while the exposed crown loses pigment.
+        let strip = (az + PI) * (8.0/PI);
+        let row = (local.y + 0.115 * fold) * 0.79;
+        let panel = fract(row);
+        let tape = line(min(panel,1.0-panel),0.024,pixelM*0.72);
+        let id = vec3f(floor(strip),floor(row),2.7);
+        let batch = hh3(vec3f(id.x,3.0,0.0));
+        let panelDye = hh3(id);
+        let scuff = hn3(local*0.68 + vec3f(0.9,0.36,0.2)*weave);
+        let bleach = (0.003+0.027*batch+0.032*panelDye+0.025*scuff)*(0.61+0.39*smoothstep(6.0,21.0,local.y));
+        let raw = select(balloonDye(local,lp,pixelM),lp,p3.w>0.5);
+        let dye = mix(raw,vec3f(0.75,0.79,0.033)*max(raw.r,raw.b),bleach);
+        let soot = (1.0-smoothstep(3.65,5.18,local.y+0.26*scuff+0.12*weave))*(0.68+0.30*batch);
+        let crease = sin(az*160.0+weave*5.0+local.y*2.0);
+        let puckers = (1.0-smoothstep(0.0,0.43,fold))*sin(row*22.0+5.0*weave);
+        let micro = (1.0-smoothstep(0.05,0.21,pixelM))*(0.012*crease+0.035*puckers);
+        let fabric = dye * (0.535+0.10*fold+0.019*weave+0.046*scuff+0.029*panelDye-0.148*seam-0.069*tape+micro)*(1.0-0.54*soot);
+        // Forward transmission saturates the ribs facing away from the sun.
+        let back = max(-dot(sW,n),0.0) * (0.46 - 0.21*seam);
+        let fire = p3.x * exp(-0.35 * abs(local.y - 5.4));
+        radiance = fabric * ((ambientAt(n) + direct*(diffuse+back+0.116))/PI + fire*vec3f(7.5,2.31,0.38));
       } else {
-        radiance *= 0.53 + 0.15*smoothstep(0.0,1.2,local.y);
+        if (local.y>2.665 && local.y<3.55 && abs(local.z)<0.2 && abs(local.x)<0.46) {
+          let jet = smoothstep(2.68,2.89,local.y);
+          return finish(mix(vec3f(1.9,5.7,12.8),vec3f(38.0,11.6,1.4),jet)*p3.x,v.pos.xy,v.world);
+        }
+        let wrap = local.x+local.z;
+        let reed = sin(161.0*wrap + 2.1*sin(local.y*63.0));
+        let fibre = sin(350.0*local.y + reed);
+        let fleck = hn3(local*vec3f(48.0,42.0,48.0));
+        let grain = hn3(local*vec3f(19.0,79.0,17.0));
+        let wicker = local.y<1.047 && lp.r>0.2;
+        let roughness = 1.0-smoothstep(0.009,0.045,pixelM);
+        let weave = select(0.0, roughness*(0.088*reed+0.09*fibre)+0.23*(grain-0.5),wicker);
+        let rim = 1.0-0.5*smoothstep(0.978,1.05,local.y)*(1.0-step(1.05,local.y));
+        radiance += lp*ambientAt(vec3f(0.0,1.0,0.0))*vec3f(0.25,0.22,0.17);
+        // Wicker at the skid line darkens with handling and damp.
+        let damp = 1.0-smoothstep(0.0,0.53,local.y+0.09*grain);
+        let burnish = hn3(local*vec3f(5.0,2.0,5.0));
+        radiance *= (0.75+0.42*burnish-0.41*damp)*rim*(0.45+weave+0.12*(fleck-0.5)+0.19*smoothstep(0.0,1.2,local.y));
+        if (local.y > 2.16 || lp.b>0.14) {
+          radiance += envAt(reflect(-V,n))*(0.12+0.20*pow(1.0-abs(dot(n,V)),3.0));
+        }
       }
     } else if (p3.z == ${f(SURFACE.tender)}) {
-      // Cabin roof at 3.22 m. Project its overhang onto the windows
-      // and working deck, then darken the wet band at the waterline.
-      let roof = local.xz + sL.xz * max(3.22-local.y,0.0) / max(sL.y,0.04);
-      let edge = abs(roof + vec2f(0.0,3.27)) - vec2f(2.12,2.225);
-      let shade = (1.0-smoothstep(-0.12,0.12,max(edge.x,edge.y))) * (1.0-step(3.22,local.y));
-      let wet = 1.0-smoothstep(0.0,0.45,local.y);
-      let wear = hn3(local*vec3f(7.0,1.4,7.0));
-      let paintAlbedo = lp * (0.54 + 0.09*wear - 0.23*wet);
-      let occlusion = 0.72 + 0.28*smoothstep(1.14,1.75,local.y);
-      radiance = paintAlbedo*(ambientAt(n)*occlusion + direct*diffuse*(1.0-0.86*shade))/PI;
-      if (local.y > 2.12 && local.y < 3.2 && local.z < -1.26 && lp.r < 0.06 && lp.b > lp.r*2.0) {
-        radiance = radiance*0.32 + envAt(reflect(-V,n))*(0.035+0.12*pow(1.0-abs(dot(n,V)),4.0));
+      radiance = launchHull(local,n,V,sL,lp,ambientAt(n),direct*diffuse,pixelM,max(0.0,p3.x-3.85));
+    } else if (p3.z >= ${f(SURFACE.handlers)}) {
+      radiance = radiance*0.56 + lp*ambientAt(vec3f(0.0,1.0,0.0))*0.072;
+      if (p3.z == ${f(SURFACE.riders)}) {
+        radiance *= 0.35 + 0.65*smoothstep(0.95,1.49,local.y);
+        radiance += lp * p3.x * vec3f(1.7,0.49,0.095)*max(0.0,n.y);
       }
     }
     return finish(radiance, v.pos.xy, v.world);
@@ -430,12 +622,16 @@ export function createHeliRender({ device, reg, frameBGL, frameStruct, sky, shad
   const blend = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
   reg.add('heli-solid', { layout, vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsSolid', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
+  if (!lite) reg.add('heli-lake', { layout, vertex: { module: mod, entryPoint: 'vsLake', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsLake', targets: [{ ...hdrTarget, blend }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
+  if (!lite) reg.add('launch-contact', { layout, vertex: { module: mod, entryPoint: 'vsContact', buffers: [] }, fragment: { module: mod, entryPoint: 'fsContact', targets: [{ ...hdrTarget, blend }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
   reg.add('heli-rotor', { layout, vertex: { module: mod, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mod, entryPoint: 'fsRotor', targets: [{ ...hdrTarget, blend }] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: msaa } });
   const stats = { shown: 0, lods: [], dists: [], calls: 0, triangles: 0, tier, bytes: 0, ready: false, error: null };
   const shown = [], lodOf = new Map(), rows = new Float32Array(12);
-  function update(helis, { eye, sunElevDeg = 90, activity } = {}) {
-    traffic.update(helis ? eye : null, inst, activity);
+  function update(helis, { eye, sunElevDeg = 90, activity, launch } = {}) {
+    traffic.update(helis ? eye : null, inst, activity, launch);
     if (traffic.stats.calls) device.queue.writeBuffer(ibuf, SKY_START * inst.BYTES_PER_ELEMENT, inst, SKY_START, traffic.stats.calls * STRIDE);
     shown.length = 0; stats.lods = []; stats.dists = [];
     if (!helis) { stats.shown = 0; return; }
@@ -476,5 +672,15 @@ export function createHeliRender({ device, reg, frameBGL, frameStruct, sky, shad
     pass.setPipeline(reg.get('heli-rotor')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, vb);
     for (let i = 0; i < shown.length; i++) { const r = mesh.discRuns[shown[i]]; pass.draw(r.count, 1, r.first, i); c.calls++; c.triangles += r.count / 3; stats.calls++; stats.triangles += r.count / 3; }
   }
-  return { traffic, update, draw, drawRotors, stats, ready, get mesh() { return mesh; }, HUB };
+  function drawMirror(pass, c) {
+    if (!traffic.mirrors && traffic.contact < 0) return;
+    pass.setPipeline(reg.get('heli-lake')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg);
+    traffic.drawMirror(pass, c);
+    if (traffic.contact >= 0) {
+      pass.setPipeline(reg.get('launch-contact'));
+      pass.draw(6, 1, 0, traffic.contact);
+      c.calls++; c.triangles+=2;
+    }
+  }
+  return { traffic, update, draw, drawMirror, drawRotors, stats, ready, get mesh() { return mesh; }, HUB };
 }

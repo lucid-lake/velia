@@ -33,7 +33,7 @@ export function lakeVessels(plugins, out = [], own = null) {
   const paddle = plugins.get('paddle')?.sim;
   if (paddle?.routed) put(paddle.boat, paddle.boat.x, paddle.boat.z, paddle.boat.heading, paddle.boat.v, -PADDLE.bowZ);
   const sortie = tenderOf(plugins);
-  if (sortie?.on) { const b=sortie.boat; put(b,b.x,b.z,b.heading,b.v,6); }
+  if (sortie?.on) { const b=sortie.boat; put(b,b.x,b.z,b.heading,b.v,18.28); }
   const power = plugins.get('power')?.sim;
   if (power) for (const b of power.live) put(b, b.x, b.z, b.heading, b.v, 0.42 * b.C.length);
   out.length = n;
