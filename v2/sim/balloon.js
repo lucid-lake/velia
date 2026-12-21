@@ -1,6 +1,6 @@
 // South Lake dawn sortie. World metres, elapsed seconds, local day hours.
 export const DAWN = Object.freeze({ open: 5.65, lastLaunch: 7.5, returnBy: 7.9, close: 8.5 });
-const DECK = { aft: 2.2, height: 1.17, tolerance: 1.1 };
+const DECK = { aft: 2.2, height: 3.85, tolerance: 1.1 };
 const BOAT_SPEED = 5.1, CRUISE_HEIGHT = 52;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const wrap = x => Math.atan2(Math.sin(x), Math.cos(x));
@@ -27,9 +27,9 @@ export function forecast({ x, z }, wind, depth, blocked, upper = wind) {
 
 function wakeEmitter() {
   return {
-    trail: [], length: 12, kelvinAmp: 1.25, kelvinAge: 10, noses: [[5, -1.8], [5, 1.8]], noseR: .46, noseFoam: .4,
+    trail: [], length: 36.56, kelvinAmp: 1.25, kelvinAge: 10, noses: [[16, -2.48], [16, 2.48]], noseR: .46, noseFoam: .4,
     arms: { foam: .36, w: 1, life: 8, x0: 2.3 },
-    lines: [-1.8, 1.8].map(x => ({ x, aft: 6, w: 1, foam: .7, life: 16 })),
+    lines: [-2.48, 2.48].map(x => ({ x, aft: 18.2, w: 1, foam: .7, life: 16 })),
   };
 }
 
@@ -190,6 +190,7 @@ export function balloon({ x, z, depth, wind, blocked, wet, waves, rate = () => 0
     if (!state.on) return;
     boat.y = waves(boat.x, boat.z);
     age += dt;
+    state.elapsed = age;
     check -= dt;
     if (state.phase === 'landed') return;
     if (state.phase === 'held' || state.phase === 'packed') { onDeck(); return; }

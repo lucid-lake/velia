@@ -26,7 +26,7 @@ test('catch the drifting basket at deck height, go around when the first pass is
     for (;t<190;t+=.1) {
       b.step(.1,6.3); const {boat,basket,phase}=b.state; phases.add(phase);
       if(phase==='gather') {
-        assert.equal(basket.y,1.17); assert.ok(Math.abs(Math.hypot(basket.x-boat.x,basket.z-boat.z)-2.2)<.001);
+        assert.equal(basket.y,3.85); assert.ok(Math.abs(Math.hypot(basket.x-boat.x,basket.z-boat.z)-2.2)<.001);
       }
     }
     assert.ok(phases.has('drift')); assert.equal(phases.has('retry'),block);
@@ -131,4 +131,32 @@ test('tender holds its line through launch gusts and can turn under twin thrust 
     }
     assert.equal(b.state.phase, 'packed');
   }
+});
+test('the pressure lobes match the sixteen load tapes in both close meshes',()=>{
+  for(const name of ['sierra','sierra-mid']) {
+    const mesh=propData(readFileSync(new URL('../assets/sky/'+name+'.glb',import.meta.url)));
+    const full=new Set(),sewn=new Set();
+    for(let i=0;i<mesh.length;i+=7) {
+      const x=mesh[i],y=mesh[i+1],z=mesh[i+2];
+      if(Math.abs(y-17)>.001) continue;
+      const phase=16+Math.atan2(z,x)*8/Math.PI;
+      if(Math.hypot(x,z)>9.95) full.add(Math.floor(phase)%16);
+      if(Math.hypot(x,z)<9.40) sewn.add(Math.round(phase)%16);
+    }
+    assert.equal(full.size,16,name+' rounded lobes');
+    assert.equal(sewn.size,16,name+' recessed seams');
+  }
+});
+test('the launch has open netting on both sides and a clear basket landing area',()=>{
+  const mesh=propData(readFileSync(new URL('../assets/sky/tender.glb',import.meta.url)));
+  const edges=[new Set(),new Set()];
+  for(let i=0;i<mesh.length;i+=7) {
+    const x=mesh[i],y=mesh[i+1],z=mesh[i+2];
+    if(Math.abs(x)<1.07&&Math.abs(z-2.2)<.75) assert.ok(y<=3.851);
+    if(Math.abs(Math.abs(x)-6.06)<.005&&Math.abs(y-6.03)<.005) {
+      edges[Number(x>0)].add(Math.round(z*10));
+    }
+  }
+  assert.equal(edges[0].size,edges[1].size);
+  assert.ok(edges[0].size>=110,'open cells spanning all seven bays on each side');
 });

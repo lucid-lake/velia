@@ -11,9 +11,9 @@ out.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 palette = {
-    'linen':'FFF2CD', 'poppy':'C42A32', 'ochre':'F7AD36', 'lake':'267C99', 'night':'112E4A',
-    'rope':'46382A', 'steel':'849198', 'willow':'BF7A37', 'reed':'D99B51', 'hide':'58311D',
-    'jacket':'254861', 'skin':'BA7851'
+    'linen':'FFDF08', 'poppy':'DB3521', 'ochre':'EF7B17', 'lake':'D64422', 'night':'F5AF10',
+    'rope':'46382A', 'steel':'849198', 'willow':'995E2C', 'reed':'B87E45', 'hide':'502619',
+    'flame':'FF8220', 'jacket':'254861', 'skin':'BA7851'
 }
 
 
@@ -97,9 +97,9 @@ def polar(r, a, z):
 
 # Radius at each station, starting at the fire-resistant skirt. The widest part
 # sits above the midpoint. The shoulder rolls continuously into the crown vent.
-profile = [(3.55,1.05),(4.45,1.38),(5.1,1.74),(7,3.54),(9,5.26),(11,6.75),(13,7.92),
-           (15,8.76),(17,9.24),(18.6,9.35),(20,9.22),(21.5,8.8),(23,8.03),(24,7.23),
-           (25,6.12),(25.8,4.72),(26.3,3.17),(26.52,1.88),(26.58,1.12)]
+profile = [(3.55,1.05),(4.45,1.48),(5.1,1.92),(7,3.74),(9,5.43),(11,7.02),
+           (13,8.31),(15,9.26),(17,9.79),(18.6,9.92),(20,9.77),(21.5,9.38),
+           (23,8.54),(24,7.58),(25,6.18),(25.8,4.68),(26.3,3.03),(26.52,1.79),(26.58,1.09)]
 
 
 def radius(z):
@@ -110,44 +110,39 @@ def radius(z):
 
 
 def envelope(root, level):
+    # Sixteen sewn gores. Keep the load tapes and the pressure lobes on
+    # the same meridians through the two close levels. The livery follows
+    # these meridians in the shader, including the reflected envelope.
     part = Part()
-    n = [192,64,16][level]
-    # Colour is assigned to the band above each cut. Alternating pointed panels
-    # are sewn into the mesh so the pattern survives a texture-free export.
-    cuts = [(3.55,0,'night'),(4.45,0,'ochre'),(4.65,0,'poppy'),(5.1,0,'night'),
-            (7,0,'night'),(8,0,'lake'),(8.4,0,'night'),(9,0,'night'),(10,0,'night'),
-            (11,0,'lake'),(11.35,0,'night'),(12,0,'night'),(12.5,0,'night'),
-            (13,1,'linen'),(13.4,1,'lake'),(14.4,1,'linen'),(15.5,1,'poppy'),
-            (15.85,1,'linen'),(18,0,'linen'),(18.6,0,'linen'),(20,0,'linen'),
-            (21,2,'ochre'),(21.4,2,'poppy'),(23,0,'poppy'),(24,0,'poppy'),
-            (25,0,'poppy'),(25.8,0,'poppy'),(26.3,0,'linen'),(26.52,0,'night'),(26.58,0,'night')]
+    n = [160,64,16][level]
+    stations = [3.55,4.15,4.45,4.65,5.1,6,7,8,9,10,11,12,13,14,15,16,17,
+                18,18.6,19.3,20,20.75,21.5,22.25,23,24,25,25.8,26.3,26.58]
     if level == 1:
-        cuts = [c for i,c in enumerate(cuts) if i not in (7,11,12,18,28)]
+        stations = [z for z in stations if z not in (4.15,6,18,19.3,22.25)]
     if level == 2:
-        cuts = [(3.55,0,'night'),(8,0,'night'),(13,1,'linen'),
-                (13.4,1,'lake'),(14.4,1,'linen'),(15.5,1,'poppy'),(15.9,1,'linen'),(18.6,0,'linen'),
-                (21,0,'poppy'),(23,0,'poppy'),(25,0,'poppy'),(26.3,0,'poppy')]
+        stations = [3.55,4.45,5.1,9,13,15,17,20,23,24,25,26.3]
+    cuts = [(z,0,'night' if z<4.45 or z>26.3 else 'linen') for z in stations]
     last = None
     for h,shape,slot in cuts:
         points = []
         for i in range(n):
             a = 2*pi*i/n
-            # Eight snow peaks and twelve sun rays.
-            shift = (0, 1.85*abs(math.remainder(a*4/pi,1)*2), .85*cos(12*a))[shape]
-            z = h + shift
-            puff = 0 if level == 2 else (.025*abs(sin(12*a))**.55 - .015)
+            z = h
+            pinch = min(1.0, (h-3.55)/4, (26.58-h)/2)
+            swell = abs(sin(8*a))**.62
+            puff = 0 if level==2 else pinch*(.063*swell-.042)
             points.append(polar(radius(z)*(1+puff),a,z))
         ring = part.ring(points)
         if last:
             part.join(last,ring,previous)
             if level == 0:
                 # Shallow folded seams trace each load tape without a texture.
-                for index in range(0,n,8):
+                for index in range(0,n,10):
                     seam = []
                     for row in (last,ring):
                         x,y,z = part.v[row[index]]
                         a = 2*pi*index/n
-                        seam.append(part.ring([polar(math.hypot(x,y)+.032,a+d,z) for d in (-.004,.004)]))
+                        seam.append(part.ring([polar(math.hypot(x,y)+.018,a+d,z) for d in (-.0028,.0028)]))
                     part.faces.append((*seam[0],*reversed(seam[1])))
                     part.slots.append('seam_'+previous)
         last,previous = ring,slot
@@ -176,7 +171,7 @@ def basket(root,level):
         for y in (-1,1):
             foot = (.86*x,.59*y,1.13)
             top = (.61*x,.44*y,2.43)
-            part.tube(foot,top,.047,'night',6)
+            part.tube(foot,top,.047,'jacket',6)
             part.tube(top,(-top[0],top[1],2.43) if x*y>0 else (top[0],-top[1],2.43),.032,'steel')
             a = math.atan2(y,x)
             for offset in ([-.52,0,.52] if level == 0 else [0]):
@@ -186,6 +181,8 @@ def basket(root,level):
     for x in (-.25,.25):
         part.tube((x,0,2.24),(x,0,2.66),.119,'steel',10,.17)
         if level == 0:
+            part.tube((x,0,2.67),(x,0,3.02),.042,'flame',6,.114)
+            part.tube((x,0,3.02),(x,0,3.52),.114,'flame',6,.005)
             for i in range(5):
                 z = 2.47+.042*i
                 part.tube((x,0,z),(x,0,z+.029),.175,'rope',10)
@@ -199,6 +196,33 @@ def basket(root,level):
             for x in (-.46,.46):
                 part.tube((x-.11,side*.692,.88),(x+.11,side*.692,.88),.039,'hide')
             part.tube((side*.59,.43,2.43),(side*.25,0,2.32),.022,'steel')
+    if level == 0:
+        # Padded uprights, stainless ferrules, burner fuel lines, braided
+        # grab handles and buff hide skid patches at the woven corners.
+        for side in (-1,1):
+            for x in (-1,1):
+                def post(z):
+                    f=(z-1.13)/1.3
+                    return (x*(.86-.25*f),side*(.59-.15*f),z)
+                for z in (1.21,2.22,2.35):
+                    part.tube(post(z),post(z+.065),.055,'steel',6)
+                part.tube((x*.85,side*.601,.09),(x*.935,side*.656,1.055),.063,'hide',6)
+                part.tube((x*.935,side*.656,.97),(x*.935,side*.656,1.11),.07,'rope',5)
+            for x in (-.43,.43):
+                pts=[(x-.14,side*.692,.86),(x-.13,side*.75,.76),
+                     (x,side*.758,.73),(x+.13,side*.75,.76),(x+.14,side*.692,.86)]
+                for a,b in zip(pts,pts[1:]):
+                    part.tube(a,b,.021,'reed',5)
+            for z in (.108,.141,.93):
+                part.tube((-.78,side*(.626+.08*z),z),(.78,side*(.626+.08*z),z),.013,'rope',5)
+            for x in (-.70,-.32,.32,.70):
+                part.tube((x,side*.705,1.04),(x,side*.705,1.129),.021,'steel',5)
+            # Regulator panel and relief line.
+            part.tube((side*.25,0,2.25),(side*.25,-.21,2.25),.071,'steel',7)
+            part.tube((side*.25,-.21,2.25),(side*.25,-.225,2.25),.054,'linen',7)
+            line=[(side*.32,.21,2.35),(side*.49,.36,2.18),(side*.61,.42,1.9),(side*.66,.44,1.25)]
+            for a,b in zip(line,line[1:]):
+                part.tube(a,b,.018,'poppy',5)
     part.finish('Gondola.'+root.name,root)
 
 

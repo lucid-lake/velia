@@ -37,7 +37,7 @@ const RECORDED = {
   'scene.solid2': ['birds', 'fireworks', 'heli', 'glider'],
   'scene.solid3': ['tour', 'paddle', 'power'],
   'scene.water': ['contact', 'rivals', 'kayaks', 'birds', 'tour', 'paddle', 'power'],
-  'scene.mirror': ['kayaks', 'tessie'],
+  'scene.mirror': ['heli', 'kayaks', 'tessie'],
   'scene.light': ['fireworks'],
   'scene.clear': ['tour', 'heli', 'crestSpray', 'glider'],
   'sim.living': ['kayaks', 'crew', 'heli'],
