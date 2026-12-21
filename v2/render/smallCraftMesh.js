@@ -208,10 +208,27 @@ function jetSki(B, near) {
   }
 }
 
+// The Wednesday photographer's two-handed telephoto. Hull metres, matching
+// the seated passenger's grip targets. Only draw it with the close figure.
+function pressCamera() {
+  const B = builder();
+  const lens = t => [.377 + .792*t, 1.389 + .047*t, 1.95 - .611*t];
+  B.cyl(lens(-.034), lens(.083), .098, 12, SLOT.dark, { cap: true });
+  B.box(.335, 1.305, 1.852, .495, 1.451, 2.009, SLOT.dark);
+  for (const [a, b, r, mat] of [
+    [.08, .155, .064, SLOT.dark], [.155, .44, .067, SLOT.liner],
+    [.19, .232, .071, SLOT.dark], [.335, .37, .071, SLOT.dark],
+    [.423, .453, .076, SLOT.liner], [.453, .571, .087, SLOT.dark],
+    [.569, .575, .078, SLOT.glass],
+  ]) B.cyl(lens(a), lens(b), r, 18, mat, { cap: true });
+  return new Float32Array(B.v);
+}
+
 // every kind's levels packed in one vertex set: the runabout's kits at L0..L3 (`power:<kit>-L<n>`), the jet ski near and far; kits and
 // jetski narrow it (Regatta's committee boat: the cruiser alone, render/raceProps.js)
-export function buildCraftMeshes({ kits = CRAFT_KITS, jetski = true } = {}) {
+export function buildCraftMeshes({ kits = CRAFT_KITS, jetski = true, press = false } = {}) {
   const parts = {};
+  if (press && kits.includes('wake')) parts.camera = pressCamera();
   for (const kit of kits) for (let l = 0; l < 4; l++) parts[`power:${runKey(kit, l)}`] = buildCraft('power', { lod: l, kit });
   if (jetski) for (const lod of ['near', 'far']) parts[`jetski-${lod}`] = buildCraft('jetski', { lod });
   const total = Object.values(parts).reduce((n, a) => n + a.length, 0), data = new Float32Array(total), runs = {};

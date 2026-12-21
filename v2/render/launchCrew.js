@@ -52,9 +52,16 @@ export function launchPose(i,s) {
     const release=ease(lead?.34:.13,lead?.89:.68,gap);
     bend = ((lead?.072:.047)+.012*sway)*(1-release);
     lean = .234-.29*release;
-    twist *= 0.5;
+    // As the basket clears, each handler rocks back through the legs
+    // then turns to check the deck. The hand targets remain on the basket.
+    const loaded = 4*release*(1-release);
+    const check = ease(lead ? 4 : 2,lead ? 6 : 4,gap)*(1-ease(7,10,gap));
+    bend += .048 * loaded;
+    lean += .09*loaded;
+    twist = twist*.5 + (lead ? -.25 : .25)*check;
     pitch = -.12+.7*lift;
-    yaw = (.1+.11*sway)*(lead?-1:1);
+    yaw = (.1+.11*sway+.42*check)*(lead?-1:1);
+    pitch -= .55*check;
     const reach = Math.min(.52,Math.max(0,gap));
     const low = [lead?-.16:-.23,1.15+reach,-.43];
     const high = [.22,1.15+reach*.92,-.43];
@@ -70,7 +77,9 @@ export function launchPose(i,s) {
     if(i===1)hands[0]=mix(hands[0],[-.29+.13*breathe,1.76,-.3],ease(.4,2,gap)*(1-ease(7,10,gap)));
   } else {
     pitch=.03+.5*ease(0,13,gap)+.04*breathe;
-    yaw *= .53;
+    const track = ease(1 + .36*(i-5), 4 + .36*(i-5), gap);
+    yaw = .53*yaw + Math.sign(cast[i].x)*.32*track;
+    pitch -= .03*(i-5)*(1-track);
     lean = i===5?.12:.04+.04*sway;
     twist= .18*Math.sin(i+.76*t);
     yaw += i===5?-.45:i===8?.34:0;

@@ -1,3 +1,4 @@
+import { DECK_LIGHT_WGSL } from './boat/deckLight.js';
 // The sloop on the GPU (M3): the hull and deck, mast and boom (vertex-coloured solids lit by the M1 sun and sky, with
 // the aerial perspective), the two sails (cream Dacron: the sun through the cloth from behind, crosscut seams, tapes,
 // corner patches and batten pockets, the luff flutter on the GPU, as v1's sails.js), and the lines and wires as
@@ -239,7 +240,7 @@ fn shadowAt(p: vec3f, nl: f32) -> f32 {
   return s * 0.25;
 }${navLightWgsl('SH')}
 ${SPEC_AA_WGSL}
-${BOAT_OWN_LIGHT_WGSL}
+${BOAT_OWN_LIGHT_WGSL}${DECK_LIGHT_WGSL}
 // Under the water (fix/v2-keel-visible, 2026-11-18: the keel unseen in a knockdown; a dark fin through clear water is right as
 // long as the physics holds, each water clarity its own). Below the drawn
 // surface at its own world point (the boat's water patch, render/boat/waterline.js; not the hull frame's y < 0, which kept a
@@ -375,7 +376,7 @@ fn solidCol(v: V) -> vec3f {
   let crest = crestLit(v.world, s) * cloudSunAt(v.world, s);
   rimGlow = SLOOP_RIM * mix(0.20, 1.0, crest);
   let eSun = sunPerp() * crest * shadowAt(v.world, nl);
-  let eSky = ambientAt(n) * skyK;
+  let eSky = deckIrradiance(n, v.world) * skyK;
   if (M.p.w > 0.5) { alb = mix(alb, tintOf(M.p.w), topsides(v.yl, n.y)); }   // R4: a rival's topsides colour (0 for the player: unchanged)
   let f0 = mix(vec3f(0.04), alb, metal);
   let diff = alb * (1.0 - metal) / PI * (eSun * nl + eSky + navLightAt(v.world, n));
@@ -556,7 +557,7 @@ fn clothCol(v: V, ff: bool) -> vec4f {
   let ng = n0 * fd; let ncam = select(ng, -ng, dot(ng, V) < 0.0);
   let back = max(dot(-ncam, s), 0.0);
   // Fade the daytime ambient lift as the sun shines through the cloth.
-  let day = boatDay(); let amb = ambientAt(n);
+  let day = boatDay(); let amb = deckIrradiance(n, v.world);
   let eSky = clothAmb(mix(amb, LIGHT.sky.rgb * (0.5 + 0.5 * n.y) + amb + LIGHT.sky.rgb * 0.25 * (0.5 - 0.5 * n.y), day), mix(1.0, CLOTH_AMB_K * (1.0 - CLOTH_AMB_BW * crest * pow(max(back, 1e-6), CLOTH_AMB_BP) * smoothstep(0.0, CLOTH_AMB_BS, s.y)), day), CLOTH_AMB_D * day);
   // the night light through the cloth from its far side (the moon behind the sail: CTAU per layer, as the sun's below)
   let rgh = select(ROUGH, GK_ROUGH, isGk); let tau = select(CTAU, GK_TAU, isGk);   // the gennaker's nylon (GK_LOOKS; the default: the Dacron's)

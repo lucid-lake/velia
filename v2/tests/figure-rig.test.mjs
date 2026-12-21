@@ -85,3 +85,31 @@ test('an open guest hand releases just its fingers and leaves the other grip and
     assert.deepEqual(joint(open, 'index_02_l'), joint(open, 'hand_l'));
   }
 });
+
+test('the pontoon greeting releases one hand, with a delayed reaction and planted feet for the whole cycle', async () => {
+  const { cabinPoses, cabinPose } = await import('../render/tourCabin.js');
+  const cabin = cabinPoses();
+  const pal = new Float32Array(J.slots * 12);
+  const rises = [], start = [], high = [];
+  for (const [i, person] of cabin.entries()) {
+    const sex = person.look.sex, joints = J.figures[sex].joints;
+    const point = name => at(pal, bi(name), joints[bi(name)]);
+    let worst = 0, drift = 0;
+    for (let tick=0; tick<=960; tick++) {
+      const targets = cabinPose(person, i, 8.17+tick/60, rig.scale(sex));
+      rig.pose(sex, targets, pal);
+      if (!tick) start[i] = [...targets.hands[1]];
+      if (i && targets.across[2] < -.27 && !rises[i]) rises[i] = tick;
+      high[i] = Math.max(high[i] ?? 0, point('hand_l')[1]);
+      if (i < 2) assert.deepEqual(targets.hands[1], start[i]);
+      for (const [h, side] of ['l','r'].entries()) {
+        worst = Math.max(worst, dist(point('hand_'+side),targets.hands[h]));
+        drift = Math.max(drift, Math.abs(point('ball_leaf_'+side)[1]-.62));
+      }
+    }
+    assert.ok(worst < .01, 'wrist '+i+' '+worst);
+    assert.ok(drift < .01, 'feet '+i+' '+drift);
+  }
+  assert.ok(high[1] > 2.2 && high[2] < 2);
+  assert.ok(rises[2] > rises[1]+15);
+});

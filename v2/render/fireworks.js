@@ -606,7 +606,8 @@ fn vivid(c: vec3f) -> vec3f { let l = dot(c, LUMA); return max(mix(vec3f(l), c, 
   let Py = worldAt(px + vec2i(0, 1), depthAt(px + vec2i(0, 1)));
   let cam = F.cam.xyz;
   let vW = normalize(P - cam);
-  let n0 = normalize(cross(Px - P, Py - P));
+  let gradient = cross(Px - P, Py - P);
+  let n0 = gradient * inverseSqrt(max(dot(gradient, gradient), 1e-24));
   let nW = select(-n0, n0, dot(n0, vW) < 0.0);   // toward the camera
   let dist = length(P - cam);
   let lum = max(col.r, max(col.g, col.b)) / g;
@@ -627,19 +628,27 @@ fn vivid(c: vec3f) -> vec3f { let l = dot(c, LUMA); return max(mix(vec3f(l), c, 
   } else {
     col *= mix(1.0, ${POST.landDark}, smoothstep(${POST.nearFrom.toFixed(1)}, ${POST.nearTo.toFixed(1)}, dist) * nightK);
   }
+  // Above the rail, thin backlit cloth admits some of the burst through
+  // the back face. Let the reflection handle the lake. Suppress silhouette
+  // pixels where the depth neighbours belong to a different surface.
+  let edge = max(dot(Px-P, Px-P), dot(Py-P, Py-P)) / max(1.0, dist*dist);
+  let valid = 1.0 - smoothstep(0.0001, 0.0016, edge);
+  let high = smoothstep(1.7, 3.8, P.y);
   var wash = vec3f(0.0); var nearL = vec3f(0.0);
   for (var k = 0; k < ${FLASH_SLOTS}; k++) {
     let bp = U.bankPos[k]; let bc = U.bankCol[k];
     let L = bp.xyz - P; let d = length(L);
-    let facing = max(dot(nW, L / max(d, 1e-3)), 0.0);
+    let incidence = dot(nW, L / max(d, 1e-3));
+    let facing = max(incidence, 0.0);
     let fall = 1.0 / ((d / ${POST.washM.toFixed(1)}) * (d / ${POST.washM.toFixed(1)}) + 1.0);
     wash += bc.rgb * bp.w * facing * fall;
-    nearL += bc.rgb * (bp.w + bc.w * 0.5) * (facing * 0.6 + 0.4) * fall;
+    let through = high * max(-incidence, 0.0) * 0.44;
+    nearL += bc.rgb * (bp.w + bc.w * 0.26) * (0.075 + valid * (0.83 * facing + through)) * fall;
   }
   // the open water (flat, at the lake's level) takes the bursts through its reflection only (v1's composite's water branch)
 ${water ? '  if (wet) { col += fwReflect(P); }' : ''}
   col += knee(wash * ${POST.wash}, ${POST.washCap}) * g * land;
-  let nearK = (1.0 - smoothstep(${POST.nearFrom.toFixed(1)}, ${POST.nearTo.toFixed(1)}, dist)) * clamp(lum * 1.2 + 0.1, 0.1, 1.0);
+  let nearK = (1.0 - smoothstep(${POST.nearFrom.toFixed(1)}, ${POST.nearTo.toFixed(1)}, dist)) * clamp(lum * 1.5 + 0.08, 0.08, 1.0);
   col += knee(nearL * ${POST.nearWash} * nearK, ${POST.nearCap}) * g * land;
   return vec4f(col, 1.0);
 }`;

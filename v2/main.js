@@ -1146,9 +1146,9 @@ async function boot() {
     const s = B.state, w = windField.sample(eye[0], eye[2], B.t), a = s.apparentWind ?? { speed: 0, angle: 0 };
     const th = s.heading + a.angle, rl = Math.hypot(fwd[0], fwd[2]) || 1;   // the air's travel angle (atan2(-x, z)); the camera's right (-fz, 0, fx)
     Object.assign(bedsIn, { t: B.t, wallT: livingNow(), state: s, pitch: B.pose.pitch ?? s.pitch ?? 0, heelDrawn: B.pose.heel ?? s.heel ?? 0, bowRelVel: B.ride.wave?.bowRelVel ?? 0, earWind: w.speed ?? a.speed,
-      pan: (Math.sin(th) * -fwd[2] - Math.cos(th) * fwd[0]) / rl, rain: storm.weather.rain ?? 0, camDist: Math.hypot(eye[0] - s.x, eye[1], eye[2] - s.z), hour: clock.hour,
+      listener: fwd, pan: (Math.sin(th) * -fwd[2] - Math.cos(th) * fwd[0]) / rl, rain: storm.weather.rain ?? 0, camDist: Math.hypot(eye[0] - s.x, eye[1], eye[2] - s.z), hour: clock.hour,
       sheet: B.ctl.sheet ?? null, pull: handsNow.pull, rudder: B.ctl.rudder ?? 0, steer: handsNow.steer,
-      gustEvents: gustNow?.events ?? null, rushMul: gustNow?.rushMul ?? 1,   // audit W4: v1's sail-fill snap and the rising rush
+      gustEvents: gustNow?.events ?? null, rushMul: gustNow?.rushMul ?? 1,
       kdRoll: B.knockdownOn ? kdRoll(B.pose.heel ?? 0) : 0,
       dip: tessie ? tessie.dip() : 1 });   // TK: the wind and water dip under her drone (1: as they are)   // K2: the knockdown's sound (v2/audio/knockdownSound.js; 0 under 40°)
     return player.beds(bedsIn);   // a played thing's own ear (a glider's airspeed)

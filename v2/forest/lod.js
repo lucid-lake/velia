@@ -57,7 +57,7 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
     // the stand's variety (forest/variety.js): aspen groves on the wet shore and the creek mouths (the reference photos' pale
     // gold-green crowns along the town's shore), fewer openings so the ridge reads as a dense dark stand to its top, but with
     // granite knobs on the hills' steep faces (outcrop), crowns of their own colour and height, grey red-brown stems
-    variety: Object.freeze({ aspen: 0.5, aspenM: 45, gaps: 0.25, clump: 0.25, clumpM: 30, hStand: 0.15, jeffrey: 0.5, jeffreyR: Object.freeze([1.0, 1.1, 1.3]), yardThin: 0.15, under: 0.3,
+    variety: Object.freeze({ aspen: 0.5, aspenM: 45, gaps: 0.25, clump: 0.25, clumpM: 30, hStand: 0.15, jeffrey: 0.5, jeffreyR: Object.freeze([1.0, 1.1, 1.3]), yardThin: 0.15, under: 0.49,
       outcrop: Object.freeze([0.95, 260, 60, 0.6]), hJit: 0.4, snagExtra: 0.03, firPatch: 0.7, crownVar: 0.18, bark: Object.freeze([0.58, 0.66, 0.8]) }) }),
   'incline-village': Object.freeze({ x0: 7680, z0: -37632, tile: 256, tw: 41, th: 47, n: 20, cell: 12.8 }),    // x 7,680 to 18,176, z -37,632 to -25,600 (Diamond Peak)
   // Sand Harbor: its hills stand 200 m to 2 km from the start, inside the cards' near range, so the rules' stand there is the
@@ -70,7 +70,7 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
   // open (granite breaks from 17 deg, more and wider openings, coarser clumps), little shore lodgepole on its dry sand, no aspen (no creek)
   // open: Sand Point's west-face pile stands under a sparse stand (the photos: a few tall pines rooted in the cracks, the sky between)
   'sand-harbor': Object.freeze({ x0: 13312, z0: -30208, tile: 256, tw: 20, th: 24, n: 40, cell: 6.4, keepK: 1.25, forestFloor: 0.75, h: Object.freeze([4, 38, 1.5]), open: Object.freeze([Object.freeze([14378, -27076, 46, 0.35]), Object.freeze([14398, -27028, 38, 0.45])]), species: [2.6, 0.5, 0.45, 0.6, 1.2], slopeThin: [0.55, 0.95, 0.4],
-    variety: Object.freeze({ rock: 0.7, rockSlope: Object.freeze([0.34, 0.8]), gaps: 0.5, clump: 0.5, clumpM: 22, lodgeShore: 0.1, hStand: 0.3, crownJit: 0.25, snagExtra: 0.04, jeffrey: 0.9, jeffreyR: Object.freeze([1.1, 1.35, 1.6]), yardThin: 0.2, under: 0.8,
+    variety: Object.freeze({ rock: 0.7, rockSlope: Object.freeze([0.34, 0.8]), gaps: 0.5, clump: 0.5, clumpM: 22, lodgeShore: 0.1, hStand: 0.3, crownJit: 0.25, snagExtra: 0.04, jeffrey: 0.9, jeffreyR: Object.freeze([1.1, 1.35, 1.6]), yardThin: 0.2, under: 0.94,
       hJit: 0.3, crownVar: 0.12, bark: Object.freeze([0.58, 0.66, 0.8]) }) }),          // x 13,312 to 18,432, z -30,208 to -24,064 (the lake west of it holds no tree)
   // Zephyr Cove on the east shore: the same tile count, Stateline to past Cave Rock; the south's finer cells (28 a tile): the pine
   // wall behind the cove's beach is the start's hero view at 0.6-1 km, where the bay's 12.8 m cells read as a thin stand. h: its

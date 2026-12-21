@@ -1,7 +1,7 @@
 import { LAUNCH_FINISH, LAUNCH_CONTACT } from './launchFinish.js';
 import { SURFACE, createTraffic, SKY_LAYOUT, SKY_FLOATS, SKY_START, STRIDE } from './skyTraffic.js';
 // The sightseeing helicopters' drawing (v2/sim/helicopter.js, v2/render/helicopterMesh.js): two pipelines,
-//   'heli-solid'  lit, opaque: the body (one draw a helicopter: the LOD for its distance). White paint under a clear coat (the sky's
+//   'heli-solid'  lit, opaque: the body (one draw a helicopter: the LOD for its distance). Weathered enamel under a satin coat (the sky's
 //                 mirror at a grazing view, the sun's sharp highlight), the livery's swept stripe (deep red and navy; the second
 //                 helicopter the reverse), the doors' seams and handles, the cowl's louvres, the engine bay's open underside, the tail
 //                 cone's rivet rows, the belly's grime and the exhaust's soot, the recesses' occlusion. Near: the hull open at the
@@ -235,12 +235,25 @@ fn cabinLit(alb: vec3f, n: vec3f, sW: vec3f, sUp: f32) -> vec3f {
   let eSky = ambientAt(vec3f(0.0, 1.0, 0.0)); let eSun = sunPerp() * (1.0 - 0.75 * smoothstep(0.55, 0.85, sUp));
   return alb / PI * (eSky * (0.22 + 0.14 * n.y) * GLASS_TINT + eSun * max(dot(n, sW), 0.0) * 0.55 * GLASS_TINT);
 }
+// Retain the twilight horizon across the curved glazing, including its
+// reflection off the lake just below the horizon line.
+fn canopyReflection(R: vec3f, s: vec3f) -> vec3f {
+  let dusk = (1.0 - smoothstep(-0.02, 0.12, s.y)) * smoothstep(-0.25, -0.10, s.y);
+  let sky = skyRadiance(normalize(vec3f(R.x, max(abs(R.y), 0.013), R.z)));
+  return mix(envAt(R), sky, dusk * smoothstep(-0.24, 0.02, R.y));
+}
 // the paint: a matte base with a clear coat over it (the sky's mirror at a grazing view, the sun's sharp highlight); ao the recesses'
 // sky light, sh the sun's share (self-shadow)
 fn paint(world: vec3f, n: vec3f, alb: vec3f, rough: f32, cc: f32, ao: f32, sh: f32) -> vec3f {
   let V = normalize(F.cam.xyz - world); let s = normalize(F.sun.xyz); let nl = max(dot(n, s), 0.0);
   let eSun = sunPerp() * sh; let eSky0 = ambientAt(n); let eSky = mix(eSky0, vec3f(dot(eSky0, vec3f(0.2126, 0.7152, 0.0722))), KAYAK_SKY_DESAT * boatDay()) * ao;
-  let diff = alb / PI * (eSun * nl + eSky);
+  // At twilight the clear horizon stays bright even as the ground loses
+  // direct light. The belly sees the valley, the roof sees the sky.
+  let twilight = (1.0 - smoothstep(-0.02, 0.12, s.y)) * smoothstep(-0.25, -0.10, s.y);
+  let horizon = skyRadiance(normalize(vec3f(s.x, 0.017, s.z)));
+  let side = max(0.0, 0.60 + 0.40 * dot(n.xz, s.xz));
+  let bounce = eSky * (0.48 + 0.55 * smoothstep(-0.65, 0.56, n.y)) + horizon * (2.25 * side * ao * (0.20 + 0.80 * smoothstep(-1.15, 0.12, n.y)));
+  let diff = alb / PI * (eSun * nl + mix(eSky, bounce, twilight));
   let nv = max(dot(n, V), 0.0); let fc = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
   let R = reflect(-V, n);
   let base = ggxSpec(n, V, s, rough, vec3f(0.04)) * eSun * (1.0 - cc);
@@ -354,9 +367,9 @@ ${LAUNCH_CONTACT}
   }
   let kD = 1.0 - smoothstep(60.0, 180.0, dist);   // the fine detail (rivets, handles) up close only
   let lo = hn3(lp * 2.1); let hi = hn3(lp * 23.0);
-  let trim = select(vec3f(0.36, 0.03, 0.028), vec3f(0.022, 0.05, 0.15), liv);   // the main stripe: deep red (the second: navy)
-  let trim2 = select(vec3f(0.022, 0.05, 0.15), vec3f(0.36, 0.03, 0.028), liv);  // the pinstripe: navy (red)
-  let white = vec3f(0.56, 0.55, 0.51);
+  let trim = select(vec3f(0.235, 0.034, 0.026), vec3f(0.022, 0.05, 0.15), liv);   // the main stripe: deep red (the second: navy)
+  let trim2 = select(vec3f(0.022, 0.05, 0.15), vec3f(0.235, 0.034, 0.026), liv);  // the pinstripe: navy (red)
+  let white = vec3f(0.406, 0.397, 0.364);
   var col = vec3f(0.0);
   // the near hull: seen from inside (through the far window), its lining; from outside, the windows open (the glass is drawn over)
   if (v.slot == ${SLOT.hull}u) {
@@ -442,11 +455,20 @@ ${LAUNCH_CONTACT}
       let gK = select(smoothstep(-pw, pw, pane), 0.0, v.slot == ${SLOT.hull}u);
       let sealK = smoothstep(-0.03 - pw, -0.03 + pw, pane) * (1.0 - gK);
       alb = mix(alb, vec3f(0.025, 0.025, 0.027), sealK);
-      col = paint(v.world, n, alb, mix(0.54, 0.7, sealK), mix(0.22, 0.04, sealK), ao, 1.0);
+      // Broad wash marks follow the airflow. Dust builds up below the
+      // door sill and in the cowl recesses, leaving the glass clear.
+      let wash = hn3(lp * vec3f(3.0, 6.0, 0.88));
+      let lower = select(P.y + 0.32, boomY - 0.04, onBoom);
+      let grime = (1.0 - smoothstep(lower - 0.21, lower + 0.09, lp.y + 0.08 * (wash - 0.5))) *
+                  (1.0 - smoothstep(0.75, 2.6, lp.z));
+      let dust = clamp(0.62 * grime + 0.60 * (1.0 - ao) + 0.22 * wash, 0.0, 1.0);
+      alb *= (0.84 + 0.16 * lo) * (vec3f(1.0) - vec3f(0.38, 0.42, 0.46) * dust);
+      let satin = mix(0.62 + 0.09 * wash, 0.81, max(dust, sealK));
+      col = paint(v.world, n, alb, satin, mix(0.078, 0.018, max(dust, sealK)), ao, 1.0);
       if (gK > 0.0) {
         let nv = max(dot(n, V), 0.0); let fr = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
         let inside = vec3f(0.02, 0.022, 0.024) * (ambientAt(vec3f(0.0, 1.0, 0.0)) / PI) * 2.0;   // the cabin's average (the mid and far LODs)
-        let gl = envAt(reflect(-V, n)) * fr + inside * GLASS_TINT * (1.0 - fr) + ggxSpec(n, V, sW, 0.12, vec3f(0.04)) * sunPerp();
+        let gl = canopyReflection(reflect(-V, n), sW) * fr + inside * GLASS_TINT * (1.0 - fr) + ggxSpec(n, V, sW, 0.12, vec3f(0.04)) * sunPerp();
         col = mix(col, gl, gK);
       }
     }
@@ -525,7 +547,7 @@ fn rotorCover(th: f32, ang: f32, r: f32, chord: f32, S: f32, px: f32) -> f32 {
     if (lp.z > 0.95 || paneIn(lp, profAt(lp.z)) <= 0.0) { discard; }
     var n = normalize(v.n); if (dot(n, V) < 0.0) { n = -n; }
     let nv = max(dot(n, V), 0.0); let fr = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
-    let refl = envAt(reflect(-V, n)) * fr + ggxSpec(n, V, s, 0.12, vec3f(0.04)) * sunPerp();
+    let refl = canopyReflection(reflect(-V, n), s) * fr + ggxSpec(n, V, s, 0.12, vec3f(0.04)) * sunPerp();
     let ga = fr + (1.0 - fr) * 0.22;
     return finishClear(refl, ga, v.pos.xy, v.world);
   }
@@ -537,8 +559,8 @@ fn rotorCover(th: f32, ang: f32, r: f32, chord: f32, S: f32, px: f32) -> f32 {
     let th = atan2(lp.x, -lp.z);
     let px = max(fwXZ / max(r, 0.05), 1e-4);
     let c = rotorCover(th, -p3.x, r, 0.254, MAIN_SHUTTER, px);
-    // the time-average under the fans: the disc's faint smoke (a little darker near the root's wide chord)
-    let disc = 0.05 + 0.06 * (1.0 - smoothstep(0.8, 3.0, r));
+    // Two blades sweep a decreasing fraction of each circumference toward the tips.
+    let disc = 0.254 / (PI * max(0.76, r));
     a = max(c, disc) * smoothstep(0.32, 0.5, r) * (1.0 - smoothstep(5.0, 5.03, r));
     nW = normalize(vec3f(r0.y, r1.y, r2.y));   // the disc's up in the world
   } else {

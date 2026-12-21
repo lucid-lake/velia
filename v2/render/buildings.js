@@ -723,10 +723,22 @@ ${SHORE_LIGHT_WGSL}
     A = mix(A, mix(L.signDay * 0.55, L.signDay, inner), inSign);   // (its frame a step darker than the panel)
     rough = mix(rough, 0.5, inSign);
     if (night > 0.0) {
-      // warm windows by room: a share lit, each its own warmth and brightness (a lamp, a TV's cool light, drawn curtains)
-      let litC = mix(v.info.z, step(hash2(vec2f(cxi, fl) + vec2f(id, 0.0)), v.info.z), sx * sy);
-      let warm = mix(vec3f(1.0, 0.68, 0.4), select(vec3f(1.0, 0.82, 0.6), vec3f(0.7, 0.8, 1.0), pid > 0.9), step(0.6, pid) * sx * sy) * mix(1.0, 0.5 + pid, sx * sy);
-      emit += warm * (${LOOK.winRad.toFixed(4)} * ${LOOK.towerGain.toFixed(2)} * night) * litC * gWin * select(1.0, 0.6, L.curtain > 0.5);
+      // A floor may have a dark wing, with small pools of lit rooms elsewhere.
+      // Hash the room and facade, never the eye or time. Below one pixel, blend
+      // the rooms back into the block mean before the block itself disappears.
+      let face = floor(dot(v.n.xz, vec2f(37.0, 71.0)) + 0.5);
+      let room = vec2f(cxi + id, fl + face);
+      let wing = hash2(floor((room + vec2f(floor(4.0 * hash2(vec2f(floor(fl * 0.5), id))), 0.0)) / vec2f(4.0, 2.0)));
+      let share = clamp(v.info.z * mix(0.05, 0.96, smoothstep(0.14, 0.78, wing)), 0.0, 1.0);
+      let occupied = step(hash2(room + vec2f(43.0, 71.0)), share);
+      let lamp = hash2(room + vec2f(13.0, 7.0));
+      let power = 0.075 + 1.42 * lamp * lamp * lamp;
+      let tone = hash2(room + vec2f(4.0, 107.0));
+      let warm = mix(vec3f(1.0,0.37,0.095),vec3f(1.0,0.85,0.64),tone);
+      let colour = select(warm,vec3f(0.48,0.72,1.0),tone > 0.86);
+      let level = mix(v.info.z * 0.52, share, 1.0 - smoothstep(0.35, 0.9, max(px * 0.25, py * 0.5)));
+      let litC = mix(vec3f(0.41,0.256,0.144) * level, colour * power * occupied, sx * sy);
+      emit += litC * (${LOOK.winRad.toFixed(4)} * ${LOOK.towerGain.toFixed(2)} * night) * gWin * select(1.0, 0.6, L.curtain > 0.5);
       let lip = band(v.wl.w, 0.3, 0.57, fwy * 0.5);
       emit += L.crownN * night * (0.12*crownB + 0.52*lip) * (1.0 - inSign) * select(0.23, 0.48, crownBox);
       if (endPanel) {
@@ -737,7 +749,7 @@ ${SHORE_LIGHT_WGSL}
       // the up-light wash: bright at the foot of the shaft and under the crown, a glow between
       let shaftH = max(v.ex.z, 1.0);
       let wash = 0.25 + 0.75 * exp(-max(yg - 10.0, 0.0) / 10.0) + 0.8 * smoothstep(shaftH - 16.0, shaftH - 2.0, v.wl.y);
-      emit += L.wash * night * wash * (1.0 - gWin) * (1.0 - inSign);
+      emit += L.wash * night * wash * 0.46 * (1.0 - gWin) * (1.0 - inSign);
     }
   }
   if (mat == 1u || mat == 9u) {

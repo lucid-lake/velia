@@ -10,15 +10,22 @@
 //   SC.drawContact(pass, c)               after the water: each craft's contact with it (render/boatContact.js; desktop and tablet)
 import { COMMON } from './kayaks.js';
 import { buildCraftMeshes, VF, SLOT, DRAW_M, lodFor, JET, kitOf, craftKey, KIT_DIMS } from './smallCraftMesh.js';
-import { CRUISER_BENCH, HELM, HULLS as RB_HULLS } from './runaboutMesh.js';   // HELM: the kits with an open helm (the cruiser's and the pontoon's skippers are not drawn)
+import { CRUISER_BENCH, HELM, HULLS as RB_HULLS } from './runaboutMesh.js';
+import { TRITOON } from './boatShapes.js';
 import { RB_WGSL } from './runaboutShade.js';
 import { BOAT_LOOK_WGSL, wearOfRow } from './boatLook.js';
 import { createBoatContact } from './boatContact.js';
 import { poseRows } from '../sim/kayak-clip.js';
+import { ridePosture } from './craftPosture.js';
 import { createFigureRig } from './figureRig.js';
 import { pickLook } from '../../src/sim/props/paddler/look.js';
 import { IREC, SLOTS } from './kayaks.js';
 
+// L0 tri-toon in boatShapes.js. The steering console, high bucket and
+// aft lounge are separate from the open runabouts' cockpit layout.
+const deck = TRITOON.deckY;
+const rentalHelm = { seat:[.85, deck+.55, .85], sole:deck, wheel:[.85, deck+.93, .36], rim:.17, tilt:.51 };
+const helmFor = kit => kit === 'pontoon' ? rentalHelm : HELM[kit];
 const REC = 7;      // vec4 per instance: three rows of her pose, (hull rgb, duck), (stripe rgb, kind 0 runabout / 1 jet ski), (the rider's lean, its pivot y, z, 1: the kayakers' figure drawn in place of hers), (her wear, her own number, 0, 0)
 export const CRAFT_FIG = Object.freeze({ max: 3, px: 40, detailPx: 160 });   // the skippers and riders drawn as the kayakers' figure while their craft is ≥ px long on screen
 const WAKE_WATER = Object.freeze({ depthM: 0.28, filterM: 5.6, coarse: true });
@@ -337,7 +344,8 @@ fn litC(v: CV) -> vec3f {
 export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', tier = 'full',
   kayakRender = null, name = 'craft', kits = undefined, jetski = true, max: MAX = MAX_DEFAULT }) {
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
-  const mesh = buildCraftMeshes({ kits, jetski }), runKeys = Object.keys(mesh.runs);
+  const mesh = buildCraftMeshes({ kits, jetski, press: tier === 'full' });
+  const runKeys = Object.keys(mesh.runs).filter(key => key !== 'camera');
   const vb = device.createBuffer({ label: `${name}-mesh`, size: mesh.data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(vb, 0, mesh.data);
   const inst = new Float32Array(REC * 4 * MAX);
@@ -379,7 +387,7 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
   // feet on the sole); the jet ski's rider astride (hips on the cushion, knees up and out, feet in the footwells, hands on the grips)
   function targets(kind, kit, sc, duck) {
     if (kind === 'power') {
-      const Hm = HELM[kit], [sx, sy, sz] = Hm.seat, w = Hm.wheel, ct = Math.cos(Hm.tilt), st = Math.sin(Hm.tilt), lean = 0.12 + 0.3 * duck;
+      const Hm = helmFor(kit), [sx, sy, sz] = Hm.seat, w = Hm.wheel, ct = Math.cos(Hm.tilt), st = Math.sin(Hm.tilt), lean = 0.12 + 0.3 * duck;
       T.hip = [sx, sy + 0.04 - 0.1 * duck, sz - 0.04]; T.up = [0, Math.cos(lean), -Math.sin(lean)]; T.across = [1, 0, 0];
       for (let h = 0; h < 2; h++) { const a = h === 0 ? Math.PI * 0.82 : Math.PI * 0.18, r = Hm.rim; T.hands[h] = [w[0] + Math.cos(a) * r, w[1] + Math.sin(a) * r * ct + 0.02, w[2] + Math.sin(a) * r * st + 0.06]; T.elbowPole[h] = [(h ? 1 : -1) * 0.7, -0.7, 0.3]; }
       for (let h = 0; h < 2; h++) { T.feet[h] = [sx + (h ? 0.14 : -0.14), Hm.sole + 0.085 * sc, sz - 0.5]; T.kneePole[h] = [(h ? 1 : -1) * 0.1, 0.8, -1]; }
@@ -398,17 +406,27 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
     }
     return T;
   }
-  const passenger = (kit, guest, sc, turn) => {
-    const { seat, sole } = HELM[kit] ?? CRUISER_BENCH;
-    // Both buckets share a pedestal height. Bench runs across station 0.8.
-    const x = !seat ? -.22 : guest ? .24 : -seat[0];
-    const z = !seat ? CRUISER_BENCH.z : guest ? KIT_DIMS[kit].L * .30 : seat[2];
+  const passenger = (kit, guest, sc, turn, press) => {
+    const rental = kit === 'pontoon';
+    const { seat, sole } = helmFor(kit) ?? CRUISER_BENCH;
+    // A rental's two guests sit forward on the aft lounge. Both buckets
+    // on the open boats share a pedestal height.
+    const x = rental ? (guest ? .38 : -.38) : !seat ? -.22 : guest ? .24 : -seat[0];
+    const z = rental ? TRITOON.deckL / 2 - 1.26 : !seat ? CRUISER_BENCH.z : guest ? KIT_DIMS[kit].L * .30 : seat[2];
     const y = guest ? sole - .03 : sole;
+    if (press) return {
+      hip: [x, y+.46, z-.04], up: [.061,.996,-.066], across: [.64,0,.768], pelvisAcross: [.924,0,.38],
+      hands: [[.54,1.315,1.814],[.463,1.373,2.017]], elbowPole: [[-.5,-.96,-.25],[.8,-.5,.6]],
+      feet: [[.265,y+.085,1.54],[.64,y+.085,1.69]], kneePole: [[.14,.8,-1],[.46,.8,-1]],
+      headLevel: .93, headYaw: .035, headPitch: .028, armReach: 1, footTurn: .14,
+    };
+    const hipY = rental ? sole + .46 : y + .46;
+    const ankle = rental ? sole + .085*sc : y + .08*sc;
     return {
-      hip: [x, y + .46, z - .04], up: [0, .998, -.065], across: [1,0,0],
-      hands: [[x-.17,y+.58,z-.34],[x+.16,y+.58,z-.31]],
+      hip: [x, hipY, z - .04], up: [0, .998, -.065], across: [1,0,0],
+      hands: [[x-.17,hipY+.12,z-.34],[x+.16,hipY+.12,z-.31]],
       elbowPole: [[-.72,-.65,.2],[.72,-.65,.2]],
-      feet: [[x-.145,y+.08*sc,z-.46],[x+.14,y+.08*sc,z-.54]],
+      feet: [[x-.145,ankle,z-.46],[x+.14,ankle,z-.54]],
       kneePole: [[-.14,.8,-1],[.14,.8,-1]], headLevel: .9,
       headYaw: turn, headPitch: guest ? .025 : -.05, armReach: 1, footTurn: .14,
     };
@@ -449,7 +467,8 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
       const first = n;
       for (const b of list) {
         if (n >= MAX) break;
-        const kit = kitOf(b.row), H = b.kind === 'power' ? KIT_DIMS[kit] : JET, near = b.kind === 'power' ? lods.get(b.id) <= 1 : lods.get(b.id) === 'near';
+        const kit = kitOf(b.row), lod = lods.get(b.id), H = b.kind === 'power' ? KIT_DIMS[kit] : JET;
+        const near = b.kind === 'power' ? lod <= 1 : lod === 'near';
         const fx = Math.sin(b.heading), fz = -Math.cos(b.heading);
         let P = b.pose ?? ridePose(b, H, heightAt, ride);
         if (!b.pose && kit === 'wake' && b.v > 0 && Number.isFinite(time)) P = underway(b, P, time);
@@ -471,9 +490,13 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
         inst[o + 24] = w[0]; inst[o + 25] = w[1]; inst[o + 26] = kit === 'classic' ? 1 : 0; inst[o + 27] = 0;
         // near and big enough: the kayakers' figure at her helm (hers folds away in the shader)
         const px = H.L * focal / Math.max(1, Math.hypot(b.x - eye[0], b.z - eye[2]));
-        if (figOk && near && nFig - guests < CRAFT_FIG.max && px >= CRAFT_FIG.px && (b.committee || ((!b.docked || b.spectator) && (b.kind === 'jetski' || HELM[kit])))) {
+        const staffed = b.kind === 'jetski' || (kit === 'pontoon' ? lod === 0 : HELM[kit]);
+        if (figOk && near && nFig - guests < CRAFT_FIG.max && px >= CRAFT_FIG.px && (b.committee || ((!b.docked || b.spectator) && staffed))) {
           const lk = lookOf(b), sc = rig.scale(lk.sex), base = nFig * SLOTS, duck = b.duck ?? 0;
-          rig.pose(lk.sex, b.committee ? passenger(kit, 0, sc, .68) : targets(b.kind, kit, sc, duck), figPal, base * 12);
+          const pose = b.committee ? passenger(kit, 0, sc, .68) : targets(b.kind, kit, sc, duck);
+          if (b.kind === 'power') ridePosture(pose, P, rec.v, time ?? 0, w[1], b.committee ? 0 : -1);
+          else pose.headYaw = pose.headPitch = 0;
+          rig.pose(lk.sex, pose, figPal, base * 12);
           if (b.kind === 'jetski' && b.lean) {   // her lean into the turn about the seat (the shader's own turn for her figure)
             const c0 = Math.cos(-b.lean), s0 = Math.sin(-b.lean), py = JET.seatTop;
             for (let k = 0; k < SLOTS - 1; k++) {
@@ -484,18 +507,25 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
           share.writeInst(nFig, rows, base, -1, share.colours({ colour: 'yellow', look: lk }), null, figIns, figInsU);
           figs.push({ part: lk.sex, detail: px > CRAFT_FIG.detailPx }); nFig++;
           inst[o + 23] = 1;
-          if ((kit === 'wake' || kit === 'bowrider') && px >= 95 && lods.get(b.id) === 0) {
+          if ((kit === 'pontoon' || kit === 'wake' || kit === 'bowrider') && px >= 95 && lod === 0) {
             const before = guests;
-            for (let j = 0; j < (kit === 'wake' ? 2 : 1) && guests < 2 && nFig < FMAX; j++) {
+            for (let j = 0; j < (kit === 'wake' || kit === 'pontoon' ? 2 : 1) && guests < 2 && nFig < FMAX; j++) {
               const guest = lookOf({ id: b.id + '-guest-' + j });
               const index = nFig * SLOTS;
-              const turn = (j ? -.43 : .29) + .1*Math.sin(.17*b.x + .08*b.z);
-              rig.pose(guest.sex, passenger(kit, j, rig.scale(guest.sex), turn), figPal, index*12);
+              const turn = j ? -.43 : .29;
+              const press = b.press && kit === 'wake' && j === 1 && !!mesh.runs.camera;
+              if (press) {
+                groups.push({ run: mesh.runs.camera, first: n, count: 1 });
+                stats.groups.camera = (stats.groups.camera ?? 0) + 1;
+              }
+              const pose = passenger(kit, j, rig.scale(guest.sex), turn, press);
+              if (kit === 'pontoon' || (b.press && j === 0)) pose.freeSeat = true;
+              rig.pose(guest.sex, ridePosture(pose, P, rec.v, time ?? 0, w[1], j), figPal, index*12);
               share.writeInst(nFig, rows, index, -1, share.colours({ colour: 'blue', look: guest }), null, figIns, figInsU);
               figs.push({ part: guest.sex, detail: px > 300 });
               nFig++; guests++;
             }
-            if (guests > before) inst[o + 27] = 1;
+            if (guests > before && kit !== 'pontoon') inst[o + 27] = 1;
           }
         }
         n++;

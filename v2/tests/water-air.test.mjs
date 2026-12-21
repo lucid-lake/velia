@@ -9,6 +9,7 @@ import { gustWeight, gustAirWeight } from '../render/windWater.js';
 import { WATER_DRAW_WGSL } from '../render/water.js';
 import { wgslStruct } from '../engine/uniforms.js';
 import { lintWgsl } from '../engine/wgsl-lint.js';
+import { wgslScope } from './helpers/wgslEval.mjs';
 
 const DEG = Math.PI / 180;
 
@@ -138,4 +139,26 @@ test('aerial absorption over dry land cannot overflow before the shoreline fade'
 test('the WGSL lints', () => {
   const issues = lintWgsl(AIR_WATER_WGSL(2048));
   assert.deepEqual(issues, []);
+});
+
+test('cross chop preserves slope power and fades on still or unresolved water', () => {
+  const shader = WATER_DRAW_WGSL(wgslStruct(), null, false, null, true);
+  const weights = (hsLoc, fp, awK) => wgslScope(shader, '@fragment fn fs(')
+    .lets(['oblique', 'primary'], { hsLoc, fp, awK });
+  assert.deepEqual(lintWgsl(shader), []);
+  assert.equal(weights(0, 0.01, 0).oblique, 0);
+  assert.equal(weights(1, 0.5, 0).oblique, 0);
+  assert.equal(weights(1, 0.01, 1).oblique, 0);
+  assert.ok(weights(0.3, 0.01, 0).oblique > 0.25);
+  for (const hs of [0.01, 0.05, 0.11, 0.7, 1.2]) {
+    for (const air of [0, 0.2, 0.8, 1]) {
+      let last = 1;
+      for (let i = 0; i <= 50; i++) {
+        const { oblique, primary } = weights(hs, i / 100, air);
+        assert.ok(oblique >= 0 && oblique <= last && primary > 0.9);
+        assert.ok(Math.abs(primary ** 2 + oblique ** 2 - 1) < 1e-9);
+        last = oblique;
+      }
+    }
+  }
 });

@@ -1266,6 +1266,14 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       floorSh = mix(floorSh, 1.0 - liveShade * (1.0 - floorSh), dw);
       skyK = mix(skyK, skyAO, dw * (1.0 - 0.46 * underTrees));
     }
+    // A stand filters skylight as well as direct sunlight. The crown
+    // map already resolves the near field. Use its coarse cover only
+    // where individual shadows fade out. Leave bare granite and snow
+    // open, and ease out before the far canopy replaces the ground.
+    let needles = (1.0 - cmS) * canopyIn(p.xz) * cgS.x * (1.0 - snow)
+      * (1.0 - smoothstep(520.0, 1850.0, dist)) * smoothstep(0.0, 0.26, s.y);
+    skyK *= 1.0 - 0.36 * needles;
+    floorSh *= 1.0 - 0.22 * needles;
     // a draped face turned from the sun takes back only the share of the slope's shading that the build took out (DRAPE_RELIGHT)
     let nlD = mix(nl2, max(nl2, s.y * pow(nl2 / max(s.y, 1e-3), ${DRAPE_RELIGHT.slope.toFixed(2)})), dw);
     let bounce = groundReturn(leeFill(s.y, shadow));

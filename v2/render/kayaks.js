@@ -428,8 +428,10 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
       pc = mix(pc, vec3f(0.03, 0.03, 0.035), max(zip, hem * 0.9));
       pc = mix(pc, vec3f(0.025, 0.025, 0.03), smoothstep(0.75, 0.8, col.z));
       let belt = 1.0 - smoothstep(0.035, 0.052, abs(up - 0.31));
-      let panel = 1.0 - smoothstep(0.035, 0.045, abs(min(around, 1.0 - around) - 0.106));
-      let tape = panel * smoothstep(0.61, 0.64, up) * (1.0 - smoothstep(0.74, 0.77, up));
+      // High continuous reflective tape across the yoke, clear of the zipper.
+      let front = min(around, 1.0 - around);
+      let yoke = smoothstep(0.014, 0.022, front) * (1.0 - smoothstep(0.181, 0.194, front));
+      let tape = yoke * smoothstep(0.805, 0.825, up) * (1.0 - smoothstep(0.899, 0.919, up));
       pc = mix(pc, vec3f(0.019, 0.024, 0.029), belt);
       pc = mix(pc, vec3f(0.68, 0.73, 0.62), tape);
       alb = max(pc, vec3f(0.03)); rough = 0.72 + channels * 0.1; sheen = 0.5; fabric = 0.6;   // a nylon shell: a touch more sheen than cotton, no hot spot

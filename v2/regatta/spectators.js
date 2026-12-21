@@ -21,6 +21,7 @@ export const SPECTATORS = Object.freeze({
 });
 export const spectatorsOf = (id) => SPECTATORS[id] ?? [];
 export function spectatorBoats(id, windFromDeg = () => 270) {
-  return spectatorsOf(id).map((s, i) => ({ id: `spectator-${id}-${i}`, kind: 'power', spectator: id === 'wednesday-sail', row: { kit: s.kit, hull: s.hull, stripe: s.stripe }, x: s.at[0], z: s.at[1],
+  return spectatorsOf(id).map((s, i) => ({ id: `spectator-${id}-${i}`, kind: 'power', spectator: id === 'wednesday-sail',
+    press: id === 'wednesday-sail' && s.kit === 'wake', row: { kit: s.kit, hull: s.hull, stripe: s.stripe }, x: s.at[0], z: s.at[1],
     heading: (windFromDeg(s.at[0], s.at[1]) + 8 * (i - 1)) * Math.PI / 180, v: 0, plane: 0, trim: 0, heel: 0, docked: true }));
 }

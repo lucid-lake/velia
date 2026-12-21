@@ -393,7 +393,7 @@ export const GROUPS = ['hull', 'load', 'sails', 'wind'];
 // swell: (at) → plays the groove's swell on this context, for an offline render with no src/audio.js scheduler.
 // waveHit: the slaps' and slams' sound, 'today' (v1's, WATER) | 'rec' (audio/boat/hull_slap) | 'synth' (soft) | 'off' (v2's
 // ?wavehit=); kinds: the one-shot kinds played (an A/B render of one sound alone, tools/v2-wave-hit.mjs), null for all.
-export function createBoatAudio({ audio, ctx: ctx0, destination, base = '/audio/boat/', windUrl = '/audio/wind_strong.opus', files = {}, seed = 1, taps = null, swell = null, fetchFn = cardFetch, waveHit = 'today', kinds = null } = {}) {   // fetchFn: on a phone, once the card is live (src/ui/deferLoad.js)
+export function createBoatAudio({ audio, ctx: ctx0, destination, base = '/audio/boat/', windUrl = '/audio/wind_strong.opus', files = {}, seed = 1, taps = null, swell = null, fetchFn = cardFetch, waveHit = 'today', kinds = null, onHullLoop = null } = {}) {   // fetchFn: on a phone, once the card is live (src/ui/deferLoad.js)
   const mixer = new BoatMix({ seed });
   let ctx = null, g = null, mix = null, ready = null;
   const bufs = {}, played = [];
@@ -446,6 +446,7 @@ export function createBoatAudio({ audio, ctx: ctx0, destination, base = '/audio/
     ready = Promise.all(Object.entries(urls).map(async ([k, u]) => {
       try { bufs[k] = await decode(u); } catch (e) { played.push({ error: String(e.message ?? e), file: k }); return; }
       const into = { hull_chuckle: g.chuckle, hull_rush: g.rushLp, sail_flutter: g.flutterHp, sail_flog: g.flog, wind: g.rigHp }[k];
+      if (k === 'hull_chuckle') onHullLoop?.(ctx, bufs[k], g.group.hull);
       if (k === 'hull_rush') {   // the roar: the same water, a fifth lower and darker, offset in the loop
         const r = new AudioBufferSourceNode(ctx, { buffer: bufs[k], loop: true, playbackRate: THRILL.roarRate });
         r.connect(g.roarLp); r.start(0, (rng(seed + 41)() * bufs[k].duration) % bufs[k].duration); g.roarSrc = r;

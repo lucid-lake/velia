@@ -738,6 +738,23 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     var s4 = textureSample(tSlope, sRep, xz / L, i32(c));
     var m4 = textureSampleLevel(tSlope, sRep, xz / L, i32(c), footprintLod(fp, L));
     if (c == 3u) { s4 = w2Back(s4); m4 = w2Back(m4); }
+    // Short wind chop crosses the dominant train. Sample the same evolving
+    // 12 m spectrum obliquely so its speed and crest modulation track the
+    // wind. Only the resolved surface needs the extra tap. Preserve the
+    // slope power and combine independent variances, never raw moments.
+    if (c == 2u && fp < 0.48 && awK < 1.0) {
+      let oblique = 0.39 * smoothstep(0.018, 0.11, hsLoc) * (1.0 - smoothstep(0.08, 0.48, fp)) * (1.0 - awK);
+      let primary = sqrt(1.0 - oblique * oblique);
+      let uvCross = (W2_ROT * xz + vec2f(5.72, 3.41)) / L;
+      let x4 = textureSampleLevel(tSlope, sRep, uvCross, i32(c), footprintLod(fp, L));
+      let sec = w2Back(x4);
+      let m = primary * m4.xy + oblique * sec.xy;
+      let vv = max(m4.zw - m4.xy * m4.xy, vec2f(0.0));
+      let xx = max(x4.zw - x4.xy * x4.xy, vec2f(0.0));
+      let variance = mix(vv, w2Back(vec4f(0.0, 0.0, xx)).zw, oblique * oblique);
+      s4 = vec4f(primary * s4.xy + oblique * sec.xy, s4.zw);
+      m4 = vec4f(m, m * m + variance);
+    }
     s4 = vec4f(s4.xy * vg[c], s4.zw * vg2[c]); m4 = vec4f(m4.xy * vg[c], m4.zw * vg2[c]);` : `let s4 = textureSample(tSlope, sRep, xz / L, i32(c));                               // the mean slope
     let m4 = textureSampleLevel(tSlope, sRep, xz / L, i32(c), footprintLod(fp, L));    // the moments over the footprint`}
     // wake: 1 outside the slick; #21, #25: the cascade's gain here; #56 M1: v1's slope gain on the 85 and 12 m tiles, its MTF on the 12 and 2.1 m

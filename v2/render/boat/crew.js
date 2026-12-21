@@ -587,6 +587,10 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
     const HSt = HSEAT.state, su = HSt.u, sd = HSt.side || 1, kx = smooth(HELM_SEAT.across[0], HELM_SEAT.across[1], su), kd = smooth(0.72, 1, su), kt = smooth(0.6, 0.97, su), inH = sd > 0 ? 0 : 1, outH = 1 - inH;
     const faceYaw = -sd * H.seatTurnDeg * DEG * kt;   // (+ toward starboard)
     w.a = lerp(0.02 * ws + 7 * DEG * far, -sd * H.seatLeanDeg * DEG + 0.015 * ws, kd); w.f = lerp((H.leanDeg + 8 * firm - C.give.upDeg * gv) * DEG, (20 + 4 * firm) * DEG, kd);   // (up off the wheel as she passes in front of him)
+    // Load the wheel briefly as he unloads the foot nearest the seat.
+    const push = smooth(0, .13, su) * (1 - smooth(.15, .46, su));
+    w.f += .096 * push;
+    w.a -= sd * .055 * push;
     w.ha = 0; w.hf = 0;
     // his small business (HELM_MIND): which act, how far into it (a bump: in, held, out; a long one eases in and out in its own time)
     const I = HM.state.idle, act = I.act, long = act === 'rest' || act === 'hip', tt = I.u * I.dur;
@@ -670,8 +674,13 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
     // to the bow for clearance. Keep the same springs and wheel constraints.
     const backing = st.dock.motoring || P.engine ? smooth(0.08, 0.42, -(P.u ?? 0)) : 0;
     const checkAft = backing * smooth(-0.72, -0.12, Math.cos(st.t * 1.09 - 2.0));
-    const gr = lerp(wrap(gy - faceYaw), -1.95, checkAft);   // (seated, his eyes against his turned chest)
-    easeHelmHead(gr * calm, lerp(gp, -0.12, checkAft) * calm * (1 - bd), lerp(clamp(GAZE.share * gr, -GAZE.twist, GAZE.twist), -0.48, checkAft) * calm);   // (his head down under the boom whatever he was looking at)
+    // Follow her pointing hand once the arm is extended. The shoulders
+    // trail the eyes through easeHelmHead. A manoeuvre takes priority.
+    const point = st.mind.point;
+    const notice = st.callKind && st.t - st.callAt < 2 ? 0 : smooth(.69, .98, point.k) * (1 - bd);
+    const bearing = clamp(Math.atan2(point.dir[0], -point.dir[2]), -1.4, 1.4);
+    const gr = lerp(lerp(wrap(gy - faceYaw), bearing - faceYaw, notice), -1.95, checkAft);   // (seated, his eyes against his turned chest)
+    easeHelmHead(gr * calm, lerp(lerp(gp, .01, notice), -0.12, checkAft) * calm * (1 - bd), lerp(clamp(GAZE.share * gr, -GAZE.twist, GAZE.twist), -0.48, checkAft) * calm);   // (his head down under the boom whatever he was looking at)
     const yaw = faceYaw + 20 * DEG * (smooth(-0.02, 0.14, T.hands[0][0]) - smooth(-0.02, 0.14, -T.hands[1][0])) * (1 - kt) + HHD.tw;   // (+ the gaze's share: the shoulders after the head, as hers: crew() a + HD.tw)
     T.across[0] = Math.cos(yaw); T.across[2] = Math.sin(yaw);
     T.headLevel = 1; T.headPitch = HHD.p + 0.05 * firm - BD.head * bd; T.headYaw = HHD.y;
@@ -813,6 +822,9 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
       // else on its thigh. The forward hand: on the coaming top in the hike, a point at a gust or a boat, a brace on a wave, on the
       // line hand over hand while the sheet comes in fast, the cap; else on its thigh. Holding on: both on the coaming
       const aftH = s < 0 ? 1 : 0, fwdH = 1 - aftH, fw = fwdOf(P.a), M = st.mind, tl = st.tail;
+      // Let the chest carry the pointing shoulder forward before the
+      // elbow locks, then settle back into the hike as the arm drops.
+      P.wf += .117 * M.point.k * (1 - pull) * (1 - rm);
       const grip = (aft) => [s * (D.coamingX[0] + 0.06), D.coamingTop + 0.09, z + (aft ? 0.24 : -0.24) * (1 - 0.3 * pull)];
       const gripFwd = [s * (D.coamingX[0] + 0.03), D.coamingTop + 0.08, z - 0.34];   // hiking: her forward hand on the coaming's top beside and ahead of her hip
       const holdPt = [P.hip[0] + fw[0] * 0.3, P.hip[1] + 0.13, z + 0.1];
@@ -1188,7 +1200,11 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
       const yb = yawTo(st.mdir), yaw = partner ? yawTo(gazeDir(st.mind.gaze, Q, TH.hip)) : yb * (1 - smooth(130 * DEG, 160 * DEG, Math.abs(yb))) * smooth(0, 1, st.t - st.arrived);
       twT = clamp(0.3 * yaw, -0.4, 0.4); yT = yaw;
     } else if (!st.mv && st.at.k === 'watch' && st.at.job === 'haul') twT = Q.tw ?? 0;
-    else if (partner && !(!st.mv && st.at.k === 'rail')) yT = clamp(yawTo(gazeDir(st.mind.gaze, Q, TH.hip)), -1.3, 1.3);   // (off her seat: the head alone)
+    else if (!st.mv && st.at.k === 'centre' && !partner && hold < .5) {
+      // Seated facing aft, check the stern and then the helmsman while backing.
+      const scan = smooth(.06, .35, -(P.u ?? 0)) * smooth(-.35, .49, Math.sin(.97 * st.t));
+      yT = .54 * scan; twT = .13 * scan; pT -= .15 * scan;
+    } else if (partner && !(!st.mv && st.at.k === 'rail')) yT = clamp(yawTo(gazeDir(st.mind.gaze, Q, TH.hip)), -1.3, 1.3);   // (off her seat: the head alone)
     // (the boom coming over: her head down; seated, her chest a little forward too)
     if (st.bduck > 0) { pT -= C.boomDuck.head * st.bduck; if (!st.mv) Q.wf += C.boomDuck.leanDeg * DEG * st.bduck; }
     if (!st.mv && st.at.k === 'rail' && hold < 0.5) {
