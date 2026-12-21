@@ -305,7 +305,7 @@ function pierOf(S, P, T, counts) {
 // at its end an L head running north-west along the lake face (the north-shore paddle-wheeler lies along it): planks along it on two
 // rows of piles, a bull rail on the face and a railing round its far end, cleats on the face; the slips' fingers off its shore side,
 // each on its own piles with cleats near the tip. Returns the far part (the framing, piles, rails), as pierOf does.
-function lighthousePier(S, P, T, counts) {
+function lighthousePier(S, P, T, counts, near) {
   const e = P.dir, ez = [-e[1], e[0]], hw = P.width / 2, y = P.deckY, H = P.head, Lw = P.len - H.along;
   const at = (s, v) => [P.a[0] + e[0] * s + ez[0] * v, P.a[1] + e[1] * s + ez[1] * v];
   const hat = (u, w) => [H.face[0] + ez[0] * u - e[0] * w, H.face[1] + ez[1] * u - e[1] * w];   // w: in from the lake face
@@ -321,6 +321,32 @@ function lighthousePier(S, P, T, counts) {
       boxAB(S, at(s, -hw - 0.08), at(s, hw + 0.08), y - 0.67, y - 0.37, 0.15, T5, wood(5));
       for (const sd of [-1, 1]) { const [px, pz] = at(s + 0.18 * (hash(i, sd + 7) - 0.5), sd * (hw - 0.25) + 0.1 * (hash(i, sd + 11) - 0.5)); logPile(S, px, pz, [bed - 0.4, Math.min(-0.5, bed + 0.1), 0.25, y - 0.67], 0.2 + 0.04 * hash(i, sd + 17), T.pileSides, 3100 + i * 3 + sd, { lean: 0.008, taper: 0.94, code: 1 }); counts.piles++; }
       if (bed < -0.9) for (const k of [1, -1]) { const a = at(s + 0.14 * k, k * (hw - 0.25)), b = at(s + 0.14 * k, -k * (hw - 0.25)); stick(S, [a[0], 0.35, a[1]], [b[0], y - 0.72, b[1]], 0.05, PART.timber, 5); }
+    });
+    near.push(() => {
+      // Boarding steps and grab rails over the lake edge of the L head.
+      // Metal joints and wet rungs break up the long run of timber.
+      for (const u of [3.3, H.across - 3.3]) {
+        const rung = (x, h) => { const [px,pz] = hat(x,-.26); return [px,h,pz]; };
+        for (const side of [-.245,.245]) {
+          const x = u + side, [px,pz] = hat(x,.14);
+          stick(S, rung(x,-.64),rung(x,y+.59),.031,PART.tube);
+          stick(S, rung(x,y+.59),[px,y+.69,pz],.031,PART.tube);
+          stick(S, [px,y+.69,pz],[px,y,pz],.031,PART.tube);
+        }
+        for (let h = y-.12; h > -.58; h -= .29)
+          stick(S,rung(u-.245,h),rung(u+.245,h),.027,PART.tube);
+      }
+      // Marina pennants on the landward rail, well clear of boarding.
+      for (const [k,u] of [1.1,H.across*.5,H.across-1.1].entries()) {
+        const [x,z] = hat(u,H.along-.18), high = y+3.65;
+        cyl(S,x,z,[y,high+.065],.038,6,PART.pole,{code:1});
+        const point = (t,h) => [x+t,high-h-.10*t*t,z-.4*t+.095*Math.sin(7*t)];
+        for (let i=0;i<5;i++) {
+          const a=i*.24,b=a+.24;
+          cloth(S,[point(a,.55-.23*a),point(b,.55-.23*b),point(b,.21*b),point(a,.21*a)],
+            [2,6,5][k],[[a,0],[b,0],[b,1],[a,1]]);
+        }
+      }
     });
     // the head's rim joists and stringers along it, its two rows of piles (every other one on the face a mooring post past the deck)
     for (const w of [0.04, H.along / 2, H.along - 0.04]) boxAB(S, hat(0, w), hat(H.across, w), y - 0.37, y - 0.07, 0.05, { top: null, side: PART.timber, end: PART.timber, bottom: PART.timber }, wood(5));
@@ -682,7 +708,7 @@ export function buildPlace(plan, { tier = 'full' } = {}) {
   // ---- what casts into the sun map first: the buildings, the decks ----
   if (plan.shore) zephyrBuildings(S, plan.shore, T, counts, dressing);
   if (plan.pier) { headShed(S, plan.pier); counts.buildings++; far.push(pierOf(S, plan.pier, T, counts)); }
-  if (plan.lpier) far.push(lighthousePier(S, plan.lpier, T, counts));
+  if (plan.lpier) far.push(lighthousePier(S, plan.lpier, T, counts, near));
   for (const q of plan.piers ?? []) far.push(parkPier(S, q, T, counts));
   if (plan.docks) marina(S, plan, T, counts, { done() { shadowCount = S.I.length; } }, far, near);
   if (!shadowCount) shadowCount = S.I.length;

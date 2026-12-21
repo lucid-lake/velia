@@ -24,6 +24,7 @@ import { TERRAIN_BIND, TERRAIN_HEIGHT } from './terrain.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
+import { createLift, LIFT_SHADER } from './heavenly.js';
 import { inflate } from '../terrain/decode.js';
 import { decodeBuildings, instanceArray, pickChunks, SETS, GROUND, KIND, PART_ID, MODE, INST_FLOATS, STYLE, hash, TOWER_LOOK, SIGN_LAKE, TOWER_ROLE } from '../towns/buildings.js';
 
@@ -378,6 +379,9 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let role = select(0u, (flags >> 8u) & 15u, kind == ${KIND.mid}u && sig > 0u);   // TOWER_ROLE (the tower's own box: windows)
   let e = select(yardM(kind), 0.0, sig > 0u);   // (a tower's boxes stand on its podium: no yard)
   var BL = len; var BW = mW; var BR = mRoof; var en = 1.0;
+  // Set the relief beyond the ends of the fins, under the cornice.
+  if (sig == 2u && kind == ${KIND.high}u && blk == 0u) { BL += 5.25; }
+  if (sig == 1u && role == ${TOWER_ROLE.crown}u && blk == 0u) { BW += 5.0; }
   if (blk == 1u) { BL = wL; BW = wW; BR = pitch * wW * 0.5; en = select(0.0, 1.0, hasL); }
   if (blk == 2u) {
     BL = select(0.9, len * mix(0.15, 0.3, hr(rid, 16u)), plant); BW = select(0.7, wid * mix(0.2, 0.35, hr(rid, 17u)), plant); BR = 0.0;
@@ -408,9 +412,10 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   }
   if (wire && blk == 0u) {
     // Project a slender haul rope, retaining subpixel coverage at range.
-    let width = clamp(distance(F.cam.xyz, q.a.xyz) * 0.00085, 0.081, 0.34);
+    let width = clamp(distance(F.cam.xyz, q.a.xyz) * 0.00046, 0.054, 0.21);
     mz *= width / wid;
-    ly += (width - q.b.z) * (v.p.y - 0.5);
+    let level = select(v.p.y, 1.0, (code & ${CODE.roofY}u) != 0u);
+    ly = base + 0.5*q.b.z + q.c.x*v.p.x + width*(level - 0.5);
   }
   let along = select(mz, mx, abs(v.n.z) > 0.5); let halfX = 0.5 * select(BW, BL, abs(v.n.z) > 0.5);
   mx *= en; mz *= en;
@@ -425,6 +430,12 @@ struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   if (car && blk == 2u) {
     fx = v.p.x * 0.14; fz = v.p.z * 0.12;
     ly = top + v.p.y * 3.28;
+  }
+  // The ribbed concrete tower has a recessed top storey with a broad
+  // overhanging cornice. Reuse its otherwise dormant roof mesh.
+  if (sig == 2u && kind == ${KIND.high}u && blk == 2u) {
+    fx = v.p.x * (len + 9.2); fz = v.p.z * (wid + 4.6);
+    ly = top - 0.6 + v.p.y * 1.45;
   }
   var deckY = 0.0;
   if (blk == ${BLOCK.deck}u) {
@@ -522,6 +533,15 @@ ${SHORE_LIGHT_WGSL}
   let night = 1.0 - smoothstep(${LOOK.nightSin[1].toFixed(3)}, ${LOOK.nightSin[0].toFixed(3)}, s.y);
   let id = floor(hb * 997.0);
   let kc0 = u32(v.info.y + 0.5); let sig = select(0u, (kc0 >> 4u) & 15u, mat == 2u);
+  // Roof membrane panels, parapet shade and service strips on the towers.
+  if (mat == 5u && ((kc0 >> 4u) & 15u) != 0u && v.ex.w < -0.5 && n.y > 0.7) {
+    let uvRoof = v.rf * vec2f(0.35, 0.12);
+    let joint = min(fract(uvRoof),1.0-fract(uvRoof));
+    let seamK = 1.0 - smoothstep(0.01,0.04,min(joint.x,joint.y));
+    A = vec3f(0.149,0.158,0.173) * (0.74 + 0.23*vnoise(v.rf*0.49) + 0.20*hash2(floor(uvRoof)));
+    A *= 1.0-0.16*seamK*(1.0-smoothstep(0.1,0.38,fwidth(uvRoof.x)));
+    rough = 0.84;
+  }
   if (mat == 14u) {
     let x = abs(v.wl.x); let y = v.wl.y;
     let dx = max(0.003, 0.5*fwidth(v.wl.x)); let dy = max(0.003, 0.5*fwidth(y));
@@ -607,6 +627,7 @@ ${SHORE_LIGHT_WGSL}
     let solid = role == ${TOWER_ROLE.solid}u; let crownBox = role == ${TOWER_ROLE.crown}u; let balc = role == ${TOWER_ROLE.balcony}u;
     let yg = v.wl.y - v.ex.x;
     let fwx = max(fwidth(v.wl.x), 1e-4); let fwy = max(fwidth(v.wl.y), 1e-4);
+    let endPanel = sig == 2u && !solid && !crownBox && v.wl.z < 26.0 && v.wl.z > 22.0;
     let colM = select(L.colM, 3.0, balc);
     let cx = v.wl.x / colM; let fxc = fract(cx); let cxi = floor(cx);
     let fy = (yg - 4.0) / ${LOOK.floorM.toFixed(2)}; let fyy = fract(fy); let fl = floor(fy);
@@ -618,7 +639,7 @@ ${SHORE_LIGHT_WGSL}
     let pane = select(L.pane, vec4f(0.08, 0.92, 0.32, 0.86), balc);
     let inX = mix(pane.y - pane.x, band(fxc, pane.x, pane.y, wx), sx);
     let inY = mix(pane.w - pane.z, band(fyy, pane.z, pane.w, wy), sy);
-    let gWin = inX * select(inY, 1.0, L.strip > 0.5) * upper;
+    let gWin = inX * select(inY, 1.0, L.strip > 0.5) * upper * select(1.0, 0.0, endPanel);
     let pid = hash2(vec2f(cxi * 1.3 + id, fl * 2.7 + 11.0));   // a pane's own number: blinds, its tint, its tilt
     // broad weathering, and on a solid wall dirt streaks run down under the windows' sills
     A *= 0.92 + 0.14 * vnoise(v.wl.xy * vec2f(0.1, 0.05) + id);
@@ -649,6 +670,41 @@ ${SHORE_LIGHT_WGSL}
     B = mix(B, B * (1.0 + 0.38*horizon - 0.17*sy), gWin);
     B = mix(B, vec3f(0.23,0.205,0.165), blinds * gWin * 0.7);
     B = mix(B,L.band,rail * gWin * 0.77);
+    if (sig == 1u && !solid && !crownBox) {
+      // Sawtooth glazing picks up the opposite horizon. Wide metal
+      // spandrels stay dark even where the sunset catches the glass.
+      let ray = reflect(normalize(v.world - F.cam.xyz), n);
+      let skyStrip = smoothstep(-0.12, 0.16, ray.y);
+      let steel = vec3f(0.025, 0.041, 0.069) + skyStrip * vec3f(0.085, 0.123, 0.168);
+      B = mix(B, steel * (0.75 + 0.43 * pid), gWin * (1.0 - blinds) * 0.81);
+      let gleam = pow(max(0.0, dot(ray, s)), 9.0);
+      emit += gWin * (1.0 - blinds) * (gleam * vec3f(0.063, 0.033, 0.013) + vec3f(0.009,0.014,0.024) * skyStrip) * (1.0 - night);
+    }
+    if (sig == 2u) {
+      if (!endPanel && !solid && !crownBox) {
+        B = mix(B, vec3f(0.044,0.058,0.072),gWin*0.57);
+        let reveals = band(fxc,0.06,0.21,wx)*sx;
+        B *= 1.0 - 0.32 * reveals;
+        emit += gWin*vec3f(0.007,0.010,0.016)*(0.4+0.6*pid)*(1.0-night);
+      }
+      if (endPanel) {
+        let relief = vnoise(v.wl.xy * vec2f(5.1, 0.84) + vnoise(v.wl.xy * 0.65) * 2.3);
+        let edgeP = v.wl.z - abs(v.wl.x);
+        let copper = vec3f(0.43, 0.145, 0.06) * (0.15 + 1.28 * relief);
+        let bevel = band(edgeP, 3.7, 4.35, fwx * 0.5);
+        B = mix(L.band * (0.53 + bevel), copper, smoothstep(4.3, 4.6, edgeP));
+        rough = 0.49;
+      }
+      B = mix(B, vec3f(0.019,0.026,0.035), band(v.wl.w, 0.2, 3.2, fwy * 0.5));
+    }
+    if (sig == 3u && !crownBox) {
+      let fascia = band(fyy,0.01,0.15,wy) * sy;
+      B = mix(B, vec3f(0.40,0.33,0.245), max(fascia, 1.0 - inX) * 0.68);
+      if (balc) {
+        B = mix(vec3f(0.042,0.025,0.014),vec3f(0.47,0.205,0.06),fascia);
+        B *= 0.68 + 0.32 * inX;
+      }
+    }
     B = mix(B, L.crown, crownB);
     let coping = band(v.wl.w,0.0,0.55,fwy*0.5);
     B = mix(B,L.band*1.35,coping*0.8);
@@ -670,8 +726,13 @@ ${SHORE_LIGHT_WGSL}
       // warm windows by room: a share lit, each its own warmth and brightness (a lamp, a TV's cool light, drawn curtains)
       let litC = mix(v.info.z, step(hash2(vec2f(cxi, fl) + vec2f(id, 0.0)), v.info.z), sx * sy);
       let warm = mix(vec3f(1.0, 0.68, 0.4), select(vec3f(1.0, 0.82, 0.6), vec3f(0.7, 0.8, 1.0), pid > 0.9), step(0.6, pid) * sx * sy) * mix(1.0, 0.5 + pid, sx * sy);
-      emit = warm * (${LOOK.winRad.toFixed(4)} * ${LOOK.towerGain.toFixed(2)} * night) * litC * gWin * select(1.0, 0.6, L.curtain > 0.5);
-      emit += L.crownN * night * crownB * (1.0 - inSign) * select(0.35, 1.0, crownBox);
+      emit += warm * (${LOOK.winRad.toFixed(4)} * ${LOOK.towerGain.toFixed(2)} * night) * litC * gWin * select(1.0, 0.6, L.curtain > 0.5);
+      let lip = band(v.wl.w, 0.3, 0.57, fwy * 0.5);
+      emit += L.crownN * night * (0.12*crownB + 0.52*lip) * (1.0 - inSign) * select(0.23, 0.48, crownBox);
+      if (endPanel) {
+        emit += vec3f(0.050,0.016,0.005) * exp(-abs(v.wl.w - 9.0)/23.0) * night * smoothstep(4.1,4.6,v.wl.z - abs(v.wl.x));
+      }
+      if (balc && sig == 3u) { emit += night * vec3f(0.066,0.022,0.006) * (1.0 - fyy) * sy; }
       emit += L.signN * night * mix(0.6, 1.0, inner) * inSign;
       // the up-light wash: bright at the foot of the shaft and under the crown, a glow between
       let shaftH = max(v.ex.z, 1.0);
@@ -867,6 +928,17 @@ ${SHORE_LIGHT_WGSL}
     rough = 0.97; specK = 0.3; ao *= mix(0.7, 1.0, t);
   }
   if (mat == 13u) { A *= 0.9 + 0.2 * vnoise(p.xz * 2.0); rough = 0.6; }
+  // Pine shade and sun-bleached cladding along Tahoe City's first row.
+  if ((mat == 1u || mat == 2u || mat == 9u) && abs(p.x + 3150.) < 880. && abs(p.z + 24200.) < 580.) {
+    let q = p.xz + p.y*vec2f(.39,.27);
+    let dapple = vnoise(.22*q) + .37*vnoise(.94*q);
+    let stain = vnoise(vec2f(dot(p.xz,vec2f(.9,.78))*2.4,p.y*.17));
+    let shade = smoothstep(.39,1.12,dapple);
+    A *= mix(vec3f(.94,.98,1.), vec3f(1.13,1.01,.86), stain);
+    ao *= .61 + .39*shade;
+    sunVis *= .52+.48*shade;
+    specK *= .72+.25*stain;
+  }
   // the porch lamp: a warm lamp beside the door on most houses, its pool on the wall
   if (mat == 1u && night > 0.0 && v.ex.y < 1e8 && hash2(vec2f(id, 5.0)) < ${HOUSE.porchShare.toFixed(2)}) {
     let yg = v.wl.y - v.ex.x;
@@ -905,7 +977,8 @@ ${SHORE_LIGHT_WGSL}
   let toP = p - F.cam.xyz; let dist = length(toP);
   if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
   return vec4f(out, 1.0);
-}`;
+}
+${LIFT_SHADER}`;
 
 export function createBuildings({ device, reg, frameBGL, frameStruct, sky, shadow, terrain, hdrTarget, msaa = 1, depthFormat = 'depth32float', errors = [], fetchImpl = (u) => fetch(u), lite = false, onYard = null }) {
   const nearM = lite ? 0 : HOUSE.nearM;   // a lite tier draws the far mesh everywhere (src/core/features.js buildingsTier)
@@ -919,7 +992,10 @@ export function createBuildings({ device, reg, frameBGL, frameStruct, sky, shado
   const dBGL = device.createBindGroupLayout({ label: 'buildings-draw', entries: [0, 1, 2, 3, 4].map((b) => ({ binding: b, visibility: VX, buffer: { type: 'read-only-storage' } })) });
   const gBGL = device.createBindGroupLayout({ label: 'buildings-ground', entries: [{ binding: 0, visibility: CP, buffer: { type: 'read-only-storage' } }, { binding: 1, visibility: CP, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: CP, buffer: { type: 'storage' } }, { binding: 3, visibility: CP, buffer: { type: 'uniform' } }, { binding: 4, visibility: CP, buffer: { type: 'storage' } }, { binding: 5, visibility: CP, buffer: { type: 'storage' } }] });
   const mod = reg.shader('buildings', BUILDINGS_WGSL(frameStruct));
-  reg.add('buildings', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, shBGL, dBGL] }),
+  const layout = device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, shBGL, dBGL] });
+  const lift = createLift({ device, reg, mod, layout, hdrTarget, msaa, depthFormat, lite });
+  let parked;
+  reg.add('buildings', { layout,
     vertex: { module: mod, entryPoint: 'vs', buffers: [{ arrayStride: 32, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }, { shaderLocation: 1, offset: 16, format: 'float32x4' }] }] },
     fragment: { module: mod, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
@@ -945,7 +1021,9 @@ export function createBuildings({ device, reg, frameBGL, frameStruct, sky, shado
     let first = 0;
     for (const id of order) {
       const { D } = loaded.get(id);
-      inst.set(instanceArray(D, first), first * INST_FLOATS * 4);
+      const packed = instanceArray(D, first);
+      if (id === 'lake') parked = lift.load(D, new Float32Array(packed.buffer));
+      inst.set(packed, first * INST_FLOATS * 4);
       for (const c of D.chunks) all.push({ ...c, first: c.first + first });
       first += D.count;
     }
@@ -1016,9 +1094,10 @@ export function createBuildings({ device, reg, frameBGL, frameStruct, sky, shado
     setOn(v) { on = !!v; },
     // the records of a set (the tests, the probes): its decoded file
     set(id) { return loaded.get(id)?.D ?? null; },
-    update(eye, viewProj) {
+    update(eye, viewProj, seconds = 0) {
       if (!stats.ready || !on) { stats.drawn = 0; stats.draws = 0; return; }
       frustumPlanes(viewProj, planes);
+      lift.update(eye, planes, seconds);
       pickChunks(all, eye, planes, boxInFrustum, picked);
       // the near chunks first (the full mesh), then the far ones (the far mesh): a chunk whose box is within HOUSE.nearM
       kept.length = 0; let nn = 0;
@@ -1031,7 +1110,7 @@ export function createBuildings({ device, reg, frameBGL, frameStruct, sky, shado
       for (let i = 0; same && i < kept.length; i++) same = kept[i] === prevKept[i];
       if (!same) {
         n = 0; nNear = 0;
-        kept.forEach((j, t) => { const c = all[j]; for (let i = 0; i < c.count; i++) idxArr[n++] = c.first + i; if (t === nn - 1) nNear = n; });
+        kept.forEach((j, t) => { const c = all[j]; for (let i = 0; i < c.count; i++) if (!parked?.has(c.first + i)) idxArr[n++] = c.first + i; if (t === nn - 1) nNear = n; });
         if (nn === 0) nNear = 0;
         if (n) device.queue.writeBuffer(idxBuf, 0, idxArr, 0, n);
         prevKept.length = 0; prevKept.push(...kept); prevNear = nn; dirty = false; stats.repicks++;
@@ -1054,6 +1133,7 @@ export function createBuildings({ device, reg, frameBGL, frameStruct, sky, shado
       pass.setPipeline(reg.get('buildings')); pass.setVertexBuffer(0, vbuf); pass.setIndexBuffer(ibuf, 'uint16');
       if (nNear) { pass.drawIndexed(mesh.near, nNear); c.calls++; c.triangles += nNear * mesh.near / 3; }
       if (n > nNear) { pass.drawIndexed(mesh.farCount, n - nNear, mesh.farFirst, 0, nNear); c.calls++; c.triangles += (n - nNear) * mesh.farCount / 3; }
+      lift.draw(pass, c);
     },
     // the ground the GPU gave the kept boxes (allocates: the page test's, not a frame's): [{ i, base, top }]
     async readGround() {

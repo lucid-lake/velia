@@ -67,6 +67,8 @@ const VIKINGSHOLM = Object.freeze({
   // the shrubs at its foot (u, v, height m; the forest's manzanita, data layer 6): under the arched windows, by the turret,
   // along the north range (the lake photos' bushes against the walls)
   shrubs: Object.freeze([
+    [-8.8, 7.1, 1.42], [-7.7, 6.75, 0.98], [-13.1, 6.7, 1.8], [-14.3, 6.45, 1.16],
+    [11.2, 6.9, 1.09], [13.5, 7.35, 1.58], [18.3, 5.6, 1.07], [21.8, 3.1, 1.17],
     [-5.0, 6.5, 1.2], [-10.6, 6.2, 1.0], [6.8, 6.3, 0.9], [12.4, 6.8, 1.3], [19.6, 4.6, 1.5],
     [-23.8, 2.2, 1.6], [-29.2, 2.0, 1.3], [-34.6, 2.5, 1.8],
   ]),
@@ -77,6 +79,7 @@ const VIKINGSHOLM = Object.freeze({
     sod: Object.freeze({ kind: 9, a: 0x4b5c2b, b: 0x7a6c48, rough: 1 }),          // the turf: green grass (a) and dry straw (b), in patches and tufts
     fringe: Object.freeze({ kind: 9, a: 0x6b6a35, b: 0x7f6c43, rough: 1, fine: true }),   // the grass hanging over the eaves, drier
     shingle: Object.freeze({ kind: 11, a: 0x4d4943, b: 0x34312d, rough: 0.95 }),  // the weathered grey shakes on the east wing, the towers, the west wing (in courses)
+    reveal: Object.freeze({ kind: 6, a: 0x302317, rough: 0.94, fine: true }),
     soffit: Object.freeze({ kind: 6, a: 0x33271c, rough: 0.9 }),                  // the boards under the eaves, the barge boards
     timber: Object.freeze({ kind: 6, a: 0x4a3322, rough: 0.85 }),                 // the north tower's timber storey, the oriel's frame
     carve: Object.freeze({ kind: 6, a: 0x52291a, rough: 0.8, fine: true }),       // the carved boards, fans, posts and dragon heads, a dark red-brown stain
@@ -301,6 +304,16 @@ export function vikingsholmParts(terrain, K = VIKINGSHOLM) {
       quad('trim', w / 2 + 0.12, h / 2 + 0.12, 0.04); quad('glass', w / 2, h / 2, 0.06);
       for (const dy of [-h / 2 - 0.12, 0]) quad('trim', w / 2 + 0.12, 0.035, 0.07, dy);   // the sill and the transom bar
       quad('trim', 0.035, h / 2, 0.07);   // the mullion
+      // Projecting boards shade the return and protect the end grain.
+      if (alongU && sv === 1) {
+        box('reveal', s, c + 0.13, w / 2 + 0.20, 0.13, y - h / 2 - 0.18, y - h / 2 - 0.07);
+        for (const side of [-1, 1]) {
+          const d = side * w / 2;
+          face('trim', [P(d,-h/2,0.06),P(d,h/2,0.06),P(d,h/2,0.19),P(d,-h/2,0.19)], [-side,0,0]);
+          const e = d + side * 0.10;
+          face('trim', [P(d,-h/2,0.19),P(d,h/2,0.19),P(e,h/2,0.19),P(e,-h/2,0.19)], nn);
+        }
+      }
       if (carved) { quad('carve', w / 2 + 0.3, 0.09, 0.09, h / 2 + 0.26); face('carve', [P(-w / 2 - 0.2, h / 2 + 0.35, 0.09), P(w / 2 + 0.2, h / 2 + 0.35, 0.09), P(0, h / 2 + 0.62, 0.09)], nn); }
     }
   };
@@ -309,11 +322,20 @@ export function vikingsholmParts(terrain, K = VIKINGSHOLM) {
   const arch = (alongU, c, sv, s, y0, w, h, fill = 'glass') => {
     const at = onWall(alongU, c, sv), nn = wallN(alongU, sv), r = w / 2, yS = y0 + h - r, n = 7;
     face('trim', [at(s - r - 0.14, y0, 0.03), at(s + r + 0.14, y0, 0.03), at(s + r + 0.14, yS, 0.03), at(s - r - 0.14, yS, 0.03)], nn);
+    // Masonry reveals around the recessed doors and their fanlights.
+    for (const sign of [-1, 1]) {
+      box('stone', s + sign * (r + 0.145), c + 0.119, 0.135, 0.126, y0, yS, {});
+      box('reveal', s + sign * (r + 0.145), c + 0.14, 0.188, 0.16, yS - 0.105, yS, {});
+    }
     face(fill, [at(s - r, y0, 0.06), at(s + r, y0, 0.06), at(s + r, yS, 0.06), at(s - r, yS, 0.06)], nn);
     for (let k = 0; k < n; k++) {
       const a0 = Math.PI * k / n, a1 = Math.PI * (k + 1) / n;
       const pt = (a, rr, out) => at(s + rr * Math.cos(a), yS + rr * Math.sin(a), out);
       face('trim', [pt(a0, r, 0.03), pt(a0, r + 0.14, 0.03), pt(a1, r + 0.14, 0.03), pt(a1, r, 0.03)], nn);
+      const c0 = a0 + 0.007, c1 = a1 - 0.007, ext = 0.23 + 0.045 * hash(k, s);
+      const rr = r + (k === 3 ? 0.39 : 0.285);
+      face('stone', [pt(c0,r,ext),pt(c0,rr,ext),pt(c1,rr,ext),pt(c1,r,ext)], nn);
+      face('reveal', [pt(c0,r,0.055),pt(c0,r,ext),pt(c1,r,ext),pt(c1,r,0.055)], [-Math.cos((a0+a1)/2),-Math.sin((a0+a1)/2),0]);
       face(k % 2 ? 'fan' : 'carve', [at(s, yS, 0.07), pt(a0, r, 0.07), pt(a1, r, 0.07)], nn);
     }
     face('trim', [at(s - r, yS - 0.05, 0.08), at(s + r, yS - 0.05, 0.08), at(s + r, yS + 0.05, 0.08), at(s - r, yS + 0.05, 0.08)], nn);   // the fan's sill
@@ -346,6 +368,11 @@ export function vikingsholmParts(terrain, K = VIKINGSHOLM) {
   const EF = floorOf(eu, 0, ehu, ehv), eyE = EF.y + Fr.stone;
   box('stone', eu, 0, ehu, ehv, EF.foot, eyE, { top: false });
   box('soffit', eu, 0, ehu + 0.1, ehv + 0.1, eyE - 0.25, eyE, { top: false });   // the eaves' board
+  // A dark fascia, a drip ledge and rafter tails below the lake eaves.
+  box('trim', eu, ehv+0.12, ehu, 0.18, eyE-0.46, eyE-0.35, { bottom:true });
+  for (let i = 0; i < 23; i++) {
+    box('reveal', Fr.u0 + 0.55 + 1.09*i, ehv + 0.3, 0.081, 0.3, eyE - 0.34, eyE - 0.06, { top:false, bottom:true });
+  }
   const ER = hip(eu, 0, ehu, ehv, eyE, Fr.rise);
   for (let k = 0; k < Fr.dormers; k++) {   // the dormers: a small gabled window on the lake's slope
     const du = Fr.u0 + 4 + (Fr.u1 - Fr.u0 - 8) * k / (Fr.dormers - 1), dv = ehv - 1.6, y0 = eyE + (ehv - dv) * ER.slope, hw = 0.8;
@@ -378,6 +405,9 @@ export function vikingsholmParts(terrain, K = VIKINGSHOLM) {
     const F = floorOf(Tw.u, Tw.v, Tw.w / 2, Tw.w / 2), yS = F.y + Tw.stone, yE = yS + Tw.timber, h = Tw.w / 2;
     box('stone', Tw.u, Tw.v, h, h, F.foot, yS, { top: false });
     box('trim', Tw.u, Tw.v, h + 0.12, h + 0.12, yS - 0.3, yS, { top: false });   // the string course under the timber storey
+    for (const off of [-.54, 0.04, 2.45]) {
+      box('trim', Tw.u, Tw.v, h+0.24, h+0.24, yS+off, yS+off+0.085, { bottom:true });
+    }
     box('timber', Tw.u, Tw.v, h + 0.15, h + 0.15, yS, yE, { top: false });
     for (const [alongU, c, sv] of [[true, Tw.v + h + 0.15, 1], [true, Tw.v - h - 0.15, -1], [false, Tw.u - h - 0.15, -1], [false, Tw.u + h + 0.15, 1]]) {
       const s = alongU ? Tw.u : Tw.v;
