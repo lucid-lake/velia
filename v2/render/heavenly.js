@@ -71,7 +71,7 @@ export function liftLine(D, packed) {
 
 export function liftMesh() {
   const v = [];
-  // Material 0 enamel, 1 cast metal, 2 upholstery, 3 glazing, 4 hanger.
+  // Material 0 enamel, 1 cast metal, 2 upholstery, 3 glazing, 4 hanger, 5 skin and hair.
   const metal=0x888a84, trim=0x222932, rubber=0x111821, dark=0x34404a;
   const vertex=(p,n,c,m)=>v.push(...p,c,...n,m);
   function face(a,b,c,d,n,col,m=0,nb=n,nc=nb,nd=n) {
@@ -113,7 +113,7 @@ export function liftMesh() {
       };
       for(let i=0;i<5;i++)for(let j=0;j<8;j++){
         const [a,na]=point(i,j),[b,nb]=point(i+1,j),[e,ne]=point(i+1,j+1),[d,nd]=point(i,j+1);
-        face(a,b,e,d,na,color,2,nb,ne,nd);
+        face(a,b,e,d,na,color,color===c?2:5,nb,ne,nd);
       }
     }
     const s=Math.sign(x);
@@ -223,14 +223,15 @@ struct LiftV {
 @vertex fn liftVs(@location(0) pos:vec4f,@location(1) norm:vec4f,@location(2) grip:vec4f,@location(3) route:vec4f)->LiftV {
   let xAxis=vec3f(route.x,0.,route.y); let zAxis=vec3f(-route.y,0.,route.x);
   let h=pos.y-4.8+select(0.,pos.x*grip.w,norm.w==4.);
-  let off=select(0.,.14*pos.z,norm.w==2. && route.z<0.);
+  let interior=norm.w==2. || norm.w==5.;
+  let off=select(0.,.14*pos.z,interior && route.z<0.);
   let p=grip.xyz+xAxis*pos.x+zAxis*pos.z*route.z+vec3f(0.,h+off,0.);
   var o:LiftV;
   o.pos=F.viewProj*vec4f(p,1.);o.world=p;o.local=pos.xyz;
   o.normal=xAxis*norm.x+zAxis*norm.z*route.z+vec3f(0.,norm.y,0.);
   o.color=unpackRGB(u32(pos.w));
   if(norm.w==2. && route.z<0.0) {o.color=o.color.zxy;}
-  if(norm.w==0. && pos.y>.18 && pos.y<.73 && route.z<0.){o.color=vec3f(.013,.043,.087);}o.material=norm.w;
+  if(norm.w==0. && pos.y>.18 && pos.y<.73 && route.z<0.){o.color=vec3f(.031,.032,.033);}o.material=select(norm.w,2.,interior);
   return o;
 }
 @fragment fn liftFs(v:LiftV)->@location(0) vec4f {
@@ -252,11 +253,15 @@ struct LiftV {
   if(v.material==3.) {
     if(dot(n,eye)<0.){discard;}
     let rim=pow(1.-saturate(dot(n,eye)),3.);
-    let spec=envAt(R)*(.159+.49*rim)*smoothstep(-.55,.18,R.y);
-    let glass=vec3f(.021,.034,.042)*sky/PI;
-    c=glass+spec*vec3f(.61,.81,.97)+sun*.012;
-    alpha=.62+.31*rim;
+    let spec=envAt(R)*(.116+.38*rim)*smoothstep(-.55,.18,R.y);
+    c=vec3f(.022,.022,.021)*sky/PI+spec+sun*.008;
+    alpha=.65+.29*rim;
   }
+  // Smoked glass and brushed metal reflect the fading sky. Temper the
+  // blue cast of night adaptation on these neutral, unlit surfaces.
+  let dusk=1.-smoothstep(-.055,.05,s.y);
+  let luminance=dot(c,vec3f(.2126,.7152,.0722));
+  c=mix(c,mix(c,vec3f(luminance),.92)*.47,dusk);
   return vec4f(aerial(c,v.pos.xy,v.world)*alpha,alpha);
 }`;
 

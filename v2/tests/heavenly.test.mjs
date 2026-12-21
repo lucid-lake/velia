@@ -37,3 +37,12 @@ test('near, distant and tower meshes have complete finite triangle records', () 
   assert.ok(m.data.every(Number.isFinite));
   assert.ok(m.far < m.near/5);
 });
+
+test('the opposing cabin can vary clothing without shifting skin tones', () => {
+  const { data, near } = liftMesh();
+  const swatches = new Map();
+  for (let i = 0; i < near * 8; i += 8) swatches.set(data[i + 3], data[i + 7]);
+  assert.equal(swatches.get(0x9d513a), 2);
+  assert.equal(swatches.get(0xbb876a), 5);
+  assert.equal(swatches.get(0x473227), 5);
+});

@@ -395,3 +395,20 @@ test('planing spray breaks up along the chine and the two sides have independent
     assert.notDeepEqual(sample(1.1, 2, 0.7, sp), base);
   }
 });
+
+test('press boat foam stays in the water through a throttle or heading change', () => {
+  const src = codeOf('power', BOAT_CONTACT);
+  const sample = (sp, tt, x, za, P) => {
+    const w = wgslScope(src, '@fragment fn fs(');
+    return w.lets(['spray', 'jet'], { s: 6 + za, grain: 0.4, jetU: x, tt, sp, za, x, P });
+  };
+  const P = { x: -1250.7, z: -22500.5 };
+  for (const t of [1, 120, 3600]) {
+    const a = sample(4, t, 0.5, 1, P);
+    assert.deepEqual(a, sample(4.05, t, 0.5, 1, P), 'no clock-times-speed phase jump');
+    assert.deepEqual(a.jet, sample(5, t, 0.3, 1.2, P).jet, 'same parcel after a turn');
+    const other = sample(4, t, 0.5, 1, { ...P, z: P.z + 0.2 });
+    near(Math.hypot(...other.jet.map((q, i) => q - a.jet[i])), 0.2, 1e-6, 'no compressed axis');
+    assert.notDeepEqual(a.spray, sample(4, t + 0.1, 0.5, 1, P).spray);
+  }
+});

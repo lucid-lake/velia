@@ -57,7 +57,14 @@ export function guestMotion() {
       // The driver stays at the wheel. Other guests turn from companions
       // toward the rail, with their weight and gaze arriving separately.
       if (helm) { turn*=.16; tilt*=.16; gaze*=.49; }
-      if (!boat && !helm) { turn*=2; tilt-=.14*q; gaze*=1.37; }
+      // A bench rider turns to speak, then shifts forward over the knees.
+      // Break up the row of identical seated silhouettes without moving hips.
+      const listen = !boat && !helm && !hold && !role ? ease((glance+.1)*1.7) : 0;
+      if (!boat && !helm) {
+        turn = turn*2 + (i%2 ? -.35 : .32)*listen;
+        tilt -= .14*q + .26*listen;
+        gaze *= 1.37;
+      }
       const hello = ease((Math.sin((t-12.12)*1.86)+.32)*1.8);
       if (role===5) { turn=-.42*hello; gaze=-.87*hello; tilt=.04*nod; }
       const body = pitch(pivot(I,hip,0,1,0,-turn), hip, tilt-wake*.14);
@@ -81,7 +88,9 @@ export function guestMotion() {
           const hello=ease((Math.sin((t-4.67)*1.72)+.48)*1.22);
           lift=1.53*hello; bend=-.15*hello; wave=.46*hello*Math.sin(7.7*t);
         } else if (!helm) {
-          lift=.14*Math.sin(1.88*t+phase+k); bend=.20*Math.cos(1.88*t+phase+k);
+          const talk = k===i%2 ? listen : 0;
+          lift = .14*Math.sin(1.88*t+phase+k) + .53*talk;
+          bend = .20*Math.cos(1.88*t+phase+k) + .67*talk;
         }
         const arm = pitch(body,shoulder,lift);
         const hand = pivot(pitch(arm,elbow,bend),elbow,z,0,-x,wave);

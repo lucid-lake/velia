@@ -91,7 +91,7 @@ export function tourVisitors(B, range = {}) {
   // the high-detail hull stay contiguous for a single draw.
   visitor(1.18,1.33,-3.365,0,1,6,0,3,5,.084,true);
   visitor(-.38,1.454,2.065,0,1,9,1,3,6,.203,false,true);
-  visitor(.34,1.454,2.065,0,1,8,0,4,null,.173,false,true);
+  visitor(.34,1.454,2.43,0,1,8,0,4,null,.173,false,true);
   range.rigCount = B.v.length / 7;
   for (const [side,z,turn,scale,shirt,skin,hair,hat,lean] of [
     [-1,-3.36,.37,1,8,1,3,6,.02],[-1,-2.46,-.41,.92,6,2,4,null,.09],

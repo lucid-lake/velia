@@ -167,8 +167,8 @@ ${!hero && L.plane > 0 ? `  // Across the transom, dist and s both vary only len
   let jetU = x / (1.0 + 0.085 * max(z - hl, 0.0));
   let coarse = vec3f(jetU * 3.3, P.x * 1.35 + P.z * 0.65, P.z * 1.6 - tt * 0.85);
   let fine = vec3f(jetU * 9.2, P.z * 4.2 + P.x * 1.3, P.x * 5.6 + tt * 1.5);
-  let grain = 0.6 * blN3(coarse) + 0.5 * blN3(fine);` : `  let n2 = blN3(vec3f(s * 1.7 - tt * sp * 0.35, dist * 5.0, x * 0.3 + tt * 0.2));
-  let n3 = blN3(vec3f(s * 5.3 - tt * sp * 0.9, dist * 9.0, x * 0.7 + tt * 1.3));
+  let grain = 0.6 * blN3(coarse) + 0.5 * blN3(fine);` : `  let n2 = blN3(vec3f(P.x * 1.7, P.z * 1.7, dist * 5.0 + tt * 0.2));
+  let n3 = blN3(vec3f(P.x * 5.3, P.z * 5.3, dist * 9.0 + tt * 1.3));
   let grain = 0.6 * n2 + 0.5 * n3;`}
   // the foam ends inside her quad (the look's reach), never on its straight edge: a long arm cut there read as a slab's hard, stepped
   // far side
@@ -192,15 +192,19 @@ ${!hero && L.plane > 0 ? `  // planing: the roll tears into a spray sheet stream
   // it leaves her side a hand out (the sheet lifts off the chine), so no white rules her wetted plan's edge
   // Break long chine streaks into short torn sheets. Offset each side
   // independently and carry the edge with the same grain as the stern.
-  let spray = vec3f(s * 2.6 - tt * sp * 0.5, x * 6.8 + grain * 1.7, tt * 1.7 + P.z * 1.4);
+  // Boat-relative strands break over lake-relative folds. Instantaneous
+  // speed times the clock would jerk the texture with every throttle change.
+  let spray = vec3f(s * 2.6 - tt * 2.3, x * 6.8 + grain * 1.7, tt * 1.7 + P.z * 1.4);
   let st = blN3(spray);
   let rollG = mix(smoothstep(0.15, 0.6, grain), smoothstep(0.35, 0.75, st) * smoothstep(0.26, 0.68, grain) * smoothstep(0.0, 0.25, dist), kp * kp);` : '  let rollG = smoothstep(0.15, 0.6, grain);'}
-  let bow = max(bowAlong * rollG, armW * 0.7 * smoothstep(0.3, 0.8, grain)) * ${f(L.bow)} * k * edge;
+  let bow = max(bowAlong * rollG, armW * 0.7 * smoothstep(0.3, 0.8, grain)) * ${f(L.bow)} * k * edge${!hero && L.plane > 0 ? ' * (0.42 + 0.58 * smoothstep(0.2, 0.73, n))' : ''};
   let za = z - hl;   // m aft of her transom
   let washL = ${f(L.washM)} + ${f(L.washS)} * sp;
 ${!hero && L.plane > 0 ? `  // Fold and entrain the prop wash. The wide eddies travel down the wake,
   // carrying smaller bubbles with them. Resolve the fine scales only up close.
-  let jet = vec2f(jetU, za - tt * sp * .82);
+  // An eddy stays in the water when the boat turns. The planet-fixed
+  // axes avoid rotating large lake coordinates by a changing heading.
+  let jet = vec2f(0.8 * P.x - 0.6 * P.z, 0.6 * P.x + 0.8 * P.z);
   let foamPx = max(fwidth(jet.x), fwidth(jet.y));
   var grainWash = smoothstep(.40, .83, grain);
   if (b.w > 0. && foamPx < .068 && za > -hb && abs(x) < hb * 1.3 + .12 * za) {
@@ -229,7 +233,7 @@ ${L.displacement ? `  // The sloop sheds two ragged seams off its quarters. Acro
     * (1.0 - smoothstep(.04, .98, age)) * (1.0 - smoothstep(.58 * hb, hb * 1.32 + .11 * za, abs(x)))
     * (.18 + .82 * crest) * (.13 + .87 * bubbles) * ${f(L.wash)} * k * edge;` : `  let wash = ${!hero && L.plane > 0 ? 'smoothstep(-0.2 * hb, 0.34 * hb, za + (grain - 0.5) * 0.32)' : 'step(0.0, za)'}
     * (1.0 - smoothstep(0.2 * washL, washL, za)) * (1.0 - smoothstep(0.55 * hb, hb * 1.3 + 0.12 * za, abs(x)))
-    * ${!hero && L.plane > 0 ? 'grainWash * mix(1.0, 0.35, smoothstep(0.18, 0.85, za / washL))' : 'smoothstep(0.3, 0.75, grain)'} * ${f(L.wash)} * k * edge;`}
+    * ${!hero && L.plane > 0 ? 'grainWash * mix(0.86, 0.24, smoothstep(0.08, 0.75, za / washL))' : 'smoothstep(0.3, 0.75, grain)'} * ${f(L.wash)} * k * edge;`}
   // sub-pixel foam fades to its mean, not to sparkle
 ${L.view ? `  // a small craft's foam fades in with the eye's height over it (v1's bow ripple: seen low across the water a flat V reads as bars)
   let el = degrees(atan2(F.cam.y - a.y, max(length(F.cam.xz - P.xz), 1e-3)));

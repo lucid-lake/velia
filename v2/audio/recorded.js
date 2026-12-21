@@ -1,6 +1,6 @@
 // The beds' recorded half (step 3, hybrid; the owner, 2026-11-13: the code hull, sails and rain "very poor, not like real",
 // "hybrid sound"): the hull and water, the sails, the load and the controls play v1's own recordings on v1's own engines, so
-// the triggers, the levels and the files are v1's exactly; the wind stays code (v2/audio/beds.js).
+// v2 also feeds a second offset of the hull recording to the lowered rail. Wind stays in v2/audio/beds.js.
 //   src/boatAudio.js createBoatAudio   audio/boat: hull_chuckle, hull_rush (and the surf's roar from it), sail_flutter,
 //                                      sail_flog, creak_rig, creak_sheet, sail_snap; v1's synthesised hum, Aeolian note, sigh
 //                                      and water hits (slaps, slams: v1 has no recording of them). Its wind group (the rig's
@@ -20,6 +20,7 @@ import { createBoatAudio } from '../../src/boatAudio.js';
 import { createSfx } from '../../src/sfx.js';
 import { decodeFile } from '../../src/audioFormat.js';
 import { createSpeedSound } from './speedSound.js';
+import { createRailWash } from './railWash.js';
 import { createKnockdownSound } from './knockdownSound.js';   // K2: the knockdown's sound on the same layers (input.kdRoll; nothing under 40°)
 
 export const AMB_LOOPS = ['lake_lap', 'rain_water', 'birds_dawn', 'loon'];
@@ -49,7 +50,9 @@ export function createRecorded(ctx, { effects, ambience, base = 'audio/', seed =
   const inE = ctx.createGain(), inA = ctx.createGain();
   inE.gain.value = 0; inA.gain.value = 0; inE.connect(effects); inA.connect(ambience);
   const wantBoat = !only || only.some((k) => TRIM_BY_BED[k].length), wantSfx = !only || only.includes('sails');
-  const boat = wantBoat ? createBoatAudio({ ctx, destination: inE, base: `${base}boat/`, windUrl: null, seed, fetchFn: fetchOnce, waveHit: waveHitMode(waveHit), kinds, ...(groove ? { audio: { groove } } : {}) }) : null;
+  let wash;
+  const onHullLoop = (context, buffer, bus) => { wash = createRailWash(context, buffer, bus); };
+  const boat = wantBoat ? createBoatAudio({ ctx, destination: inE, base: `${base}boat/`, windUrl: null, seed, fetchFn: fetchOnce, waveHit: waveHitMode(waveHit), kinds, onHullLoop: only && !only.includes('hull') ? null : onHullLoop, ...(groove ? { audio: { groove } } : {}) }) : null;
   const keep = only ? new Set(only.flatMap((k) => TRIM_BY_BED[k])) : null;
   boat?.trim(Object.fromEntries(['hull', 'load', 'sails', 'wind'].map((k) => [k, k !== 'wind' && (!keep || keep.has(k)) ? 1 : 0])));
   const sfx = wantSfx ? createSfx({ ctx, destination: inE, base: `${base}sfx/`, boatBase: `${base}boat/`, windUrl: null, seed, preload: false, fetchFn: fetchOnce }) : null;
@@ -92,6 +95,7 @@ export function createRecorded(ctx, { effects, ambience, base = 'audio/', seed =
       const s = inp.state ?? {};
       let bm;
       if (sailing) {
+        wash?.(inp, at);
         bm = boat?.update(inp.t ?? 0, {
           ...s, pitch: inp.pitch ?? s.pitch ?? 0, seaRough: mix.rough ?? 0, heelDrawn: inp.heelDrawn ?? s.heel ?? 0,
           kdRoll: inp.kdRoll ?? 0, kdT: inp.t ?? 0,
