@@ -53,7 +53,7 @@ fn bodyH(p: vec2f, nc: u32, t: f32) -> vec3f {
     let bw = 0.3 + 0.3 * q;
     let bow = exp(-(dm / bw) * (dm / bw)) * (0.3 + 0.7 * front) * smoothstep(-0.25, 0.0, dm);
     let lee = exp(-pow((a + r + 0.5) / 0.8, 2.0)) * exp(-pow(c / max(0.9 * r, 0.35), 2.0));
-    h += q * (0.15 * bow - 0.08 * lee);
+    h += q * (0.175 * bow - 0.075 * lee);
     // the wash: a strip trailing back from her flanks, widening, broken into streaks fixed in the water
     let along = -a;
     let wide = r + 0.3 + 0.2 * max(along, 0.0);
@@ -69,7 +69,7 @@ fn bodyH(p: vec2f, nc: u32, t: f32) -> vec3f {
     let cl = (1.0 - smoothstep(0.0, cw, dm)) * smoothstep(-0.45, -0.1, dm);
     // (the map's 0.5 m cells cannot draw a thin collar: a whole one read as a flat band, salmon at dusk; only its torn patches here,
     // the froth hard against her is drawn on her skin)
-    fo = max(fo, cl * smoothstep(0.55, 0.8, sn + 0.15 * front) * 0.85);
+    fo = max(fo, cl * smoothstep(.62, .88, sn + .12 * front) * .83 * clamp(q, .15, 1.));
     st = max(st, max(wash, 1.0 - smoothstep(0.2, 1.6, dm)));
   }
   // the boil's foam: a few bubbles welling up where she is shallow

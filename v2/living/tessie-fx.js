@@ -272,9 +272,13 @@ export function createTessieFx({ seed = 1, bedAt = () => -30, L = 19.6, skillK =
           const depth = -hb, w = radiusAt(s, L) * 1.1 + 0.2;
           const a = f.y < hb + 0.3 ? 0 : TFX.shadowK * (1 - smooth(TFX.shadowDepth * 0.5, TFX.shadowDepth, depth)) * smooth(0.12, 0.35, sy) * (depth > 0.3 ? 1 : 0) * Math.min(1, w * 2);
           if (a > 0.01) any = true;
-          const y = hb + 0.15, o = k * 8;
-          shadow[o] = qx - f.lx * w; shadow[o + 1] = y; shadow[o + 2] = qz - f.lz * w; shadow[o + 3] = a;
-          shadow[o + 4] = qx + f.lx * w; shadow[o + 5] = y; shadow[o + 6] = qz + f.lz * w; shadow[o + 7] = a;
+          // Each edge follows the slope independently. A level strip floats off a steep shelf.
+          for (let side = 0; side < 2; side++) {
+            const o = k * 8 + side * 4, offset = side ? w : -w;
+            const x = qx + f.lx * offset, z = qz + f.lz * offset;
+            shadow[o] = x; shadow[o + 1] = (a > 0 ? bedAt(x, z) : hb) + 0.08;
+            shadow[o + 2] = z; shadow[o + 3] = a;
+          }
         }
         nShadow = any ? 32 : 0;
       }
