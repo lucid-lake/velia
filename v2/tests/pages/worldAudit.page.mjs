@@ -19,6 +19,7 @@ if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --ba
 let fails = 0;
 // the trees and shrubs round Vikingsholm the bake wrote (tools/vikingsholm.mjs vikingsholmTrees)
 const YARD = JSON.parse(readFileSync(new URL('../../assets/towns/landmarks.json', import.meta.url), 'utf8')).trees.length;
+const FANNETTE = 10;   // fixed saplings added in createLandmarks only on the full path
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) fails++; };
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 async function open(q) {
@@ -48,8 +49,8 @@ try {
     check(r.airborne === 0, `L1: no bird left in the air after 10 s (${r.airborne}; before 15)`);
     check(r.want === 2, `L2: the kayak fleet wants v1's 2 at 10:00 in the storm (${r.want}; before 5)`);
     check(r.landmarks.ready && r.landmarks.parts.solid > 300 && r.landmarks.parts.blend > 40, `G1: the ruin, the house and the waterfall drawn (${JSON.stringify(r.landmarks.parts)})`);
-    check(r.landmarks.trees === YARD && r.yard >= YARD && r.landmarks.lite === false,
-      `G1: Vikingsholm's ${YARD} trees and shrubs in the forest's yard (${r.landmarks.trees} of ${r.yard}), its fine detail on a desktop (lite ${r.landmarks.lite})`);
+    check(r.landmarks.trees === YARD + FANNETTE && r.yard >= r.landmarks.trees && r.landmarks.lite === false,
+      `G1: Vikingsholm's ${YARD} trees and shrubs plus ${FANNETTE} Fannette saplings in the forest's yard (${r.landmarks.trees} of ${r.yard}), its fine detail on a desktop (lite ${r.landmarks.lite})`);
     check(r.flags.length === 1 && r.flags[0].name === 'stone-house-lawn' && r.flags.every((f) => f.dot > 0.95), `G2: the lawn's flag alone (no burgee on a pier), flown downwind of its local wind (${r.flags.map((f) => f.dot.toFixed(3)).join(', ')})`);
   }
   {   // a phone (forced): Vikingsholm without its fine parts (src/core/features.js landmarkDetail), the trees still round it

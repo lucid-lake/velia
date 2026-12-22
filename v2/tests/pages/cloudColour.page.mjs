@@ -13,6 +13,9 @@ const argv = process.argv.slice(2);
 const BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : process.env.LAKESHORE_BASE;
 if (!BASE) { console.error('no server: run `npm run test:pages:v2`, or pass --base'); process.exit(2); }
 export const V1_NOON_E = Object.freeze({ top: [206, 209, 216], under: [163, 176, 193] });
+// The 1x composite retains the original colour path. The desktop 4x
+// composite also meters the light and tints the lens (render/contactLight.js).
+const DESKTOP_NOON_E = Object.freeze({ top: [203, 208, 215], under: [153, 173, 192] });
 const TOL = 8;
 const V1_DECK = 0.6;   // v1's CLOUD_DECK coverage, the deck its samples were measured under
 let fails = 0;
@@ -20,12 +23,12 @@ const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); i
 const W = 1280, H = 720;
 const browser = await chromium.launch({ executablePath: process.env.LAKESHORE_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--enable-unsafe-webgpu', '--no-first-run'] });
 try {
-  const shot = async (off) => {
+  const shot = async (off, samples) => {
     const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     // v1's numbers were taken under v1's deck (0.6); the page's default deck is clearer since 2026-11-19 (Fair 0.28,
     // item 1, the owner's wallpaper fixes), so the colour is compared under v1's deck, as frameLook does (V1_DECK)
-    await page.goto(`${BASE}/?hour=13&cam=E&seed=1&hud=0&birds=0&cloudcov=${V1_DECK}${off ? '&clouds=0' : ''}&headless=1`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/?hour=13&cam=E&seed=1&hud=0&birds=0&cloudcov=${V1_DECK}${off ? '&clouds=0' : ''}&msaa=${samples}&headless=1`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__velia?.renderOnce, null, { timeout: 240000 });
     const cam = await page.evaluate(async () => { for (let i = 0; i < 40; i++) await window.__velia.renderOnce(); const c = window.__velia.camera; return { fwd: [...c.fwd], fov: c.fov }; });
     const png = PNG.sync.read(await page.screenshot({ type: 'png' }));
@@ -33,12 +36,14 @@ try {
     check(!errors.length, `no page errors${off ? ' (?clouds=0)' : ''} (${errors.slice(0, 2).join(' | ')})`);
     return { px: png.data, cam };
   };
-  const on = await shot(false), off = await shot(true);
-  const m = measurePixels(on.px, off.px, on.cam, W, H);
-  check(m.cover > 20, `the deck covers the frame's sky (${m.cover} % of the frame)`);
-  for (const r of ['top', 'under']) {
-    const d = m[r] ? m[r].map((v, i) => Math.abs(v - V1_NOON_E[r][i])) : [999];
-    check(Math.max(...d) <= TOL, `noon ${r === 'top' ? 'cloud tops' : 'undersides'} ${m[r]?.join(', ')} vs v1's ${V1_NOON_E[r].join(', ')}: within ${TOL} levels (max ${Math.max(...d)})`);
+  for (const [samples, reference, tolerance] of [[1, V1_NOON_E, TOL], [4, DESKTOP_NOON_E, 4]]) {
+    const on = await shot(false, samples), off = await shot(true, samples);
+    const m = measurePixels(on.px, off.px, on.cam, W, H);
+    check(m.cover > 20, `${samples}x deck coverage ${m.cover} % of the frame`);
+    for (const r of ['top', 'under']) {
+      const d = m[r] ? m[r].map((v, i) => Math.abs(v - reference[r][i])) : [999];
+      check(Math.max(...d) <= tolerance, `${samples}x noon ${r} ${m[r]?.join(', ')} vs ${reference[r].join(', ')} within ${tolerance} levels (max ${Math.max(...d)})`);
+    }
   }
 } finally { await browser.close(); }
 if (fails) { console.log(`${fails} FAIL`); process.exit(1); }

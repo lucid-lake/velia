@@ -84,7 +84,9 @@ try {
     check(ds > 0.8, `in her shade the lakebed's stones and boulders read through the glass, no even haze (detail ${ds.toFixed(2)}, over 0.8)`);
   });
   await deck(NIGHT_Q, 'by night', (png) => {
-    const deep = lum(png, 360, 128, 380, 142), high = lum(png, 435, 185, 455, 200);
+    // Compare exposed paint on each side of the crossbar. Its contact
+    // shadow extends below the bar into the top of the old opening crop.
+    const deep = lum(png, 360, 128, 380, 142), high = lum(png, 435, 198, 455, 213);
     check(Math.abs(deep - high) < 5, `the right-hand wall lit evenly, by the glass and by the opening (luma ${deep.toFixed(0)} and ${high.toFixed(0)})`);
   });
 } finally {

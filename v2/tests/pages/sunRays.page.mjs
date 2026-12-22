@@ -28,7 +28,9 @@ const STORM = 'hour=19.5&birth=ski-run&heading=312&weather=storm&stormt=228';
 const AIR = 'hour=20.2&birth=ski-run&cloudcov=0.3&campos=7945,150,-1581&camlook=7857,125,-1628';
 const FAR = [[0.02, 0.35, 0.45, 0.41]];        // dusk: the far shore under the deck, toward the sun
 const NEAR = [[0.02, 0.80, 0.30, 0.95]];       // dusk: the open water by the boat
-const SHORE = [0.02, 0.28, 0.48, 0.38];        // dawn: the far shore's band left of the mast, toward the sun
+// The far tree line ends at y ≈ 0.33 in this view. The band below it
+// contains reflected light on the water, which cancels the shore signal.
+const SHORE = [0.02, 0.28, 0.48, 0.33];
 const PEAKS = [[0.0, 0.365, 0.22, 0.41]];      // storm: the far mountains on the left
 const RIDGES = [0.0, 0.30, 0.5, 0.42];         // storm: the ridges' band left of the mast (land: under 100 levels without the rays)
 const LIT = [0.7, 0.25, 0.98, 0.32];           // air: the far water under the far shore's lights, right of the sun's path
