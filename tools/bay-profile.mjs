@@ -11,7 +11,9 @@ const section = Array.from({ length: 901 }, (_, i) => point(2 * i - 710)).join('
 const depth = x => Math.round(-heightAt(x, z));
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="430" viewBox="0 0 1200 430" role="img" aria-labelledby="title desc">
   <title id="title">Emerald Bay through the Tea House, west to east</title>
-  <desc id="desc">Velia's terrain sampled every two metres. The bed is ${depth(-250)} m deep west of Fannette Island and ${depth(450)} m deep to the east at the marked points. Vertical exaggeration is three times.</desc>
+  <desc id="desc">Velia's terrain sampled every two metres.
+    The bed is ${depth(-250)} m deep west of Fannette Island and ${depth(450)} m deep to the east at the marked points.
+    Vertical exaggeration is three times.</desc>
   <defs>
     <linearGradient id="sky" x2="0" y2="1">
       <stop stop-color="#0e2138"/><stop offset="1" stop-color="#265167"/>
