@@ -16,25 +16,19 @@
 // frame), and is the one build allowed after seal(). use(n) moves get() to that set, only once ready(n); get() of a set
 // not built still throws and counts as late. Nothing is ever built synchronously.
 //
-// perf(v2) iOS pipelines: groups and the deferred build. iPhone WebKit compiles one pipeline at a time in its GPU process
-// (the owner's report, 2026-11-17: 95 pipelines, 26.4 s before the first frame). With { defer: true } every add() made
-// under group(g) (a plug-in's pipelines) belongs to g; buildAll() builds 'core' and the groups release(g) named before it;
-// after the first frame release(g) builds a group one pipeline at a time (paced: at most one compile queued, a frame between
-// two, so a device that compiles on its GPU queue never holds a frame for more than one pipeline), and buildCount(n) does
-// the same. ready(g) / whenReady(g) say when a group serves; a frame never draws a group before it is ready (main.js gates
-// the draws and the streams). get() of a pipeline not built still throws: a missed gate stays loud. Without defer every
-// group is released at add() (captures and the goldens: everything before the first frame, as before).
-// timings(): each pipeline's time in buildAll (resolved minus the later of its issue and the previous resolve: on a device
-// that compiles one at a time that is its own compile), summed by family (the name before its first '-').
-// delayMs (?pipedelay=, perf(v2) phone build): a wait before each build, the builds then one at a time (an emulated slow compiler:
-// iPhone WebKit's one-at-a-time compile on this Mac's parallel one; the phone page tests and tools/v2-phone-load.mjs --slow).
-// lanes (a desktop's parallel compiler): after the first frame, up to that many pipelines compile at once instead of one at a
-// time (Chrome compiles off the main thread on a pool, so a frame never waits on them; a cold first visit's deferred set took
-// 20 s one by one on an M5 desktop). 1 (the default): one at a time, a macrotask between two, as on a phone.
+// With defer, buildAll() compiles core plus any groups released for this opening view.
+// After the first frame, release(g) schedules its pipelines on the shared queue.
+// A frame never draws a group before ready(g). The phone's build gate waits for
+// every group before starting play. Other devices may enter earlier.
+// Delay tests and iOS tablets use one request, iOS phones use two while the
+// gate is closed, and parallel desktop compilers get four. Each slot includes
+// validation and yields between requests. These limits apply to deferred work.
+// timings() estimates each initial pipeline's share of the first-frame build.
+// delayMs (?pipedelay=) simulates a slow serial compiler for browser tests.
 import { phoneShader } from './phoneShader.js';
 
-// Only an explicit phone report can change concurrency. Keep group releases
-// serial on iOS and never change the number of pipelines required for play.
+// Preserve the single-request control for cold/warm comparisons. The release
+// queue and the registry share one concurrency limit across group boundaries.
 export function phoneLoadOptions(phoneLoad, lanes, flags, fact) {
   const options = { phoneLoad, lanes, delayMs: flags.pipedelay > 0 ? flags.pipedelay : 0 };
   const mode = flags.loadreport;
@@ -43,7 +37,8 @@ export function phoneLoadOptions(phoneLoad, lanes, flags, fact) {
   // A new ID requests a cache miss. Only measured timings can confirm the effect.
   const trial = /^(cold|pair)-([1-9][0-9]{0,8})$/.exec(mode);
   if (trial) options.trialId = Number(trial[2]);
-  if (lanes === 1 && !options.delayMs) {
+  if (lanes <= 2 && !options.delayMs) {
+    if (trial?.[1] === 'cold') options.lanes = 1;
     if (mode === 'pair' || trial?.[1] === 'pair') options.lanes = 2;
     if (mode === 'quad') options.lanes = 4;
   }
@@ -104,6 +99,8 @@ export function createPipelineRegistry(device, { trace = null, trialId = 0, erro
   }
   const countReady = (c) => [...perCount.keys()].filter(isReleased).every((n) => builtAt.get(n)?.has(c));
   return {
+    get lanes() { return lanes; },
+    get phoneLoad() { return phoneLoad; },
     get size() { return descs.size; },
     get built() { return built.size + [...builtAt.values()].reduce((s, m) => s + m.size, 0); },
     get computeCount() { return [...descs.values()].filter((d) => d.compute).length; },
@@ -274,12 +271,11 @@ async function compileInfo(modules) {
   return out.join('\n');
 }
 
-// perf(v2) iOS pipelines: the deferred groups released one group at a time, in `order` (the hero first), after start();
+// Release groups in priority order after start(), up to the shared limit.
 // now(g) moves a group to the front (its first use: a race entered, the storm come in); ready(g) resolves once it is built
 // (and never starts it). A group already built (or released with the load) resolves at once.
 //   const q = createReleaseQueue(reg, ['boatModels', 'forest', …]);   q.start();   await q.ready('forest');   q.now('regatta')
-// lanes: that many groups released at once (a desktop: the registry's own lanes then keep several compiles in flight); 1: one
-// group at a time
+// Overlap the end of one group with the next while the registry limits total in-flight work.
 export function createReleaseQueue(reg, order = [], { lanes = 1 } = {}) {
   const todo = [...order], waits = new Map(), done = new Set();
   let running = 0, started = false;

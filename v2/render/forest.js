@@ -1474,7 +1474,7 @@ export function createForest({ device, reg, graph, frameBGL, U, frameStruct = wg
 
   cards('forest-draw', code => code);
   const previous = reg.group('water-alt');
-  cards('forest-day', daySource);
+  if (!reg.phoneLoad) cards('forest-day', daySource);
   reg.group(previous);
 
   // the near trees: the sort (one workgroup) and the meshes' draw (a pipeline per sample count, as the cards')

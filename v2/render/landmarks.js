@@ -67,7 +67,22 @@ export const TEA_NIGHT = 0.15;   // the tea house's night trim (the fragment's t
 // alpha the part's darkness (its rough slot) at the middle, fading from fall[0] to nothing at fall[1] of the radius
 export const CONTACT = Object.freeze({ kind: 12, fall: Object.freeze([0.25, 1]) });
 export const TEA_SKY = Object.freeze({ neutral: 0.85, tint: [1.0, 1.0, 0.98] });   // the tea house's sky light toward neutral (litTea, below)
-export const LANDMARKS_WGSL = (fs, blend) => `diagnostic(off, derivative_uniformity);
+// land() packs only the waterfall and foam into the blended range. addParts()
+// contributes only black contact shadows. Share their materials and premultiplied
+// output so the phone can skip compiling the opaque buildings a second time.
+const BLEND_MATERIAL = `if (kind == 3u) {   // the waterfall: streaks falling downhill (v runs from the foot to the top), scrolled by the scene's time
+    let streak = mxNoise(vec2f(v.uv.x * 9.0, v.uv.y * 5.0 + LMU.x * 1.8));
+    let edge = smoothstep(0.0, 0.25, v.uv.x) * (1.0 - smoothstep(0.75, 1.0, v.uv.x));   // Safari: no reversed edges
+    A = mix(v.b.rgb, v.a.rgb, streak * 0.5 + 0.5);
+    alpha = edge * (0.55 + 0.35 * streak);
+  } else if (kind == 4u) {   // the plunge foam
+    alpha = 0.6;
+  } else if (kind == ${CONTACT.kind}u) {   // a prop's contact shadow (CONTACT): dark, soft to its rim
+    alpha = v.b.w * (1.0 - smoothstep(${CONTACT.fall[0].toFixed(2)}, ${CONTACT.fall[1].toFixed(2)}, length(v.uv)));
+  }`;
+const BLEND_RETURN = `let a = clamp(alpha, 0.0, 1.0); return vec4f(col * a, a);`;
+
+const commonSource = (fs, phoneBlend) => `diagnostic(off, derivative_uniformity);
 ${fs}
 @group(0) @binding(0) var<uniform> F: Frame;
 ${ATMO_WGSL}
@@ -80,9 +95,9 @@ ${SHADOW_STRUCT}
 @group(2) @binding(3) var<uniform> LMU: vec4f;   // x: the scene's time (s, v1's uTime)
 ${SHADOW_READ('tShadowT', 'sShadowT')}
 ${MX_NOISE_WGSL}
-${MX_NOISE3_WGSL}
+${phoneBlend ? '' : `${MX_NOISE3_WGSL}
 const WEATHER_FAR = ${WEATHER_FAR.toFixed(3)};
-const TEA_NIGHT = ${TEA_NIGHT.toFixed(3)}; const TEA_SKY_NEUTRAL = ${TEA_SKY.neutral.toFixed(3)}; const TEA_SKY_TINT = vec3f(${TEA_SKY.tint.map((x) => x.toFixed(3)).join(', ')});
+const TEA_NIGHT = ${TEA_NIGHT.toFixed(3)}; const TEA_SKY_NEUTRAL = ${TEA_SKY.neutral.toFixed(3)}; const TEA_SKY_TINT = vec3f(${TEA_SKY.tint.map((x) => x.toFixed(3)).join(', ')});`}
 struct VI { @location(0) p: vec3f, @location(1) n: vec3f, @location(2) a: vec4f, @location(3) b: vec4f, @location(4) uv: vec2f }
 struct VO { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) a: vec4f, @location(3) b: vec4f, @location(4) uv: vec2f }
 @vertex fn vs(v: VI) -> VO {
@@ -103,7 +118,21 @@ fn lit(p: vec3f, nIn: vec3f, A: vec3f, rough: f32, px: vec2f) -> vec3f {
   if (dist * 0.001 > cloudDistKm(toP / max(dist, 1e-3))) { let k = stormKeyOver(cloudAt(toP / max(dist, 1e-3)), toP / max(dist, 1e-3)); out = out * k.a + k.rgb; }
   return out;
 }
-// the tea house's light (its kinds 5, 6): lit()'s, with the sky's share and its reflection turned toward neutral. In shade this
+`;
+
+const PHONE_BLEND = `@fragment fn fs(v: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
+  let p = v.world; let kind = u32(round(v.a.w));
+  var n = normalize(v.n); if (!ff) { n = -n; }
+  var A = v.a.rgb; var alpha = 1.0;
+  ${BLEND_MATERIAL}
+  var col = lit(p, n, A, v.b.w, v.pos.xy);
+  if (kind == ${CONTACT.kind}u) { col = vec3f(0.0); }
+  ${BLEND_RETURN}
+}`;
+
+export const LANDMARKS_WGSL = (fs, blend, lite = false) => {
+  if (blend && lite) return commonSource(fs, true) + PHONE_BLEND;
+  return commonSource(fs, false) + `// the tea house's light (its kinds 5, 6): lit()'s, with the sky's share and its reflection turned toward neutral. In shade this
 // light is the sky's alone, about 2.5 × bluer than red, and the pale granite turned blue; the photos show it a neutral grey in
 // shade as in sun (a camera's white balance; the eye's too), so TEA_SKY_NEUTRAL of the sky's colour goes to its luminance, a
 // touch warm; the sun's share, the air in front and the clouds stay as lit()'s
@@ -208,16 +237,7 @@ ${MINDEN_GROUND}
     let fw = max(fwidth(p.x) + fwidth(p.z), 1e-4); let sharp = 1.0 - smoothstep(0.05, 0.3, fw);
     let grain = fract(sin(dot(floor(p.xz * 30.0), vec2f(12.9898, 78.233))) * 43758.55);
     A = mix(v.b.rgb, v.a.rgb, clamp(0.6 + 0.4 * mxNoise(p.xz * 0.9) + 0.25 * (grain - 0.5) * sharp, 0.0, 1.0));
-  } else if (kind == 3u) {   // the waterfall: streaks falling downhill (v runs from the foot to the top), scrolled by the scene's time
-    let streak = mxNoise(vec2f(v.uv.x * 9.0, v.uv.y * 5.0 + LMU.x * 1.8));
-    let edge = smoothstep(0.0, 0.25, v.uv.x) * (1.0 - smoothstep(0.75, 1.0, v.uv.x));   // Safari: no reversed edges
-    A = mix(v.b.rgb, v.a.rgb, streak * 0.5 + 0.5);
-    alpha = edge * (0.55 + 0.35 * streak);
-  } else if (kind == 4u) {   // the plunge foam
-    alpha = 0.6;
-  } else if (kind == ${CONTACT.kind}u) {   // a prop's contact shadow (CONTACT): dark, soft to its rim
-    alpha = v.b.w * (1.0 - smoothstep(${CONTACT.fall[0].toFixed(2)}, ${CONTACT.fall[1].toFixed(2)}, length(v.uv)));
-  }
+  } else ${BLEND_MATERIAL}
   // Vikingsholm. Tree-filtered skylight across the lake facade. Work in
   // metres so the silvered shakes and the stains stay fixed under a pan.
   if (tea && distance(p.xz, vec2f(-549.,217.)) < 54.) {
@@ -257,8 +277,9 @@ ${MINDEN_GROUND}
   // lift), so the pale granite glowed over the dark island; trimmed back to the day's ratio to the rock round it, under a sun
   // −7° to +1° (an ascending smoothstep: Safari)
   if (tea) { col *= mix(1.0, TEA_NIGHT, 1.0 - smoothstep(-0.12, 0.02, normalize(F.sun.xyz).y)); }
-  ${blend ? 'let a = clamp(alpha, 0.0, 1.0); return vec4f(col * a, a);' : 'return vec4f(col, 1.0);'}
+  ${blend ? BLEND_RETURN : 'return vec4f(col, 1.0);'}
 }`;
+};
 
 export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', errors = [], seed = 1, lite = false, onTrees = null }) {
   const FR = GPUShaderStage.FRAGMENT, VX = GPUShaderStage.VERTEX;
@@ -269,7 +290,7 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
   const layout = device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, bgl] });
   const buffers = [{ arrayStride: STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' },
     { shaderLocation: 2, offset: 24, format: 'float32x4' }, { shaderLocation: 3, offset: 40, format: 'float32x4' }, { shaderLocation: 4, offset: 56, format: 'float32x2' }] }];
-  const mO = reg.shader('landmarks', LANDMARKS_WGSL(frameStruct, false)), mB = reg.shader('landmarks-blend', LANDMARKS_WGSL(frameStruct, true));
+  const mO = reg.shader('landmarks', LANDMARKS_WGSL(frameStruct, false)), mB = reg.shader('landmarks-blend', LANDMARKS_WGSL(frameStruct, true, lite));
   reg.add('landmarks', { layout, vertex: { module: mO, entryPoint: 'vs', buffers }, fragment: { module: mO, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
   const over = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };

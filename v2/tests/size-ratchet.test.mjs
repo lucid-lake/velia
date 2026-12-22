@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const LONG = 300;
 const CHART_LIMIT = 160;
 const CEILING = {
-  'main.js': { lines: 2230, long: 67, bytes: 261956 },
+  'main.js': { lines: 2230, long: 67, bytes: 261870 },
   'living/tessiePlayer.js': { lines: 1459, long: 24 },
   'ui/chart/liveChart.js': { lines: 1313, long: 7, bytes: 113000 },
   'render/boat.js': { lines: 1368, long: 21 },
