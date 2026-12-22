@@ -130,7 +130,7 @@ def envelope(root, level):
             z = h
             pinch = min(1.0, (h-3.55)/4, (26.58-h)/2)
             swell = abs(sin(8*a))**.62
-            puff = 0 if level==2 else pinch*(.063*swell-.042)
+            puff = 0 if level==2 else .41*pinch*(.063*swell-.042)
             points.append(polar(radius(z)*(1+puff),a,z))
         ring = part.ring(points)
         if last:

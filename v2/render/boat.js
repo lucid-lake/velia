@@ -388,6 +388,8 @@ fn solidCol(v: V) -> vec3f {
   // the rope's fibre fuzz: loose filaments at the silhouette catch the light (a soft rim, the cover's own colour, a little lighter)
   let rim = pow(1.0 - abs(dot(n, V)), 3.0);
   col += fuzz * skyK * rim * ROPE_FUZZ * mix(alb, vec3f(dot(alb, vec3f(0.33))), 0.4) / PI * (eSun * (0.35 + 0.65 * nl) + eSky);
+  let wetEdge = (1.0 - smoothstep(0.01, 0.38, v.world.y)) * (1.0 - boatDay());
+  col *= 1.0 - 0.36 * wetEdge;
   col = underwater(col, alb, n, v.world, v.air, v.yl);
   return col;
 }

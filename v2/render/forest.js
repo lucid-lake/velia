@@ -524,7 +524,8 @@ const PER = ${R.n * R.n}u; const TWR = ${R.tw}u; const NR = ${R.n}u;
   let ci = i32(ti * NR + c % NR); let cj = i32(tj * NR + c / NR);
   var rec = scatter(ci, cj);
   // 10a: v1's keepOut and the runs' thinning (scatterTrees: towns.keepOut, towns.treeDensity)
-  if (rec.w != 0.0 && (alpineWaterDelta(rec.xy,rec.z) < 0.3 || twKeepOutR(rec.x, rec.y, f32((bitcast<u32>(rec.w) >> 10u) & 255u) * 0.1) || cellHash(ci, cj, 9) >= twSkiKeep(rec.x, rec.y))) { rec = vec4f(rec.x, rec.y, 0.0, 0.0); }
+  if (rec.w != 0.0 && (alpineWaterDelta(rec.xy,rec.z) < 0.3 || twKeepOutR(rec.x, rec.y, f32((bitcast<u32>(rec.w) >> 10u) & 255u) * 0.1)
+      || cellHash(ci, cj + ${(R.seedRows ?? 0) * R.n}, 9) >= twSkiKeep(rec.x, rec.y))) { rec = vec4f(rec.x, rec.y, 0.0, 0.0); }
   inst[SC.base + i] = rec;
 }`;
 
@@ -616,7 +617,10 @@ fn nearJoin(rec: vec4f, slot: u32, idx: u32) -> vec4f {
   let d = distance(U.eye.xyz, vec3f(rec.x, rec.z + 0.5 * h, rec.y));
   // looking steeply down in the air the band is ABOVE.nearUp × bigger on the screen: a mesh's crown from above is its boughs' star,
   // the card's the rounded crown (TOP_CROWN_WGSL), so the cards hold the view down to a few tens of metres
-  let px = h * U.lod2.y / max(d, 1e-3) / (1.0 + ${f(ABOVE.nearUp)} * U.air.x * U.air.z);
+  // Let Fannette's isolated silhouettes resolve a little earlier in flight.
+  // Retain the normal visibility, fade and near-mesh budget.
+  let summit = U.air.x * (1.0 - smoothstep(90.0*90.0, 148.0*148.0, dot(rec.xy,rec.xy)));
+  let px = (1.0 + .55*summit) * h * U.lod2.y / max(d, 1e-3) / (1.0 + ${f(ABOVE.nearUp)} * U.air.x * U.air.z);
   if (px <= U.sway.y) { return rec; }
   let seed = treeSeed(rec.x, rec.y); let frame = u32(U.fade.z); let was = hand[idx];
   let mid = 0.5 * (U.sway.y + U.sway.z);
@@ -855,7 +859,11 @@ fn treeColor(n0: vec3f, B: vec4f, rel: vec3f, wt: vec3f, world: vec3f, V: vec3f,
   // mostly sees overhead, which leaves low branches black in a ridge's lee.
   let sideSky = leeFill(s.y, tsh * crestSun);
   let skyFloor = mix(${f(TREE_LIGHT.skyFloor)}, 0.36, sideSky * thin);
-  let E = SUN * (mix(1.0, ${f(TREE_LIGHT.sunSide)}, thin) * saturate((ndl + 0.45) / 1.45) * sh + back * back * rim * 2.5 * sh * thin + ${f(TREE_LIGHT.tips)} * tip * sh * saturate(ndl + 0.2)) * (1.0 + ${f(ABOVE.lift.sun)} * low)
+  // Exposed tips catch warm horizon light briefly around sunset and sunrise.
+  let twilight = smoothstep(-.15,-.03,s.y)*(1.-smoothstep(.01,.14,s.y));
+  let afterglow = thin*B.y*(.4+.6*B.y)*(.55+.45*tip)*twilight*(vec3f(.013,.010,.008)+vec3f(.029,.015,.007)*max(0.,ndl));
+  let E = afterglow + SUN * (mix(1.0, ${f(TREE_LIGHT.sunSide)}, thin) * saturate((ndl + 0.45) / 1.45) * sh
+        + back * back * rim * 2.5 * sh * thin + ${f(TREE_LIGHT.tips)} * tip * sh * saturate(ndl + 0.2)) * (1.0 + ${f(ABOVE.lift.sun)} * low)
         + landSky(n, ${LAND_SKY.forest.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)}) * mix(skyFloor, 1.0, B.y) * (1.0 + ${f(ABOVE.lift.sky)} * low)   // (the old bake's floor: the crown's deepest still sees a share of the sky)
         + groundReturn(sideSky) * (0.45 + 0.55 * B.y)
         + (nightLand() + farTreeNight(wt) * mix(0.25, ${f(TREE_LIGHT.farNight)}, thin)) * (0.37 + 0.18 * n.y);   // fix/night-trees: the far crowns' night lift, the needles' (bare stems and snags a quarter: no pale streaks); M5e: v1's night lift, half the ground's (the tree line stays a silhouette)

@@ -46,7 +46,7 @@ export const BOAT_CONTACT = Object.freeze({ reach: 3.0, floorPx: 4, line: 0.62, 
 export const CONTACT_LOOKS = Object.freeze({
   paddle: Object.freeze({ ...BOAT_CONTACT, reach: 4.0, line: 0.66, lineM: 0.16, ao: 0.5, aoM: 1.6, wet: 0.25, wetM: 0.05, wetPx: 1.2, ring: 0.14,
     ringM: Object.freeze([0.3, 1.1]), lace: 1.45, laceM: 1.7, plane: 0, full: 3.15, wash: 0.38, washM: 6, washS: 5.7, bow: 1.24, rollM: .36, wheel: true }),
-  sloop: Object.freeze({ ...BOAT_CONTACT, displacement: true, line: 0.68, ao: 0.5, aoM: 1.0, ring: 0, lace: 0.9, plane: 0 }),
+  sloop: Object.freeze({ ...BOAT_CONTACT, displacement: true, line: 0.68, ao: 0.5, aoM: 1.0, ring: 0, lace: 0.53, bow: 0.72, wash: 0.32, washM: 2.5, washS: 1.2, plane: 0 }),
   small: Object.freeze({ ...BOAT_CONTACT, reach: 1.0, line: 0.75, lineM: 0.05, px: 2.5, ao: 0.45, aoM: 0.35, ring: 0.3, ringM: Object.freeze([0.04, 0.25]), lace: 0,
     bow: 0.52, spread: 0.781, bowS: 0.6, armL: 0.48, armW: 0.055, roll: 0.25, rollM: 0.05, waves: 1.7, wash: 0, full: 1.3, plane: 0, lift: 0.04, view: Object.freeze([8, 18]),
     endM: 0.06 }),
@@ -197,7 +197,7 @@ ${!hero && L.plane > 0 ? `  // planing: the roll tears into a spray sheet stream
   let spray = vec3f(s * 2.6 - tt * 2.3, x * 6.8 + grain * 1.7, tt * 1.7 + P.z * 1.4);
   let st = blN3(spray);
   let rollG = mix(smoothstep(0.15, 0.6, grain), smoothstep(0.35, 0.75, st) * smoothstep(0.26, 0.68, grain) * smoothstep(0.0, 0.25, dist), kp * kp);` : '  let rollG = smoothstep(0.15, 0.6, grain);'}
-  let bow = max(bowAlong * rollG, armW * 0.7 * smoothstep(0.3, 0.8, grain)) * ${f(L.bow)} * k * edge${!hero && L.plane > 0 ? ' * (0.42 + 0.58 * smoothstep(0.2, 0.73, n))' : ''};
+  let bow = max(bowAlong * rollG, armW * ${!hero && L.plane > 0 ? 'mix(0.16,0.7,smoothstep(.07,.19,fw)) * smoothstep(0.38, 0.82, grain)' : '0.7 * smoothstep(0.3, 0.8, grain)'}) * ${f(L.bow)} * k * edge${!hero && L.plane > 0 ? ' * (0.42 + 0.58 * smoothstep(0.2, 0.73, n))' : ''};
   let za = z - hl;   // m aft of her transom
   let washL = ${f(L.washM)} + ${f(L.washS)} * sp;
 ${!hero && L.plane > 0 ? `  // Fold and entrain the prop wash. The wide eddies travel down the wake,
@@ -216,7 +216,7 @@ ${!hero && L.plane > 0 ? `  // Fold and entrain the prop wash. The wide eddies t
     let web = smoothstep(.30,.68,.32*eddy + .41*ripple + .27*bubble + .24*twist);
     let stream = .27 * exp(-abs(jetU + .23*twist)*1.85) * exp(-max(0.,za)*.32);
     let density = clamp(.53*grain + .24*eddy + .23*ripple + stream,0.,1.);
-    let propFoam = (.23+.90*web)*smoothstep(.31,.79,density) * (1.-smoothstep(.009,.075,foamPx));
+    let propFoam = (.11+.96*web)*smoothstep(.38,.80,density) * (1.-smoothstep(.009,.075,foamPx));
     grainWash = mix(grainWash, propFoam, b.w*(1.-smoothstep(.015,.068,foamPx)));
   }` : ''}
 ${L.displacement ? `  // The sloop sheds two ragged seams off its quarters. Across the flat
@@ -250,7 +250,14 @@ ${L.wheel ? `  // The paddle bites behind the transom. Advection keeps each puls
     (1.-smoothstep(width*.71,width,abs(x)/scale))*k;
   let rib = .09*cos(6.4*flow+5.*fold);
   let churn = paddle*smoothstep(.22,.72,.55*fold+.45*fleck+rib)*.95;` : '  let churn = 0.;'}
-  let foam = clamp(churn + ring + lace + wet + (bow + wash) * vf, 0.0, 0.85) * mix(1.0, 0.45, smoothstep(0.05, 0.4, fw));
+
+  ${!hero && L.plane > 0 ? `let strand = blN3(vec3f(P.xz*vec2f(8.2,12.1),tt*.71+2.2*grain));
+  let streaks = smoothstep(.30,.68,.53*strand+.47*grain);
+  let scatter = mix(.14+.83*streaks,.54,smoothstep(.024,.092,fw));
+  // When individual filaments become subpixel, carry the integrated wake.
+  let fineWake = bow * (.34+.48*scatter) + wash * (.13+.66*scatter);
+  let wakeMean = mix(fineWake, bow + wash, smoothstep(.065,.18,fw));
+  let foam = clamp(churn + ring + lace + wet + wakeMean * vf, 0.0, 0.85)` : 'let foam = clamp(churn + ring + lace + wet + (bow + wash) * vf, 0.0, 0.85)'} * mix(1.0, 0.45, smoothstep(0.05, 0.4, fw));
   // foam is a bubbly volume, not a flat sheet: it scatters a low sun from the wave's own standing faces too, so its sun term keeps a
   // floor (sunFoor) over the flat surface's cosine while the sun is up; at dusk the arms still read white on the darkening lake
   let up = vec3f(0.0, 1.0, 0.0); let sd = normalize(F.sun.xyz);

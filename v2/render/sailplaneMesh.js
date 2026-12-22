@@ -258,21 +258,22 @@ export function brakeHand(spoiler) {
 }
 export function sailTargets(stick, spoiler = 0) {
   const lean = SEAT.leanDeg * DEG, H = SEAT.hip;
-  const grip = [SEAT.stick[0] + 0.01, SEAT.stick[1] - 0.02, SEAT.stick[2] + 0.02];
-  if (stick) {
-    const [c, s, u, v] = stick;
-    const x = grip[0] - STICK_BASE[0], y = grip[1] - STICK_BASE[1], z = grip[2] - STICK_BASE[2];
+  // The rig targets the wrist. The curled fingers enclose the shaft about
+  // 7.5 cm ahead of it. Rotate the wrist, palm and thumb with the stick.
+  const [c, s, u, v] = stick ?? [1, 0, 1, 0];
+  const rotate = (x, y, z) => {
     const up = y * u + z * v;
-    grip[0] = STICK_BASE[0] + x * c + up * s;
-    grip[1] = STICK_BASE[1] + up * c - x * s;
-    grip[2] = STICK_BASE[2] + z * u - y * v;
-  }
+    return [x * c + up * s, up * c - x * s, z * u - y * v];
+  };
+  const grip = rotate(0.033, SEAT.stick[1] - STICK_BASE[1] + 0.006, SEAT.stick[2] - STICK_BASE[2] + 0.068);
+  for (let i = 0; i < 3; i++) grip[i] += STICK_BASE[i];
   return {
     hip: H.slice(), up: [0, Math.cos(lean), Math.sin(lean)], pelvisUp: [0, Math.cos(SEAT.pelvisDeg * DEG), Math.sin(SEAT.pelvisDeg * DEG)], across: [1, 0, 0],
     // The left hand leaves the thigh to pull the brake.
     hands: [brakeHand(spoiler), grip],
     // Tuck the elbow toward the ribs as the wrist rises to clear the shell.
-    elbowPole: [[lerp(-1, -0.43, brakeReach(spoiler)), -0.6, 0.6], [1, -0.6, 0.6]], palm: [[0.4, -0.3, -1], [-0.6, 0, -0.6]],
+    elbowPole: [[lerp(-1, -0.43, brakeReach(spoiler)), -0.6, 0.6], [1, -0.6, 0.6]], palm: [[0.4, -0.3, -1], rotate(-1, 0, 0)],
+    gripAxis: [null, rotate(0, 1, 0)], handScale: 0.85,
     feet: [[-0.085, -0.235, -2.06], [0.085, -0.235, -2.06]],
     kneePole: [[-0.15, 1, -0.2], [0.15, 1, -0.2]], footFwds: [[-0.05, 0.5, -1], [0.05, 0.5, -1]], footTurn: 0.05,
     headLevel: SEAT.headLevel, headUp: [0, 1, 0.1], armReach: 1.0,

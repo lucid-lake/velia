@@ -140,8 +140,11 @@ test('the pressure lobes match the sixteen load tapes in both close meshes',()=>
       const x=mesh[i],y=mesh[i+1],z=mesh[i+2];
       if(Math.abs(y-17)>.001) continue;
       const phase=16+Math.atan2(z,x)*8/Math.PI;
-      if(Math.hypot(x,z)>9.95) full.add(Math.floor(phase)%16);
-      if(Math.hypot(x,z)<9.40) sewn.add(Math.round(phase)%16);
+      // At the widest station the sewn profile is 9.79 m with a
+      // 41% pressure bulge. Check crowns and valleys to within 2 mm.
+      const radius=Math.hypot(x,z);
+      if(Math.abs(radius-9.8743)<.002) full.add(Math.floor(phase)%16);
+      if(Math.abs(radius-9.6214)<.002) sewn.add(Math.round(phase)%16);
     }
     assert.equal(full.size,16,name+' rounded lobes');
     assert.equal(sewn.size,16,name+' recessed seams');

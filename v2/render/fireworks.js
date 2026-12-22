@@ -518,7 +518,7 @@ fn lin(h: vec3f) -> vec3f { return pow(h, vec3f(2.2)); }
 // 2026-11-18 (the finale stays coloured: the owner's "white blob";'s colour): halo 0.8 (was 3), limit 1.1
 // (was 1.4), hot 0.25 (was 0.45); the water's broad colour REFLECT.bloom 6 (was 12)
 export const POST = Object.freeze({ halo: 0.8, bloomGain: 0.6, waterGain: 2.5, limit: 1.1, sat: 1.8, hotFrom: 0.9, hotTo: 2.6, hot: 0.25, levels: 3,
-  farFrom: 3500, farTo: 9000, farDark: 0.3, wash: 0.004, washCap: 0.05, washM: 650, nearWash: 0.25, nearCap: 0.45, nearFrom: 60, nearTo: 240, waterY: 0.8, ramp: 30, skyDark: 0.75, landDark: 0.5,
+  farFrom: 3500, farTo: 9000, farDark: 0.3, wash: 0.004, washCap: 0.05, washM: 650, nearWash: 0.608, nearCap: 0.62, nearFrom: 60, nearTo: 240, waterY: 0.8, ramp: 30, skyDark: 0.75, landDark: 0.5,
   waterDark: 0.5, waterNavy: 0.6, navy: [0.55, 0.8, 1.6] });   // fix/v2-fireworks-view-clouds: the water's own light in the show's night at every distance
 
 // the bloom's two filters on a fullscreen triangle: down (the level above, five taps) and up (the level below, eight taps of
@@ -634,6 +634,8 @@ fn vivid(c: vec3f) -> vec3f { let l = dot(c, LUMA); return max(mix(vec3f(l), c, 
   let edge = max(dot(Px-P, Px-P), dot(Py-P, Py-P)) / max(1.0, dist*dist);
   let valid = 1.0 - smoothstep(0.0001, 0.0016, edge);
   let high = smoothstep(1.7, 3.8, P.y);
+  let silhouette = 1.0 - saturate(dot(-vW, nW));
+  let uplight = 0.052 + 0.158 * max(0.0, nW.y);
   var wash = vec3f(0.0); var nearL = vec3f(0.0);
   for (var k = 0; k < ${FLASH_SLOTS}; k++) {
     let bp = U.bankPos[k]; let bc = U.bankCol[k];
@@ -642,13 +644,18 @@ fn vivid(c: vec3f) -> vec3f { let l = dot(c, LUMA); return max(mix(vec3f(l), c, 
     let facing = max(incidence, 0.0);
     let fall = 1.0 / ((d / ${POST.washM.toFixed(1)}) * (d / ${POST.washM.toFixed(1)}) + 1.0);
     wash += bc.rgb * bp.w * facing * fall;
-    let through = high * max(-incidence, 0.0) * 0.44;
-    nearL += bc.rgb * (bp.w + bc.w * 0.26) * (0.075 + valid * (0.83 * facing + through)) * fall;
+    // Keep the near field tied to the same shell bank as the distant wash.
+    // Peaks light the cloth briefly. Embers carry a softer light between bursts.
+    let through = high * max(-incidence, 0.0) * 0.87;
+    let wrapped = saturate(incidence + 0.27);
+    let rim = silhouette * silhouette * (0.105 + 0.5 * wrapped);
+    let peak = bc.rgb * (1.52 * bp.w + 0.48 * bc.w) * fall;
+    nearL += peak * (uplight + valid * (0.83 * facing + through) + valid * (0.26 * wrapped + rim));
   }
   // the open water (flat, at the lake's level) takes the bursts through its reflection only (v1's composite's water branch)
-${water ? '  if (wet) { col += fwReflect(P); }' : ''}
+${water ? '  if (wet) { col += fwReflect(P) * (1.0 + 0.115 * (1.0 - smoothstep(14.0, 104.0, dist))); }' : ''}
   col += knee(wash * ${POST.wash}, ${POST.washCap}) * g * land;
-  let nearK = (1.0 - smoothstep(${POST.nearFrom.toFixed(1)}, ${POST.nearTo.toFixed(1)}, dist)) * clamp(lum * 1.5 + 0.08, 0.08, 1.0);
+  let nearK = (1.0 - smoothstep(${POST.nearFrom.toFixed(1)}, ${POST.nearTo.toFixed(1)}, dist)) * clamp(lum * 2.61 + 0.058, 0.058, 1.0);
   col += knee(nearL * ${POST.nearWash} * nearK, ${POST.nearCap}) * g * land;
   return vec4f(col, 1.0);
 }`;

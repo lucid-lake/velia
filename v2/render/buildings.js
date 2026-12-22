@@ -663,13 +663,20 @@ ${SHORE_LIGHT_WGSL}
       B = mix(B, mix(glassC, vec3f(0.11, 0.1, 0.09), step(0.9, pid) * sx * sy), gWin);
       rough = mix(rough, 0.3, gWin); specK = mix(1.0, 0.7, gWin);
     }
-    // Recessed reveals, a centre mullion and uneven drawn shades.
+    // A row of panes follows the local sky environment. Scattered blinds
+    // and the mullions mask the reflection across the room interior.
+    let rGlass = reflect(normalize(v.world-F.cam.xyz),n);
+    let visGlass = smoothstep(-.29,.025,rGlass.y+.045*(pid-.5)) * (.5+.5*pid);
+    var glassSky = vec3f(0.0);
+    if (night > 0.0) { glassSky = envAt(rGlass) * visGlass * .091 * night * sx * sy; }
     let rail = band(fxc,0.475,0.525,wx) * sx;
     let blinds = band(fyy,0.49 + 0.31 * pid,0.95,wy) * step(0.66,pid) * sy * sx;
     let horizon = smoothstep(0.18,0.84,fyy) * sy;
     B = mix(B, B * (1.0 + 0.38*horizon - 0.17*sy), gWin);
     B = mix(B, vec3f(0.23,0.205,0.165), blinds * gWin * 0.7);
+
     B = mix(B,L.band,rail * gWin * 0.77);
+    emit += glassSky * gWin * (1.0 - blinds) * (1.0 - rail) * (0.67 + 0.33 * horizon);
     if (sig == 1u && !solid && !crownBox) {
       // Sawtooth glazing picks up the opposite horizon. Wide metal
       // spandrels stay dark even where the sunset catches the glass.
@@ -738,7 +745,7 @@ ${SHORE_LIGHT_WGSL}
       let colour = select(warm,vec3f(0.48,0.72,1.0),tone > 0.86);
       let level = mix(v.info.z * 0.52, share, 1.0 - smoothstep(0.35, 0.9, max(px * 0.25, py * 0.5)));
       let litC = mix(vec3f(0.41,0.256,0.144) * level, colour * power * occupied, sx * sy);
-      emit += litC * (${LOOK.winRad.toFixed(4)} * ${LOOK.towerGain.toFixed(2)} * night) * gWin * select(1.0, 0.6, L.curtain > 0.5);
+      emit += litC * (0.76 - 0.38 * blinds) * (${LOOK.winRad.toFixed(4)} * ${LOOK.towerGain.toFixed(2)} * night) * gWin * select(1.0, 0.6, L.curtain > 0.5);
       let lip = band(v.wl.w, 0.3, 0.57, fwy * 0.5);
       emit += L.crownN * night * (0.12*crownB + 0.52*lip) * (1.0 - inSign) * select(0.23, 0.48, crownBox);
       if (endPanel) {
@@ -979,7 +986,12 @@ ${SHORE_LIGHT_WGSL}
   // the roofs and a lot face the sky as the ground round them does: the terrain's own sky light, so from the air a roof or a lot is lit
   // as the yards and the streets beside it (the shore's sky, brighter and bluer, read them blue-grey over the ground)
   let up = mat == 3u || mat == 4u || mat == 5u || mat == 10u;
-  let E = eSun + select(mix(skyLand, skyShore, gl), skyLand, up) * skyC * ao * trimN;
+
+  // Broad reflected twilight on walls facing the lake. The roof plant only sees skylight.
+  let lakeward = max(0.,dot(n,normalize(vec3f(-.84,.19,-.49))));
+  let upperFloor = smoothstep(2.,50.,v.world.y - v.sv.z);
+  let twilightWash = (vec3f(.0029,.0033,.0041)*(.45+.55*max(0.,n.y)) + vec3f(.0072,.0040,.0024)*lakeward)*ao*night*(.25+.75*upperFloor);
+  let E = select(twilightWash * skyC, vec3f(0.0), up) + eSun + select(mix(skyLand, skyShore, gl), skyLand, up) * skyC * ao * trimN;
   let V = normalize(F.cam.xyz - p);
   // (the roofs and a lot take the ground's sheen too: the shore's sky lobe glazed a roof seen from above in the sky's blue, a metal one
   // most, as a mirror; a standing-seam roof is painted steel, its sheen a paint's)

@@ -17,6 +17,8 @@
 //                         thighs, the clavicle reaching toward a far target)
 //     elbowPrev [[l], [r]]  scratch the rig writes each elbow's chosen way into (zeros to start): read next frame, so of two ways out the
 //                         elbow keeps its own
+//     handScale           scale about each wrist (default 1)
+//     gripAxis [l, r]     thumb direction along a rigid handle, paired with palm
 //     openHands [l, r]    use the open bind fingers instead of the paddler grip for the indicated side
 //     palm [[l], [r]]     the way each palm faces (a grip's surface); the turn about the forearm is split between the forearm bone and
 //                         the wrist, within pronation's range; none: the palm faces the elbow's own bending plane
@@ -158,7 +160,21 @@ export function createFigureRig(json, clips = null) {
     const hand = (s) => {
       const h = bi(`hand_${s}`), fingers = kidsOf(P, h).filter((b) => b !== h);
       const rel = rest ? fingers.map((b) => { const r = new Array(12); const Hi = inv34(Array.from(rest.subarray(h * 12, h * 12 + 12))); mul34(Hi, Array.from(rest.subarray(b * 12, b * 12 + 12)), r, 0); return r; }) : null;
-      return { h, fingers, rel };
+      // On a vertical grip, bring the thumb up and round the outside of
+      // the index finger. Keep the paddle pose for other grips.
+      let vertical = null;
+      if (rel) {
+        const pivot = J[bi(`thumb_01_${s}`)], sign = s === 'r' ? 1 : -1;
+        const thumb = new Array(12);
+        put(thumb, 0, axisAngle(unit([0, sign, sign]), 20 * DEG), 1, pivot, pivot);
+        vertical = rel.map((m, n) => {
+          if (!B[fingers[n]].startsWith('thumb_')) return m;
+          const r = new Array(12);
+          mul34(thumb, m, r, 0);
+          return r;
+        });
+      }
+      return { h, fingers, rel, vertical };
     };
     const limb = (a, b, c) => ({ a: bi(a), b: bi(b), c: bi(c) });
     figs[sex] = {
@@ -348,9 +364,14 @@ export function createFigureRig(json, clips = null) {
       }
       put(out, o + A.a * 12, R1, s, J[A.a], sh, db1, k);
       put(out, o + A.b * 12, R2, s, J[A.b], mid, db2, k);
-      put(HAND, 0, Rh, s, J[A.c], end);   // the wrist straight in bend: the hand follows the forearm, turned by its share of the palm's turn
+      // A cylindrical handle also fixes the hand's angle along its length.
+      // Bind palm faces -Y and the thumb is on the +Z side of either hand.
+      const axis = T.gripAxis?.[i];
+      if (axis && pm) Rh = turn(frame(axis, pm), frame([0, 0, 1], [0, -1, 0]));
+      put(HAND, 0, Rh, s * (T.handScale ?? 1), J[A.c], end);
       for (let q = 0; q < 12; q++) out[o + A.h * 12 + q] = HAND[q];
-      if (A.rel && !T.openHands?.[i]) A.fingers.forEach((b, n) => mul34(HAND, A.rel[n], out, o + b * 12));
+      const curl = axis ? A.vertical : A.rel;
+      if (curl && !T.openHands?.[i]) A.fingers.forEach((b, n) => mul34(HAND, curl[n], out, o + b * 12));
       else for (const b of A.fingers) for (let q = 0; q < 12; q++) out[o + b * 12 + q] = HAND[q];
     }
     // the kayak's paddle (its own slot) folded away: this craft draws its own

@@ -31,7 +31,7 @@ export const REGION_SLOTS = REGION.tw * REGION.th * REGION.n * REGION.n;
 // The rules' region follows the start's detail level (South Lake's look): a page that starts on a region level (v2/terrain/
 // region.js) scatters the rules' trees over a box of the same tile count round that shore, so the slot count, the instance
 // buffer and the scatter's dispatch are the bay's to the byte; the bay's region is unchanged. A start in the bay (or anywhere
-// without a level) keeps REGION. south: Camp Richardson's east edge to Heavenly's summit (x 6,656 to 17,152, z −6,144 to 5,888).
+// without a level) keeps REGION. south: Camp Richardson's east edge to Heavenly's summit (x 6,656 to 17,152, z −3,072 to 8,960).
 // The south's desktop cells are finer (28 a tile, 9.14 m: 1.96 × the slots, a 24 MB instance buffer): Heavenly's face is the hero
 // view at 1.5–4 km, where the lidar's 305 trees a hectare round the bay read as a forest and 12.8 m cells read as dots on a
 // green wall; a phone keeps the bay's 20 (its reach ends at 2.8 km, its memory is the tighter budget).
@@ -40,7 +40,9 @@ export const REGIONS = Object.freeze({   // by the level's key (v2/terrain/regio
   // the west shore's start (Rubicon Point): the bay's box and rules, its near slope's heights kept (no stand age) and its stems
   // nearly straight (forest/variety.js knobs)
   'tahoe-west': Object.freeze({ ...REGION, variety: Object.freeze({ hStand: 0, lean: 0.02 }) }),
-  'south-lake': Object.freeze({ x0: 6656, z0: -6144, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28 }),
+  // Move twelve mostly open-water rows to the airport end. Keep the same
+  // buffer and the old cells' seeds in the overlapping part of the grid.
+  'south-lake': Object.freeze({ x0: 6656, z0: -3072, tile: 256, tw: 41, th: 47, n: 28, cell: 256 / 28, seedRows: 12, valley: true }),
   // the north shore's two starts (the whole lake): the same tile count round each, the bay's 20 cells a tile
   // Tahoe City: the south's finer cells and a town under tall pines (Jeffrey and sugar pines 25-40 m over the roofs and the
   // lawns: from the water the shore reads as one dark canopy with the houses under it, not as cones on a green lawn)

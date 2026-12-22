@@ -697,7 +697,13 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
       let gb = smoothstep(${GUST_BOX[0].toFixed(1)}, ${GUST_BOX[1].toFixed(1)}, fp);
       if (gb > 0.0) { gustW = mix(gustW, gustBox(v.world.xz, select(gdy, gdx, dot(gdx, gdx) > dot(gdy, gdy)), fp, gAa), gb); }
     }
-    ${lite ? '' : 'if (awK > 0.0) { gustW = mix(gustW, gustAir(localU, aroundU, gAa * awGustSoft(fp)), awK); }'}
+    ${lite ? '' : `if (awK > 0.0) {
+      // Break up broad contour lines from the air. The pilot's actual
+      // gust cues below and the sailing view keep their full strength.
+      let ratio = localU / max(aroundU, .30) + .039 * spNoise(v.uv0/18.5) + .021 * spNoise(v.uv0/5.4);
+      let breeze = smoothstep(.86, 1.47, ratio);
+      gustW = mix(gustW, .28 * breeze + .042 * gustAir(localU, aroundU, gAa * awGustSoft(fp)), awK);
+    }`}
   }
   gustW = clamp(gustW + lanePos * ${LANE.dark}, 0.0, 1.0);   // a lane darkens like a gust
   // the glider's gusts (render/gustDraw.js): the field the wing feels, as cat's paws; the wind texture's broad patches kept faint under
@@ -743,7 +749,7 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     // wind. Only the resolved surface needs the extra tap. Preserve the
     // slope power and combine independent variances, never raw moments.
     if (c == 2u && fp < 0.48 && awK < 1.0) {
-      let oblique = 0.39 * smoothstep(0.018, 0.11, hsLoc) * (1.0 - smoothstep(0.08, 0.48, fp)) * (1.0 - awK);
+      let oblique = 0.43 * smoothstep(0.018, 0.11, hsLoc) * (1.0 - smoothstep(0.08, 0.48, fp)) * (1.0 - awK);
       let primary = sqrt(1.0 - oblique * oblique);
       let uvCross = (W2_ROT * xz + vec2f(5.72, 3.41)) / L;
       let x4 = textureSampleLevel(tSlope, sRep, uvCross, i32(c), footprintLod(fp, L));
@@ -755,6 +761,18 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
       s4 = vec4f(primary * s4.xy + oblique * sec.xy, s4.zw);
       m4 = vec4f(m, m * m + variance);
     }
+    // The camera resolves a second capillary direction. The slope moments
+    // and crest timing come from the same evolving short-wave spectrum.
+    if (c == 3u && fp < .092 && awK < 1.) {
+      let k = .56 * smoothstep(.015,.12,hsLoc) * (1.-smoothstep(.018,.092,fp)) * (1.-awK);
+      let m = textureSampleLevel(tSlope,sRep,(v.uv0+w+vec2f(.59,-.93))/L,i32(c),footprintLod(fp,L));
+      let prop = sqrt(1.-k*k);
+      let mean = prop*m4.xy + k*m.xy;
+      let var0 = max(vec2f(0.),m4.zw-m4.xy*m4.xy);
+      let var1 = max(vec2f(0.),m.zw-m.xy*m.xy);
+      s4 = vec4f(prop*s4.xy+k*m.xy,s4.zw);
+      m4 = vec4f(mean,mean*mean+mix(var0,var1,k*k));
+    }
     s4 = vec4f(s4.xy * vg[c], s4.zw * vg2[c]); m4 = vec4f(m4.xy * vg[c], m4.zw * vg2[c]);` : `let s4 = textureSample(tSlope, sRep, xz / L, i32(c));                               // the mean slope
     let m4 = textureSampleLevel(tSlope, sRep, xz / L, i32(c), footprintLod(fp, L));    // the moments over the footprint`}
     // wake: 1 outside the slick; #21, #25: the cascade's gain here; #56 M1: v1's slope gain on the 85 and 12 m tiles, its MTF on the 12 and 2.1 m
@@ -762,7 +780,10 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     let g0 = wakeGain(c, calm) * gn[c] * select(1.0, mtf, c >= 2u) * mix(1.0, rr * laneRip, WIND_RESP[min(c, 3u)]) * mix(1.0, sqrt(awM), min(f32(c), 1.0));
     let gk = g0 * select(select(1.0, bst.y, c == 2u), bst.x, c == 1u);
     let gm = select(g0, gk, suOn(${SURF_BITS.boostMirror}u));   // the mirror's mean ray: the gain too only with its own bit
-    sl += s4.xy * gk; slC += m4.xy * gm; vr += max(m4.zw - m4.xy * m4.xy, vec2f(0.0)) * gk * gk;
+    ${detail && !lite ? `// Resolved capillary ripples split the reflection without changing long-wave energy.
+    let ripple = 1. + select(0., .32, c == 3u) * smoothstep(.045,.16,hsLoc) * (1.-smoothstep(.02,.12,fp));` : 'let ripple = 1.;'}
+    let gs = gk * ripple;
+    sl += s4.xy * gs; slC += m4.xy * gm * ripple; vr += max(m4.zw - m4.xy * m4.xy, vec2f(0.0)) * gs * gs;
 `)}
   let st = stormSlope(v.uv0, fp);   // M5e: the rain's rings (near), its hiss and the outflow's band (roughness)
   sl += st.xy;
@@ -908,7 +929,8 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     // storm round 2 (2026-11-18): under the outflow the whitecaps and the spume read the storm's wind (STORM_WATER.foam: the local
     // wind × (1 + foam × the outflow's strength)), so they start at the storm's ~10 m/s, not only past 12, and fade as it clears
     let foamU = localU * (1.0 + STORM_FOAM * F.front.w * F.storm.x);
-    var windF = smoothstep(SU_ON0, SU_ON1, select(F.wind.x, foamU, wfxOn(${BITS.caps}u)));
+    let capWind = select(F.wind.x, foamU, wfxOn(${BITS.caps}u));
+    var windF = smoothstep(SU_ON0, SU_ON1, capWind);
     // the 12 m tile's fold through world cells (render/water-surface.js foldCells; under the onset, no tap): its copies no
     // longer fold in step on a 12 m lattice (white dots flashing together at dusk, 2026-11-15)
     var dens = 0.0;
@@ -1023,6 +1045,19 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
       ${detail && !lite ? 'capF = max(capF, fmFilm * (0.55 + 0.45 * pat) * windF * mix(1.0, SU_FFARK, smoothstep(SU_FFAR0, SU_FFAR1, fp)));   // waterDetail: the film under the lace' : ''}
     }
     if (mF > 0.0) { let tot = 1.0 - (1.0 - capF) * (1.0 - mF); capCol = (capCol * capF + mCol * mF * (1.0 - capF)) / max(tot, 1e-4); capF = tot; }
+    ${detail && !lite ? `// In fair weather keep open-water foam on high, compressed crests.
+    // Aged foam between crests made bands across the whole lake. Use the
+    // simulated wave height and horizontal Jacobian together. Keep the
+    // result independent of lens resolution, and leave hull contact alone.
+    let peak = smoothstep(.14,.49,eta / max(hsLoc,.07));
+    let folding = 1. - smoothstep(.55,.96,jac);
+    let breaking = peak * folding;
+    // Keep wind shifts readable from the helm. Strong gusts rip the
+    // tops off waves even outside a storm, with spume above 12 m/s.
+    let sprayK = smoothstep(5.,13.,capWind);
+    let sparse = mix(.001 + .080 * breaking * breaking, .14 + .86 * breaking, sprayK);
+    let overhead = smoothstep(6.,18.,F.cam.y);
+    capF *= mix(1.,sparse,overhead * (1. - F.storm.x) * smoothstep(1.,4.,depth));` : ''}
     // (the storm's wind streaks, round 3, are removed (2026-11-18): thin foam lines drawn along the wind that shook frame to frame
     // on the storm water; the caps, the marbled patches and v1's spume stay)
     // #56 M3: the shore's white water in M1's foam (Ultra's, render/shore.js): the breakers' whitewater riding shoreward with the
@@ -1154,6 +1189,18 @@ ${lite ? '' : `  // the lake from above (render/waterAir.js): the column's cobal
   // #56 M3: the breaking lip, sun through its thin water (Ultra's lip glow), strongest looking into the sun; the lake's blue-green
   if (shAct && shW.lip > 0.0) { sss += shW.lip * sunPerp * vec3f(0.012, 0.055, 0.065) * (0.3 + 2.5 * pow(clamp(dot(s, -V), 0.0, 1.0), 3.0)) / PI; }
   // the crest blend (SURF.jelly) makes that share of the surface the crest's colour, opaque: over the bed as over the mirror
+  ${detail && !lite ? `// A partial polarizer on the elevated daylight camera. Use the
+  // relative s/p Fresnel difference for air into water. At grazing
+  // and at normal incidence the two terms coincide.
+  let ci = clamp(nv,0.,1.);
+  let ior = 1.333;
+  let ct = sqrt(1.-(1.-ci*ci)/(ior*ior));
+  let rs = (ci-ior*ct)/(ci+ior*ct);
+  let rp = (ior*ci-ct)/(ior*ci+ct);
+  let polarized = (rs*rs-rp*rp)/max(rs*rs+rp*rp,1e-6);
+  let lens = 1.-.53*polarized*smoothstep(.06,.28,V.y)*smoothstep(.12,.52,F.sun.y);
+  skyR *= lens;
+  glint *= lens;` : ''}
   let a0 = mix(fres + (1.0 - fres) * deep, 1.0, crestB);
   let r0 = mix(fres * skyR + (1.0 - fres) * (deep * body + (1.0 - deep) * colLift + sss), crestC, crestB) * (1.0 - heroBand(hD));   // her contact band: darker against her side
   let a = (a0 * (1.0 - foam) + foam) * soft;

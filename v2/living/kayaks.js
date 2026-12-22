@@ -38,7 +38,8 @@ const KAYAK_URL = new URL('../assets/kayak/kayak.kyb.gz', import.meta.url);
 
 export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, errors = [], flags, P, tBase, manifest, terrain, mirrors = false, under = false, sup = null, contact = false }) {   // under: phase 2a (src/core/features.js tessieUnder); contact: the kayaks' and boards' contact with the lake (craftContact)
   if (!kayaksOn(flags.kayaks == null ? undefined : String(flags.kayaks))) return null;
-  const R = createKayaksRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, errors, mirrors, under });
+  const phone = feature('kayaksTier').tier === 'lite';   // src/core/features.js: L2–L3, a tablet by its level (a phone has no kayaks; never a capture)
+  const R = createKayaksRender({ wardrobe: !phone, device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, errors, mirrors, under });
   const S = createKayakSplash({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa, depthFormat, seed: P.seed });
   // sup: { tier, loaded } the stand-up paddleboarders of a region with its own level (v2/living/sup.js; null: none, no pipeline)
   const C = contact ? createPaddlerContact({ device, reg, frameBGL, frameStruct, sky, hdrTarget, msaa, depthFormat }) : null;   // one quad for every kayak and board (render/paddlerContact.js)
@@ -46,7 +47,6 @@ export function createKayaksPlugin({ device, reg, frameBGL, frameStruct, sky, sh
   let B = null, water = null, clock = null, windField = null, ui = null, startPose = null, evening = () => false, storm = () => false, firstPair = () => true;
   let vessel = null;
   let fleet = null, lake = null, shoreP = null, assetP = null, started = false, making = false, sound = null, residents = null, launch = null, tessieSim = () => null;   // residents: (hour) → the regions' kayak rows (attach)
-  const phone = feature('kayaksTier').tier === 'lite';   // src/core/features.js: L2–L3, a tablet by its level (a phone has no kayaks; never a capture)
   const t = { shoreMs: null, assetMs: null, fleetMs: null, laidMs: null, planMs: null };
   const t0 = performance.now();
   let hold = null;

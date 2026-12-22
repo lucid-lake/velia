@@ -326,11 +326,16 @@ ${LAUNCH_CONTACT}
         let crease = sin(az*160.0+weave*5.0+local.y*2.0);
         let puckers = (1.0-smoothstep(0.0,0.43,fold))*sin(row*22.0+5.0*weave);
         let micro = (1.0-smoothstep(0.05,0.21,pixelM))*(0.012*crease+0.035*puckers);
-        let fabric = dye * (0.535+0.10*fold+0.019*weave+0.046*scuff+0.029*panelDye-0.148*seam-0.069*tape+micro)*(1.0-0.54*soot);
+        let fabric = dye * (0.477+0.057*fold+0.046*weave+0.054*scuff+0.064*panelDye-0.077*seam-0.064*tape+micro)*(1.0-0.54*soot);
         // Forward transmission saturates the ribs facing away from the sun.
-        let back = max(-dot(sW,n),0.0) * (0.46 - 0.21*seam);
+
+        let muB = dot(sW,n);
+        let skyWrap = 0.125*(1.-abs(muB)) + 0.057;
+        let back = (max(-muB,0.)*.39+skyWrap)*(1.-.53*seam-.21*tape);
+        let transmitted = vec3f(1.0,.82,.55)*back;
+
         let fire = p3.x * exp(-0.35 * abs(local.y - 5.4));
-        radiance = fabric * ((ambientAt(n) + direct*(diffuse+back+0.116))/PI + fire*vec3f(7.5,2.31,0.38));
+        radiance = fabric * ((ambientAt(n) + direct*(vec3f(.90*diffuse+.027)+transmitted))/PI + fire*vec3f(7.5,2.31,0.38));
       } else {
         if (local.y>2.665 && local.y<3.55 && abs(local.z)<0.2 && abs(local.x)<0.46) {
           let jet = smoothstep(2.68,2.89,local.y);

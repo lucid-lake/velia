@@ -15,7 +15,7 @@ import { WATER_WGSL } from './terrain.js';
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { SHORE_LIGHT_WGSL } from './towns.js';
 import { frustumPlanes, boxInFrustum } from '../terrain/quadtree.js';
-import { buildHarbour, dynamicHarbour, STRIDE, PART, LAMP, TAG } from './harbourMesh.js';
+import { buildHarbour, dynamicHarbour, STRIDE, PART, LAMP, TAG, WALK_LIGHTS, OFFICE_LIGHTS } from './harbourMesh.js';
 import { createPlaces } from './places.js';   // the other starts' places in the same pipeline (Zephyr Cove, Tahoe City, Emerald Bay's piers)
 import { CRAFT } from './rentalCraft.js';
 // the rental craft's colours (sRGB): sun-faded yellow, orange, red, teal, olive, an old white, near-black (shafts, handles), tan
@@ -33,7 +33,7 @@ export const HARBOUR_CENTRE = Object.freeze([12900, -590]);   // Lakeside Marina
 export const DYN_CAP = Object.freeze({ verts: 1536, idx: 6144 });
 
 const P = PART;
-export const HARBOUR_WGSL = (fs) => `diagnostic(off, derivative_uniformity);
+export const HARBOUR_WGSL = (fs, tier = 'full') => `diagnostic(off, derivative_uniformity);
 ${fs}
 @group(0) @binding(0) var<uniform> F: Frame;
 ${ATMO_WGSL}
@@ -89,6 +89,28 @@ fn seam(x: f32, per: f32, sw: f32) -> f32 {
   let s = 1.0 - smoothstep(0.0, sw / per + fw, min(fract(u), 1.0 - fract(u)) * 2.0);
   return mix(s, sw / per, smoothstep(0.25, 0.6, fw));
 }
+// Local pools below the two shaded lanterns and along the office path.
+// Stay within the marina footprint as this shader also draws other towns.
+fn officeGlow(p: vec3f, night: f32) -> vec3f {
+  if (${tier === 'lite'} || night <= 0.0) { return vec3f(0.0); }
+  let d = p.xz - vec2f(12938.7, -506.7);
+  if (dot(d,d) > 900.0) { return vec3f(0.0); }
+  let axis = vec2f(0.9228, 0.3853);
+  let q = vec3f(dot(d, axis), p.y, dot(d, vec2f(-axis.y, axis.x)));
+  var glow = 0.0;
+  ${WALK_LIGHTS.map(([x,y,z]) => `{
+    let w = vec3f(${x}, ${(y + 0.58).toFixed(2)}, ${z}) - p;
+    glow += 0.104 * smoothstep(-0.07, 0.13, w.y) / (0.23 + dot(w,w) * 1.33);
+  }`).join('\n  ')}
+  let pathLight = glow * vec3f(1.55, 0.79, 0.34);
+  glow = 0.0;
+  ${OFFICE_LIGHTS.map(z => `{
+    let ray = vec3f(-7.28, 5.5, ${z}) - q;
+    let c = saturate((ray.y + 0.13) * inverseSqrt(0.07 + dot(ray, ray)));
+    glow += (0.052 + 0.948 * c) / (0.46 + dot(ray, ray) * 1.36);
+  }`).join('\n  ')}
+  return pathLight + glow * vec3f(2.1, 0.82, 0.28) * (1.0 - smoothstep(-7.0, -6.72, q.x));
+}
 struct Mat { a: vec3f, rough: f32, metal: f32, emit: vec3f, spec: f32 }
 fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, night: f32) -> Mat {
   var m = Mat(vec3f(0.5), 0.85, 0.0, vec3f(0.0), 1.0);
@@ -98,7 +120,10 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       let b = floor(uv.x / 0.146);
       m.a = hexLin(0x6f6457u) * (0.84 + 0.22 * hh(vec2f(b, 7.0))) * (0.88 + 0.18 * nz(p.xz * 1.7));
       m.a *= 1.0 - 0.75 * seam(uv.x, 0.146, 0.012);
-      m.rough = 0.88; m.spec = 0.6;
+      let fiber = nz(uv * vec2f(74.0, 4.5));
+      let age = nz(p.xz * 0.8 + vec2f(3.0, 9.0));
+      m.a *= (0.78 + 0.42 * fiber) * (0.63 + 0.69 * age);
+      m.rough = 0.61 + 0.28 * age; m.spec = 0.27 + 0.31 * fiber;
     }
     case ${P.rub}u: { m.a = hexLin(0x2a2b2bu) * (0.9 + 0.2 * nz(p.xz * 3.0)); m.rough = 0.75; }
     case ${P.float}u: { m.a = hexLin(0x1d2022u); m.rough = 0.8; m.spec = 0.4; }
@@ -174,7 +199,9 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
         *n = normalize(*n - up * (0.28 * k) * smoothstep(0.0, 0.08, f));   // the board's face tilts down toward its butt; the butt itself in shadow (below)
         m.a *= mix(1.0 - 0.1, (1.0 - 0.55 * (1.0 - smoothstep(0.0, 0.1, f))) * (0.96 + 0.06 * hh(vec2f(floor((p.y + 0.06) / 0.2), floor(uv.x / 3.7)))), k);
       }
-      m.rough = 0.82; m.spec = 0.6;
+      let grain = nz(vec2f(uv.x * 0.82, p.y * 18.0));
+      m.a *= (0.76 + 0.46 * grain) * (0.73 + 0.52 * nz(vec2f(uv.x * 0.32, p.y * 0.95)));
+      m.rough = 0.64 + 0.29 * grain; m.spec = 0.31;
     }
     case ${P.roof}u: {   // code: 0 charcoal composition shingle (courses across the slope), 1 brown standing seam, 2 grey metal
       var roofC = hexLin(0x3a3e40u); if (code == 1u) { roofC = hexLin(0x6e5038u); } else if (code == 2u) { roofC = hexLin(0x70757au); } else if (code == 3u) { roofC = hexLin(0x3c4a40u); }   // 3: a forest-green standing seam, sun-dulled
@@ -234,7 +261,9 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       let pv = hh(vec2f(pane, floor(p.y * 0.3) + 11.0));
       m.rough = mix(mix(0.05, 0.16, pv), 0.6, max(fr, edge)); m.spec = mix(mix(0.9, 1.35, pv) * mix(0.85, 1.1, smoothstep(0.0, 1.2, uv.y)), 1.0, max(fr, edge));
       let lit = step(hh(vec2f(pane, floor(p.y * 0.3) + floor(p.x * 0.05))), ${LOOK.litShare.toFixed(2)});
-      m.emit = vec3f(1.0, 0.64, 0.33) * ${LOOK.winRad.toFixed(3)} * night * lit * (1.0 - max(fr, edge)) * (0.75 + 0.5 * hh(vec2f(pane, 3.0)));
+      let shade = (0.64 + 0.53 * nz(vec2f(uv.x * 3.3, uv.y * 0.44) + pv)) * (1.0 - 0.64 * curtain);
+      let tone = mix(vec3f(1.0, 0.42, 0.16), vec3f(1.0, 0.74, 0.41), pv);
+      m.emit = tone * shade * ${LOOK.winRad.toFixed(3)} * night * lit * (1.0 - max(fr, edge)) * (0.8 + 1.55 * pv);
     }
     case ${P.door}u: { m.a = hexLin(0x2c3a3bu) * (1.0 - 0.3 * seam(uv.x, 0.5, 0.03)); m.rough = 0.55; }
     case ${P.rail}u: { m.a = hexLin(0x4a4239u) * (0.88 + 0.14 * nz(p.xz * 4.0)); m.rough = 0.7; }
@@ -369,7 +398,7 @@ fn material(part: u32, code: u32, p: vec3f, uv: vec2f, n: ptr<function, vec3f>, 
       if (code == ${LAMP.green}u) { c = vec3f(0.1, 1.0, 0.35); } else if (code == ${LAMP.red}u) { c = vec3f(1.0, 0.12, 0.06); }
       m.a = c * 0.08 + vec3f(0.03); m.rough = 0.15; m.spec = 1.4;
       let rad = select(${LOOK.lampRad.toFixed(3)}, ${LOOK.headRad.toFixed(3)}, code <= ${LAMP.red}u);
-      m.emit = c * rad * night;
+      m.emit = select(c * rad, vec3f(1.01, 0.51, 0.176), code == ${LAMP.shaded}u) * night;
     }
     case ${P.gangway}u: { m.a = hexLin(0x9ea2a4u) * (1.0 - 0.45 * seam(uv.x, 0.3, 0.05)); m.rough = 0.45; m.metal = 0.6; }
     case ${P.concrete}u: {
@@ -628,7 +657,16 @@ fn weather(part: u32, p: vec3f, n: vec3f, tg: vec2f, s: vec3f, a: vec3f, ao: f32
     let eSun = sunLand(p, s) * nl * shadow;
     var sk = skyIrr(n); sk = mix(sk, vec3f(dot(sk, vec3f(0.2126, 0.7152, 0.0722))), ${LOOK.skyNeutral.toFixed(2)});
     let trimN = mix(1.0, ${LOOK.nightAmb.toFixed(2)}, night);
-    let E = eSun + (sk + eSky * (0.5 + 0.5 * n.y)) * SKY_K * mix(1.0, aoV, 0.6) * trimN;
+    // Cool fill from the lake and a lower, warm band along the twilight horizon.
+    let floorK = select(1.0, 0.42 + 0.58 * smoothstep(0.0, 1.05, p.y - v.tg.x), abs(v.tg.y) > 0.5);
+    let lake = vec3f(0.055, 0.077, 0.116) * (0.48 + 0.52 * n.y + 0.34 * (1.0 - smoothstep(0.0, 2.5, p.y)));
+    let west = vec3f(0.095, 0.053, 0.032) * max(0.0, dot(n, normalize(vec3f(-0.92, 0.24, -0.35))));
+    let dusk = night * smoothstep(-0.14, -0.025, s.y);
+    // The path is shaded by shore pines. Keep the roof and horizontal
+    // decks below the brightness of the evening sky.
+    let openness = select(.82 - .31 * max(n.y, 0.), .16, v.part == ${P.path}u);
+    let fill = (lake + west) * dusk * aoV * floorK * openness + officeGlow(p, night) * night;
+    let E = fill + eSun + (sk + eSky * (0.5 + 0.5 * n.y)) * SKY_K * mix(1.0, aoV, 0.6) * trimN;
     col = A * (1.0 - m.metal) * E / PI + shoreSpec(n, V, s, A, m.rough, m.metal, eSun) * m.spec * aoV * trimN + m.emit;
     if (v.part == ${P.cloth}u && (v.code & 32u) == 0u) {   // a canopy's cloth passes a share of the sun: its shaded side glows in its own colour
       let back = max(dot(-n, s), 0.0);
@@ -702,7 +740,7 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
   const shBGL = device.createBindGroupLayout({ label: 'harbour-shadow', entries: [{ binding: 0, visibility: VX, buffer: { type: 'uniform' } }, { binding: 1, visibility: VX, buffer: { type: 'uniform' } }] });
   const vlayout = [{ arrayStride: STRIDE, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'snorm8x4' }, { shaderLocation: 2, offset: 16, format: 'unorm8x4' }, { shaderLocation: 3, offset: 20, format: 'float32x2' }] }];
   // the pipelines at load (the registry builds nothing after the first frame); the plan's origin is the uniform's
-  const mod = reg.shader('harbour', HARBOUR_WGSL(frameStruct));
+  const mod = reg.shader('harbour', HARBOUR_WGSL(frameStruct, tier));
   reg.add('harbour', { layout: device.createPipelineLayout({ bindGroupLayouts: [frameBGL, sky.skyBGL, drawBGL] }),
     vertex: { module: mod, entryPoint: 'vs', buffers: vlayout }, fragment: { module: mod, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' }, depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: msaa } });
@@ -748,7 +786,11 @@ export function createHarbour({ device, reg, frameBGL, frameStruct, sky, shadow,
     return (loadP ??= (async () => {
       plan = loadPlan ? await loadPlan() : (await import('../assets/towns/harbour.json')).default;
       // the shore's pines are the forest's own trees (render/forest.js setYard, through main.js with the buildings' yards)
-      const T = plan.shore?.trees ?? [];
+      const T = [...(plan.shore?.trees ?? [])];
+      if (tier === 'full' && T.length) T.push(
+        [12950.1,-565.1,8.1,2], [12949.6,-567.2,4.8,1], [12944.4,-563.7,10.2,0],
+        [12959.1,-557.4,14.2,1], [12956.1,-550.9,8.3,1], [12965.9,-555.6,13.8,0],
+        [12995.3,-529.6,12.3,2], [12992.0,-524.2,7.9,1], [12990.0,-612.9,13.4,1]);
       // (no foundation shrubs: the shrub cards read as soft green mounds against the walls, and the basin's defensible-space
       // practice keeps the first 1.5 m round a building free of plants; the drip bed and the moss band stand there)
       if (onYard && T.length) { const xs = T.map((t) => t[0]), zs = T.map((t) => t[1]); onYard({ x0: Math.min(...xs) - 30, z0: Math.min(...zs) - 30, x1: Math.max(...xs) + 30, z1: Math.max(...zs) + 30, recs: [...T.map(([x, z, h, layer]) => ({ x, z, h, r: (0.9 + 0.09 * h) * 1.1, layer }))] }); stats.trees = T.length; }

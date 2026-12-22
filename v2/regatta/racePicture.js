@@ -45,7 +45,17 @@ export function installPicture(R) {
     for (const m of R.course.marks) {
       if (m.kind === 'gate') continue;   // a gate is the channel's own two buoys (render/navAids.js): no race buoy on them
       const p = tilt(m.at[0], m.at[1]), k = R.course.legs.findIndex((g) => g.toId === m.id), num = k >= 0 ? legMark(R.course, k).num : 0;
-      props.put(m.kind === 'cylinder' ? 'markI' : 'markW', m.at[0], p.y, m.at[1], 0.6, p.heel * Math.cos(p.yaw), p.heel * Math.sin(p.yaw), 0xffffffff, (Number(num) || 0) + (m.rounding === 'starboard' ? 100 : 0), 0.2);
+      let tx = p.heel * Math.cos(p.yaw), tz = p.heel * Math.sin(p.yaw);
+      if (m.kind === 'cylinder') {
+        // A soft mark rocks on its tether. Scale the extra motion with
+        // the local slope so it settles on flat water and stays in contact.
+        const k = Math.min(1, p.heel * 12), a = 3.04 * (B.t ?? R.realT) + 0.12 * p.x + 0.04 * p.z;
+        tx += k * (0.059 * Math.sin(a) + 0.016 * Math.sin(1.82 * a + 0.82));
+        tz += k * 0.043 * Math.cos(a + 0.46);
+        p.y -= k * 0.016 * (1 - Math.sin(a - 0.81));
+      }
+      props.put(m.kind === 'cylinder' ? 'markI' : 'markW', m.at[0], p.y, m.at[1], 0.6, tx, tz,
+        0xffffffff, (Number(num) || 0) + (m.rounding === 'starboard' ? 100 : 0), 0.2);
     }
     // each rival in her band by her size on the screen (lod.js: the view's focal length, so the binoculars and the zoom count): near on
     // the boat's slots, mid the middle boat, far the silhouette; while she changes band both are drawn, a screen door between them
