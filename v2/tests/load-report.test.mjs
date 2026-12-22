@@ -175,3 +175,19 @@ test('a phone that builds every shader first: the modes-ready time and the build
   const desk = buildLoadReport({ marks: m, nav: NAV, device, origin: ORIGIN, now: frame1 + 2000, facts: { pipes: facts.pipes } });
   assert.equal(desk.totals.modes, null, 'a tablet or a desktop: no such stage'); assert.equal(desk.pipes.build, null);
 });
+
+test('phone readiness counts only the wait beyond the card, including a stalled queue', () => {
+  const raw = { now: 22350, marks: [...span('html', 0, 1070), pt('frame1', 2070),
+    ...span('card', 2070, 2190), ...span('handover', 2070, 5100)],
+    facts: { phoneQueue: { lanes: 1, jobs: [{ name: 'terrain-day', start: 2200, end: 5300, deferred: true }] } } };
+  const read = (end, pipes) => buildLoadReport({ ...raw, marks: [...raw.marks, ...span('modes', 2070, end), ...span('pipes.late', 2075, pipes)] });
+  const r = read(22350, 22350);
+  assert.equal(r.totals.playable, 22350);
+  assert.equal(r.blocker.name, 'pipes.late');
+  assert.equal(r.blocker.ms, 17250);
+  assert.match(reportText(r), /terrain-day 3100ms/);
+  assert.equal(read(22350, 3700).blocker.name, 'modes');
+  assert.equal(read(4000, 3800).totals.playable, 5100);
+  assert.equal(read(null, null).totals.done, false);
+  assert.equal(read(null, null).blocker.kind, 'stuck');
+});

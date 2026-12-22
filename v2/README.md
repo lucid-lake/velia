@@ -1,17 +1,26 @@
-# Velia v2 · the engine (map)
+# Velia · Engine map
 
-Velia on our own raw-WebGPU engine, no three.js. This file is the map; the detail lives in `v2/notes/` (one file per subsystem, moved verbatim from the old 4,834-line README on 2026-11-23, refactor round 3 D1). The section list is `v2/notes/INDEX.md`: an old "README § Title" points there.
+[Play](https://velia.lucidlakelabs.com/) · [Lake Tahoe film](https://youtu.be/NhKpZgqF4Ns?is=elHlZ4zWR-YGI-_m) · [Project overview](../README.md) · [Subsystem index](../v2/notes/INDEX.md)
 
-Milestone history (M0 to M5e): `v2/notes/overview.md`. How to work in this repo: `CLAUDE.md` and `CONTRIBUTING.md`.
+The current game uses JavaScript, WebGPU and WGSL. Start with [boot](main.js) and follow one frame through the [engine](engine/frame.js). To investigate a visual detail, trace it back to the simulation that supplies it.
+
+| Question | Simulation or input | On screen |
+| --- | --- | --- |
+| How does the boat follow a moving wave? | [Spectrum](sim/spectrum.js) and [surface readback](sim/surface.js) | [Water](render/water.js) and [hull contact](render/boatContact.js) |
+| What keeps a glider aloft? | [Lift field](sim/glider/lift.js) and [flight model](sim/glider/flight.js) | [Companion aircraft](render/skyTraffic.js) |
+| How does the island fit the lake bed? | [Grid levels](terrain/levels.js) and [sampling](terrain/sample.js) | [Terrain](render/terrain.js) and [a measured section](../docs/tahoe/emerald-bay.svg) |
+| How does the game adapt to the device? | [Quality governor](engine/governor.js) | [Frame graph](engine/frame.js) |
+
+For the engine's history, see [milestones](../v2/notes/overview.md). For development conventions, see [contributing](../CONTRIBUTING.md).
 
 ## Run
 
 | Command | What |
 |---|---|
 | `npm run dev:v2` | the v2 page at http://127.0.0.1:5174/ (strict port; v1 stays on 5173) |
-| `npm run build:v2` | `dist-v2/`: one JS chunk + the terrain worker + the grids v2 streams |
-| `npm run build:site` | the public site: v2 plus v1 under `/classic/`, assembled in `dist-site/` (`v2/notes/ui.md` § The launch gate) |
-| `npm run test:v2` | `node --test v2/tests/`: the fast suite (no browser) |
+| `npm run build:v2` | `dist-v2/`: entry bundle, lazy-loaded modules, workers and streamed assets |
+| `npm run build:site` | the public site with v2 plus v1 under `/classic/`, assembled in `dist-site/` (`v2/notes/ui.md` § The launch gate) |
+| `npm run test:v2` | `node --test v2/tests/`: the fast suite (no browser required) |
 | `npm run test:v2:slow` | `v2/tests/slow/*.slow.mjs`: the Regatta's long sweeps and full place-race sails |
 | `npm run test:pages:v2` | the page tests (`v2/tests/pages/`; need the GPU; a private Vite) |
 | `npm run goldens:v2` | the v2 golden frames (`v2/golden/frames.json`) |

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { budget } from '../../tests/helpers/budget.mjs';
-import { createPipelineRegistry } from '../engine/pipelines.js';
+import { createPipelineRegistry, phoneLoadOptions } from '../engine/pipelines.js';
 
 const fakeDevice = ({ failOn = null } = {}) => {
   const calls = { async: 0, sync: 0 };
@@ -261,7 +261,7 @@ test('lanes: the release queue releases that many groups at once, in order; now(
   assert.deepEqual(started, ['a', 'b', 'd', 'c']);
 });
 
-test('lanes: the policy (src/core/features.js pipelineLanes): four where the browser compiles off the page\'s thread, one on iOS WebKit', async () => {
+test('lanes: the policy (src/core/features.js pipelineLanes): four where the browser compiles off the page\'s thread, two on a gated iPhone and one on iPad', async () => {
   const { createFeatures } = await import('../../src/core/features.js');
   const { profileOf, readFacts, forcedOf } = await import('../../src/core/profile.js');
   const { DEVICES } = await import('../../tests/helpers/devices.mjs');
@@ -271,7 +271,7 @@ test('lanes: the policy (src/core/features.js pipelineLanes): four where the bro
     return createFeatures({ profile: pr, doc: null }).configure({ headless: false, flags: {} }).feature('pipelineLanes').tier;
   };
   assert.equal(tier('desktop'), 'four'); assert.equal(tier('smallDesktop'), 'four'); assert.equal(tier('androidSideways'), 'four');
-  assert.equal(tier('iphoneTurned'), 'one'); assert.equal(tier('ipadTrackpad'), 'one');
+  assert.equal(tier('iphoneTurned'), 'two'); assert.equal(tier('ipadTrackpad'), 'one');
 });
 
 test('iOS pipelines: a group released after buildAll() took its list but before seal() is built, not just marked', async () => {
@@ -409,4 +409,93 @@ test('async compiles close their own validation scopes at issue and wait for bot
   await assert.rejects(reg.buildAll(), /hull.*scope failure/);
   assert.equal(max, 1);
   assert.equal(depth, 0);
+});
+
+test('phone report experiments leave normal builds alone and record deferred work through validation', async () => {
+  const none = () => assert.fail('unexpected report');
+  for (const loadreport of ['', 'false', '0', undefined]) {
+    assert.deepEqual(phoneLoadOptions(true, 1, { loadreport }, none), { lanes: 1, phoneLoad: true, delayMs: 0 });
+  }
+  assert.equal(phoneLoadOptions(false, 1, { loadreport: 'quad' }, none).lanes, 1);
+  assert.equal(phoneLoadOptions(true, 1, { loadreport: 'pair', pipedelay: 2 }, () => {}).lanes, 1);
+  for (const [loadreport, lanes] of [['1', 1], ['pair', 2], ['quad', 4]]) {
+    let queue;
+    const opts = phoneLoadOptions(true, 1, { loadreport }, (key, data) => { assert.equal(key, 'phoneQueue'); queue = data; });
+    const reg = createPipelineRegistry(fakeDevice(), { defer: true, ...opts });
+    reg.add('sky', { vertex: {} });
+    reg.group('forest');
+    reg.add('pine', { vertex: {} });
+    await reg.buildAll();
+    reg.seal();
+    await reg.release('forest');
+    assert.equal(queue.lanes, lanes);
+    assert.deepEqual(queue.jobs.map(j => [j.name, j.group, j.deferred]), [['sky', 'core', false], ['pine', 'forest', true]]);
+    for (const j of queue.jobs) assert.ok(j.start <= j.issued && j.issued <= j.resolved && j.resolved <= j.end);
+  }
+});
+
+test('phone shader trials have reproducible IDs and leave other loads unchanged', () => {
+  const src = '@vertex fn vs() {}\n@fragment fn fs() {}\n@compute @workgroup_size(1) fn main() {}';
+  function run(loadreport, phone = true) {
+    const opts = phoneLoadOptions(phone, 1, { loadreport }, () => {});
+    const reg = createPipelineRegistry(fakeDevice(), opts);
+    return [reg.shader('sample', src).code, opts.lanes];
+  }
+  for (const flag of ['cold', '1', 'cold-0', 'pair-01', 'cold-1000000000', 'cold-1u', 'cold-2.1']) {
+    assert.deepEqual(run(flag), [src, 1]);
+  }
+  assert.deepEqual(run('cold-123', false), [src, 1]);
+  const [code, lanes] = run('cold-123');
+  assert.equal(lanes, 1);
+  assert.equal(code.match(/= 123u;/g).length, 3);
+  assert.deepEqual(run('pair-123'), [code, 2]);
+  assert.notEqual(run('cold-124')[0], code);
+});
+
+test('phone queue defaults to two on iOS, with the single-request cold control isolated', () => {
+  for (const [loadreport, lanes] of [[undefined, 2], ['1', 2], ['cold-742', 1], ['pair-742', 2]]) {
+    const opts = phoneLoadOptions(true, 2, { loadreport }, () => {});
+    const reg = createPipelineRegistry(fakeDevice(), opts);
+    assert.equal(reg.lanes, lanes);
+    assert.equal(reg.phoneLoad, true);
+    assert.equal(!!opts.trace, !!loadreport);
+  }
+});
+
+test('a live phone keeps the general terrain shader and skips duplicate daylight modules', async () => {
+  const { addDaylight } = await import('../render/daylight.js');
+  for (const phoneLoad of [true, false]) {
+    const reg = createPipelineRegistry(fakeDevice(), { phoneLoad });
+    reg.add('terrain', { vertex: {}, fragment: {} });
+    addDaylight(reg, 'terrain-day', { vertex: {}, fragment: {} }, 'fn sun() {}');
+    await reg.buildAll();
+    assert.equal(reg.has('terrain'), true);
+    assert.equal(reg.has('terrain-day'), !phoneLoad);
+    assert.equal(reg.modules().length, phoneLoad ? 0 : 1);
+  }
+});
+
+test('phone fair-weather early returns drop only unreachable paths, retaining line numbers and mist', async () => {
+  const { createStormOff } = await import('../sim/stormOff.js');
+  const rows = {};
+  createStormOff().fillFrame({ set4(name, ...v) { rows[name] = v; } });
+  assert.deepEqual(rows.storm, [0, 1, 0, 0]);
+  const code = '// padding\n'.repeat(410) + `
+fn shaftDepth() -> f32 { return 1.0; }
+/* water helper } { ; */
+fn stormCellAt(q: vec2f) -> f32 {
+  if (F.storm.x < 0.5) { return 0.0; }
+  return shaftDepth();
+}
+fn mist() -> f32 {
+  if (F.mist.x < 0.5) { return 0.0; }
+  return 3.0;
+}
+@fragment fn fs() -> @location(0) f32 { return mist() + stormCellAt(vec2f(0.0)); }`;
+  const out = createPipelineRegistry(fakeDevice(), { phoneLoad: true }).shader('water', code).code;
+  assert.doesNotMatch(out, /shaftDepth/);
+  assert.match(out, /fn stormCellAt\(q: vec2f\) -> f32 \{ return 0.0; \}/);
+  assert.match(out, /return 3.0;/);
+  assert.equal(out.split('\n').length, code.split('\n').length);
+  assert.equal(createPipelineRegistry(fakeDevice()).shader('water', code).code, code);
 });
