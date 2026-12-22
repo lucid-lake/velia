@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { REGION, REGIONS, forestRegion, regionSlots, REGION_SLOTS, createTilePicker, FOREST, SOURCE } from '../forest/lod.js';
 import { scatterSlot, scatterWgsl, SCATTER_WGSL } from '../forest/scatter.js';
+import { onRunway } from '../sim/airfieldGround.js';
 import { gridOf, CANOPY } from '../forest/canopy.js';
 import { ROCKS, ROCK_BOXES, rocksFor, SLOT_COUNT, COLS, ROCKS_WGSL, rockSlot } from '../terrain/rocks-rules.js';
 import { bedGridsFor, bedWindow, BED_GRIDS, BED_SLOTS, BED_W, scatterWgsl as rocksScatterWgsl } from '../render/rocks.js';
@@ -50,6 +51,30 @@ test('the rules\' forest region: the south box has the bay\'s tile count, finer 
   const a = scatterSlot(0, 0, ctx, S), b = scatterSlot(0, 0, ctx);
   assert.ok(Math.abs(a.x - S.x0) < S.cell && Math.abs(a.z - S.z0) < S.cell, `the south twin's cell 0 at the south corner (${a.x}, ${a.z})`);
   assert.ok(Math.abs(b.x - REGION.x0) < REGION.cell, 'the bay twin unchanged');
+});
+
+test('the full runway fits the south forest, retaining town seeds and an open meadow and apron', () => {
+  const ctx = { field: { height: () => 15 }, cover: () => [0,0,0,0,0,1,0,0,0,0,0],
+    S: { snowLine: 3000, fullM: 100, aspectM: 300, maxSlope: 1 }, treeline: 3000, y0: 1897.89 };
+  for (const tier of ['full', 'phone']) {
+    const S = forestRegion(KEY, tier), old = { ...S, z0: -6144, seedRows: 0, valley: false };
+    assert.ok(S.z0 + S.th * S.tile > onRunway(0)[1] + 900);
+    const i = Math.floor((PIN.x - S.x0) / S.cell), j = Math.floor((PIN.z - S.z0) / S.cell);
+    const now = scatterSlot(i, j, ctx, S), then = scatterSlot(i, j + 12 * S.n, ctx, old);
+    assert.ok(Math.abs(now.z - then.z) < 1e-8);
+    assert.deepEqual({ ...now, z: then.z }, then);
+    const sample = (along, across) => {
+      let trees = 0;
+      for (let a = 0; a < 400; a += 15) for (let b = -50; b < 50; b += 15) {
+        const [x, z] = onRunway(along + a, across + b);
+        if (scatterSlot(Math.floor((x-S.x0)/S.cell), Math.floor((z-S.z0)/S.cell), ctx, S).valid) trees++;
+      }
+      return trees;
+    };
+    assert.ok(sample(200, -550) > 40 && sample(1900, -550) > 40, 'stands at both thresholds');
+    assert.ok(sample(200, 180) < sample(200, -550) / 3, 'meadow east of the runway');
+    assert.equal(sample(900, -199), 0, 'western apron');
+  }
 });
 
 test('the canopy grid follows the region: the same size, the south corner; the bay\'s grid is CANOPY\'s', () => {
