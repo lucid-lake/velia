@@ -77,7 +77,18 @@ fn launchHull(p:vec3f, n:vec3f, V:vec3f, s:vec3f, albedo:vec3f, fill:vec3f, sun:
   let enamelBase=mix(patina,vec3f(0.165,0.588,0.423),green*smoothstep(0.035,0.1,albedo.g)*(0.07+0.21*broad));
   let wornPaint=enamelBase*(0.84+0.35*broad+0.14*wear-0.23*waterline);
   let stain=saturate(0.37*streak+runoff*(0.10+0.32*splash)+0.51*waterline+0.23*tide);
-  let enamel=mix(wornPaint,vec3f(0.093,0.067,0.037),stain);
+
+   // Walk paths on the launch deck, water tracks from fasteners and faded enamel.
+   let age = hn3(p*vec3f(.85,.51,.25));
+   let grit = hn3(p*vec3f(2.1,1.6,3.6));
+   let topside = smoothstep(3.29,3.57,p.y);
+   let lane = 1.-smoothstep(.12,.69,abs(abs(p.x+.27*age)-2.09));
+   let boot = topside*lane*smoothstep(.17,.78,grit);
+   let faded = mix(wornPaint,vec3f(dot(wornPaint,vec3f(.25,.56,.19))),.24*green);
+   let scour = smoothstep(.50,.82,.49*age+.27*wear+.24*grit);
+   let filth = .30*scour+.28*boot+.16*runoff;
+   let enamel=mix(faded*(.72+.32*age),vec3f(.078,.066,.051),min(.86,stain+filth));
+
   let under=step(1.18,p.y)*(1.0-step(3.49,p.y));
   let ao=1.0-under*(0.52-0.36*smoothstep(1.7,3.19,abs(p.x)));
   let skyUp=ambientAt(vec3f(0.0,1.0,0.0));
@@ -101,14 +112,14 @@ fn launchHull(p:vec3f, n:vec3f, V:vec3f, s:vec3f, albedo:vec3f, fill:vec3f, sun:
     let deck=launchDeck(p.xz,s,gap,p.y>3.83,px);
     let hatch = 1.0-smoothstep(0.41,0.84,min(length(p.xz-vec2f(-2.12,-8.5)),length(p.xz-vec2f(2.59,-7.54))));
     let castShadow = max(launchShadow(p.xz,s,0.76,vec2f(-2.12,-8.5),0.50),launchShadow(p.xz,s,0.81,vec2f(2.59,-7.54),0.37));
-    col=col*deck.x*(1.0-0.52*hatch)*(1.0-0.62*castShadow)+skyUp*(0.006+0.033*glint)*deck.y;
+    col=col*deck.x*(1.0-0.52*hatch)*(1.0-0.62*castShadow)+skyUp*(0.003+0.023*glint*(.36+.88*age))*deck.y;
   } else {
     if(p.y>1.66 && p.y<2.38 && abs(p.x)>2.06 && abs(p.x)<2.91 && albedo.r>albedo.b*2.0) {
       let slat=abs(fract(p.y*9.0)-0.5);
       let wood=hn3(p*vec3f(7.0,49.0,2.0));
       col*=0.64+0.47*wood+0.22*smoothstep(0.02,0.06,slat);
     }
-    col+=skyUp*(0.007+glint*0.021)*(1.0-shade*0.84)*ao;
+    col+=skyUp*(0.004+glint*.018*(.34+.91*age))*(1.0-shade*0.84)*ao;
   }
   return col;
 }

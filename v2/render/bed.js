@@ -21,7 +21,7 @@ import { BIG } from '../sim/bedBoulders.js';
 import { SHELF, SHELF_ZONE_WGSL, SHELF_KEEP_WGSL, BLOCK_WGSL, SHELF_PAINT_WGSL } from './shelfBlocks.js';
 import { ROCK_BOXES } from '../terrain/rocks-rules.js';
 // Sand Harbor's bed: its level's box and the share of the packed boulder layers it keeps (the shader's shBed)
-const SH_BED = Object.freeze({ ...ROCK_BOXES['sand-harbor'], k: 0.33 });
+const SH_BED = Object.freeze({ ...ROCK_BOXES['sand-harbor'], k: 0.16 });
 // Zephyr Cove's bed: the cove's sand shelf (the 2022 aerial: pale sand to the buoys, few stones): k the share of the rocky bed's
 // mean and of the waterline's cobbles it keeps; the packed boulder layers keep none there (the shader's zcK); the granite north
 // point keeps its own shore rocks (terrain/rocks-rules.js GRANITE)
@@ -360,10 +360,13 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, incomingSun: vec3f, incomingSky
   // (zcK: 1 inside the box, easing to exactly 0 over ZC_BED.edge m outside it, so no straight line shows in the water)
   let zcK = (1.0 - smoothstep(0.0, ${ZC_BED.edge.toFixed(1)}, max(max(${ZC_BED.x0.toFixed(1)} - pb.x, pb.x - ${ZC_BED.x1.toFixed(1)}), max(${ZC_BED.z0.toFixed(1)} - pb.y, pb.y - ${ZC_BED.z1.toFixed(1)}))));
   rocky = rocky * mix(1.0, ${ZC_BED.k.toFixed(2)}, zcK);
-  // Sand Harbor's bed (its level's box): pale granite sand with a scatter of cobbles, not the bay's mossy boulder fields (the park's
-  // photos: gold and turquoise over sand, the big blocks standing out of it); a third of the packed layers there, 1 everywhere else
-  let shBed = select(1.0, ${SH_BED.k.toFixed(2)}, pb.x > ${SH_BED.x0.toFixed(1)} && pb.x < ${SH_BED.x1.toFixed(1)} && pb.y > ${SH_BED.z0.toFixed(1)} && pb.y < ${SH_BED.z1.toFixed(1)});
-  rocky = rocky * shBed;
+  // Patchy granite in the sand with a soft transition to the outer shelf.
+  let shEdge = max(vec2f(${SH_BED.x0.toFixed(1)}, ${SH_BED.z0.toFixed(1)}) - pb, pb - vec2f(${SH_BED.x1.toFixed(1)}, ${SH_BED.z1.toFixed(1)}));
+  let shWeight = 1.0 - smoothstep(-32.0, 32.0, max(shEdge.x, shEdge.y));
+  if (shWeight > 0.) {
+    let reef = .5 + .24*sin(pb.x*.132 + .9*sin(pb.y*.29)) + .21*sin(pb.y*.17 - pb.x*.069);
+    rocky *= mix(1., ${SH_BED.k.toFixed(2)} * (.22 + 1.38*smoothstep(.27,.71,reef)), shWeight);
+  }
   // Tahoe City's shelf (its region's box): not the white granite sand of the east and west shores but darker silt, cobbles and
   // weed (the 2022 aerial and the photos from the water: olive-brown with darker weed patches and paler cobble, darker with depth),
   // so its shallows read blue-teal near the boat and Tahoe blue beyond; other shores keep the sand (tc is 0 there)
@@ -476,10 +479,13 @@ fn bedRadiance(p: vec3f, A0: vec3f, nBed: vec3f, incomingSun: vec3f, incomingSky
   // depth, blurred to the pixel's footprint and the sun disc's spread; none with the sun down, soft at a low sun, eased in
   // over the first 1.5 m and out past 10 m, its contrast fading as the bed's image does (the path up to the eye)
   let ck = causticStrength(dEff, s.y) * M.bed2.w;
-  // One shadow tap. Resolve at the same surface crossing as the focused ray on
-  // the shelf, retaining the deep-water receiver as the bed detail fades.
+  // Sample the shadow where sunlight enters the water. As the column
+  // deepens, scattered light fills in the sharp edge of a terrain shadow.
   let entry = solarEntry(mix(pb, pd, wDet), dEff, sunU);
-  let irradiance = bedLightAt(incomingSun, incomingSky, s.y, shadowAt1(mix(p, entry, wDet)));
+  let visible = shadowAt1(entry);
+  let beam = bedLightAt(incomingSun, incomingSky, s.y, visible);
+  let fill = (1.0 - visible) * (.16 + .70 * (1.0 - exp(-dEff * .125)));
+  let irradiance = BedLight(beam.total + fill * incomingSun, beam.direct);
   let E = irradiance.total; let Esun = irradiance.direct; let Esky = E - Esun;
   if (ck > 0.0) {
     caust = mix(1.0, waveCaustic(entry, dEff, blur), ck * exp(-dEff * ISCAT / tDown));

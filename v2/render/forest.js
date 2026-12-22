@@ -855,7 +855,19 @@ fn treeColor(n0: vec3f, B: vec4f, rel: vec3f, wt: vec3f, world: vec3f, V: vec3f,
   // mostly sees overhead, which leaves low branches black in a ridge's lee.
   let sideSky = leeFill(s.y, tsh * crestSun);
   let skyFloor = mix(${f(TREE_LIGHT.skyFloor)}, 0.36, sideSky * thin);
-  let E = SUN * (mix(1.0, ${f(TREE_LIGHT.sunSide)}, thin) * saturate((ndl + 0.45) / 1.45) * sh + back * back * rim * 2.5 * sh * thin + ${f(TREE_LIGHT.tips)} * tip * sh * saturate(ndl + 0.2)) * (1.0 + ${f(ABOVE.lift.sun)} * low)
+  // Low sun through open crowns. Keep the variation fixed to the stand,
+  // and taper it to zero both in daylight and after twilight.
+  let dusk = smoothstep(-.18,-.04,s.y) * (1.-smoothstep(.015,.18,s.y));
+  var valley = vec3f(0.);
+  if (dusk > 0.) {
+    let wide = sin(dot(wt.xz,vec2f(.012,.019))+.98*sin(.024*wt.z));
+    let patch = sin(dot(wt.xz,vec2f(-.026,.019))+1.18*sin(.037*wt.x));
+    let openStand = smoothstep(-1.45,1.76,wide+.71*patch+.35*n.y);
+    let warmth = max(0.,dot(n,normalize(vec3f(s.x,.45,s.z))));
+    let litNeedle = thin * B.y * (.4+.6*B.y);
+    valley = (vec3f(.0035,.0032,.0033)+warmth*vec3f(.009,.0051,.0027))*openStand*litNeedle*dusk;
+  }
+  let E = valley + SUN * (mix(1.0, ${f(TREE_LIGHT.sunSide)}, thin) * saturate((ndl + 0.45) / 1.45) * sh + back * back * rim * 2.5 * sh * thin + ${f(TREE_LIGHT.tips)} * tip * sh * saturate(ndl + 0.2)) * (1.0 + ${f(ABOVE.lift.sun)} * low)
         + landSky(n, ${LAND_SKY.forest.toFixed(3)}, ${LAND_SKY.desat.toFixed(3)}) * mix(skyFloor, 1.0, B.y) * (1.0 + ${f(ABOVE.lift.sky)} * low)   // (the old bake's floor: the crown's deepest still sees a share of the sky)
         + groundReturn(sideSky) * (0.45 + 0.55 * B.y)
         + (nightLand() + farTreeNight(wt) * mix(0.25, ${f(TREE_LIGHT.farNight)}, thin)) * (0.37 + 0.18 * n.y);   // fix/night-trees: the far crowns' night lift, the needles' (bare stems and snags a quarter: no pale streaks); M5e: v1's night lift, half the ground's (the tree line stays a silhouette)

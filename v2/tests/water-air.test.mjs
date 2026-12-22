@@ -162,3 +162,30 @@ test('cross chop preserves slope power and fades on still or unresolved water', 
     }
   }
 });
+
+test('fair lake foam selects high compressed crests and preserves storm and shore coverage', () => {
+  const shader = WATER_DRAW_WGSL(wgslStruct(), null, false, null, true);
+  const gain = (eta, jac, depth = 30, storm = 0) => {
+    const w = wgslScope(shader, '@fragment fn fs(');
+    w.lets(['peak', 'folding', 'breaking', 'sparse'], { eta, jac, hsLoc: .5 });
+    return w.expr('capF *= ', { depth, F: { storm: { x: storm } } });
+  };
+  assert.ok(gain(-.1, .4) < .005);
+  assert.ok(gain(.3, 1) < .005);
+  assert.ok(gain(.3, .4) > .05 && gain(.3, .4) < .1);
+  assert.ok(gain(.3, .4) > gain(.15, .4));
+  assert.equal(gain(0, 1, .5), 1);
+  assert.equal(gain(0, 1, 30, 1), 1);
+});
+
+test('daylight camera reduces polarized reflection near Brewster angle only at elevation', () => {
+  const shader = WATER_DRAW_WGSL(wgslStruct(), null, false, null, true);
+  const gain = (nv, y = .55, sun = .8) => wgslScope(shader, '@fragment fn fs(')
+    .lets(['ci', 'ior', 'ct', 'rs', 'rp', 'polarized', 'lens'], { nv, V: { y }, F: { sun: { y: sun } } }).lens;
+  assert.equal(gain(1), 1);
+  assert.equal(gain(0), 1);
+  assert.equal(gain(.6, .02), 1);
+  assert.equal(gain(.6, .55, -.1), 1);
+  assert.ok(gain(.6) < .5);
+  for (let i = 0; i <= 100; i++) assert.ok(gain(i/100) >= .46 && gain(i/100) <= 1);
+});
