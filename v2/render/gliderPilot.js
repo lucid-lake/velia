@@ -109,7 +109,7 @@ export const SHIRT = Object.freeze({ y: 1.595, x0: 0.035, rise: 0.8, backM: 0.06
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const shirtLine = (bp) => SHIRT.y + SHIRT.rise * Math.max(Math.abs(bp[0]) - SHIRT.x0, 0) + SHIRT.backM * (1 - sm(SHIRT.back[0], SHIRT.back[1], bp[2]))
   - SHIRT.frontM * sm(SHIRT.front[0], SHIRT.front[1], bp[2]);
-export const inShirt = (bp) => bp[1] < shirtLine(bp) && bp[1] >= PILOT_LOOK.cut.shirtHem && Math.abs(bp[0]) < PILOT_LOOK.cut.cuff;   // the shader's rule (on the capped pilot's bare skin)
+export const inShirt = (bp) => bp[1] < shirtLine(bp) && bp[1] >= PILOT_LOOK.cut.shirtHem && Math.abs(bp[0]) < PILOT_LOOK.cut.cuff - GLOVE.over;
 // the sailplane pilot's jeans under the shirt's hem down to the boots (linear): a dark indigo denim, faded toward a grey-blue where it
 // wears (wear: its share; the fronts of the thighs in patches and the fronts of the knees most, knee: the band's half height, m of the
 // bind frame), matte cotton (rough, sheen) with its twill's fine diagonal (twill: its pitch, m, and its share of the colour) and the yarn's
@@ -183,7 +183,13 @@ export const PILOT_SKIN_SWAPS = Object.freeze([
         // its edge a pixel soft (a step stair-stepped across the shoulders); all of the cloth under it to its hem, the kit's own neckline
         // too (its vertex colours blend skin into cloth across whole triangles, a stair of pink over the collar); jeans under the hem
         let hemK = smoothstep(${PILOT_LOOK.cut.shirtHem.toFixed(4)} - hw, ${PILOT_LOOK.cut.shirtHem.toFixed(4)} + hw, v.bp.y);
-        let shirt = (1.0 - smoothstep(-hw, hw, v.bp.y - line)) * hemK * (1.0 - smoothstep(INS[I + 6u].w - hw, INS[I + 6u].w + hw, ax));   // to the sleeves' cuffs: bare hands
+        // End the sleeve at the glove's wrist strap. The wrist joint lies
+        // inside the gauntlet, so stopping at the old cuff painted the palm blue.
+        let sleeveEnd = INS[I + 6u].w - ${GLOVE.over.toFixed(3)};
+        if (ax > sleeveEnd && v.bp.y > ${GLOVE.y.toFixed(3)}) {
+          rough = mix(0.84, 0.64, smoothstep(0.0, 0.01, ax - sleeveEnd - ${GLOVE.band.toFixed(3)}));
+        }
+        let shirt = (1.0 - smoothstep(-hw, hw, v.bp.y - line)) * hemK * (1.0 - smoothstep(sleeveEnd - hw, sleeveEnd + hw, ax));
         let jeans = (1.0 - hemK) * smoothstep(${BOOT.top.toFixed(4)} - hw, ${BOOT.top.toFixed(4)} + hw, v.bp.y);
         // the leg's front (lz over its middle), the wear there: patches down the thighs and the knee's band, most at the knee's front
         let lz = v.bp.z - (${JEANS.seam.z0.toFixed(4)} + ${JEANS.seam.zk.toFixed(4)} * v.bp.y);
@@ -309,6 +315,7 @@ export function waveTargets(tg, k, t) {
   if (!(k > 0)) return tg;
   const q = Math.min(1, k), s = WAVE.out + WAVE.swing * Math.sin(2 * Math.PI * WAVE.hz * t);
   const goal = [0, 1, 2].map((i) => tg.hip[i] + tg.up[i] * WAVE.up + tg.across[i] * s);
+  if (tg.gripAxis) tg.gripAxis[1] = null;
   tg.hands[1] = lerp(tg.hands[1], goal, q);
   tg.elbowPole[1] = lerp(tg.elbowPole[1], tg.across, q);
   tg.palm[1] = lerp(tg.palm[1], [0, 0, -1], q);
@@ -416,7 +423,7 @@ export function createGliderPilotRender({ device, reg, sky, shadow, kayakRender,
     pass.setPipeline(reg.get('glider-pilot-skin')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, share.vb); pass.setIndexBuffer(share.ib, 'uint16');
     pass.drawIndexed(n, 1, p.firstIndex, p.firstVertex, 0);
     stats.calls = 1; stats.triangles = n / 3; c.calls++; c.triangles += n / 3;
-    // the flying kit over the figure up close (a helmeted pilot's: the sailplane's capped pilot flies in a shirt, bare-handed)
+    // the flying kit over the figure up close (a helmeted pilot's: the sailplane's capped pilot uses the shirt and gloves on the base mesh)
     if (detail && !capped) {
       pass.setVertexBuffer(0, kit.vb); pass.setIndexBuffer(kit.ib, 'uint16'); pass.drawIndexed(kit.count, 1, 0, 0, 0);
       stats.calls++; stats.triangles += kit.count / 3; c.calls++; c.triangles += kit.count / 3;

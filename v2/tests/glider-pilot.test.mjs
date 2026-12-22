@@ -304,7 +304,7 @@ test('the sailplane\'s pilot\'s-eye camera sits at the reclined pilot\'s own eye
 test('the wave after a crash: the right hand rises over the head and swings side to side; the left stays; none at 0', async () => {
   const { waveTargets, WAVE } = await import('../render/gliderPilot.js');
   const { seatedTargets } = await import('../render/paraMesh.js');
-  for (const make of [() => pilotTargets(1), () => seatedTargets(1, [0, 0])]) {
+  for (const make of [() => pilotTargets(1), () => seatedTargets(1, [0, 0]), () => sailTargets()]) {
     const rest = make(), still = waveTargets(make(), 0, 1);
     assert.deepEqual(still.hands, rest.hands, 'none at 0');
     const a = waveTargets(make(), 1, 0), b = waveTargets(make(), 1, 0.25 / WAVE.hz);
@@ -313,6 +313,7 @@ test('the wave after a crash: the right hand rises over the head and swings side
     assert.ok(up(a.hands[1]) > up(rest.hands[1]) + 0.3 && Math.abs(up(a.hands[1]) - WAVE.up * u2) < 1e-9, `raised over the head: ${up(a.hands[1])}`);
     assert.ok(Math.abs(b.hands[1][0] - a.hands[1][0]) > 0.1, 'it swings');
     assert.deepEqual(a.hands[0], rest.hands[0], 'the left hand stays');
+    if (rest.gripAxis) assert.equal(a.gripAxis[1], null, 'the wrist releases the stick');
   }
 });
 
@@ -364,7 +365,7 @@ test('the sailplane pilot wears a collared shirt: the chest, the back and the sh
   assert.ok(neck > 30 && bareNeck <= neck * 0.05, `${bareNeck} of ${neck} points of the neck's sides and nape bare`);
   assert.ok(shirtLine([0, 0, -0.1]) - shirtLine([0, 0, 0.05]) >= 0.04, 'the collar higher at the nape than at the throat');
   // all of the cloth under the line, the kit's own blended neckline too (its skin share part way: a stair of pink over the collar)
-  const sh = wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line', 'hemK', 'shirt'], { ax: 0.05, hw: 1e-4, INS: SLEEVE_INS, I: 0, skinK: 0.4, v: { bp: { x: 0.05, y: 1.55, z: 0 } } });
+  const sh = wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line', 'hemK', 'sleeveEnd', 'shirt'], { ax: 0.05, hw: 1e-4, INS: SLEEVE_INS, I: 0, skinK: 0.4, v: { bp: { x: 0.05, y: 1.55, z: 0 } } });
   assert.equal(sh.shirt, 1, `the shirt over a half-skin neckline: ${sh.shirt}`);
   // the shader's line is the same rule
   for (const p of [[0, 0, 0.05], [0.12, 0, -0.1], [0.03, 0, -0.04]]) {
@@ -457,10 +458,14 @@ test('the sailplane pilot wears jeans under the shirt\'s hem: the thighs and the
   }
   assert.ok(legs > 200 && wrong === 0, `${wrong} of ${legs} thigh and calf points not in the jeans`);
   // the shader at a knee: all jeans, no shirt; at the chest: the shirt, no jeans
-  const at = (y) => wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line', 'hemK', 'shirt', 'jeans'], { ax: 0.08, hw: 1e-4, INS: SLEEVE_INS, I: 0, v: { bp: { x: 0.08, y, z: 0.05 } } });
+  const at = (y) => wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line', 'hemK', 'sleeveEnd', 'shirt', 'jeans'],
+    { ax: 0.08, hw: 1e-4, INS: SLEEVE_INS, I: 0, v: { bp: { x: 0.08, y, z: 0.05 } } });
   const knee = at(0.5), chest = at(1.3);
-  const hand = wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line', 'hemK', 'shirt'], { ax: PILOT_LOOK.cut.cuff + 0.05, hw: 1e-4, INS: SLEEVE_INS, I: 0, v: { bp: { x: PILOT_LOOK.cut.cuff + 0.05, y: 1.45, z: 0 } } });
-  assert.ok(hand.shirt === 0 && !inShirt([PILOT_LOOK.cut.cuff + 0.05, 1.45, 0]), `bare hands past the sleeves' cuffs: ${hand.shirt}`);
+  for (const ax of [PILOT_LOOK.cut.cuff - 0.06, PILOT_LOOK.cut.cuff + 0.05]) {
+    const bp = [ax, 1.45, 0];
+    const hand = wgslScope(pilotSkinWgsl(''), 'let line = ').lets(['line', 'hemK', 'sleeveEnd', 'shirt'], { ax, hw: 1e-4, INS: SLEEVE_INS, I: 0, v: { bp: { x: ax, y: bp[1], z: 0 } } });
+    assert.ok(underGlove(bp, PILOT_LOOK.cut.cuff) && hand.shirt === 0 && !inShirt(bp), 'the shirt leaves the glove and strap visible');
+  }
   assert.ok(knee.jeans === 1 && knee.shirt === 0 && chest.jeans === 0 && chest.shirt === 1, `knee ${JSON.stringify(knee)}, chest ${JSON.stringify(chest)}`);
   // denim: a blue (more blue than red), darker than its worn fade, a colour apart from the shirt's
   const top = linear(PILOT_LOOK.kit.top);
