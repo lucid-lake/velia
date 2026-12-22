@@ -38,7 +38,7 @@ import { createSun } from './sim/sun.js';
 import { windFor, travelRadOf, sailWindOptions, sailShiftProfile, relayGust } from './sim/wind.js';
 import { resolveStart, listBirthplaces, birthPose, createBirthplaces, BIRTH, pickReloadHref, carriedBirthDropped } from './sim/birthplace.js';   // the birthplaces (73): where a sail starts, a reach off the live wind
 import { DEFAULT_WIND_LEVEL } from '../src/sim/wind.js';
-import { tonemapMode } from './render/shaders.js';
+import { FULLSCREEN, tonemapMode } from './render/shaders.js';
 import { registerTonemaps } from './render/tonemaps.js';
 import { createPost, BLOOM, DITHER_LSB, bloomGain } from './render/bloom.js';   // the post chain (2026-11-18): the bloom's own pass, the composite's dither
 import { createSky, SUN } from './render/sky.js';
