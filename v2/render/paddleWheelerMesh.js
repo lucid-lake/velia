@@ -17,7 +17,7 @@ import { PADDLE } from '../sim/paddleWheeler.js';
 export { VF };
 export const SLOT = Object.freeze({ hull: 0, deck: 1, cabin: 2, window: 3, rail: 4, railBand: 5, dark: 6, stack: 7, under: 8, flag: 9,
   lensW: 10, lensR: 11, lensG: 12, guard: 13, fender: 14, line: 15, crown: 16, canvas: 17, wood: 18, coat: 19, skin: 20, cap: 21, trim: 22,
-  face: 23, tan: 24, ochre: 25, berry: 26, sea: 27, night: 28, linen: 29, wheel: 30, wheelDark: 31 });
+  face: 23, tan: 24, ochre: 25, berry: 26, sea: 27, night: 28, linen: 29, surge: 30, wheel: 31, wheelDark: 32 });
 export const LOD_M = Object.freeze({ near: 330, mid: 1500, hyst: 0.06 });   // m: the near LOD within near, mid within mid, far beyond
 export const DRAW_M = Object.freeze({ full: 7000, lite: 3500 });            // m: drawn this far (lite: a phone or a weak GPU)
 
@@ -211,6 +211,17 @@ function buildLevel(lod, motion) {
   const prof = [1, 0, -0.3];   // heights as a share of the sheer (≤ 0: m)
   const sideRows = (sgn) => zs.map((z) => { const b = hullHalfBeam(z), s = hullSheer(z); return prof.map((k) => { const y = k > 0 ? s * k : k; const flare = y > 0 ? 1 : 1 - 0.06 * (-y / 0.3); return [sgn * b * flare, y, z]; }); });
   G.sheet(sideRows(1), SLOT.hull); G.sheet(sideRows(-1), SLOT.hull);
+  // The water riding up the stem. Only the close mesh needs relief. The shader
+  // reads y as the offset from the hull and sets the actual height from speed.
+  if (near) {
+    for (const side of [-1, 1]) {
+      G.sheet(Array.from({ length: 23 }, (_, i) => {
+        const z = PADDLE.bowZ + 9 * (i / 22) ** 1.27;
+        const b = hullHalfBeam(z);
+        return [-0.04, 0.09, 0.26, 0.45].map(a => [side * (b + a), a, z]);
+      }), SLOT.surge);
+    }
+  }
   // the bow deck (forward of the guards) and its bulwark cap: a strip across her at the sheer
   const gz0 = S.guard.zc - S.guard.b * 0.93;
   const bowZs = zs.filter((z) => z <= gz0 + 0.5);
