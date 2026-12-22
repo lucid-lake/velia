@@ -38,7 +38,8 @@ import { createSun } from './sim/sun.js';
 import { windFor, travelRadOf, sailWindOptions, sailShiftProfile, relayGust } from './sim/wind.js';
 import { resolveStart, listBirthplaces, birthPose, createBirthplaces, BIRTH, pickReloadHref, carriedBirthDropped } from './sim/birthplace.js';   // the birthplaces (73): where a sail starts, a reach off the live wind
 import { DEFAULT_WIND_LEVEL } from '../src/sim/wind.js';
-import { HEAD, FULLSCREEN, TONEMAP, TONEMAP_MODES, tonemapMode } from './render/shaders.js';
+import { tonemapMode } from './render/shaders.js';
+import { registerTonemaps } from './render/tonemaps.js';
 import { createPost, BLOOM, DITHER_LSB, bloomGain } from './render/bloom.js';   // the post chain (2026-11-18): the bloom's own pass, the composite's dither
 import { createSky, SUN } from './render/sky.js';
 import { createWater, LOOP } from './render/water.js';
@@ -359,7 +360,7 @@ async function boot() {
   const wlookBuf = createWeatherLookBuffer(device);
   let lutBG = null;   // made with the post chain below, again on each target change (the bloom's texture is sized with the frame)
   const compositeLayouts = new Map(msaaCounts.map((n) => [n, device.createPipelineLayout({ bindGroupLayouts: [frameBGL, hdrBGLs.get(n), lutBGL] })]));
-  // perf(v2) phone round 2: the plain and storm tonemaps bind the scene's colour alone (no depth: render/shaders.js TONEMAP)
+  // Without contact shading or a rainbow the composite needs only scene color.
   const hdrOnlyBGL = device.createBindGroupLayout({ label: 'hdr-only', entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } }] });
   const compositeLiteLayout = device.createPipelineLayout({ bindGroupLayouts: [frameBGL, hdrOnlyBGL, lutBGL] });
 
@@ -668,21 +669,10 @@ async function boot() {
   const beaconFx = flags.boat !== false ? createBeaconFx({ device, reg, frameBGL, frameBG, U, frameStruct, hdrTarget, msaa: P.msaa, depthFormat }) : null;
   const beacon = beaconFx ? { fx: beaconFx, sim: createBeacon(), pin: null, draw: true, mark: null, latest: createLatest() } : null;
   let compositeOff = false;   // perf(v2) phone round 2: the sweep's composite case draws 'tonemap-none' (a flat fill: the pass's fixed cost)
-  inGroup('sweep', () => { const mod = reg.shader('tonemap-none', `${HEAD}${FULLSCREEN}\n@fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(0.1, 0.12, 0.2, 1.0); }`);
-    reg.add('tonemap-none', { layout: compositeLiteLayout, vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } }); });
-  const contactLight = (n) => desk && n > 1;
-  for (const mode of TONEMAP_MODES) {   // perf(v2) phone round 2: the plain, storm and bow variants, each built at load
-    if (mode !== 'plain' && !stormOn) continue;   // owner 2026-11-18: no storm on a phone, so neither storm composite
-    if (mode === 'bow' && !rainbowOn) continue;   //: a phone's storm clears without the rainbow (no bow pipelines)
-    const name = mode === 'bow' ? 'tonemap' : `tonemap-${mode}`;
-    const desc = (n) => {
-      const contact = contactLight(n);
-      const mod = reg.shader(n === P.msaa ? name : `${name}@${n}x`, TONEMAP(n, mode, { spray: feature('lensSpray').on, contact }));
-      const layout = mode === 'bow' || contact ? compositeLayouts.get(n) : compositeLiteLayout;
-      return { layout, vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } };
-    };
-    inGroup(mode === 'plain' ? 'core' : 'storm', () => reg.add(name, mode === 'bow' || desk ? desc : desc(P.msaa)));
-  }
+  const contactLight = registerTonemaps({
+    reg, inGroup, format, msaa: P.msaa, desk, stormOn, rainbowOn, spray: feature('lensSpray').on,
+    layouts: compositeLayouts, liteLayout: compositeLiteLayout,
+  });
 
   // phase 2b (§ 3.8): the light under the water (the shafts at the full tier, the specks, the bubbles); nothing above it
   const underLight = underOn ? createUnderLight({ device, reg, frameBGL, sky, frameStruct, hdrTarget, msaa: P.msaa, depthFormat, hdrFormat: graph.hdrFormat, tier: underTier, caustics, tshadow, boatShadow: boatR?.shadowRead ?? null }) : null;
