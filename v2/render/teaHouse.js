@@ -175,6 +175,16 @@ export function teaHouseParts({ T = TEA_HOUSE, seed = 1 } = {}) {
     // the foundation: the wall run on down the knob's slope to its lowest point, flush, in the weathered granite of the base
     const [fx, fz] = at(F, (F.a0 + F.a1) / 2);
     box(fx, below / 2, fz, F.a1 - F.a0, -below, t, { yaw, a: P.foot, b: P.footGrain });
+    // Interlock rough footstones with the continuous plinth along the slope.
+    const span = (F.a1 - F.a0) / 7;
+    for (let i = 0; i < 7; i++) {
+      const id = 12000 + name.charCodeAt(0) * 10 + i;
+      const u = F.a0 + (i + 0.5) * span, [x, z] = at(F, u);
+      if (T.openings.some(o => o.face === name && o.sill === 0 && Math.abs(u - o.at) < (span + o.w) / 2)) continue;
+      const base = below - 0.4, cap = -0.06 - 0.35 * rnd(id, salt);
+      box(x, (base + cap) / 2, z, span, cap - base, t + 0.16, {
+        yaw, a: shade(P.foot, -0.2 + 0.4 * rnd(id, salt + 1)), b: P.footGrain, round: 0.3, div: 2, jit: 0.05, id });
+    }
     // the wall: piers between the openings, the sills under them, the lintels and the courses over them
     let u = F.a0;
     for (const o of opens(name)) {

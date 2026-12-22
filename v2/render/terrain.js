@@ -836,11 +836,11 @@ fn sunAt(h: f32, s: vec3f) -> vec3f {
     if (firn > 0.0) {
       let joint = vnoise3(p/vec3f(25.0,11.0,22.0));
       let talus = vnoise3(p/vec3f(6.0,3.6,5.0)) * (1.0-smoothstep(0.85,3.2,fp));
-      let windward = smoothstep(0.14,0.7,steep);
+      let windward = smoothstep(0.14,0.7,steep) * (0.87 + 0.24*n.z);
       let rock = 1.0-smoothstep(0.025,0.275,dot(dr.rgb,vec3f(0.21,0.72,0.07)));
-      let retreat = smoothstep(0.03,0.64,0.48*joint+0.26*talus+0.35*rock+0.27*windward-0.34*snow);
+      let retreat = smoothstep(0.03,0.64,0.48*joint+0.26*talus+0.35*rock+0.39*windward-0.245*snow);
       snow *= 1.0-firn*retreat*(0.69+0.22*windward);
-      n = normalize(n+firn*snow*vec3f(0.063*talus,0.024*joint,0.057*joint));
+      n = normalize(n+firn*snow*vec3f(0.113*talus,0.033*joint,0.103*joint));
     }
     let dw = dr.w * smoothstep(-0.5, 0.15, h) * (1.0 - snow);
     let top = ph.w * smoothstep(-0.5, 0.15, h) * (1.0 - snow) * M.detail.y;
@@ -1133,6 +1133,12 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
       meadowGround(p, Vf, fp, dist, mdw, m.n.w, TU.season2.x, s, &A);
     }
     // Fannette Island's granite (ISLE_GRANITE_WGSL: the boulders, cracks, lichen and shrubs; the colours alone on a phone)
+    // Cooler snow on sheltered northern faces. Fade the grain before the distant bake.
+    if (snow > 0.01 && fp < 30.) {
+      let frost = .78 + .20 * vnoise(p.xz*.039) + .07 * vnoise(p.xz*.131);
+      let lee = smoothstep(-.03,.23, -n.z + .18*m.n.w);
+      A *= mix(vec3f(1.), frost * mix(vec3f(.99,1.,1.),vec3f(.78,.88,1.02),lee), snow*(1.-smoothstep(4.,30.,fp)));
+    }
     isleGranite(p, steep, dist, fp, snow, &A, &n);
     // feat/v2-look-ponlai: the close rock (render/rockDetail.js): steep faces and bare rock inside 40 m, half on the green (the brush
     // on a face is rooted in the rock), none on the beach or the snow; an empty function where rockDetail is off
@@ -1147,6 +1153,9 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     A = mix(A, dr.rgb * ${DRAPE.albedo.toFixed(3)} * grainD, dw);
     // The airborne survey predates the club. Keep its pavement visible across drape tiers.
     if (fieldK > 0.0 && snow < 0.5) {
+      // Dry patches between pavement and meadow, beneath the runway markings.
+      let dry = .68*vnoise(p.xz/120.) + .32*vnoise(p.xz/39.);
+      A *= mix(vec3f(1.), mix(vec3f(.81,.91,.86),vec3f(1.17,1.05,.94),dry), fieldK);
       let fieldFootprint = min(length(px), length(py));
       fieldRunway(p.xz, fieldFootprint, &A);
       clubPaving(p.xz, fieldFootprint, &A);
@@ -1275,6 +1284,14 @@ ${ground ? `    // the start's own ground (forest/variety.js outcrop): the outcr
     skyK *= 1.0 - 0.36 * needles;
     floorSh *= 1.0 - 0.22 * needles;
     // a draped face turned from the sun takes back only the share of the slope's shading that the build took out (DRAPE_RELIGHT)
+    // The Tea House footing blocks ambient light even beyond the near shadow cascade.
+    let baseDelta = abs(p.xz - vec2f(2.,0.));
+    let baseD = max(baseDelta.x,baseDelta.y);
+    if (baseD < 5.) {
+      let openSky = smoothstep(2.45,4.7,baseD+.24*vnoise(p.xz*2.3));
+      skyK *= .45+.55*openSky;
+      floorSh *= .26+.74*openSky;
+    }
     let nlD = mix(nl2, max(nl2, s.y * pow(nl2 / max(s.y, 1e-3), ${DRAPE_RELIGHT.slope.toFixed(2)})), dw);
     let bounce = groundReturn(leeFill(s.y, shadow));
     let E = sunAt(h, s) * nlD * shadow * floorSh + (landSky(n, LAND_SKY.x, LAND_SKY.z) + bounce * 0.5) * skyK + nightLand() * (0.5 + 0.5 * n.y);

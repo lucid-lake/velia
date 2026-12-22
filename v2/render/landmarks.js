@@ -150,8 +150,14 @@ ${MINDEN_GROUND}
       let fp = max(length(dpdx(p)), length(dpdy(p)));
       let chips = mxNoise3(p * 10.8) * (1.0 - smoothstep(0.04, 0.14, fp));
       let grain = mxNoise3(p * 44.0) * (1.0 - smoothstep(0.012, 0.038, fp));
-      let foot = 1.0 - smoothstep(27.5, 28.28, p.y + blocks * 0.26);
-      A *= (0.93 + 0.24 * blocks + 0.28 * chips + 0.35 * grain) * (1.0 - 0.39 * foot);
+      // Vertical stains and lichen on the sheltered lower courses.
+      let vein = mxNoise3(p*2.35);
+      let stain = mxNoise3(p*vec3f(4.9,.69,4.9));
+      let lichen = smoothstep(-.24,.21, mxNoise3(p*.90)+.73*vein-.2);
+      let exposure = smoothstep(26.24,29.35,p.y+.51*vein+.22*stain);
+      A *= mix(vec3f(.79,.78,.72),vec3f(.42,.48,.31),lichen*(1.-.84*exposure))
+         * (.35+.65*exposure) * max(.36,.99+.49*stain+.31*vein);
+      A *= (0.93 + 0.24 * blocks + 0.28 * chips + 0.35 * grain);
       A = max(A, vec3f(0.002));
       n = normalize(n + vec3f(chips, grain, -chips) * 0.14);
     }
@@ -220,7 +226,8 @@ ${MINDEN_GROUND}
   }
   // Vikingsholm. Tree-filtered skylight across the lake facade. Work in
   // metres so the silvered shakes and the stains stay fixed under a pan.
-  if (tea && distance(p.xz, vec2f(-549.,217.)) < 54.) {
+  let vikingsholm = tea && distance(p.xz, vec2f(-549.,217.)) < 54.;
+  if (vikingsholm) {
     let across = dot(p.xz - vec2f(-549.,217.),vec2f(.4354,.9002));
     let wall = dot(p.xz - vec2f(-549.,217.),vec2f(.9002,-.4354));
     let q = vec2f(across, p.y + wall * .45);
@@ -253,6 +260,16 @@ ${MINDEN_GROUND}
   }
   var col: vec3f; if (tea) { col = litTea(p, n, A, v.b.w, v.pos.xy); } else { col = lit(p, n, A, v.b.w, v.pos.xy); }
   if (kind == ${CONTACT.kind}u) { col = vec3f(0.0); }   // a shadow only takes light away (the ground behind it keeps its own haze)
+  // Soft pools along the facade at dusk, preserving the dark roof and glazing.
+  if (vikingsholm && (kind==8u || kind==11u || kind==7u || kind0==6u)) {
+    let x = dot(p.xz - vec2f(-549.,217.),vec2f(.4354,.9002));
+    let wash = .58+.42*pow(.5+.5*cos(.79*x),2.);
+    let window = v.b.w>.49 && v.b.w<.51 && (kind==7u || kind0==6u);
+    let uplight = vec3f(1.,.71,.43)*wash*smoothstep(3.3,5.6,p.y)*(1.-smoothstep(7.6,12.2,p.y));
+    let skyFill = vec3f(.46,.58,.78)*(.35+.65*max(n.y,0.));
+    let dusk = 1.-smoothstep(-.08,.06,normalize(F.sun.xyz).y);
+    col += A * (.078*uplight+.056*skyFill)*select(1.,.14,window)*dusk;
+  }
   // the tea house by night: this shore light lifts a pale wall about ten times the terrain's own night (its sky term and the land
   // lift), so the pale granite glowed over the dark island; trimmed back to the day's ratio to the rock round it, under a sun
   // −7° to +1° (an ascending smoothstep: Safari)
@@ -330,8 +347,19 @@ export function createLandmarks({ device, reg, frameBGL, frameStruct, sky, shado
     const ci = new Uint16Array(Math.ceil(flags.index.length / 2) * 2); ci.set(flags.index);
     R.cloth = { count: flags.index.length, ibuf: device.createBuffer({ label: 'landmarks-cloth-index', size: ci.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST }) };
     device.queue.writeBuffer(R.cloth.ibuf, 0, ci);
-    // the trees round Vikingsholm to the forest's yard, one cell round them
-    if (onTrees && J.trees?.length) { const xs = J.trees.map((t) => t.x), zs = J.trees.map((t) => t.z); onTrees({ x0: Math.min(...xs) - 30, z0: Math.min(...zs) - 30, x1: Math.max(...xs) + 30, z1: Math.max(...zs) + 30, recs: J.trees }); stats.trees = J.trees.length; }
+    // The forest grounds these Fannette saplings and culls them with the shoreline trees.
+    if (onTrees) {
+      const trees = [...(J.trees ?? [])];
+      if (!lite) for (const [x,z,h,r,layer] of [
+        [8,4,7.5,1.62,2], [10,2,4.5,1.32,0], [6,8,11,1.97,1], [-4,8,5.2,1.3,2], [-6,12,10,2.1,0],
+        [-7,5,3.2,1.1,4], [11,-6,8.6,2,2], [15,-10,5.2,1.55,3], [7,-9,3.7,.98,0], [-10,-7,3.1,.94,2],
+      ]) trees.push({ x,z,h,r,layer,fixed: true });
+      if (trees.length) {
+        const xs = trees.map(t => t.x), zs = trees.map(t => t.z);
+        onTrees({ x0: Math.min(...xs) - 30, z0: Math.min(...zs) - 30, x1: Math.max(...xs) + 30, z1: Math.max(...zs) + 30, recs: trees });
+        stats.trees = trees.length;
+      }
+    }
     Object.assign(stats, { ready: true, verts: nv, triangles: ni / 3, flags: flagSites.length, parts: Object.fromEntries(Object.entries(R).map(([k, r]) => [k, r.count / 3])), loadMs: +(performance.now() - t0).toFixed(1) });
   }
   function load() {

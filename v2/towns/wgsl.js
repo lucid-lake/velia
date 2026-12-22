@@ -134,8 +134,11 @@ fn fieldRunway(p: vec2f, fp: f32, A: ptr<function, vec3f>) {
   let grain = twN(p*1.09) + twN(p*5.38)*(1.0-smoothstep(.06,.23,f));
   let wear = twN(p*.026) + twN(vec2f(u*.14,v*.39));
   let rubber = (1.0-smoothstep(1.15,4.8,abs(abs(v)-2.6+0.45*grain)))*(1.0-smoothstep(170.,550.,abs(min(u,RW_L-u)-320.)));
-  let strip = vec3f(.105,.102,.099) * (1.0 + .065*wear + .11*grain - .34*rubber);
-  let ink = ${v3(RUNWAY.paint)} * (.9 + .09*wear + .14*grain - .15*rubber);
+  // Broad resurfaced strips and longitudinal wear stay legible from the air.
+  let sector = twN(floor(vec2f(u / 135., (v + 2.) / 8.)) * 4.);
+  let weathered = .07 * sector + .042 * twN(vec2f(u * .016, v * .145));
+  let strip = vec3f(.097,.099,.101) * (1.0 + weathered + .065*wear + .11*grain - .40*rubber);
+  let ink = ${v3(RUNWAY.paint)} * (.83 + .14*wear + .14*grain - .15*rubber);
   let surface = mix(strip, ink, runwayPaint(p, f));
   *A = mix(*A, surface, 1.0-smoothstep(-f,f,edge));
 }
