@@ -1,11 +1,7 @@
 import { DECK_LIGHT_WGSL } from './boat/deckLight.js';
-// The sloop on the GPU (M3): the hull and deck, mast and boom (vertex-coloured solids lit by the M1 sun and sky, with
-// the aerial perspective), the two sails (cream Dacron: the sun through the cloth from behind, crosscut seams, tapes,
-// corner patches and batten pockets, the luff flutter on the GPU, as v1's sails.js), and the lines and wires as
-// screen-space ribbons at least a pixel wide, faded by their coverage (v1's lines.js; the MSAA target smooths the rest).
-// The boat's own sun shadow: a 2048² depth map round the hull, the frame's first pass, read by the solids and the cloth
-// (4-tap PCF). The boat draws into the scene pass between the terrain and the water, opaque with the depth on, so the
-// water's blend over its waterline hides the hull below it exactly as v1's render order does.
+// Sloop solids, backlit Dacron sails with GPU flutter, antialiased line ribbons.
+// The first pass renders a 2048² shadow map for the hull and cloth (4-tap PCF).
+// Draw opaque between terrain and water so the surface covers the submerged hull.
 //   const boat = createBoat({ device, reg, frameBGL, frameBG, U, frameStruct, sky, hdrTarget, msaa, depthFormat, dims });
 //   each frame: boat.update(pose, { t, focalPx, sun })  → the model matrices, the sails' shape (when the trim moved), the lines
 //   graph: boat.shadow(enc, c, ts) as the first pass; boat.draw(pass, c) in the scene after the terrain
