@@ -1051,7 +1051,10 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     let peak = smoothstep(.14,.49,eta / max(hsLoc,.07));
     let folding = 1. - smoothstep(.55,.96,jac);
     let breaking = peak * folding;
-    let sparse = .001 + .080 * breaking * breaking;
+    // Keep wind shifts readable from the helm. Strong gusts rip the
+    // tops off waves even outside a storm, with spume above 12 m/s.
+    let sprayK = smoothstep(5.,13.,foamU);
+    let sparse = mix(.001 + .080 * breaking * breaking, .14 + .86 * breaking, sprayK);
     capF *= mix(sparse,1.,max(F.storm.x,1.-smoothstep(1.,4.,depth)));` : ''}
     // (the storm's wind streaks, round 3, are removed (2026-11-18): thin foam lines drawn along the wind that shook frame to frame
     // on the storm water; the caps, the marbled patches and v1's spume stay)

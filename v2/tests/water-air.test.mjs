@@ -165,9 +165,9 @@ test('cross chop preserves slope power and fades on still or unresolved water', 
 
 test('fair lake foam selects high compressed crests and preserves storm and shore coverage', () => {
   const shader = WATER_DRAW_WGSL(wgslStruct(), null, false, null, true);
-  const gain = (eta, jac, depth = 30, storm = 0) => {
+  const gain = (eta, jac, depth = 30, storm = 0, foamU = 3) => {
     const w = wgslScope(shader, '@fragment fn fs(');
-    w.lets(['peak', 'folding', 'breaking', 'sparse'], { eta, jac, hsLoc: .5 });
+    w.lets(['peak', 'folding', 'breaking', 'sprayK', 'sparse'], { eta, jac, hsLoc: .5, foamU });
     return w.expr('capF *= ', { depth, F: { storm: { x: storm } } });
   };
   assert.ok(gain(-.1, .4) < .005);
@@ -175,6 +175,7 @@ test('fair lake foam selects high compressed crests and preserves storm and shor
   assert.ok(gain(.3, .4) > .05 && gain(.3, .4) < .1);
   assert.ok(gain(.3, .4) > gain(.15, .4));
   assert.equal(gain(0, 1, .5), 1);
+  assert.ok(gain(.3, .4, 30, 0, 13) > .99);
   assert.equal(gain(0, 1, 30, 1), 1);
 });
 

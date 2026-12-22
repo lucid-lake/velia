@@ -55,7 +55,7 @@ import { createForest } from './render/forest.js';
 import { createClouds } from './render/clouds.js';
 import { createCloudsNear, updateCloudLayers } from './render/cloudsNear.js';
 import { createPageSky } from './sim/gliderSky.js';   // the Weather menu and the glider sky
-import { createTerrainShadow } from './render/shadow.js';   // M5c: the terrain's sun shadow
+import { createTerrainShadow, SHADOW as TERRAIN_SHADOW } from './render/shadow.js';   // M5c: the terrain's sun shadow
 import { createGround } from './render/ground.js';          // M5c: the ground photo tiles and the detail set
 import { createRocks, BED_REGION } from './render/rocks.js';
 import { rocksFor } from './terrain/rocks-rules.js';   // the rocks' and the bed's stones' box follows the start's level (South Lake)            // M5c: the shore and island boulders;: the bed's stones by region
@@ -486,7 +486,8 @@ async function boot() {
   // --- M5c plug-in: the terrain shadow, the ground (photo tiles + detail), the boulders ---
   // the shadow map (render/shadow.js): the terrain's patches and the boulders from the sun; read by the terrain, the bed,
   // the forest cards and the boulders. ?tshadow=0 leaves the map empty (the A/B)
-  const tshadow = createTerrainShadow({ device, reg, frameBGL, frameBG, U, frameStruct, terrain, every: flags.tshadow === 2 ? 1 : LEVELS[Q.level].shadowEvery });   // the phone pass: the level's cadence (4 / 8 / 12)
+  const shadowMap = desk && P.msaa > 1 ? { ...TERRAIN_SHADOW, size: 3072, biasM: 2 } : TERRAIN_SHADOW;
+  const tshadow = createTerrainShadow({ device, reg, frameBGL, frameBG, U, frameStruct, terrain, S: shadowMap, every: flags.tshadow === 2 ? 1 : LEVELS[Q.level].shadowEvery });   // the phone pass: the level's cadence (4 / 8 / 12)
   const shadowOn = flags.tshadow !== 0;
   // the ground photo (v1's NAIP as 256² tiles, v2/terrain/photo.js) and v1's detail set, streamed after the first frame
   // (a capture: before it)
@@ -669,12 +670,18 @@ async function boot() {
   let compositeOff = false;   // perf(v2) phone round 2: the sweep's composite case draws 'tonemap-none' (a flat fill: the pass's fixed cost)
   inGroup('sweep', () => { const mod = reg.shader('tonemap-none', `${HEAD}${FULLSCREEN}\n@fragment fn fs(v: VOut) -> @location(0) vec4f { return vec4f(0.1, 0.12, 0.2, 1.0); }`);
     reg.add('tonemap-none', { layout: compositeLiteLayout, vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } }); });
+  const contactLight = (n) => desk && n > 1;
   for (const mode of TONEMAP_MODES) {   // perf(v2) phone round 2: the plain, storm and bow variants, each built at load
     if (mode !== 'plain' && !stormOn) continue;   // owner 2026-11-18: no storm on a phone, so neither storm composite
     if (mode === 'bow' && !rainbowOn) continue;   //: a phone's storm clears without the rainbow (no bow pipelines)
     const name = mode === 'bow' ? 'tonemap' : `tonemap-${mode}`;
-    const desc = (n) => { const mod = reg.shader(n === P.msaa ? name : `${name}@${n}x`, TONEMAP(n, mode, { spray: feature('lensSpray').on })); return { layout: mode === 'bow' ? compositeLayouts.get(n) : compositeLiteLayout, vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } }; };
-    inGroup(mode === 'plain' ? 'core' : 'storm', () => reg.add(name, mode === 'bow' ? desc : desc(P.msaa)));   // #31: the bow reads the scene's depth (multisampled or not): one per count
+    const desc = (n) => {
+      const contact = contactLight(n);
+      const mod = reg.shader(n === P.msaa ? name : `${name}@${n}x`, TONEMAP(n, mode, { spray: feature('lensSpray').on, contact }));
+      const layout = mode === 'bow' || contact ? compositeLayouts.get(n) : compositeLiteLayout;
+      return { layout, vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } };
+    };
+    inGroup(mode === 'plain' ? 'core' : 'storm', () => reg.add(name, mode === 'bow' || desk ? desc : desc(P.msaa)));
   }
 
   // phase 2b (§ 3.8): the light under the water (the shafts at the full tier, the specks, the bubbles); nothing above it
@@ -703,7 +710,7 @@ async function boot() {
   let pgAll = !pipesDefer;
   const readPG = () => { if (pgAll) return; let all = true; for (const g of Object.keys(PG)) { PG[g] = PG[g] || reg.ready(g); all &&= PG[g]; } pgAll = all; };
   graph.addPass({ name: 'forest', kind: 'compute', run(pass, ctx, c) { if (PG.forest) forest?.run(pass, c); if (rocksOn()) rocks.run(pass, c); plugins.run('compute.forest', pass, c); if (L.towns && showWaterfront()) buildings?.run(pass, c); } });   // the fireworks: v1's star step   // M5b: its one-offs, then the cull; M5c: the boulders' scatter and cull
-  graph.addPass({ name: 'scene', target: 'hdr', clear: [0, 0, 0, 1], depth: true, depthStore: () => ((storm.weather.on > 0.5 && bowNow() > 0) || plugins.some('scene.depth') || cloudsNear?.active || (UNDER_STATE.on && underLight?.wantsDepth()) ? 'store' : 'discard'), draw: sceneDraw });   // phase 2b: the shafts read the depth (only while the eye is under)
+  graph.addPass({ name: 'scene', target: 'hdr', clear: [0, 0, 0, 1], depth: true, depthStore: () => (contactLight(graph.msaa) || (storm.weather.on > 0.5 && bowNow() > 0) || plugins.some('scene.depth') || cloudsNear?.active || (UNDER_STATE.on && underLight?.wantsDepth()) ? 'store' : 'discard'), draw: sceneDraw });   // phase 2b: the shafts read the depth (only while the eye is under)
   if (feature('hdrResolve').on) createToneResolve({ device, reg, graph, frameBGL, frameBG, offset: () => U.byteOffset });
   const cloudsNear = feature('nearClouds').on && cloudMode !== 'off' ? createCloudsNear({ device, reg, frameBGL, frameBG, U, frameStruct, sky, clouds, graph, counts: msaaCounts }) : null;   // air mode's near cloud march
   if (cockpit?.peek) { graph.addPass({ name: 'ck-peek', kind: 'custom', encode(enc, ctx, c, ts) { const r = cockpit.peek.encode(enc, ts); if (r) c.calls += 1; return r; } }); graph.onResize((t) => cockpit.peek.source(t.resolveView, t.w, t.h)); if (graph.targets.resolveView) cockpit.peek.source(graph.targets.resolveView, graph.targets.w, graph.targets.h); }   // the binoculars' eyepieces: the frame's centre for the next frame's cockpit (render/cockpit.js PEEK)
@@ -781,7 +788,7 @@ async function boot() {
    draw(pass, ctx, c) {
     if (compositeOff && PG.sweep) { pass.setBindGroup(0, frameBG, [U.byteOffset]); pass.setBindGroup(1, hdrOnlyBG); pass.setBindGroup(2, lutBG); pass.setPipeline(reg.get('tonemap-none')); pass.draw(3); c.calls++; return; }   // perf(v2) phone round 2: the sweep's composite case
     const mode = PG.storm && stormOn ? tonemapMode(storm.weather.on, bowNow()) : 'plain';   // perf(v2) phone round 2: the frame's own storm rows pick the variant (iOS pipelines: plain until the storm's group is built)
-    pass.setBindGroup(0, frameBG, [U.byteOffset]); pass.setBindGroup(1, mode === 'bow' ? hdrBG : hdrOnlyBG); pass.setBindGroup(2, lutBG);
+    pass.setBindGroup(0, frameBG, [U.byteOffset]); pass.setBindGroup(1, mode === 'bow' || contactLight(graph.msaa) ? hdrBG : hdrOnlyBG); pass.setBindGroup(2, lutBG);
     pass.setPipeline(reg.get(mode === 'bow' ? 'tonemap' : `tonemap-${mode}`)); pass.draw(3); c.calls++; c.triangles += 1;
   } });
   const smaa = postAA ? createSmaa({ device, reg, graph, context, format }) : null;

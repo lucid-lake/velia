@@ -1,3 +1,4 @@
+import { CONTACT_LIGHT } from './contactLight.js';
 // The shared WGSL pieces and the tonemap/composite pass. Every shader starts with the shared Frame struct
 // (v2/engine/uniforms.js) at group 0 and `diagnostic(off, derivative_uniformity)` (Cold Smoke's habit).
 // HDR radiance is in a scale where a noon zenith sky is about 1 and the tonemap's exposure factor is 1 at the URL's
@@ -75,7 +76,8 @@ export const FLASH_ADD = 0.27;   // the flash's lift in HDR per unit flashAdd (v
 // The owner's iPhone read 5.1 ms for this pass at 0.62 Mpx: the Mac reads 0.017 ms for the same pass at that size, so the
 // shader was never the cost (frame.js now books each pass's own share; see v2/notes/phone.md, the speed pass round 2)
 export const TONEMAP_MODES = Object.freeze(['plain', 'storm', 'bow']);
-export const TONEMAP = (msaa = 4, mode = 'bow', { spray = false } = {}) => `${HEAD}${FULLSCREEN}   // spray: the plain variant carries the lens's water too (the Action camera's spray drops: src/core/features.js lensSpray)
+// Full desktop adds paired contact samples in the same pass. Lower tiers keep the color-only path.
+export const TONEMAP = (msaa = 4, mode = 'bow', { spray = false, contact = false } = {}) => `${HEAD}${FULLSCREEN}   // spray: the plain variant carries the lens's water too (the Action camera's spray drops: src/core/features.js lensSpray)
 @group(1) @binding(0) var hdr: texture_2d<f32>;
 @group(2) @binding(0) var tLut: texture_3d<f32>;   // fix(v2) frame look: v1's noon grade (render/grade.js), 17³, sRGB in and out
 @group(2) @binding(1) var sLut: sampler;
@@ -88,8 +90,9 @@ ${PURKINJE_WGSL}
 ${WLOOK_WGSL}
 ${GRADE_WGSL}
 ${mode === 'plain' && !spray ? '' : LENS_RAIN_WGSL}
-${mode === 'bow' ? `@group(1) @binding(1) var tDepth: ${msaa > 1 ? 'texture_depth_multisampled_2d' : 'texture_depth_2d'};
-${RAINBOW_WGSL}` : ''}
+${mode === 'bow' || contact ? `@group(1) @binding(1) var tDepth: ${msaa > 1 ? 'texture_depth_multisampled_2d' : 'texture_depth_2d'};` : ''}
+${contact ? CONTACT_LIGHT : ''}
+${mode === 'bow' ? RAINBOW_WGSL : ''}
 const LUMA = vec3f(0.2126, 0.7152, 0.0722);
 ${mode === 'plain' ? '' : `fn stormGrade(c0: vec3f, px: vec2i, ndc: vec2f) -> vec3f {
   var c = c0;
@@ -161,6 +164,7 @@ fn bil(p: vec2f, dim: vec2f) -> vec3f {
   // the post chain: the bloom (exposed HDR, thresholded and blurred) added before the tone curve, so a glow rolls off as the light does
   // feat/v2-look-ponlai: the night's Purkinje shift on the exposed colour, before the bloom's glow (render/purkinje.js; 0 by day)
   var e = c * F.params.x;
+  ${contact ? 'e = lensResponse(e * contactLight(px,dim), rr * (1.-ks));' : ''}
   if (ks > 0.0) { e *= 1.0 - ${ACTION_CAM.fx.vignette.toFixed(3)} * ks * smoothstep(0.2, 1.0, rr); }   // the slight corner vignette (rr is 1 at the frame's corner)
   if (WL.g2.w > 0.5) { e = weatherGrade(e, v.ndc); }   // the weather's look (v2/sim/weatherLook.js): skipped at the identity (Fair)
   if (PO.b.z > 0.0) { e = purkinje(e, PO.b.w, PO.b.z); }
