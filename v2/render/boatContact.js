@@ -255,8 +255,8 @@ ${L.wheel ? `  // The paddle bites behind the transom. Advection keeps each puls
   let streaks = smoothstep(.30,.68,.53*strand+.47*grain);
   let scatter = mix(.14+.83*streaks,.54,smoothstep(.024,.092,fw));
   // When individual filaments become subpixel, carry the integrated wake.
-  let fine = bow * (.34+.48*scatter) + wash * (.13+.66*scatter);
-  let wakeMean = mix(fine, bow + wash, smoothstep(.065,.18,fw));
+  let fineWake = bow * (.34+.48*scatter) + wash * (.13+.66*scatter);
+  let wakeMean = mix(fineWake, bow + wash, smoothstep(.065,.18,fw));
   let foam = clamp(churn + ring + lace + wet + wakeMean * vf, 0.0, 0.85)` : 'let foam = clamp(churn + ring + lace + wet + (bow + wash) * vf, 0.0, 0.85)'} * mix(1.0, 0.45, smoothstep(0.05, 0.4, fw));
   // foam is a bubbly volume, not a flat sheet: it scatters a low sun from the wave's own standing faces too, so its sun term keeps a
   // floor (sunFoor) over the flat surface's cosine while the sun is up; at dusk the arms still read white on the darkening lake
