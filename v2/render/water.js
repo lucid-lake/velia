@@ -929,7 +929,8 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     // storm round 2 (2026-11-18): under the outflow the whitecaps and the spume read the storm's wind (STORM_WATER.foam: the local
     // wind × (1 + foam × the outflow's strength)), so they start at the storm's ~10 m/s, not only past 12, and fade as it clears
     let foamU = localU * (1.0 + STORM_FOAM * F.front.w * F.storm.x);
-    var windF = smoothstep(SU_ON0, SU_ON1, select(F.wind.x, foamU, wfxOn(${BITS.caps}u)));
+    let capWind = select(F.wind.x, foamU, wfxOn(${BITS.caps}u));
+    var windF = smoothstep(SU_ON0, SU_ON1, capWind);
     // the 12 m tile's fold through world cells (render/water-surface.js foldCells; under the onset, no tap): its copies no
     // longer fold in step on a 12 m lattice (white dots flashing together at dusk, 2026-11-15)
     var dens = 0.0;
@@ -1053,9 +1054,10 @@ fn glintOf(n: vec3f, v: vec3f, l: vec3f, s2: f32) -> f32 {
     let breaking = peak * folding;
     // Keep wind shifts readable from the helm. Strong gusts rip the
     // tops off waves even outside a storm, with spume above 12 m/s.
-    let sprayK = smoothstep(5.,13.,foamU);
+    let sprayK = smoothstep(5.,13.,capWind);
     let sparse = mix(.001 + .080 * breaking * breaking, .14 + .86 * breaking, sprayK);
-    capF *= mix(sparse,1.,max(F.storm.x,1.-smoothstep(1.,4.,depth)));` : ''}
+    let overhead = smoothstep(6.,18.,F.cam.y);
+    capF *= mix(1.,sparse,overhead * (1. - F.storm.x) * smoothstep(1.,4.,depth));` : ''}
     // (the storm's wind streaks, round 3, are removed (2026-11-18): thin foam lines drawn along the wind that shook frame to frame
     // on the storm water; the caps, the marbled patches and v1's spume stay)
     // #56 M3: the shore's white water in M1's foam (Ultra's, render/shore.js): the breakers' whitewater riding shoreward with the

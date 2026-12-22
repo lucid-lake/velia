@@ -662,7 +662,10 @@ fn weather(part: u32, p: vec3f, n: vec3f, tg: vec2f, s: vec3f, a: vec3f, ao: f32
     let lake = vec3f(0.055, 0.077, 0.116) * (0.48 + 0.52 * n.y + 0.34 * (1.0 - smoothstep(0.0, 2.5, p.y)));
     let west = vec3f(0.095, 0.053, 0.032) * max(0.0, dot(n, normalize(vec3f(-0.92, 0.24, -0.35))));
     let dusk = night * smoothstep(-0.14, -0.025, s.y);
-    let fill = (lake + west) * dusk * aoV * floorK + officeGlow(p, night) * night;
+    // The path is shaded by shore pines. Keep the roof and horizontal
+    // decks below the brightness of the evening sky.
+    let openness = select(.82 - .31 * max(n.y, 0.), .16, v.part == ${P.path}u);
+    let fill = (lake + west) * dusk * aoV * floorK * openness + officeGlow(p, night) * night;
     let E = fill + eSun + (sk + eSky * (0.5 + 0.5 * n.y)) * SKY_K * mix(1.0, aoV, 0.6) * trimN;
     col = A * (1.0 - m.metal) * E / PI + shoreSpec(n, V, s, A, m.rough, m.metal, eSun) * m.spec * aoV * trimN + m.emit;
     if (v.part == ${P.cloth}u && (v.code & 32u) == 0u) {   // a canopy's cloth passes a share of the sun: its shaded side glows in its own colour

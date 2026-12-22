@@ -197,7 +197,7 @@ ${!hero && L.plane > 0 ? `  // planing: the roll tears into a spray sheet stream
   let spray = vec3f(s * 2.6 - tt * 2.3, x * 6.8 + grain * 1.7, tt * 1.7 + P.z * 1.4);
   let st = blN3(spray);
   let rollG = mix(smoothstep(0.15, 0.6, grain), smoothstep(0.35, 0.75, st) * smoothstep(0.26, 0.68, grain) * smoothstep(0.0, 0.25, dist), kp * kp);` : '  let rollG = smoothstep(0.15, 0.6, grain);'}
-  let bow = max(bowAlong * rollG, armW * ${!hero && L.plane > 0 ? '0.16 * smoothstep(0.43, 0.84, grain)' : '0.7 * smoothstep(0.3, 0.8, grain)'}) * ${f(L.bow)} * k * edge${!hero && L.plane > 0 ? ' * (0.42 + 0.58 * smoothstep(0.2, 0.73, n))' : ''};
+  let bow = max(bowAlong * rollG, armW * ${!hero && L.plane > 0 ? 'mix(0.16,0.7,smoothstep(.07,.19,fw)) * smoothstep(0.38, 0.82, grain)' : '0.7 * smoothstep(0.3, 0.8, grain)'}) * ${f(L.bow)} * k * edge${!hero && L.plane > 0 ? ' * (0.42 + 0.58 * smoothstep(0.2, 0.73, n))' : ''};
   let za = z - hl;   // m aft of her transom
   let washL = ${f(L.washM)} + ${f(L.washS)} * sp;
 ${!hero && L.plane > 0 ? `  // Fold and entrain the prop wash. The wide eddies travel down the wake,
@@ -233,7 +233,7 @@ ${L.displacement ? `  // The sloop sheds two ragged seams off its quarters. Acro
     * (1.0 - smoothstep(.04, .98, age)) * (1.0 - smoothstep(.58 * hb, hb * 1.32 + .11 * za, abs(x)))
     * (.18 + .82 * crest) * (.13 + .87 * bubbles) * ${f(L.wash)} * k * edge;` : `  let wash = ${!hero && L.plane > 0 ? 'smoothstep(-0.2 * hb, 0.34 * hb, za + (grain - 0.5) * 0.32)' : 'step(0.0, za)'}
     * (1.0 - smoothstep(0.2 * washL, washL, za)) * (1.0 - smoothstep(0.55 * hb, hb * 1.3 + 0.12 * za, abs(x)))
-    * ${!hero && L.plane > 0 ? 'grainWash * mix(0.79, 0.14, smoothstep(0.05, 0.61, za / washL))' : 'smoothstep(0.3, 0.75, grain)'} * ${f(L.wash)} * k * edge;`}
+    * ${!hero && L.plane > 0 ? 'grainWash * mix(0.86, 0.24, smoothstep(0.08, 0.75, za / washL))' : 'smoothstep(0.3, 0.75, grain)'} * ${f(L.wash)} * k * edge;`}
   // sub-pixel foam fades to its mean, not to sparkle
 ${L.view ? `  // a small craft's foam fades in with the eye's height over it (v1's bow ripple: seen low across the water a flat V reads as bars)
   let el = degrees(atan2(F.cam.y - a.y, max(length(F.cam.xz - P.xz), 1e-3)));
@@ -254,7 +254,10 @@ ${L.wheel ? `  // The paddle bites behind the transom. Advection keeps each puls
   ${!hero && L.plane > 0 ? `let strand = blN3(vec3f(P.xz*vec2f(8.2,12.1),tt*.71+2.2*grain));
   let streaks = smoothstep(.30,.68,.53*strand+.47*grain);
   let scatter = mix(.14+.83*streaks,.54,smoothstep(.024,.092,fw));
-  let foam = clamp(churn + ring + lace + wet + (bow * (.34+.48*scatter) + wash * (.13+.66*scatter)) * vf, 0.0, 0.76)` : 'let foam = clamp(churn + ring + lace + wet + (bow + wash) * vf, 0.0, 0.85)'} * mix(1.0, 0.45, smoothstep(0.05, 0.4, fw));
+  // When individual filaments become subpixel, carry the integrated wake.
+  let fine = bow * (.34+.48*scatter) + wash * (.13+.66*scatter);
+  let wakeMean = mix(fine, bow + wash, smoothstep(.065,.18,fw));
+  let foam = clamp(churn + ring + lace + wet + wakeMean * vf, 0.0, 0.85)` : 'let foam = clamp(churn + ring + lace + wet + (bow + wash) * vf, 0.0, 0.85)'} * mix(1.0, 0.45, smoothstep(0.05, 0.4, fw));
   // foam is a bubbly volume, not a flat sheet: it scatters a low sun from the wave's own standing faces too, so its sun term keeps a
   // floor (sunFoor) over the flat surface's cosine while the sun is up; at dusk the arms still read white on the darkening lake
   let up = vec3f(0.0, 1.0, 0.0); let sd = normalize(F.sun.xyz);
