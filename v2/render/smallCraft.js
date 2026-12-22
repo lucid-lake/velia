@@ -520,6 +520,12 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
               }
               const pose = passenger(kit, j, rig.scale(guest.sex), turn, press);
               if (kit === 'pontoon' || (b.press && j === 0)) pose.freeSeat = true;
+              if (b.press && j === 0) {
+                // Rest the open palm on the thigh between gestures.
+                pose.hands[0] = [pose.hip[0]-.186,pose.hip[1]+.064,pose.hip[2]-.233];
+                pose.palm = [[0,-1,0], [0,-1,0]];
+                pose.hands[1] = [pose.hip[0]+.154,pose.hip[1]+.064,pose.hip[2]-.216];
+              }
               rig.pose(guest.sex, ridePosture(pose, P, rec.v, time ?? 0, w[1], j), figPal, index*12);
               share.writeInst(nFig, rows, index, -1, share.colours({ colour: 'blue', look: guest }), null, figIns, figInsU);
               figs.push({ part: guest.sex, detail: px > 300 });
@@ -545,7 +551,10 @@ export function createSmallCraftRender({ device, reg, frameBGL, frameStruct, sky
     const share = kayakRender?.share;
     if (nFig && share) {   // the skippers and riders: the kayaks' skin pipeline with this craft's palette and records
       pass.setPipeline(reg.get('kayak-skin')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, figBG); pass.setVertexBuffer(0, share.vb); pass.setIndexBuffer(share.ib, 'uint16');
-      for (let i = 0; i < nFig; i++) { const p = share.parts[figs[i].part], cnt = figs[i].detail ? p.indexCount : p.coreIndexCount ?? p.indexCount; pass.drawIndexed(cnt, 1, p.firstIndex, p.firstVertex, i); c.calls++; c.triangles += cnt / 3; stats.calls++; stats.triangles += cnt / 3; }
+      for (let i = 0; i < nFig; i++) {
+        const p = share.parts[figs[i].part], cnt = figs[i].detail ? (p.dressedCount ?? p.indexCount) : p.coreIndexCount ?? p.indexCount;
+        pass.drawIndexed(cnt, 1, p.firstIndex, p.firstVertex, i); c.calls++; c.triangles += cnt / 3; stats.calls++; stats.triangles += cnt / 3;
+      }
     }
   }
   function drawContact(pass, c) { contact?.draw(pass, c); }

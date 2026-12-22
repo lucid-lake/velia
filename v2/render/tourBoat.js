@@ -627,7 +627,7 @@ fn finishClear(rgb: vec3f, a: f32, px: vec2f, world: vec3f) -> vec4f {
     rgb += a * (ambientAt(n) + eSun * nl * 0.3) / PI * mix(vec3f(0.14, 0.18, 0.19), vec3f(0.22, 0.34, 0.3), edge) + (eSun * nl / PI) * vec3f(0.05, 0.06, 0.06) * scr;   // the shell's milky body, lit (the photos: a pale ghost of the hull over the bed), greener along the edge
     rgb += skyRadiance(R) * (waterEdge * 0.16);
     // its LED strip's light in the shell: brightest low and edge-on (the polycarbonate carries it like a light pipe)
-    rgb += p1.rgb * p0.y * ${LED.hull.toFixed(3)} * (0.08 + 0.96 * edge + 0.44 * waterEdge) * (1.0 - smoothstep(p0.z, p0.z + 0.3, lp.y));
+    rgb += p1.rgb * p0.y * ${LED.hull.toFixed(3)} * (0.033 + 0.43 * edge + 0.39 * waterEdge) * (1.0 - smoothstep(p0.z, p0.z + 0.3, lp.y));
   } else if (v.slot == ${SLOT.window}u) {   // smoked glass: a dark bronze tint (the benches read through it), the sky's reflection at a slant, the warm cabin glowing through it at night
     a = clamp(0.23 + 0.66 * fres, 0.0, 0.92);
     rgb = skyMirror(R) * (0.025 + 0.9 * fres) + ggxSpec(n, V, s, 0.06, vec3f(0.04)) * eSun * 1.3 + a * ambientAt(n) * vec3f(0.012, 0.011, 0.009);

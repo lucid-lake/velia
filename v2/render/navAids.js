@@ -326,7 +326,7 @@ fn textAt(u: f32, v: f32, g: vec4i, n: i32) -> bool {
     col = select(vec3f(0.004, 0.16, 0.035), vec3f(0.5, 0.01, 0.008), label >= 100); rough = 0.3; spec = 0.7;   // linear
   }
   let race = kind >= ${RACE_K} && kind < ${RACE_K + RACE_KINDS};
-  if (race && v.slot < 0.5) { col = pow(v.col, vec3f(2.2)); rough = 0.22; spec = 0.95; }   // new vinyl: glossy, unfaded (its sRGB colour made linear: the vivid yellow and orange of the photos)
+  if (race && v.slot < 0.5) { col = pow(v.col, vec3f(2.2)); rough = 0.22; spec = 0.95; }   // base vinyl: glossy, unfaded (its sRGB colour made linear: the vivid yellow and orange of the photos)
   if (race && (v.slot < 0.5 || v.slot > 7.5)) {
     // the welds: the cylinder's four panel seams (meridians) and its end welds, the tetrahedron's three edge seams; a narrow darker
     // line with a sheen along it
@@ -355,7 +355,19 @@ fn textAt(u: f32, v: f32, g: vec4i, n: i32) -> bool {
     }
   }
   if (race) {
-    // new vinyl: a wet, darker sheen at the waterline and a faint film under it (no slime)
+    if (kind == ${RACE_K} && v.slot < 0.5) {
+      // Vinyl folds, uneven staining and scuffs on the soft cylinder.
+      // Keep the number and its high-contrast band clear.
+      let wave = 0.5 + 0.27 * sin(ang * 4.0 + 0.3) + 0.16 * cos(lp.y * 9.0 + ang * 7.0) + 0.07 * sin(ang * 17.0 - lp.y * 3.0);
+      let line = 1.0 - smoothstep(0.01, 0.46, lp.y - 0.16 * wave);
+      let fold = pow(0.5 + 0.5 * sin(ang * 13.0 + lp.y * 0.77 + wave), 6.0);
+      let scuff = smoothstep(0.64, 0.83, wave) * (0.54 + 0.46 * sin(ang * 39.0 + lp.y * 36.0));
+      col = mix(col, vec3f(0.17, 0.136, 0.074), 0.34 * line + 0.22 * scuff);
+      col *= (0.68 + 0.23 * wave - 0.09 * fold) * (1.0 - 0.36 * line);
+      rough = clamp(rough + 0.15 + 0.12 * wave, 0.26, 0.94);
+      spec *= 0.58;
+    }
+    // A wet, darker sheen at the waterline and a faint film under it.
     let wet = (1.0 - smoothstep(0.0, 0.12, lp.y)) * smoothstep(-0.03, 0.01, lp.y);
     col = col * (1.0 - 0.18 * wet); rough = mix(rough, 0.1, wet); spec = spec + 0.5 * wet;
     if (lp.y < -0.03 && v.slot < 6.5) { col = mix(col, vec3f(0.12, 0.16, 0.12), 0.25) * mix(0.75, 0.4, (1.0 - smoothstep(-0.6, -0.03, lp.y))); spec = 0.2; }

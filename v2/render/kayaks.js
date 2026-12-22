@@ -17,6 +17,7 @@ import { underPipe } from './underState.js';
 import { SEEN } from './underwater.js';   // the mirrors' sway and wind (render/boat.js's mirror terms)
 import { SHADOW_STRUCT, SHADOW_READ } from './shadow-read.js';
 import { boatLightWgsl, navLightWgsl, SHADOW_U_FLOATS } from './boat.js';
+import { dayWear } from './kayak/headwear.js';
 import { outfitKayak } from './kayak/outfit.js';
 import { crewMaterial } from './boat/crewMaterial.js';
 import { parseKayakAsset, CLASSES } from './kayak/asset.js';
@@ -93,7 +94,11 @@ fn shadeM(world: vec3f, nIn: vec3f, alb: vec3f, rough: f32, metal: f32, sheen: f
   let wr = 0.45 * skin;
   let nlW = max((dot(n, s) + wr) / (1.0 + wr), 0.0);
   let sunD = nl + max(nlW - nl, 0.0) * vec3f(1.0, 0.52, 0.38);   // the wrap's extra light, warm (the terminator's red)
-  let diff = alb * (1.0 - metal) / PI * (eSun * sunD + eSky + aboardLightAt(world, n));   // + the boat's lenses on a figure aboard (as her hull: render/boat.js)
+  // The cloth gives less white fill than the vinyl hull. A cool bounce
+  // from the lake reaches the lower side of a jacket, strongest at noon.
+  let upBounce = boatDay()*(.5-.5*n.y)*vec3f(.72,.86,.94);
+  let textile = mix(vec3f(1.),vec3f(.71)+.22*upBounce,fabric);
+  let diff = alb * (1.0 - metal) / PI * (eSun * sunD + eSky * textile + aboardLightAt(world, n));   // + the boat's lenses on a figure aboard (as her hull: render/boat.js)
   var R = reflect(-V, n); R = normalize(vec3f(R.x, max(R.y, 0.02), R.z));
   let fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
   let env = skyMirror(R) * fres * (1.0 - 0.8 * specRough(rough, n)) * (1.0 - 0.92 * fabric) * (1.0 - 0.5 * skin);
@@ -235,7 +240,7 @@ fn kitOf(j: vec4u, w: vec4f) -> vec2f {
   return min(g, vec2f(1.0));
 }`;
 
-export const SKIN_WGSL = (fs) => `${COMMON(fs, { aboard: true })}
+export const SKIN_WGSL = (fs, wardrobe = false) => `${COMMON(fs, { aboard: true })}
 @group(2) @binding(0) var<storage, read> PAL: array<vec4f>;
 @group(2) @binding(1) var<storage, read> INS: array<vec4f>;
 struct KV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) @interpolate(flat) cls: u32, @location(3) c: vec3f, @location(4) yl: f32, @location(5) @interpolate(flat) inst: u32, @location(6) lp: vec3f, @location(7) g: vec2f, @location(8) bp: vec3f, @location(9) rp: vec3f }
@@ -244,8 +249,17 @@ ${KIT_FN}
 @vertex fn vsMirror(@location(0) p: vec4f, @location(1) n: vec4f, @location(2) j: vec4u, @location(3) w: vec4f, @location(4) c: vec4u, @builtin(instance_index) ii: u32) -> KV { return skinVs(p, n, j, w, c, ii, true); }
 fn skinVs(p: vec4f, n: vec4f, j: vec4u, w: vec4f, c: vec4u, ii: u32, flip: bool) -> KV {
   let base = bitcast<u32>(INS[ii * ${IREC}u + 3u].x);
-  let b0 = p.xyz * ${(2.5).toFixed(1)};
-  // the sailing kit's loose cut: the body's skin pushed out along its normal where a garment hangs off it (the bind frame,
+  var b0 = p.xyz * ${(2.5).toFixed(1)};
+${wardrobe ? `  // Rotate the peak up off the eyes, shorten it and curve the sides.
+  if (c.x == ${CLASSES.paddler_hat}u && INS[ii * ${IREC}u + 4u].w >= 0.) {
+    let bill = smoothstep(.036,.140,b0.z);
+    b0.y += .001 + bill*(.029-.004*pow(abs(b0.x)*10.,2.));
+    let crewEye = INS[ii * ${IREC}u + 12u].w;
+    if (crewEye>1.5) { b0.y -= .006*smoothstep(.121,.127,b0.y-crewEye); }
+    b0.z -= .017*bill;
+    b0.x *= 1.-.105*bill;
+  }
+` : ''}  // the sailing kit's loose cut: the body's skin pushed out along its normal where a garment hangs off it (the bind frame,
   // so the volume rides the limb through the pose); nothing else moves
   let kitOn = INS[ii * ${IREC}u + 4u].w > 1.5;
   var gk = vec2f(0.0); var puff = 0.0; var bridge = vec2f(0.0);
@@ -433,7 +447,9 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
       let yoke = smoothstep(0.014, 0.022, front) * (1.0 - smoothstep(0.181, 0.194, front));
       let tape = yoke * smoothstep(0.805, 0.825, up) * (1.0 - smoothstep(0.899, 0.919, up));
       pc = mix(pc, vec3f(0.019, 0.024, 0.029), belt);
-      pc = mix(pc, vec3f(0.68, 0.73, 0.62), tape);
+      // The racers wear tone-on-tone binding on the front.
+      let taped = select(vec3f(.68,.73,.62),pc*.78,INS[I+12u].w>1.5);
+      pc = mix(pc, taped, tape);
       alb = max(pc, vec3f(0.03)); rough = 0.72 + channels * 0.1; sheen = 0.5; fabric = 0.6;   // a nylon shell: a touch more sheen than cotton, no hot spot
     }
     case ${CLASSES.paddler_hair}u: { alb = INS[I + 10u].rgb; rough = 0.75; fabric = 0.6; sheen = 0.3; }
@@ -450,7 +466,7 @@ fn skinLit(v: KV, ff: bool) -> vec3f {
     default: {}
   }
 ${crewMaterial(CLASSES)}
-  var lit = shadeM(v.world, nS, alb, rough, metal, sheen, fabric, skinK);
+${wardrobe ? dayWear(CLASSES) : ''}  var lit = shadeM(v.world, nS, alb, rough, metal, sheen, fabric, skinK);
   // Local light on tour passengers from the roof and on paddlers from
   // the strips at their feet. Keep the opposite face in shadow.
   let lamp = INS[I + 4u];
@@ -459,7 +475,19 @@ ${crewMaterial(CLASSES)}
     let up = select(-1., 1., roof);
     let wrap = clamp(0.36 + 0.64 * up * nS.y, 0., 1.);
     let reach = select(1. / (1. + 2.8 * v.lp.y * v.lp.y), 1., roof);
-    lit += lamp.rgb * alb * (0.14 + 0.86 * wrap) * reach;
+    if (roof) {
+      lit += lamp.rgb * alb * (0.14 + 0.86 * wrap) * reach;
+    } else {
+      // The folded lip masks direct LED rays. Low chroma bounce above the seat,
+      // a cooler grazing sky and the pontoon's warm light on the lake-facing side.
+      let y = max(0., v.lp.y);
+      let lift = smoothstep(.06,.72,y);
+      let led = max(lamp.r,max(lamp.g,lamp.b));
+      let key = max(0.,dot(nS,normalize(vec3f(-.46,.69,-.58))));
+      let edge = pow(max(0., 1.-abs(dot(nS,normalize(-v.rp)))),3.);
+      let bounce = vec3f(1.,.78,.60) * (.038 + .116*key) + vec3f(.047,.063,.086) * max(0., .43+.57*nS.y+.56*edge);
+      lit += alb * (led*bounce*(.43+.57*lift) + lamp.rgb * (.055 + .32*wrap)*reach*(1.-.93*lift));
+    }
   }
   // A launch worker or balloon passenger. The cap, gunwale and burner
   // affect the figure in local metres. INS[12].xy are unused without tights.
@@ -508,7 +536,8 @@ export const SKIN_UNDER_SWAPS = Object.freeze([
 export const SKIN_UNDER_WGSL = () => `
 @fragment fn fsUnder(v: KV, @builtin(front_facing) ff: bool) -> @location(0) vec4f { return vec4f(umFog(skinLit(v, ff), v.world), 1.0); }`;
 
-export function createKayaksRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget, msaa = 1, depthFormat = 'depth32float', errors = [], mirrors = false, under = false }) {   // under: phase 2a's skin twin (src/core/features.js tessieUnder)
+export function createKayaksRender({ device, reg, frameBGL, frameStruct, sky, shadow, hdrTarget,
+  msaa = 1, depthFormat = 'depth32float', errors = [], mirrors = false, under = false, wardrobe = false }) {   // under: phase 2a's skin twin (src/core/features.js tessieUnder)
   const VX = GPUShaderStage.VERTEX, FR = GPUShaderStage.FRAGMENT;
   const pal = device.createBuffer({ label: 'kayak-palette', size: PAL_SLOTS * 48, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const ins = device.createBuffer({ label: 'kayak-instances', size: INST * IREC * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -523,14 +552,14 @@ export function createKayaksRender({ device, reg, frameBGL, frameStruct, sky, sh
   const farBGL = device.createBindGroupLayout({ label: 'kayak-far', entries: [{ binding: 0, visibility: VX, buffer: { type: 'read-only-storage' } }, ...shEntries] });
   const farBG = device.createBindGroup({ layout: farBGL, entries: [{ binding: 0, resource: { buffer: far } }, ...shRes] });
   const pl = (...g) => device.createPipelineLayout({ bindGroupLayouts: g });
-  const mS = reg.shader('kayak-skin', SKIN_WGSL(frameStruct));
+  const mS = reg.shader('kayak-skin', SKIN_WGSL(frameStruct, wardrobe));
   const vbuf = { arrayStride: 24, attributes: [{ shaderLocation: 0, offset: 0, format: 'snorm16x4' }, { shaderLocation: 1, offset: 8, format: 'snorm8x4' }, { shaderLocation: 2, offset: 12, format: 'uint8x4' }, { shaderLocation: 3, offset: 16, format: 'unorm8x4' }, { shaderLocation: 4, offset: 20, format: 'uint8x4' }] };
   const depth = { format: depthFormat, depthWriteEnabled: true, depthCompare: 'greater' };
   reg.add('kayak-skin', { layout: pl(frameBGL, sky.skyBGL, skinBGL), vertex: { module: mS, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mS, entryPoint: 'fs', targets: [hdrTarget] },
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: depth, multisample: { count: msaa } });
   if (under) {   // phase 2a: the skin's under-water twin (its own module; the deferred 'under' group)
     const prevU = reg.group?.('under');
-    let t = SKIN_WGSL(frameStruct);
+    let t = SKIN_WGSL(frameStruct, wardrobe);
     for (const [x, y] of SKIN_UNDER_SWAPS) { if (!t.includes(x)) throw new Error('kayak under twin: ' + x.slice(0, 40)); t = t.replace(x, y); }
     const mSU = reg.shader('kayak-skin-under', t + UNDER_WGSL + SKIN_UNDER_WGSL());
     reg.add('kayak-skin-under', { layout: pl(frameBGL, sky.skyBGL, skinBGL), vertex: { module: mSU, entryPoint: 'vs', buffers: [vbuf] }, fragment: { module: mSU, entryPoint: 'fsUnder', targets: [hdrTarget] },
@@ -595,7 +624,7 @@ export function createKayaksRender({ device, reg, frameBGL, frameStruct, sky, sh
         const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
         const raw = new Uint8Array(await r.arrayBuffer()); stats.bytes = raw.length;
         const source = await parseKayakAsset(raw);
-        const a = outfitKayak(source);
+        const a = outfitKayak(source, wardrobe);
         vb = device.createBuffer({ label: 'kayak-vertices', size: a.vertexBytes.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
         device.queue.writeBuffer(vb, 0, a.vertexBytes);
         ib = device.createBuffer({ label: 'kayak-indices', size: Math.ceil(a.indices.byteLength / 4) * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
