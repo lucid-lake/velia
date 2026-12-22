@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chordAt, wingAt, bodyAt, bulgeAt, sailTargets, podAt, SAIL_PLANFORM, WING, BODY, CANOPY, TAIL, WHEELS, SEAT, PANEL_POD, KNOBS, KNOB_CODE,
-  PEDALS, COMPASS, FRAME_CODE } from '../render/sailplaneMesh.js';
+  PEDALS, COMPASS, FRAME_CODE, STICK_BASE, stickRotation } from '../render/sailplaneMesh.js';
 import { GCAM_SAIL } from '../sim/gliderCam.js';
 import { SLOT, VF } from '../render/gliderMesh.js';
 import { SHAPES, gliderShadow, KNOB_COLOUR, AIRBRAKE, TUB, GLIDER_WGSL } from '../render/glider.js';
@@ -76,7 +76,9 @@ test('the seated pilot: the posed figure stays inside the fuselage and under the
   const pal = new Float32Array(67 * 12), T = sailTargets(); rig.pose(sex, T, pal, 0);
   const jointAt = (name) => { const i = B.indexOf(name), o = i * 12, q = J[i]; return [0, 1, 2].map((r) => pal[o + r * 4] * q[0] + pal[o + r * 4 + 1] * q[1] + pal[o + r * 4 + 2] * q[2] + pal[o + r * 4 + 3]); };
   for (const [i, n] of [[0, 'hand_l'], [1, 'hand_r']]) { const w = jointAt(n), d = Math.hypot(w[0] - T.hands[i][0], w[1] - T.hands[i][1], w[2] - T.hands[i][2]); assert.ok(d < 0.03, `${n} ${(d * 100).toFixed(1)} cm off`); }
-  const hr = jointAt('hand_r'); assert.ok(Math.hypot(hr[0] - SEAT.stick[0], hr[1] - SEAT.stick[1], hr[2] - SEAT.stick[2]) < 0.06, 'the right hand on the stick');
+  // The wrist must clear the knob. Test actual finger joints for contact below.
+  const hr = jointAt('hand_r');
+  assert.ok(Math.hypot(hr[0] - SEAT.stick[0], hr[2] - SEAT.stick[2]) > 0.06, 'the stick clears the wrist');
   for (const n of ['foot_l', 'foot_r']) { const f = jointAt(n); assert.ok(f[2] < CANOPY.panelZ, `${n} forward of the panel, at the pedals`); }
   const part = asset.json.parts.find((p) => p.name === sex);
   function envelope(clearance) {
@@ -100,6 +102,37 @@ test('the seated pilot: the posed figure stays inside the fuselage and under the
   for (let i = 0; i <= 40; i++) {
     rig.pose(sex, sailTargets(null, i / 40), pal, 0);
     assert.equal(envelope(0.012).out, 0, 'airbrake travel ' + i / 40);
+  }
+});
+
+test('the right glove wraps the 40 mm stick throughout pitch and roll', async () => {
+  const asset = await parseKayakAsset(readFileSync(new URL('../assets/kayak/kayak.kyb.gz', import.meta.url)));
+  const rig = createFigureRig(asset.json, createClips(asset)), sex = PILOT_LOOK.o.sex;
+  const J = rig.joints(sex), pal = new Float32Array(67 * 12), rotation = new Float32Array(4);
+  for (const roll of [-1, -0.5, 0, 0.5, 1]) for (const pitch of [-1, -0.5, 0, 0.5, 1]) {
+    stickRotation(rotation, roll, pitch);
+    rig.pose(sex, sailTargets(rotation), pal, 0);
+    // Transform the posed joints back into the moving handle's frame.
+    const [c, s, u, v] = rotation;
+    const at = name => {
+      const i = asset.json.bones.indexOf(name), j = J[i];
+      const [x, y, z] = STICK_BASE.map((base, r) => {
+        const o = 12 * i + 4 * r;
+        return pal[o] * j[0] + pal[o + 1] * j[1] + pal[o + 2] * j[2] + pal[o + 3] - base;
+      });
+      const up = s * x + c * y;
+      return [c * x - s * y, u * up - v * z + STICK_BASE[1] - SEAT.stick[1], v * up + u * z + STICK_BASE[2] - SEAT.stick[2]];
+    };
+    const label = 'roll ' + roll + ', pitch ' + pitch;
+    const wrist = at('hand_r'), thumb = at('thumb_02_r'), index = at('index_02_r'), pinky = at('pinky_02_r');
+    assert.ok(wrist[2] > 0.06 && thumb[2] > 0.016 && index[2] < -0.018, 'thumb and index oppose across the grip, ' + label);
+    assert.ok(index[1] < 0.045 && pinky[1] > -0.055 && index[1] - pinky[1] > 0.055, 'fingers fit the handle, ' + label);
+    for (const finger of ['index', 'middle', 'ring', 'pinky']) {
+      const [x, , z] = at(finger + '_02_r');
+      const radius = Math.hypot(x, z);
+      assert.ok(radius > 0.02 && radius < 0.033, finger + ' joint against the shaft, ' + label);
+      assert.ok(at(finger + '_01_r')[0] > 0.018 && at(finger + '_04_leaf_r')[0] < -0.018, finger + ' curls around the stick, ' + label);
+    }
   }
 });
 
