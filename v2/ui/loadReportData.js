@@ -300,6 +300,7 @@ export function reportText(rep, max = TEXT_MAX) {
     const slow = jobs.filter(j => j.end != null).sort((a, b) => (b.end - b.start) - (a.end - a.start));
     const pending = jobs.filter(j => j.end == null).map(j => j.name);
     const top = slow.slice(0, 4).map(j => `${j.name} ${Math.round(j.end - j.start)}ms`);
+    if (queue.trialId) head.push(`Shader trial ${queue.trialId} (cache state unknown)`);
     head.push(`Phone queue ×${queue.lanes}: ${slow.length} complete${pending.length ? ', waiting for ' + pending.join(', ') : ''}. Longest: ${top.join(', ')}`);
   }
   const stageLine = (s) => `${s.crit ? '*' : ' '}${s.label.slice(0, 30).padEnd(30)} ${s2(s.start).padStart(6)}-${s.open ? '  ...' : s2(s.end).padStart(6)} ${s2(s.dur).padStart(6)}`;

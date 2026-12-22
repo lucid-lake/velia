@@ -433,3 +433,21 @@ test('phone report experiments leave normal builds alone and record deferred wor
     for (const j of queue.jobs) assert.ok(j.start <= j.issued && j.issued <= j.resolved && j.resolved <= j.end);
   }
 });
+
+test('phone shader trials have reproducible IDs and leave other loads unchanged', () => {
+  const src = '@vertex fn vs() {}\n@fragment fn fs() {}\n@compute @workgroup_size(1) fn main() {}';
+  function run(loadreport, phone = true) {
+    const opts = phoneLoadOptions(phone, 1, { loadreport }, () => {});
+    const reg = createPipelineRegistry(fakeDevice(), opts);
+    return [reg.shader('sample', src).code, opts.lanes];
+  }
+  for (const flag of ['cold', '1', 'cold-0', 'pair-01', 'cold-1000000000', 'cold-1u', 'cold-2.1']) {
+    assert.deepEqual(run(flag), [src, 1]);
+  }
+  assert.deepEqual(run('cold-123', false), [src, 1]);
+  const [code, lanes] = run('cold-123');
+  assert.equal(lanes, 1);
+  assert.equal(code.match(/= 123u;/g).length, 3);
+  assert.deepEqual(run('pair-123'), [code, 2]);
+  assert.notEqual(run('cold-124')[0], code);
+});

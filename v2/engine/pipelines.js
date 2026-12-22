@@ -39,16 +39,20 @@ export function phoneLoadOptions(phoneLoad, lanes, flags, fact) {
   const options = { phoneLoad, lanes, delayMs: flags.pipedelay > 0 ? flags.pipedelay : 0 };
   const mode = flags.loadreport;
   if (!phoneLoad || !mode || mode === '0' || mode === 'false') return options;
+  // Fixed numeric IDs let a second visit reuse the exact same shader source.
+  // A new ID requests a cache miss. Only measured timings can confirm the effect.
+  const trial = /^(cold|pair)-([1-9][0-9]{0,8})$/.exec(mode);
+  if (trial) options.trialId = Number(trial[2]);
   if (lanes === 1 && !options.delayMs) {
-    if (mode === 'pair') options.lanes = 2;
+    if (mode === 'pair' || trial?.[1] === 'pair') options.lanes = 2;
     if (mode === 'quad') options.lanes = 4;
   }
   options.trace = [];
-  fact('phoneQueue', { lanes: options.lanes, jobs: options.trace });
+  fact('phoneQueue', { lanes: options.lanes, jobs: options.trace, trialId: options.trialId });
   return options;
 }
 
-export function createPipelineRegistry(device, { trace = null, errors = [], msaa = null, counts = null, defer = false, delayMs = 0, lanes = 1, phoneLoad = false } = {}) {
+export function createPipelineRegistry(device, { trace = null, trialId = 0, errors = [], msaa = null, counts = null, defer = false, delayMs = 0, lanes = 1, phoneLoad = false } = {}) {
   const descs = new Map(), built = new Map(), modules = [];
   const groupOf = new Map(), released = new Set(['core']), groupMs = new Map();   // name → group; the groups built or building; group → its build ms
   let tag = 'core', queue = Promise.resolve(), times = [], loadBuilt = false;   // loadBuilt: buildAll() has taken its list
@@ -113,6 +117,11 @@ export function createPipelineRegistry(device, { trace = null, errors = [], msaa
     get perCount() { return perCount.size; },
     shader(label, code) {
       if (phoneLoad) code = phoneShader(code);
+      // An unused local changes source without touching bindings, control flow or output.
+      if (phoneLoad && trace && trialId) {
+        code = code.replace(/(@(?:vertex|fragment|compute)[^{]*\{)/g,
+          `$1 var<function> cold_nonce_v: u32 = ${trialId}u; cold_nonce_v = cold_nonce_v + 1u;`);
+      }
       const m = device.createShaderModule({ label, code });
       modules.push([label, m, code]);
       return m;
