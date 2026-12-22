@@ -68,6 +68,35 @@ test('the model builds: about 46 m long on the guards and the wheel, 10 m on the
   assert.equal(runs.mid.first, runs.near.count); assert.equal(runs.far.first, runs.near.count + runs.mid.count);
 });
 
+test('the bow wave hugs both sides of the near stem, vanishes at rest and adds no draw', async () => {
+  for (const lod of ['near', 'mid', 'far']) {
+    const a = buildPaddle({ lod });
+    const sides = new Set();
+    let count = 0;
+    for (let i = 0; i < a.length; i += VF) {
+      if (a[i + 6] !== SLOT.surge) continue;
+      const x = a[i], z = a[i + 2];
+      assert.ok(z >= PADDLE.bowZ && z <= PADDLE.bowZ + 9);
+      assert.ok(Math.abs(Math.abs(x) - hullHalfBeam(z)) <= 0.451);
+      sides.add(Math.sign(x));
+      count++;
+    }
+    assert.equal(sides.size, lod === 'near' ? 2 : 0);
+    assert.ok(count <= 300 * 3);
+  }
+  const G = fakeGpu(), R = createPaddleRender(G.base);
+  await G.reg.buildAll();
+  const S = createPaddleWheeler({ x: 0, z: 0, headingDeg: 90, kn: 0 });
+  for (const [speed, home, expected] of [[0, false, 0], [2, false, 0.5], [5, false, 1], [2, true, 0]]) {
+    Object.assign(S.boat, { v: speed, home });
+    R.update(S, { eye: [50, 2, 0], heightAt: () => 0 });
+    const pass = passRec();
+    R.draw(pass, { calls: 0, triangles: 0 });
+    assert.equal(G.calls.data['paddle-instance'][17], expected);
+    assert.equal(pass.draws.length, 1);
+  }
+});
+
 test('the model: a sheer that rises to the bow, a fine entry, the wheel aft of her transom, its buckets in every LOD', () => {
   assert.ok(hullSheer(PADDLE.bowZ) > hullSheer(0) + 0.8, 'the sheer rises forward');
   assert.ok(hullSheer(PADDLE.transomZ) > hullSheer(0), 'and a little aft');

@@ -39,7 +39,11 @@ export const TIERS = Object.freeze({
   full: { pileSides: 10, rockDetail: 1, rockStep: 1.55, cleatsPerFinger: 4, pedestals: 2, bumpers: true, ropeSides: 5, ropeSegs: 10, neighbourLines: true, cars: 99, sheetPans: true },
   lite: { pileSides: 6, rockDetail: 0, rockStep: 1.9, cleatsPerFinger: 2, pedestals: 1, bumpers: false, ropeSides: 3, ropeSegs: 6, neighbourLines: false, cars: 8, sheetPans: false },
 });
-export const LAMP = Object.freeze({ green: 0, red: 1, white: 2, window: 3 });   // the code byte of a lamp part
+export const LAMP = Object.freeze({ green: 0, red: 1, white: 2, window: 3, shaded: 4 });   // the code byte of a lamp part
+// Shielded path lamps beside shore.paths[1] at the plan's contour heights.
+// Office lanterns sit on either side of the window in the lake-facing gable.
+export const WALK_LIGHTS = [[12933.65, 2.09, -518.14], [12932.85, 1.48, -524.08], [12932.14, 0.84, -530.18]];
+export const OFFICE_LIGHTS = [-3.65, 3.65];
 export const HARBOUR = Object.freeze({
   freeboard: 0.45, deckT: 0.07, rubT: 0.2, rubOut: 0.04, floatIn: 0.1, floatBot: -0.35,
   gangwayM: 6, gangwayW: 1.2, railH: 0.95,
@@ -552,6 +556,38 @@ function shoreBuildings(S, sh, T, counts, later = []) {
       // the marina office and rentals: one storey, stained siding, a steep brown roof (9/12) with deep eaves; a covered porch on the
       // lake side with a bench
       const H = house(S, b.x, b.z, b.y, e, b.w, b.d, b.h, { ...o, detail: true, frameT: 1, cases: T.cleatsPerFinger >= 4, pitch: 0.75, ohE: 0.95, ohR: 0.6, win: { front: 2.6, back: 2.2, ends: true }, door: { u: b.w * 0.2, w: 1.8, h: 2.3, side: -1 } });
+      if (T === TIERS.full) {
+        for (const [x, base, z] of WALK_LIGHTS) {
+          box(S, x, z, base - 0.25, base + 0.55, e, 0.072, 0.072, {side: PART.metal, top: PART.metal});
+          box(S, x, z, base + 0.55, base + 0.62, e, 0.063, 0.063, {side: PART.lamp, top: PART.lamp}, {code: LAMP.shaded});
+          box(S, x, z, base + 0.62, base + 0.69, e, 0.108, 0.108, {side: PART.metal, top: PART.metal});
+        }
+        const gable = (v, u, lo, hi, rw, rd, part, code = 0) => {
+          const p = H.P(-b.w/2 - u, 0, v);
+          box(S, p[0], p[2], b.y + lo, b.y + hi, e, rd, rw, {top: part, side: part, bottom: part}, {code});
+        };
+        const trim = PART.timber;
+        // Closed gable louvre above the office window, sill with drip edge and rafter band.
+        gable(0, 0.04, 4.23, 5.11, 0.69, 0.035, PART.door);
+        for (let k = 0; k<7; k++) gable(0, 0.097, 4.25 + k * 0.12, 4.31 + k * 0.12, 0.67, 0.045, trim);
+        for (const s of [-1, 1]) {
+          gable(0.72 * s, 0.079, 4.16, 5.2, 0.05, 0.077, trim);
+          gable(5.45 * s, 0.061, 0, 3.22, 0.088, 0.069, trim);
+        }
+        for (const y of [4.13, 5.13]) gable(0, 0.116, y, y + 0.108, 0.855, 0.118, trim);
+        gable(0, 0.073, 3.13, 3.26, 5.53, 0.069, trim);
+        // The sash, two small bronze lanterns with hoods.
+        gable(0, 0.061, 0.994, 2.3, 0.03, 0.031, PART.trim);
+        gable(0, 0.06, 1.75, 1.812, 0.706, 0.03, PART.trim);
+        for (const v of OFFICE_LIGHTS) {
+          const y = 2.47;
+          gable(v, 0.034, y - 0.2, y + 0.2, 0.092, 0.05, PART.metal);
+          gable(v, 0.162, y - 0.063, y + 0.115, 0.086, 0.091, PART.lamp, LAMP.shaded);
+          gable(v, 0.164, y + 0.091, y + 0.151, 0.159, 0.153, PART.metal);
+          gable(v, 0.164, y + 0.15, y + 0.21, 0.092, 0.09, PART.metal);
+          gable(v, 0.16, y - 0.089, y - 0.055, 0.099, 0.1, PART.metal);
+        }
+      }
       const dep = 2.6, hd = b.d / 2, hw = b.w * 0.45, c = H.P(0, 0, -(hd + dep / 2));
       box(S, c[0], c[2], b.y - 0.6, b.y, e, hw, dep / 2, { top: PART.terrace, side: PART.timber });
       for (const u of [-hw + 0.2, -hw / 3, hw / 3, hw - 0.2]) { const p = H.P(u, 0, -(hd + dep - 0.2)); box(S, p[0], p[2], b.y, b.y + 2.6, e, 0.1, 0.1, { top: null, side: PART.timber }); }

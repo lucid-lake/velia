@@ -21,7 +21,7 @@ import { navLevel } from '../sim/night.js';
 import { BOAT_LOOK_WGSL } from './boatLook.js';
 import { createBoatContact, CONTACT_LOOKS } from './boatContact.js';
 
-const REC = 5;   // vec4 per instance record: three rows of her pose, (night, wheel angle, LOD, home: 1 alongside her pier), (the level's screen-door code: render/lodCut.js lodDither, 0 0 0)
+const REC = 5;   // vec4 per instance record: three rows of her pose, (night, wheel angle, LOD, home: 1 alongside her pier), (the level's screen-door code: render/lodCut.js lodDither, bow surge, 0 0)
 export const WINDOW_LIGHT = Object.freeze({ radiance: 0.14, litShare: 0.78, colour: Object.freeze([1.0, 0.72, 0.42]), home: 0.35 });   // the lit panes at full night; home: their share at her pier between runs (the deck lights dimmed, no running lights)
 const lin = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const NAVY = lin(0x1c2340), CREAM = lin(0xefe6d2), WHEEL = lin(0x9a1d16);
@@ -52,6 +52,14 @@ struct PV { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(
   let r0 = PI_[ii * ${REC}u]; let r1 = PI_[ii * ${REC}u + 1u]; let r2 = PI_[ii * ${REC}u + 2u]; let p0 = PI_[ii * ${REC}u + 3u];
   var q = p; var m = n;
   ${guestShader('PI_', 2*REC)}
+  ${V.S === SHAPE ? `if (slot == ${SLOT.surge}.0) {
+    let speed = PI_[ii * ${REC}u + 4u].y;
+    let d = p.z - (${f(V.P.bowZ)});
+    let curl = blN3(vec3f(p.x * 2.0, (d - 2.47 * F.cam.w) * 1.6, F.cam.w * 0.85));
+    let runup = (1.0 - smoothstep(0.0, 9.0, d)) * (1.0 - smoothstep(0.0, 0.45, p.y));
+    q.y = -0.06 + speed * runup * (0.24 + curl * 0.3);
+    m = vec3f(p.y, curl, speed);
+  }` : ''}
   if (slot > ${SLOT.wheel - 0.5}) {   // the wheel: turned about its axle (x through AY, AZ); its buckets sweep aft under the water
     let a = -p0.y; let c = cos(a); let s = sin(a);
     let d = q.yz - vec2f(AY, AZ);
@@ -101,6 +109,14 @@ fn lit(v: PV) -> vec3f {
   let u = along(lp, v.ln); let pixelX = fwidth(lp.x);
   let aaU = max(fwidth(u), 1e-4); let aaY = max(fwidth(lp.y), 1e-4);
   if (lp.y < -0.03) { discard; }
+  ${V.S === SHAPE ? `if (v.slot == ${SLOT.surge}u) {
+    let drift = vec3f(lp.x, lp.y, lp.z - F.cam.w * 2.47);
+    let wind = blN3(drift * vec3f(5.0, 6.0, 3.0) + v.ln.y * 2.0);
+    let foam = blN3(drift * vec3f(22.0, 25.0, 14.0) + wind * 2.0);
+    let lace = 0.42 * wind + 0.36 * foam + 0.22 * v.ln.y + 0.22 * smoothstep(0.04, 0.3, lp.y);
+    let scatter = mix(vec3f(0.033, 0.089, 0.112), vec3f(0.68, 0.77, 0.79), smoothstep(0.56, 0.79, lace));
+    return scatter * (ambientAt(vec3f(0.0, 1.0, 0.0)) + sunPerp() * max(F.sun.y, 0.0)) / PI;
+  }` : ''}
   let V = normalize(F.cam.xyz - v.world);
   var n = normalize(v.n); if (dot(n, V) < 0.0) { n = -n; }
   var alb = vec3f(0.78); var rough = 0.4; var metal = 0.0; var emit = vec3f(0.0); var spK = 1.0;
@@ -247,6 +263,21 @@ fn lit(v: PV) -> vec3f {
     case ${SLOT.wheelDark}u: { alb = vec3f(0.05, 0.05, 0.055); rough = 0.3; metal = 0.6; }
     default: {}
   }
+  ${V.S === SHAPE ? `// Dull the enamel where runoff collects below trim and along the waterline.
+  if (v.slot == ${SLOT.hull}u || v.slot == ${SLOT.cabin}u || v.slot == ${SLOT.guard}u || v.slot == ${SLOT.trim}u || v.slot == ${SLOT.wheel}u) {
+    let drip = blN3(lp * vec3f(6.0, 0.49, 6.0));
+    let patina = smoothstep(0.5, 0.87, 0.78 * drip + 0.22 * hi);
+    alb *= (0.78 + 0.19 * lo + 0.11 * hi) * (1.0 - 0.19 * patina);
+    alb = mix(alb, vec3f(0.19, 0.123, 0.071), (0.07 + 0.26 * patina) * smoothstep(0.3, 0.89, lo));
+    rough = min(0.93, rough + 0.065 + 0.16 * patina);
+    spK *= 0.66 - 0.18 * drip;
+    if (v.slot == ${SLOT.hull}u) {
+      let wear = smoothstep(0.34, 0.86, 0.78 * lo + 0.22 * hi);
+      let coat = 1.0 - smoothstep(1.26, 1.59, lp.y + hi * 0.14);
+      alb = mix(alb, vec3f(0.048, 0.046, 0.041), coat * 0.63 * wear);
+      ao *= 0.60 + 0.31 * smoothstep(0.12, 0.61, lp.y - 0.22 * lo);
+    }
+  }` : ''}
   return shadeP(v.world, n, alb, rough, metal, spK, ao, direct) + emit;
 }
 // the level's cross-fade (render/lodCut.js): v.cut is the level's screen-door code
@@ -297,6 +328,7 @@ export function createPaddleRender({ device, reg, frameBGL, frameStruct, sky, sh
     poseRows({ x: b.x, y: (yb + ys + yS + yP) / 4, z: b.z, yaw: -b.heading, pitch: Math.atan2(yb - ys, 2 * L2) * 0.6, roll: Math.atan2(yS - yP, 2 * B2) * 0.45 - (b.heel ?? 0) }, rows);   // a hit's roll (the sim's heel, + starboard down; poseRows' roll + lifts starboard)
     inst.set(rows, 0);
     inst[12] = navLevel(sunElevDeg); inst[13] = b.wheel; inst[14] = lodIdx(LV.band); inst[15] = b.home ? 1 : 0; inst[16] = lodDither(LV, LV.band);
+    inst[17] = b.home ? 0 : Math.min(1, (b.v ?? 0) / 4);
     if (LV.from) { inst.copyWithin(REC * 4, 0, REC * 4); inst[REC * 4 + 14] = lodIdx(LV.from); inst[REC * 4 + 16] = lodDither(LV, LV.from); }
     const moving = occupied && motion.length && (LV.band === 'near' || LV.from === 'near');
     if (moving) {

@@ -247,13 +247,15 @@ struct LiftV {
   let R=reflect(-eye,n);
   var c=v.color*(sky+.63*sun)*ao*weather/PI+shoreSpec(n,eye,s,v.color,.56,metal,sun)*ao*.24;
   var alpha=1.;
+  var lakeR=vec3f(0.);
   // The inside of the window frame is black rubber. Rear posts seen
   // through the near pane should not carry the outside metal highlight.
   if(v.material==1. && v.local.y<2.37 && dot(n,eye)<0.) { c *= .085; }
   if(v.material==3.) {
     if(dot(n,eye)<0.){discard;}
     let rim=pow(1.-saturate(dot(n,eye)),3.);
-    let spec=envAt(R)*(.116+.38*rim)*smoothstep(-.55,.18,R.y);
+    lakeR=envAt(R);
+    let spec=lakeR*(.148+.41*rim)*smoothstep(-.55,.18,R.y);
     c=vec3f(.022,.022,.021)*sky/PI+spec+sun*.008;
     alpha=.65+.29*rim;
   }
@@ -261,7 +263,23 @@ struct LiftV {
   // blue cast of night adaptation on these neutral, unlit surfaces.
   let dusk=1.-smoothstep(-.055,.05,s.y);
   let luminance=dot(c,vec3f(.2126,.7152,.0722));
-  c=mix(c,mix(c,vec3f(luminance),.92)*.47,dusk);
+
+  c=mix(c,mix(c,vec3f(luminance),.91)*.51,dusk);
+  // The opposite ridge interrupts the level reflection. No emissive
+  // terms or extra light inside the cabin.
+  let westFacing=max(0.,dot(n,normalize(vec3f(-.87,.25,-.43))));
+  let nearHorizon=1.-smoothstep(.014,.137,abs(R.y-.047));
+  let ridge=smoothstep(-.008,.036,R.y+.014*sin(R.x*18.)+.005*sin(R.z*47.));
+  let warm=vec3f(1.,.69,.43);
+  let glass=v.material==3.;
+  let frame=v.material==1.||v.material==4.;
+  if (glass) {
+    let light=dot(lakeR,vec3f(.2126,.7152,.0722));
+    c+=warm*(dusk*.061*light*nearHorizon*ridge);
+  } else if (frame && dot(n,eye)>0.) {
+    c*=mix(vec3f(1.),vec3f(1.35,1.05,.81),dusk*(.34+.66*westFacing));
+    c+=warm*dusk*max(0.,dot(n,normalize(vec3f(-.8,.45,-.4))))*.00067*ao;
+  }
   return vec4f(aerial(c,v.pos.xy,v.world)*alpha,alpha);
 }`;
 
