@@ -27,9 +27,11 @@ import { kayakColours, linear } from '../sim/kayaks.js';
 // the elbow, and the tights' hem (near the ankle) when a base layer is worn under shorts
 export const CREW_LOOKS = Object.freeze({
   helm: Object.freeze({ seed: 9101, o: Object.freeze({ sex: 'male', pfd: '#B8492C', hatColour: '#1D2433' }),
-    kit: Object.freeze({ top: '#A3412A', shorts: '#222428', shoes: '#6B4A30', tights: '#222428' }), cut: Object.freeze({ shirtHem: 1.02, cuff: 0.6, hem: 0.62, knee: 0.548, elbow: 0.463, tights: 0.07 }) }),
+    kit: Object.freeze({ top: '#36485B', shorts: '#222428', shoes: '#6B4A30', tights: '#222428' }),
+    cut: Object.freeze({ shirtHem: 1.02, cuff: 0.6, hem: 0.62, knee: 0.548, elbow: 0.463, tights: 0.07 }) }),
   crew: Object.freeze({ seed: 9102, o: Object.freeze({ sex: 'female', pfd: '#C99A2C', hatColour: '#1D2433' }),
-    kit: Object.freeze({ top: '#B38A2A', shorts: '#2E3A55', shoes: '#CFC8B8' }), cut: Object.freeze({ shirtHem: 1.06, cuff: 0.625, hem: 0.13, knee: 0.524, elbow: 0.39 }) }),
+    kit: Object.freeze({ top: '#C1BBA6', shorts: '#2E3A55', shoes: '#CFC8B8' }),
+    cut: Object.freeze({ shirtHem: 1.06, cuff: 0.625, hem: 0.13, knee: 0.524, elbow: 0.39 }) }),
 });
 // draw distances (m from the eye to the hull) and the detail LOD's switch (the figure's height on screen, px)
 export const CREW_DRAW = Object.freeze({ full: Object.freeze({ maxM: 160, detailPx: 140 }), lite: Object.freeze({ maxM: 90, detailPx: Infinity }) });
@@ -156,7 +158,7 @@ export function createBoatCrewRender({ device, reg, sky, shadow, kayakRender, ti
     if (!figs.length || !share) return;
     pass.setPipeline(reg.get('kayak-skin')); pass.setBindGroup(1, sky.skyBG); pass.setBindGroup(2, bg); pass.setVertexBuffer(0, share.vb); pass.setIndexBuffer(share.ib, 'uint16');
     for (let i = 0; i < figs.length; i++) {
-      const p = share.parts[figs[i].part], cnt = figs[i].detail ? p.indexCount : p.coreIndexCount ?? p.indexCount;
+      const p = share.parts[figs[i].part], cnt = figs[i].detail ? (p.dressedCount ?? p.indexCount) : p.coreIndexCount ?? p.indexCount;
       pass.drawIndexed(cnt, 1, p.firstIndex, p.firstVertex, i); c.calls++; c.triangles += cnt / 3; stats.calls++; stats.triangles += cnt / 3;
     }
   }

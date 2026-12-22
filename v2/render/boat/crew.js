@@ -235,7 +235,8 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
     return true;
   };
   // his seat to windward in a steady breeze (sim/crewWeight.js createHelmSeat: the rule the roll steps too) and his feet while he moves to it and back (planted, stepped)
-  const HSEAT = createHelmSeat(), HFEET = createFeet({ ...FEET_K, stance: GAIT.stanceS });
+  const HSEAT = createHelmSeat();
+  const HFEET = createFeet({ ...FEET_K, stance: 0.086, forceM: 0.58, stepS: [0.226, 0.326], lift: [0.034, 0.076], leadMax: 0.04 });
   st.seat = HSEAT.state;
   st.mind = MIND.state; st.helmMind = HM.state; st.couple = CP.state;
   const CUES = { free: false, busy: false, gust: null, boat: null, sheetRate: 0, jibFill: 1, waveAcc: 0, awa: 0, partner: false, eye: null, mark: null, lag: 0, other: null, furled: false };
@@ -569,7 +570,7 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
   // inX as soon as it lands (never a straddle: his stance at the wheel is wide already), then the outboard and the inboard feet onto
   // the seated stance (knee: m ahead of the hips along his turned way, half: each foot to its side); outZ, inZ: the stepping feet's z
   // (a little forward already, toward where they go)
-  const SEAT_STEP = Object.freeze({ out: Object.freeze([0.04, 0.34]), in: Object.freeze([0.12, 0.48]), outX: 0.36, inX: 0.24, outZ: 2.7, inZ: 2.78, knee: 0.42, half: 0.14 });
+  const SEAT_STEP = Object.freeze({ out: Object.freeze([0.038, 0.386]), in: Object.freeze([0.21, 0.572]), outX: 0.454, inX: 0.208, outZ: 2.76, inZ: 2.84, knee: 0.42, half: 0.14 });
   const HWANT = [[0, 0], [0, 0]], HYAW = [0, 0], HFF = [0, 0, -1], HFF0 = [0, 0, -1];   // his feet's wants while he moves to the seat, their ways; his feet's way
   const HH = [[0, 0, 0], [0, 0, 0]], HP = [[0, 0, 0], [0, 0, 0]];   // the hands and the elbows asked for this frame, before the ease
   // the helmsman: standing behind the wheel
@@ -602,7 +603,9 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
     T.hip[0] = helmHipX(heel) + 0.025 * ws + hipOut + 0.04 * st.giveX; T.hip[1] = D.sole + H.hipY + b.y - 0.05 * firm - 0.02 * hk - 0.012 * Math.abs(hipOut) / 0.045 - BD.hipM * bd; T.hip[2] = H.z - 0.04 * firm + C.give.backM * gv;
     if (su > 0) {   // (helmSeatX: the roll counts him on the same path; crouched a little crossing, down onto the seat last)
       T.hip[0] = helmSeatX(heel, sd, su) + (0.025 * ws + hipOut + 0.04 * st.giveX) * (1 - kx);
-      T.hip[1] = lerp(T.hip[1] - 0.05 * Math.sin(Math.PI * kx), HELM_SEAT.y + 0.3 * b.y - 0.02 * firm, kd); T.hip[2] = lerp(T.hip[2], HELM_SEAT.z, kx);
+      const dip = (0.068 + 0.009 * Math.cos(su * 8 * Math.PI)) * Math.sin(Math.PI * kx);
+      T.hip[1] = lerp(T.hip[1] - dip, HELM_SEAT.y + 0.3 * b.y - 0.02 * firm, kd);
+      T.hip[2] = lerp(T.hip[2], HELM_SEAT.z, kx);
     }
     // the chest from the balance; the pelvis takes a share of its lean (the spine bends between); breathing on the chest
     const [ra, rf] = relOf(b);
@@ -627,7 +630,12 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
           const inb = f === inH, w = inb ? SS.in : SS.out;
           if (su < w[0]) { HWANT[f][0] = T.feet[f][0]; HWANT[f][1] = T.feet[f][2]; HYAW[f] = BOW; }
           else if (su < w[1]) { HWANT[f][0] = sd * (inb ? SS.inX : SS.outX); HWANT[f][1] = inb ? SS.inZ : SS.outZ; HYAW[f] = BOW; }
-          else { const k = (inb ? -1 : 1) * (sd * sa[0] >= 0 ? 1 : -1) * SS.half; HWANT[f][0] = HELM_SEAT.x * sd + sf[0] * SS.knee + sa[0] * k; HWANT[f][1] = HELM_SEAT.z + sf[2] * SS.knee + sa[2] * k; HYAW[f] = BOW - sd * 22 * DEG; }
+          else {
+            const k = (inb ? -1 : 1) * (sd * sa[0] >= 0 ? 1 : -1) * SS.half;
+            HWANT[f][0] = (HELM_SEAT.x - 0.16) * sd + sf[0] * SS.knee + sa[0] * k;
+            HWANT[f][1] = HELM_SEAT.z + sf[2] * SS.knee + sa[2] * k;
+            HYAW[f] = BOW - sd * 22 * DEG;
+          }
         }
         HFEET.update(st.t, HWANT, HYAW, null);
         for (let f = 0; f < 2; f++) { const o = HFEET.foot(f); T.feet[f][0] = lerp(T.feet[f][0], o.x, st.hfK); T.feet[f][1] = lerp(T.feet[f][1], D.sole + 0.085 * sc + o.lift, st.hfK); T.feet[f][2] = lerp(T.feet[f][2], o.z, st.hfK); }
@@ -641,9 +649,15 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
       let a, lift = 0;
       if (g.q >= 0) { const e = smooth(0, 1, g.q); a = lerp(g.from, st.wheel + g.to, e); lift = Math.sin(Math.PI * g.q); }
       else a = st.wheel + g.off;
-      const p = rimPoint(a, D.wheel.r + 0.03);
-      HH[h][0] = p[0]; HH[h][1] = p[1] + 0.02 * lift; HH[h][2] = p[2] + 0.07 + 0.07 * lift;
-      HP[h][0] = 0.55 + 0.4 * firm; HP[h][1] = -0.75 + 0.3 * firm; HP[h][2] = -0.15;
+
+      // Slide the inboard grip along the rim as the other hand lets go.
+      const slide = h === inH ? smooth(0.042, 0.54, su) : 0;
+      const home = (sd > 0 ? H.seatGrip : 180 - H.seatGrip) * DEG;
+      a = lerp(a, home + 0.17 * st.wheel, slide);
+      lift *= 1 - slide;
+      const p = rimPoint(a, D.wheel.r + 0.03 + 0.025 * slide);
+      HH[h][0] = p[0]; HH[h][1] = p[1] + 0.02 * lift; HH[h][2] = p[2] + 0.07 - 0.018 * slide + 0.07 * lift;
+      HP[h][0] = 0.55 + 0.4 * firm - 0.28 * slide; HP[h][1] = -0.75 + 0.3 * firm - 0.19 * slide; HP[h][2] = -0.15;
     }
     // a hand off the wheel in calm water (the other steers): the right to his cap's peak and back, or the left down by his thigh a while
     // (or on his hip a while, the elbow out, the other hand steering: rest)
@@ -660,7 +674,12 @@ export function createBoatCrew({ C = CREW, D = HALCYON, BL = BAL, F = FEET_K, id
       HP[offH][0] = lerp(HP[offH][0], act === 'cap' ? 0.8 : act === 'rest' ? 0.95 : 0.2, ak); HP[offH][1] = lerp(HP[offH][1], act === 'cap' ? -0.3 : act === 'rest' ? -0.3 : -0.95, ak);
       if (act === 'rest') HP[offH][2] = lerp(HP[offH][2], 0.35, ak);
     }
+
     settle(EH, T, ARMS.wHelm, HH, HP);
+    if (su > 0) {
+      const grip = smooth(0.05, 0.29, su);
+      for (let i = 0; i < 3; i++) T.hands[inH][i] = lerp(T.hands[inH][i], HH[inH][i], grip);
+    }
     for (let h = 0; h < 2; h++) { const W = D.wheel.at, dx = W[0] - T.hands[h][0], dy = W[1] - T.hands[h][1], l = Math.hypot(dx, dy) || 1; T.palm[h][0] = dx / l; T.palm[h][1] = dy / l; T.palm[h][2] = 0; }
     if (su > 0) { const p = T.palm[outH], kr = smooth(0.15, 0.55, su); p[0] = lerp(p[0], 0, kr); p[1] = lerp(p[1], -1, kr); p[2] = lerp(p[2], 0, kr); }   // (palm down on the coaming)
     // the shoulders turn with the wheel: a hand carried past the wheel's top brings its shoulder forward (up to 20°), as a helmsman's
