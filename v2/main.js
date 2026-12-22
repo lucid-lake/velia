@@ -24,7 +24,7 @@ import { createCanvasSizer } from './engine/canvas.js';
 import { createSimClock, sailSchedule } from './engine/clock.js';
 import { DEFAULT_TIMERATE } from '../src/sim/timeOfDay.js';
 import { createFrameUniforms } from './engine/uniforms.js';
-import { createPipelineRegistry, createReleaseQueue } from './engine/pipelines.js';
+import { createPipelineRegistry, createReleaseQueue, phoneLoadOptions } from './engine/pipelines.js';
 import { createFrameGraph, PIXEL_PASSES } from './engine/frame.js';
 import { createToneResolve, toneResolveAt } from './render/resolve.js'; import { createSmaa } from './render/smaa.js';   // the 4x scene resolved by tone; SMAA 1x at one sample
 import { createGovernor, createRefreshProbe, idleBudget, GOV_WORK, GOV_SETTLE_MS, frameBudget } from './engine/governor.js';
@@ -384,8 +384,8 @@ async function boot() {
   // that plays Regatta too (built behind the card, group 'regatta'); never a phone (no race, practice marks or lake boats there)
   const raceKitBoot = (raceBoot || !pipesDefer || (buildFirst && feature('extraModes').on)) && flags.boat !== false;
   const raceKitModP = raceKitBoot ? Promise.all([import('./render/raceLines.js'), import('./render/raceProps.js')]) : null;
-  const pipeLanes = feature('pipelineLanes').tier === 'four' && !(flags.pipedelay > 0) ? 4 : 1;   // src/core/features.js pipelineLanes: the deferred groups' compiles four at a time (?pipedelay=: one, its emulated slow compiler)
-  const reg = createPipelineRegistry(device, { errors, msaa: P.msaa, counts: msaaCounts, defer: pipesDefer, phoneLoad: buildFirst, delayMs: flags.pipedelay > 0 ? flags.pipedelay : 0, lanes: pipeLanes });
+  const pipeLanes = feature('pipelineLanes').tier === 'four' && !(flags.pipedelay > 0) ? 4 : 1;
+  const reg = createPipelineRegistry(device, { errors, msaa: P.msaa, counts: msaaCounts, defer: pipesDefer, ...phoneLoadOptions(buildFirst, pipeLanes, flags, lmFact) });
   const inGroup = (g, make) => { const prev = reg.group(g); try { return make(); } finally { reg.group(prev); } };
   // --- the post chain (owner, 2026-11-18; render/bloom.js): the bloom where src/core/features.js 'bloom' is on (3 pipelines, group
   // 'post'; none on a phone), the dither everywhere (?dither=0 off). ?bloom=0|1 and ?bloomk= (its strength, 1 the default) ---

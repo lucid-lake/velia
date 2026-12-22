@@ -197,11 +197,29 @@ export function buildLoadReport(raw = {}) {
   const st = (n) => stages.find((x) => x.name === n) ?? null;
   const frame1 = p('frame1'), card = st('card'), hand = st('handover');
   const cardAt = card && !card.open ? Math.max(card.end, hand && !hand.open ? hand.end : 0) : null;   // ready to play: the card's scripts in and the card handed over
-  const done = frame1 != null && (cardAt != null || !card);
+  const modes = st('modes'), late = st('pipes.late');
+  const done = frame1 != null && (cardAt != null || !card) && !modes?.open;
+  const playable = done ? Math.max(frame1, cardAt ?? 0, modes?.end ?? 0) : null;
   const paint = raw.paint ?? [];
   const device = deviceOf(raw.device ?? {}, raw.facts ?? {});
   const errors = (raw.errors ?? []).map((e) => String(e).split('\n')[0].replace(/\b(?:https?|wss?):\/\/[^\s)'"]+/g, (u) => cleanPath(u, origin)).slice(0, 160)).slice(0, 5);
   const blocker = pickBlocker({ stages, points, resources, tasks, conn: device.conn, done, now, errors });
+  // Phone shader work overlaps card handover and uploads. Only time
+  // after the card is live adds to the player's wait to start sailing.
+  if (modes && cardAt != null && blocker.kind !== 'fail') {
+    const wait = modes.end - cardAt;
+    const shaders = Math.max(0, Math.min(modes.end, late?.end ?? 0) - Math.max(cardAt, late?.start ?? 0));
+    const left = wait - shaders;
+    if (modes.open || Math.max(shaders, left) > blocker.ms) {
+      const building = modes.open ? late?.open : shaders >= left;
+      const label = building ? 'deferred pipelines' : 'phone readiness';
+      Object.assign(blocker, {
+        kind: modes.open ? 'stuck' : 'wait', name: building ? 'pipes.late' : 'modes',
+        ms: r1(building ? shaders : left),
+        text: `${label}${modes.open ? ' still pending' : ''}: ${s2(wait)} s after card, ${s2(shaders)} s with pipelines pending`,
+      });
+    }
+  }
   const pipes = pipesOf(raw.facts ?? {});
   if (blocker.name === 'pipelines' && pipes?.slowest) blocker.text += `; slowest ${pipes.slowest}`;   // the shaders that cost most (the load's own times)
   const sent = resources.reduce((t, r) => t + r.sentKB, 0), size = resources.reduce((t, r) => t + r.sizeKB, 0);
@@ -211,7 +229,7 @@ export function buildLoadReport(raw = {}) {
     v: REPORT_V, at: raw.at ?? '', version: raw.version ?? '', page: cleanPath(raw.page ?? '/', ''), params: (raw.params ?? []).map((k) => String(k).slice(0, 24)).slice(0, 20),
     device, blocker, pipes,
     totals: {
-      done, firstPaint: r1(paint.find((x) => x.name === 'first-paint')?.startTime ?? paint[0]?.startTime ?? NaN) || null,
+      done, playable, firstPaint: r1(paint.find((x) => x.name === 'first-paint')?.startTime ?? paint[0]?.startTime ?? NaN) || null,
       fcp: r1(paint.find((x) => x.name === 'first-contentful-paint')?.startTime ?? NaN) || null,
       ttfb: nav?.responseStart ? r1(nav.responseStart) : null, htmlKB: nav ? kB(nav.transferSize) : null, proto: nav?.nextHopProtocol ?? '', navType: nav?.type ?? '',
       firstFrame: frame1, card: cardAt, at: r1(now),
@@ -276,13 +294,24 @@ export function reportText(rep, max = TEXT_MAX) {
       : `NOT READY at ${s1(t.at)} s${t.firstFrame != null ? ` (first frame ${s2(t.firstFrame)} s)` : ''}`,
     `Likely blocker: ${rep.blocker.text}`,
   ];
+  const queue = rep.facts?.phoneQueue;
+  if (queue) {
+    const jobs = queue.jobs.filter(j => j.deferred);
+    const slow = jobs.filter(j => j.end != null).sort((a, b) => (b.end - b.start) - (a.end - a.start));
+    const pending = jobs.filter(j => j.end == null).map(j => j.name);
+    const top = slow.slice(0, 4).map(j => `${j.name} ${Math.round(j.end - j.start)}ms`);
+    head.push(`Phone queue ×${queue.lanes}: ${slow.length} complete${pending.length ? ', waiting for ' + pending.join(', ') : ''}. Longest: ${top.join(', ')}`);
+  }
   const stageLine = (s) => `${s.crit ? '*' : ' '}${s.label.slice(0, 30).padEnd(30)} ${s2(s.start).padStart(6)}-${s.open ? '  ...' : s2(s.end).padStart(6)} ${s2(s.dur).padStart(6)}`;
   const fileLine = (r) => `${s2(r.dur).padStart(6)} ${r.path} ${r.sentKB}/${r.sizeKB}kB ${r.cache}${r.proto ? ` ${r.proto}` : ''} @${s2(r.start)}`;
   const m = rep.main;
+  const lateLine = queue && rep.pipes?.late
+    ? `${rep.pipes.late.n} deferred, ${s2(rep.stages.find(s => s.name === 'pipes.late')?.dur ?? 0)} s elapsed`
+    : null;
   const tail = [
     m.source === 'none' ? 'Main thread: not recorded (use Record a fresh load)' : `Main thread (${m.source}): ${m.count}, ${s2(m.totalMs)} s held; longest ${m.longest.slice(0, 3).map((x) => `${s2(x.dur)}s@${s2(x.start)}${x.in ? ` ${x.in}` : ''}`).join(', ') || '-'}`,
     `${t.requests} files, ${(t.sentKB / 1024).toFixed(1)} MB sent, ${t.cached} from cache${rep.heap ? ` · heap ${Math.round(rep.heap.usedMB)}/${Math.round(rep.heap.limitMB)} MB` : ''}${rep.hidden?.length ? ` · page hidden at ${rep.hidden.map((x) => s1(x)).join(', ')} s` : ''}`,
-    ...(rep.pipes ? [`Shaders: ${rep.pipes.n} before the first frame ${s1(rep.pipes.ms)} s${rep.pipes.slowest ? ` (${rep.pipes.slowest})` : ''}; ${rep.pipes.late ? `${rep.pipes.late.n} after the card ${s1(rep.pipes.late.ms)} s` : `${rep.pipes.deferred} after the card`}${rep.pipes.slow ? ' · slow compiler' : ''}${rep.pipes.build ? ` · phone: all ${rep.pipes.build.built} of ${rep.pipes.build.n} built before the modes, ${s1(rep.pipes.build.ms)} s after the first frame` : ''}`] : []),
+    ...(rep.pipes ? [`Shaders: ${rep.pipes.n} before the first frame ${s1(rep.pipes.ms)} s${rep.pipes.slowest ? ` (${rep.pipes.slowest})` : ''}; ${lateLine ?? (rep.pipes.late ? `${rep.pipes.late.n} after the card ${s1(rep.pipes.late.ms)} s` : `${rep.pipes.deferred} after the card`)}${rep.pipes.slow ? ' · slow compiler' : ''}${rep.pipes.build ? ` · phone: all ${rep.pipes.build.built} of ${rep.pipes.build.n} built before the modes, ${s1(rep.pipes.build.ms)} s after the first frame` : ''}`] : []),
     ...(raceQualityLine(rep.facts) ? [raceQualityLine(rep.facts)] : []),   // step D2: the race ladder's decisions
     rep.errors.length ? `Errors: ${rep.errors.slice(0, 2).map((e) => e.slice(0, 120)).join(' | ')}` : 'Errors: none',
   ];

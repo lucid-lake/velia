@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { budget } from '../../tests/helpers/budget.mjs';
-import { createPipelineRegistry } from '../engine/pipelines.js';
+import { createPipelineRegistry, phoneLoadOptions } from '../engine/pipelines.js';
 
 const fakeDevice = ({ failOn = null } = {}) => {
   const calls = { async: 0, sync: 0 };
@@ -409,4 +409,27 @@ test('async compiles close their own validation scopes at issue and wait for bot
   await assert.rejects(reg.buildAll(), /hull.*scope failure/);
   assert.equal(max, 1);
   assert.equal(depth, 0);
+});
+
+test('phone report experiments leave normal builds alone and record deferred work through validation', async () => {
+  const none = () => assert.fail('unexpected report');
+  for (const loadreport of ['', 'false', '0', undefined]) {
+    assert.deepEqual(phoneLoadOptions(true, 1, { loadreport }, none), { lanes: 1, phoneLoad: true, delayMs: 0 });
+  }
+  assert.equal(phoneLoadOptions(false, 1, { loadreport: 'quad' }, none).lanes, 1);
+  assert.equal(phoneLoadOptions(true, 1, { loadreport: 'pair', pipedelay: 2 }, () => {}).lanes, 1);
+  for (const [loadreport, lanes] of [['1', 1], ['pair', 2], ['quad', 4]]) {
+    let queue;
+    const opts = phoneLoadOptions(true, 1, { loadreport }, (key, data) => { assert.equal(key, 'phoneQueue'); queue = data; });
+    const reg = createPipelineRegistry(fakeDevice(), { defer: true, ...opts });
+    reg.add('sky', { vertex: {} });
+    reg.group('forest');
+    reg.add('pine', { vertex: {} });
+    await reg.buildAll();
+    reg.seal();
+    await reg.release('forest');
+    assert.equal(queue.lanes, lanes);
+    assert.deepEqual(queue.jobs.map(j => [j.name, j.group, j.deferred]), [['sky', 'core', false], ['pine', 'forest', true]]);
+    for (const j of queue.jobs) assert.ok(j.start <= j.issued && j.issued <= j.resolved && j.resolved <= j.end);
+  }
 });

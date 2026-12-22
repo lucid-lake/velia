@@ -33,7 +33,22 @@
 // 20 s one by one on an M5 desktop). 1 (the default): one at a time, a macrotask between two, as on a phone.
 import { phoneShader } from './phoneShader.js';
 
-export function createPipelineRegistry(device, { errors = [], msaa = null, counts = null, defer = false, delayMs = 0, lanes = 1, phoneLoad = false } = {}) {
+// Only an explicit phone report can change concurrency. Keep group releases
+// serial on iOS and never change the number of pipelines required for play.
+export function phoneLoadOptions(phoneLoad, lanes, flags, fact) {
+  const options = { phoneLoad, lanes, delayMs: flags.pipedelay > 0 ? flags.pipedelay : 0 };
+  const mode = flags.loadreport;
+  if (!phoneLoad || !mode || mode === '0' || mode === 'false') return options;
+  if (lanes === 1 && !options.delayMs) {
+    if (mode === 'pair') options.lanes = 2;
+    if (mode === 'quad') options.lanes = 4;
+  }
+  options.trace = [];
+  fact('phoneQueue', { lanes: options.lanes, jobs: options.trace });
+  return options;
+}
+
+export function createPipelineRegistry(device, { trace = null, errors = [], msaa = null, counts = null, defer = false, delayMs = 0, lanes = 1, phoneLoad = false } = {}) {
   const descs = new Map(), built = new Map(), modules = [];
   const groupOf = new Map(), released = new Set(['core']), groupMs = new Map();   // name → group; the groups built or building; group → its build ms
   let tag = 'core', queue = Promise.resolve(), times = [], loadBuilt = false;   // loadBuilt: buildAll() has taken its list
@@ -55,11 +70,16 @@ export function createPipelineRegistry(device, { errors = [], msaa = null, count
     // Close each scope at issue, before another compile or a lake frame can
     // nest inside it. Validation and compilation can then finish together.
     let job;
+    const row = trace && { name: n, group: groupOf.get(n), start: t, deferred: sealed };
+    if (row) trace.push(row);
     try { job = d.compute ? device.createComputePipelineAsync(d) : device.createRenderPipelineAsync(d); } catch (e) { err = e; }
+    if (row) row.issued = now();
     const validation = device.popErrorScope?.().catch(() => null);
     try { p = await job; } catch (e) { err = e; }
     const done = now();
+    if (row) row.resolved = done;
     const scope = await validation;
+    if (row) row.end = now();
     return [n, p, err ?? scope, t, done];
   }
   // one pipeline at a time after the first frame, a macrotask between two (the frame's rAF gets its turn)
