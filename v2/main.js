@@ -24,7 +24,7 @@ import { createCanvasSizer } from './engine/canvas.js';
 import { createSimClock, sailSchedule } from './engine/clock.js';
 import { DEFAULT_TIMERATE } from '../src/sim/timeOfDay.js';
 import { createFrameUniforms } from './engine/uniforms.js';
-import { createPipelineRegistry, createReleaseQueue } from './engine/pipelines.js';
+import { createPipelineRegistry, createReleaseQueue, phoneLoadOptions } from './engine/pipelines.js';
 import { createFrameGraph, PIXEL_PASSES } from './engine/frame.js';
 import { createToneResolve, toneResolveAt } from './render/resolve.js'; import { createSmaa } from './render/smaa.js';   // the 4x scene resolved by tone; SMAA 1x at one sample
 import { createGovernor, createRefreshProbe, idleBudget, GOV_WORK, GOV_SETTLE_MS, frameBudget } from './engine/governor.js';
@@ -263,7 +263,7 @@ async function boot() {
   const qStart = atFloor(qSetup != null ? { level: qSetup, source: 'setup', why: `Setup: quality ${ceilOf(qSetup) ? 'at most' : 'held at'} L${qSetup}` } : qStart0, lostFloor());
   const qExplicit = new Set(new URLSearchParams(location.search).keys());
   P = Object.freeze(levelParams(P, qStart.level, qExplicit, capsOpts));
-  if (msaaOne && !qExplicit.has('msaa')) P = Object.freeze({ ...P, msaa: 1 });   // src/core/features.js sceneMsaa
+  if (msaaOne && !qExplicit.has('msaa')) P = Object.freeze({ ...P, msaa: 1 });
   levelRef = qStart.level;
   // --- Cruise: a page opened in Cruise (?mode=cruise) starts at v1 Cruise's hour (17:54) unless ?hour names one ---
   // a mode entered from the first card whose start lies on another detail level reloads the page into it (levelModes below; a page
@@ -349,7 +349,8 @@ async function boot() {
   // BACKLOG-v2 #31, MSAA live: the sample counts this page may draw the scene at (the levels' 4 and 1), each count's scene
   // pipelines declared at load; the start count built at load, the other in the background after the first frame (below).
   // A capture (the goldens) and a URL ?msaa= keep one count
-  const msaaCounts = P.headless || qExplicit.has('msaa') || msaaOne ? [P.msaa] : [...new Set([P.msaa, ...LEVELS.map((l) => l.msaa)])];
+  const buildFirst = feature('buildAllFirst').on;
+  const msaaCounts = P.headless || buildFirst || qExplicit.has('msaa') || msaaOne ? [P.msaa] : [...new Set([P.msaa, ...LEVELS.map((l) => l.msaa)])];
   const hdrBGLs = new Map(msaaCounts.map((n) => [n, device.createBindGroupLayout({ label: `hdr@${n}x`, entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } }, { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', multisampled: n > 1 } }] })]));   // M5e: the scene's depth for the storm's grade
   // fix(v2) frame look: v1's noon grade as a 17³ 3D texture (render/grade.js gradeLutData: computed here, ≈ 1 ms, no fetch), group 2 of the composite
   const lut = createGradeLut(device), bakeLut = lut.bake;   // re-baked by the noon share
@@ -379,14 +380,13 @@ async function boot() {
   // owner, 2026-11-17 ("For phones, the best experience is to build the shaders, then present"): a phone builds every group
   // behind the home card (PHONE_ORDER, from the first frame on, never waiting for the hand-over), the modes light once the gate
   // opens (engine/buildGate.js), and the scene's sample count holds for the session (no other count's set is built in play)
-  const buildFirst = feature('buildAllFirst').on;
   buildGate.configure({ on: buildFirst });
   // Regatta's props and lines (raceKit below): a page that declares them with the load fetches their chunk now; a build-first page
   // that plays Regatta too (built behind the card, group 'regatta'); never a phone (no race, practice marks or lake boats there)
   const raceKitBoot = (raceBoot || !pipesDefer || (buildFirst && feature('extraModes').on)) && flags.boat !== false;
   const raceKitModP = raceKitBoot ? Promise.all([import('./render/raceLines.js'), import('./render/raceProps.js')]) : null;
-  const pipeLanes = feature('pipelineLanes').tier === 'four' && !(flags.pipedelay > 0) ? 4 : 1;   // src/core/features.js pipelineLanes: the deferred groups' compiles four at a time (?pipedelay=: one, its emulated slow compiler)
-  const reg = createPipelineRegistry(device, { errors, msaa: P.msaa, counts: msaaCounts, defer: pipesDefer, phoneLoad: buildFirst, delayMs: flags.pipedelay > 0 ? flags.pipedelay : 0, lanes: pipeLanes });
+  const pipeLanes = flags.pipedelay > 0 ? 1 : { four: 4, two: 2, one: 1 }[feature('pipelineLanes').tier];
+  const reg = createPipelineRegistry(device, { errors, msaa: P.msaa, counts: msaaCounts, defer: pipesDefer, ...phoneLoadOptions(buildFirst, pipeLanes, flags, lmFact) });
   const inGroup = (g, make) => { const prev = reg.group(g); try { return make(); } finally { reg.group(prev); } };
   // --- the post chain (owner, 2026-11-18; render/bloom.js): the bloom where src/core/features.js 'bloom' is on (3 pipelines, group
   // 'post'; none on a phone), the dither everywhere (?dither=0 off). ?bloom=0|1 and ?bloomk= (its strength, 1 the default) ---
@@ -798,7 +798,7 @@ async function boot() {
   if (flags.weather === 'storm' && stormOn) reg.release('storm');
   if (raceBoot) reg.release(RACE_PIPE);
   if (flags.diag === '2') reg.release('sweep');
-  const PIPES = cloudsNear ? PIPE_ORDER : PIPE_ORDER.filter((g) => g !== 'cloudsnear'), pipeQ = createReleaseQueue(reg, buildFirst ? PHONE_ORDER : PIPES, { lanes: pipeLanes });   // no near-march group where it is off; four at once where four compile
+  const PIPES = cloudsNear ? PIPE_ORDER : PIPE_ORDER.filter((g) => g !== 'cloudsnear'), pipeQ = createReleaseQueue(reg, buildFirst ? PHONE_ORDER : PIPES, { lanes: reg.lanes });
   // ?compileOnly=1 (tools/ci/compile-wgsl.mjs): the build's result and every module's text on the hook
   const compiled = (ok) => {
     hook.compile = { ok, failure: reg.failure, late: reg.late, built: reg.built, declared: reg.names().length, errors: errors.slice() };

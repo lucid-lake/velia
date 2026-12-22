@@ -93,6 +93,9 @@ async function phone(W, H, { tap = true, shots = '' } = {}) {
   await page.waitForFunction(() => window.__velia?.stats?.()?.pipelines?.gate?.ready, null, { timeout: 120000 });
   if (!tap) await page.waitForTimeout(700);   // the modes' 0.4 s light-up
   const ready = await cardRead(page);
+  const { groups, counts } = await page.evaluate(() => window.__velia.stats().pipelines);
+  check(counts.length === 1, `${name}: one fixed sample count for the full session`);
+  check(groups['water-alt']?.n === 1 && groups['water-alt'].ready, `${name}: alternate water ready without extra daylight variants`);
   check(ready.atReady === ready.declared && ready.built === ready.declared, `${name}: every pipeline built before the modes lit (${ready.atReady} of ${ready.declared})`);
   if (!tap) {
     const lit = ready.picks.filter((p) => p.vis);

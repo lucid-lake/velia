@@ -18,6 +18,7 @@ export function daySource(src) {
 
 // Build at the deferred water stage. All other states use the original pipelines.
 export function addDaylight(reg, name, desc, source, clear = false) {
+  if (reg.phoneLoad) return;   // Sail uses the full all-hours shader at every sun angle
   const prev = reg.group('water-alt');
   const code = daySource(source);
   const module = reg.shader(name, clear ? noonSource(code).replaceAll('CL.f.w', '0.0') : code);

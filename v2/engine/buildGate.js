@@ -1,6 +1,6 @@
 // The phone's build gate (owner, 2026-11-17: "For phones, the best experience is to build the shaders, then present. Build it that
 // way, and while loading show more info on the phone to hold the user"; src/core/features.js buildAllFirst). A phone builds every
-// pipeline the modes need behind the home card, one group at a time (PHONE_ORDER), while the lake draws beside the card; Sail,
+// pipeline the modes need behind the home card, in PHONE_ORDER, while the lake draws beside the card; Sail,
 // Cruise and Regatta start only once the gate is open, so nothing compiles in play. The gate also waits for the first view's
 // assets (the lake's whole grids and the boat's models, the forest, the towns): the card's percentage counts both, one item each
 // pipeline and one each asset, so 100 % is the moment the modes light. Pure: main.js feeds it, the card (ui/buildCard.js) reads it.

@@ -90,7 +90,7 @@ function cardHtml(rep, text) {
   return `<div class="lr-card" role="dialog" aria-modal="true" aria-labelledby="lr-h">
   <h2 id="lr-h">Loading report</h2>
   <div class="lr-sub">${esc(d.ua)} · ${esc(d.viewport)}${d.dpr ? ` @${+(+d.dpr).toFixed(2)}` : ''} · ${esc(rep.at)}</div>
-  <div class="lr-total">${t.done ? `<span>Ready to play <b>${sec(t.card ?? t.firstFrame)}</b></span><span>First frame <b>${sec(t.firstFrame)}</b></span>${t.modes != null ? `<span>Modes ready <b>${sec(t.modes)}</b></span>` : ''}` : `<span>Not ready after <b>${sec(t.at)}</b></span>`}<span>First paint <b>${sec(t.firstPaint)}</b></span></div>
+  <div class="lr-total">${t.done ? `<span>Ready to play <b>${sec(t.playable ?? t.card ?? t.firstFrame)}</b></span><span>First frame <b>${sec(t.firstFrame)}</b></span>${t.modes != null ? `<span>Modes ready <b>${sec(t.modes)}</b></span>` : ''}` : `<span>Not ready after <b>${sec(t.at)}</b></span>`}<span>First paint <b>${sec(t.firstPaint)}</b></span></div>
   <div class="lr-blocker">Likely blocker: <b>${esc(rep.blocker.text)}</b></div>
   <h3>Timeline</h3>
   <div class="lr-wf">${rows}<span></span><span class="lr-axis">${ticks}</span></div>
