@@ -6,7 +6,7 @@
 //                        left of the sun's path keeps a deep cool colour, not a milky pink
 //   20:20 away from it   the east shore's foot in a blue shade (blue over red), not a plum
 //   20:45 into the sun   the west shore a dark silhouette under the afterglow (not a lit tan band)
-//   20:45 from the boat  into the afterglow the crew keep their colour: the low sky's rim and fill on the helmsman's red shirt
+//   20:45 from the boat  into the afterglow the crew keep their colour: the low sky's rim and fill on the helmsman's red life jacket
 // Round 4 (the deck's cores read as brown smoke, its lit edges salmon, the 20:00 deck heavy, the pilot a dark figure):
 //   20:00 and 20:20      the upper sky's brown share (dark pixels, red over blue) small: the cores a slate, never a brown smoke; its
 //                        lit pixels gold-orange (blue well under red), not a salmon; at 20:00 the blue between the cells a deep blue
@@ -29,7 +29,10 @@ const HIGH = [0.0, 0.0, 1.0, 0.24];                  // the upper sky, over the 
 const LAKE = [[0.04, 0.66, 0.3, 0.95]];              // into the sun: the lake left of the sun's path
 const FOOT = [[0.42, 0.515, 0.6, 0.535]];            // away from the sun: the east shore's foot
 const SHORE = [[0.05, 0.47, 0.95, 0.485]], OVER = [[0.05, 0.40, 0.95, 0.43]];   // into the sun: the west shore and the sky just over it
-const HELM = [[0.495, 0.49, 0.545, 0.56]];          // from the boat, heading 300°: the helmsman's back and shoulders
+// The pinned 300° view puts the red life jacket below the collar, between
+// navy sleeves. Measure its central panel above the boom and the left sleeve.
+const VEST = [654, 380, 679, 401];
+const SLEEVE = [[635 / W, 381 / H, 650 / W, 400 / H]];
 const PILOT = [0.492, 0.611, 0.509, 0.664];          // 20:00 into the sun: the hang pilot under the wing
 const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 // the upper sky's pixels (to y1 of the height) by class: brown (dark, red over blue: smoke), warm (lit: red over blue by 40), cool (blue over red)
@@ -113,8 +116,16 @@ try {
   check(lum(shore) < lum(over) * 0.75 && shore[2] >= shore[0] * 0.85, `20:45 into the sun: the west shore is a dark silhouette under the afterglow (${shore} under ${over})`);
 
   const boat = await shot('birth=lake&heading=300&weather=fair&wind=2&seed=1&hour=20.75', 20.75);
-  const helm = regionMedian(boat.png, HELM);
-  check(helm[0] > 36, `20:45 from the boat into the afterglow: the helmsman's red shirt reads red, not a black cut-out (${helm})`);
+  const [x0, y0, x1, y1] = VEST;
+  const [r, green, b] = regionMedian(boat.png, [[x0 / W, y0 / H, x1 / W, y1 / H]]);
+  const sleeve = regionMedian(boat.png, SLEEVE);
+  let litRed = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = (y * W + x) * 4, c = boat.png.data;
+    if (c[i] > 36 && c[i] > c[i + 1] + 15 && c[i] > c[i + 2] + 12) litRed++;
+  }
+  check(litRed >= 50 && r > Math.max(green, b) + 20 && r > sleeve[0] + 20 && sleeve[2] > sleeve[0] + 10,
+    `20:45 the red life jacket catches the afterglow against navy sleeves (${litRed} lit red pixels, panel ${r},${green},${b}, sleeve ${sleeve})`);
 } finally {
   await browser.close();
 }
